@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AccountsModule } from './accounts/accounts.module';
 import { LikesModule } from './likes/likes.module';
+import { TelegramModule } from './telegram/telegram.module';
 import { dataSourceOptions } from './config/typeorm.config';
 
 @Module({
@@ -13,6 +14,7 @@ import { dataSourceOptions } from './config/typeorm.config';
     TypeOrmModule.forRoot(dataSourceOptions),
     AccountsModule,
     LikesModule,
+    TelegramModule,
   ],
   controllers: [AppController],
   providers: [AppService],
