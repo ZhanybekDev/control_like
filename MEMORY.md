@@ -113,3 +113,15 @@ _(Короткий дамп предыдущей сессии. Обновляе�
 3. **Recent ограничивай 20-30 записями.** Старое удаляй или переноси в `history/` если очень нужно.
 4. **Known issues фиксируй сразу** — потом забудешь.
 5. **Не дублируй git log** — это про "что" и "почему", а не "какой commit hash".
+
+---
+
+## Telegram-бот (2026-06-04)
+
+Добавлен Telegram-бот как второй интерфейс к бэкенду (модуль backend/src/telegram/).
+- Стек: grammY напрямую (не nestjs-telegraf — Nest 11 peer-dep риск), long-polling, NestJS lifecycle.
+- Команды: /start /help /add /list /remove /check. Переиспользует AccountsService + LikesService (общий список с вебом).
+- Доступ: whitelist по TELEGRAM_ALLOWED_IDS (CSV). Бот опционален: без TELEGRAM_BOT_TOKEN не стартует (лог-warning).
+- Логика в TelegramCommandsService (11 unit-тестов), grammY-обвязка в TelegramBotService (без unit-теста by design).
+- Общие regex в src/common/instagram.constants.ts (username + post URL) используются в DTO и боте.
+- Spec: docs/superpowers/specs/2026-06-04-telegram-bot-design.md; Plan: docs/superpowers/plans/2026-06-04-telegram-bot.md.

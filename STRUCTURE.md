@@ -48,6 +48,12 @@ control_like/
 │   │   │   ├── likes.service.ts         # активные аккаунты vs likers
 │   │   │   ├── likes.service.spec.ts
 │   │   │   └── likes.module.ts
+│   │   ├── telegram/         # Telegram-бот (grammY, long-polling)
+│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle, whitelist, роутинг команд
+│   │   │   ├── telegram-commands.service.ts  # чистая логика команд (reuse Accounts/Likes)
+│   │   │   ├── telegram.formatter.ts         # форматирование ответов
+│   │   │   └── telegram.module.ts
+│   │   ├── common/           # shared константы (instagram regex: username + post URL)
 │   │   ├── config/
 │   │   │   └── typeorm.config.ts  # DataSource + опции (для Nest и CLI миграций)
 │   │   ├── migrations/        # TypeORM миграции (CreateAccount применена)

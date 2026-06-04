@@ -228,7 +228,7 @@ _(заполнить вручную — применён дефолт)_
 
 ### Внешние API
 
-none
+Telegram Bot API (grammY, long-polling) — бот-интерфейс к управлению логинами и проверке лайков. Instagram private API (cookie-auth) — получение лайкнувших пост.
 
 ---
 
