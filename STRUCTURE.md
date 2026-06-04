@@ -2,7 +2,7 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-06-03 08:09:09
+**Последнее обновление:** 2026-06-04
 
 ---
 
@@ -12,35 +12,22 @@
 
 ```
 control_like/
-├── frontend/                   # Vue 3.5 + Pinia 3 + TS (Vite, Router, Vitest, Playwright)
+├── frontend/                   # React 19 + TS (Vite) — Feature-Sliced Design
 │   ├── src/
-│   │   ├── api/
-│   │   │   ├── http.ts        # fetch-обёртка: apiGet/Post/Patch/Delete, ApiError, парсинг Nest-ошибок
-│   │   │   ├── accounts.ts    # типы Account + CRUD-вызовы
-│   │   │   └── likes.ts       # checkLikes(postUrl)
-│   │   ├── assets/main.css    # Tailwind v4 + shadcn css-переменные (тема light/dark)
-│   │   ├── components/
-│   │   │   └── ui/            # shadcn-vue компоненты (button/input/card/table/badge/switch/…)
-│   │   ├── composables/
-│   │   │   └── useColorMode.ts # переключатель тёмной темы (localStorage)
-│   │   ├── lib/
-│   │   │   └── utils.ts       # cn() — clsx + tailwind-merge
-│   │   ├── router/            # vue-router (/, /accounts, /check, /about)
-│   │   ├── stores/
-│   │   │   ├── counter.ts     # дефолтный пример из create-vue
-│   │   │   ├── health.ts      # пинг backend /api/health
-│   │   │   └── accounts.ts    # CRUD-стор инстаграм-логинов
-│   │   ├── views/
-│   │   │   ├── HomeView.vue   # показывает статус коннекта к backend
-│   │   │   ├── AccountsView.vue   # CRUD-страница логинов
-│   │   │   └── AboutView.vue
-│   │   ├── App.vue
-│   │   └── main.ts
-│   ├── e2e/                   # Playwright
-│   ├── .env / .env.example    # VITE_API_BASE_URL, VITE_API_PROXY_TARGET
-│   ├── vite.config.ts         # dev-proxy /api → backend
+│   │   ├── app/                # композиция: providers (query, router), styles, entry
+│   │   ├── pages/              # home, accounts, check, about (тонкая композиция)
+│   │   ├── widgets/            # site-header, accounts-table, likes-result
+│   │   ├── features/           # add/edit/delete/toggle-account, check-likes, theme-toggle, language-switcher
+│   │   ├── entities/           # account (api+model+ui), health, like-check
+│   │   ├── shared/             # api (fetch client), config (env+queryClient), i18n (RU/EN), lib (cn), ui (shadcn)
+│   │   └── main.tsx
+│   ├── e2e/                    # Playwright (smoke)
+│   ├── components.json         # shadcn (radix-nova, → @/shared/ui)
+│   ├── vite.config.ts          # react + tailwind v4 + alias @ + dev-proxy /api
 │   ├── vitest.config.ts
 │   └── package.json
+│   # FSD import rule: слои импортируют только вниз
+│   # (app → pages → widgets → features → entities → shared)
 ├── backend/                    # NestJS 11 + TypeORM 1.0 + pg
 │   ├── src/
 │   │   ├── accounts/          # CRUD инстаграм-логинов
@@ -84,7 +71,7 @@ control_like/
 
 | Директория | Назначение | Владелец (слой) |
 |---|---|---|
-| `frontend/` | SPA на Vue 3 + Pinia, общается с backend по REST | Presentation / Client |
+| `frontend/` | SPA на React 19 (FSD: app/pages/widgets/features/entities/shared), TanStack Query + Zustand, i18n RU/EN, общается с backend по REST | Presentation / Client |
 | `backend/` | NestJS API, бизнес-логика, доступ к БД через TypeORM | API / Domain / Data |
 
 ---

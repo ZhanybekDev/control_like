@@ -1,29 +1,21 @@
-import { fileURLToPath, URL } from 'node:url'
-
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
-import vue from '@vitejs/plugin-vue'
-import vueDevTools from 'vite-plugin-vue-devtools'
+import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// https://vite.dev/config/
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
+  const env = loadEnv(mode, __dirname, '')
   const proxyTarget = env.VITE_API_PROXY_TARGET ?? 'http://localhost:3000'
 
   return {
-    plugins: [vue(), vueDevTools(), tailwindcss()],
-    resolve: {
-      alias: {
-        '@': fileURLToPath(new URL('./src', import.meta.url)),
-      },
-    },
+    plugins: [react(), tailwindcss()],
+    resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     server: {
       proxy: {
-        // Backend mounts everything under the /api prefix (see backend main.ts).
-        '/api': {
-          target: proxyTarget,
-          changeOrigin: true,
-        },
+        '/api': { target: proxyTarget, changeOrigin: true },
       },
     },
   }
