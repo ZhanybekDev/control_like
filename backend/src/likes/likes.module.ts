@@ -8,5 +8,6 @@ import { LikesService } from './likes.service';
   imports: [AccountsModule, InstagramModule],
   controllers: [LikesController],
   providers: [LikesService],
+  exports: [LikesService],
 })
 export class LikesModule {}

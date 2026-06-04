@@ -6,9 +6,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-
-// Instagram usernames: letters, digits, dots and underscores, up to 30 chars.
-const INSTAGRAM_USERNAME = /^[a-zA-Z0-9._]{1,30}$/;
+import { INSTAGRAM_USERNAME_REGEX } from '../../common/instagram.constants';
 
 const normalizeUsername = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
@@ -16,7 +14,7 @@ const normalizeUsername = ({ value }: { value: unknown }): unknown =>
 export class CreateAccountDto {
   @Transform(normalizeUsername)
   @IsString()
-  @Matches(INSTAGRAM_USERNAME, {
+  @Matches(INSTAGRAM_USERNAME_REGEX, {
     message:
       'username must contain only letters, digits, dots or underscores (max 30 chars)',
   })
