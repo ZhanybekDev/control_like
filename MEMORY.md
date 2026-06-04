@@ -2,7 +2,17 @@
 
 Живой контекст проекта. Это внешняя память Claude между сессиями. Пополняется **в конце каждой задачи**, не в начале.
 
-**Последнее обновление:** 2026-06-03 08:09:09
+**Последнее обновление:** 2026-06-04
+
+---
+
+## Переписывание фронта на React + FSD (2026-06-04)
+
+- **Решение:** фронтенд переписан с Vue 3 + Pinia на **React 19 + TypeScript** по архитектуре **Feature-Sliced Design** (слои `app/pages/widgets/features/entities/shared`, импорты только вниз).
+- **Стек:** React Router 7; TanStack Query 5 для серверного состояния (queries в `entities/*/model`, мутации в `entities/account/model` — чтобы соблюсти FSD-границы, features не импортят друг друга); Zustand 5 для темы; Tailwind v4 + shadcn/ui (зелёная тема, перенесена из проекта `auction`); i18next RU/EN (дефолт `ru`, переключатель языка в хедере).
+- **Бэкенд-контракт не менялся:** `/accounts`, `/likes/check`, `/health`.
+- **Spec:** `docs/superpowers/specs/2026-06-04-frontend-react-fsd-rewrite-design.md`; **Plan:** `docs/superpowers/plans/2026-06-04-frontend-react-fsd-rewrite.md`.
+- **Гейты зелёные:** lint + build + test (8 unit-тестов). Добавлен Playwright smoke (`frontend/e2e/smoke.spec.ts`) — e2e прогон в отдельной сессии.
 
 ---
 

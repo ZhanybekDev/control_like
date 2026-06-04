@@ -215,10 +215,10 @@ SaaS-приложение Control Like. Монорепо с раздельным
 
 | Layer | Stack |
 |---|---|
-| Frontend | Vue 3 + Pinia + TypeScript (Vite) + Tailwind v4 + shadcn-vue |
+| Frontend | React 19 + TypeScript (Vite) + Feature-Sliced Design + TanStack Query + Zustand + Tailwind v4 + shadcn/ui + i18next (RU/EN) |
 | Backend | NestJS + TypeORM |
 | Database | PostgreSQL |
-| Unit Tests | Vitest (frontend) + Jest (backend) |
+| Unit Tests | Vitest + React Testing Library (frontend) + Jest (backend) |
 | E2E Tests | Playwright (frontend) + Supertest (backend) |
 | CI/CD | None |
 
