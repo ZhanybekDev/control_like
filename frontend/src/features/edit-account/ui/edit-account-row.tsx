@@ -48,9 +48,10 @@ export function EditAccountRow({
         payload: {
           username: username.trim(),
           fullName: fullName.trim() || undefined,
+          // Пустое поле → null (явно стираем ник); непустое → нормализованный.
           telegramUsername: telegram.trim()
             ? normalizeTelegramUsername(telegram)
-            : undefined,
+            : null,
           phone: normalizeKgPhone(phone),
         },
       },

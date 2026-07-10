@@ -44,11 +44,12 @@ export class UpdateAccountDto {
   @MaxLength(255)
   fullName?: string;
 
+  // null явно стирает ник; @IsOptional пропускает null мимо @Matches.
   @IsOptional()
   @Transform(normalizeTg)
   @IsString()
   @Matches(TELEGRAM_USERNAME_REGEX, { message: TELEGRAM_FORMAT_MESSAGE })
-  telegramUsername?: string;
+  telegramUsername?: string | null;
 
   @IsOptional()
   @Transform(normalizePhone)

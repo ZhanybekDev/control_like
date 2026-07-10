@@ -191,6 +191,18 @@ describe('AccountsService', () => {
       expect(result.isActive).toBe(false);
     });
 
+    it('should_clear_telegram_username_when_null', async () => {
+      const acc = buildAccount({ telegramUsername: 'jane_tg' });
+      repository.findOne.mockResolvedValueOnce(acc);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.update(1, { telegramUsername: null });
+
+      expect(result.telegramUsername).toBeNull();
+    });
+
     it('should_update_phone_when_provided', async () => {
       const account = buildAccount({ phone: '+996509311322' });
       repository.findOne.mockResolvedValueOnce(account);

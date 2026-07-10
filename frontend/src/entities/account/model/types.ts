@@ -16,7 +16,8 @@ export interface Account {
 export interface CreateAccountPayload {
   username: string
   fullName?: string
-  telegramUsername?: string
+  // null explicitly clears the stored value on update (undefined = leave as is).
+  telegramUsername?: string | null
   phone: string
   isActive?: boolean
 }
