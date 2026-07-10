@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
 import { LikesService, type LikeCheckResult } from '../likes/likes.service';
+import { MonitoringService } from '../monitoring/monitoring.service';
 import { Account } from '../accounts/entities/account.entity';
 import { TelegramCommandsService } from './telegram-commands.service';
 
@@ -9,6 +10,8 @@ const account = (over: Partial<Account>): Account => ({
   id: 1,
   username: 'john',
   fullName: null,
+  telegramUsername: null,
+  phone: '+996509311322',
   isActive: true,
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -23,6 +26,7 @@ describe('TelegramCommandsService', () => {
     remove: jest.fn(),
   };
   const likesService = { check: jest.fn() };
+  const monitoringService = { getNonCommenters: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -31,17 +35,30 @@ describe('TelegramCommandsService', () => {
         TelegramCommandsService,
         { provide: AccountsService, useValue: accountsService },
         { provide: LikesService, useValue: likesService },
+        { provide: MonitoringService, useValue: monitoringService },
       ],
     }).compile();
     service = module.get(TelegramCommandsService);
   });
 
   describe('handleAdd', () => {
-    it('should_add_account_and_confirm', async () => {
+    it('should_add_account_with_phone_and_confirm', async () => {
       accountsService.create.mockResolvedValue(account({ username: 'jane' }));
-      const reply = await service.handleAdd('jane');
-      expect(accountsService.create).toHaveBeenCalledWith({ username: 'jane' });
+      const reply = await service.handleAdd('jane +996509311322');
+      expect(accountsService.create).toHaveBeenCalledWith({
+        username: 'jane',
+        phone: '+996509311322',
+      });
       expect(reply).toContain('@jane');
+    });
+
+    it('should_strip_spaces_from_phone', async () => {
+      accountsService.create.mockResolvedValue(account({ username: 'jane' }));
+      await service.handleAdd('jane +996 509 311 322');
+      expect(accountsService.create).toHaveBeenCalledWith({
+        username: 'jane',
+        phone: '+996509311322',
+      });
     });
 
     it('should_report_usage_when_empty', async () => {
@@ -50,15 +67,27 @@ describe('TelegramCommandsService', () => {
       expect(accountsService.create).not.toHaveBeenCalled();
     });
 
+    it('should_report_usage_when_phone_missing', async () => {
+      const reply = await service.handleAdd('jane');
+      expect(reply).toMatch(/\/add/);
+      expect(accountsService.create).not.toHaveBeenCalled();
+    });
+
     it('should_reject_invalid_username', async () => {
-      const reply = await service.handleAdd('bad name!!');
-      expect(reply).toMatch(/некоррект/i);
+      const reply = await service.handleAdd('b@dname +996509311322');
+      expect(reply).toMatch(/username/i);
+      expect(accountsService.create).not.toHaveBeenCalled();
+    });
+
+    it('should_reject_invalid_phone', async () => {
+      const reply = await service.handleAdd('jane 12345');
+      expect(reply).toMatch(/телефон/i);
       expect(accountsService.create).not.toHaveBeenCalled();
     });
 
     it('should_report_duplicate', async () => {
       accountsService.create.mockRejectedValue(new ConflictException('dup'));
-      const reply = await service.handleAdd('john');
+      const reply = await service.handleAdd('john +996509311322');
       expect(reply).toMatch(/уже/i);
     });
   });
@@ -143,6 +172,103 @@ describe('TelegramCommandsService', () => {
         'https://www.instagram.com/p/AAA/',
       );
       expect(reply).toMatch(/Instagram session expired/);
+    });
+  });
+
+  describe('handleAdd with telegram', () => {
+    it('should_pass_telegram_username_when_present', async () => {
+      accountsService.create.mockResolvedValue(account({ username: 'jane' }));
+      await service.handleAdd('jane +996509311322 @Jane_TG');
+      expect(accountsService.create).toHaveBeenCalledWith({
+        username: 'jane',
+        phone: '+996509311322',
+        telegramUsername: 'jane_tg',
+      });
+    });
+
+    it('should_add_without_telegram_when_absent', async () => {
+      accountsService.create.mockResolvedValue(account({ username: 'jane' }));
+      await service.handleAdd('jane +996509311322');
+      expect(accountsService.create).toHaveBeenCalledWith({
+        username: 'jane',
+        phone: '+996509311322',
+      });
+    });
+
+    it('should_reject_invalid_telegram_username', async () => {
+      const reply = await service.handleAdd('jane +996509311322 @bad');
+      expect(reply).toMatch(/telegram/i);
+      expect(accountsService.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('handleComments', () => {
+    it('should_reject_non_instagram_url', async () => {
+      const reply = await service.handleComments('https://example.com/x');
+      expect(reply).toMatch(/instagram/i);
+      expect(monitoringService.getNonCommenters).not.toHaveBeenCalled();
+    });
+
+    it('should_report_when_post_not_monitored', async () => {
+      monitoringService.getNonCommenters.mockResolvedValue({
+        postUrl: 'https://www.instagram.com/p/AAA/',
+        found: false,
+        snapshotEmpty: false,
+        everyoneCommented: false,
+        nonCommenters: [],
+      });
+      const reply = await service.handleComments(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(reply).toMatch(/не отслеживается/i);
+    });
+
+    it('should_report_empty_snapshot', async () => {
+      monitoringService.getNonCommenters.mockResolvedValue({
+        postUrl: 'https://www.instagram.com/p/AAA/',
+        found: true,
+        snapshotEmpty: true,
+        everyoneCommented: false,
+        nonCommenters: [],
+      });
+      const reply = await service.handleComments(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(reply).toMatch(/нет данных о комментариях/i);
+    });
+
+    it('should_tag_non_commenters_and_list_those_without_tg', async () => {
+      monitoringService.getNonCommenters.mockResolvedValue({
+        postUrl: 'https://www.instagram.com/p/AAA/',
+        found: true,
+        snapshotEmpty: false,
+        everyoneCommented: false,
+        nonCommenters: [
+          { username: 'jane', fullName: 'Jane', telegramUsername: 'jane_tg' },
+          { username: 'bob', fullName: 'Bob', telegramUsername: null },
+        ],
+      });
+      const reply = await service.handleComments(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(reply).toContain('@jane_tg');
+      expect(reply).toContain('Без Telegram');
+      expect(reply).toContain('Bob');
+      expect(reply).toMatch(/оставить комментарий/i);
+    });
+
+    it('should_say_everyone_commented', async () => {
+      monitoringService.getNonCommenters.mockResolvedValue({
+        postUrl: 'https://www.instagram.com/p/AAA/',
+        found: true,
+        snapshotEmpty: false,
+        everyoneCommented: true,
+        nonCommenters: [],
+      });
+      const reply = await service.handleComments(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(reply).toMatch(/все.*оставили комментарий/i);
     });
   });
 });
