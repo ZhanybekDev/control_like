@@ -1,8 +1,14 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AccountsService } from './accounts.service';
 import { Account } from './entities/account.entity';
+import { InstagramService } from '../instagram/instagram.service';
+import { SettingsService } from '../settings/settings.service';
 
 type MockRepository = {
   create: jest.Mock;
@@ -16,7 +22,11 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   id: 1,
   username: 'john',
   fullName: null,
+  telegramUsername: null,
+  phone: '+996509311322',
   isActive: true,
+  isSubscribed: null,
+  subscriptionCheckedAt: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
@@ -25,8 +35,11 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
 describe('AccountsService', () => {
   let service: AccountsService;
   let repository: MockRepository;
+  const instagram = { isFollowerOf: jest.fn() };
+  const settings = { get: jest.fn() };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
     repository = {
       create: jest.fn(),
       save: jest.fn(),
@@ -39,6 +52,8 @@ describe('AccountsService', () => {
       providers: [
         AccountsService,
         { provide: getRepositoryToken(Account), useValue: repository },
+        { provide: InstagramService, useValue: instagram },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
 
@@ -53,7 +68,10 @@ describe('AccountsService', () => {
         Promise.resolve(buildAccount(data)),
       );
 
-      const result = await service.create({ username: '  John.Doe  ' });
+      const result = await service.create({
+        username: '  John.Doe  ',
+        phone: '+996509311322',
+      });
 
       expect(repository.findOne).toHaveBeenCalledWith({
         where: { username: 'john.doe' },
@@ -61,17 +79,50 @@ describe('AccountsService', () => {
       expect(repository.create).toHaveBeenCalledWith({
         username: 'john.doe',
         fullName: null,
+        telegramUsername: null,
+        phone: '+996509311322',
         isActive: true,
       });
       expect(result.username).toBe('john.doe');
     });
 
+    it('should_persist_normalized_telegram_username', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+      await service.create({
+        username: 'jane',
+        phone: '+996509311322',
+        telegramUsername: 'jane_tg',
+      });
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ telegramUsername: 'jane_tg' }),
+      );
+    });
+
+    it('should_default_telegram_username_to_null', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+      await service.create({
+        username: 'jane',
+        phone: '+996509311322',
+      });
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ telegramUsername: null }),
+      );
+    });
+
     it('should_throw_conflict_when_username_already_exists', async () => {
       repository.findOne.mockResolvedValue(buildAccount({ username: 'john' }));
 
-      await expect(service.create({ username: 'John' })).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        service.create({ username: 'John', phone: '+996509311322' }),
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.save).not.toHaveBeenCalled();
     });
   });
@@ -110,6 +161,18 @@ describe('AccountsService', () => {
       expect(result.isActive).toBe(false);
     });
 
+    it('should_update_phone_when_provided', async () => {
+      const account = buildAccount({ phone: '+996509311322' });
+      repository.findOne.mockResolvedValueOnce(account);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.update(1, { phone: '+996700123456' });
+
+      expect(result.phone).toBe('+996700123456');
+    });
+
     it('should_throw_conflict_when_renaming_to_taken_username', async () => {
       const account = buildAccount({ username: 'john' });
       repository.findOne
@@ -131,6 +194,46 @@ describe('AccountsService', () => {
       await service.remove(1);
 
       expect(repository.remove).toHaveBeenCalledWith(account);
+    });
+  });
+
+  describe('refreshSubscription', () => {
+    it('should_persist_subscribed_status_from_instagram_check', async () => {
+      const account = buildAccount({ username: 'john', isSubscribed: null });
+      repository.findOne.mockResolvedValue(account);
+      settings.get.mockReturnValue('ssi.gp.kg');
+      instagram.isFollowerOf.mockResolvedValue(true);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.refreshSubscription(1);
+
+      expect(instagram.isFollowerOf).toHaveBeenCalledWith('ssi.gp.kg', 'john');
+      expect(result.isSubscribed).toBe(true);
+      expect(result.subscriptionCheckedAt).toBeInstanceOf(Date);
+    });
+
+    it('should_persist_not_subscribed_when_check_is_false', async () => {
+      repository.findOne.mockResolvedValue(buildAccount({ username: 'john' }));
+      settings.get.mockReturnValue('ssi.gp.kg');
+      instagram.isFollowerOf.mockResolvedValue(false);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.refreshSubscription(1);
+      expect(result.isSubscribed).toBe(false);
+    });
+
+    it('should_throw_when_target_not_configured', async () => {
+      repository.findOne.mockResolvedValue(buildAccount());
+      settings.get.mockReturnValue('');
+
+      await expect(service.refreshSubscription(1)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(instagram.isFollowerOf).not.toHaveBeenCalled();
     });
   });
 });

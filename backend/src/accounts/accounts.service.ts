@@ -2,18 +2,26 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { InstagramService } from '../instagram/instagram.service';
+import { SettingsService } from '../settings/settings.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { Account } from './entities/account.entity';
+
+// Settings key holding the Instagram account every login is expected to follow.
+const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
 
 @Injectable()
 export class AccountsService {
   constructor(
     @InjectRepository(Account)
     private readonly accountsRepository: Repository<Account>,
+    private readonly instagram: InstagramService,
+    private readonly settings: SettingsService,
   ) {}
 
   private normalizeUsername(username: string): string {
@@ -27,6 +35,8 @@ export class AccountsService {
     const account = this.accountsRepository.create({
       username,
       fullName: dto.fullName ?? null,
+      telegramUsername: dto.telegramUsername ?? null,
+      phone: dto.phone,
       isActive: dto.isActive ?? true,
     });
     return this.accountsRepository.save(account);
@@ -44,6 +54,12 @@ export class AccountsService {
     return account;
   }
 
+  findByUsername(username: string): Promise<Account | null> {
+    return this.accountsRepository.findOne({
+      where: { username: this.normalizeUsername(username) },
+    });
+  }
+
   async update(id: number, dto: UpdateAccountDto): Promise<Account> {
     const account = await this.findOne(id);
 
@@ -57,6 +73,12 @@ export class AccountsService {
     if (dto.fullName !== undefined) {
       account.fullName = dto.fullName;
     }
+    if (dto.telegramUsername !== undefined) {
+      account.telegramUsername = dto.telegramUsername;
+    }
+    if (dto.phone !== undefined) {
+      account.phone = dto.phone;
+    }
     if (dto.isActive !== undefined) {
       account.isActive = dto.isActive;
     }
@@ -69,10 +91,27 @@ export class AccountsService {
     await this.accountsRepository.remove(account);
   }
 
+  // Re-checks whether this one account follows the subscription target and
+  // persists the result. Point-wise (one Instagram request) so statuses can be
+  // refreshed card-by-card without a bulk sweep.
+  async refreshSubscription(id: number): Promise<Account> {
+    const account = await this.findOne(id);
+    const target = this.settings.get(SUBSCRIPTION_TARGET_KEY)?.trim();
+    if (!target) {
+      throw new ServiceUnavailableException(
+        'Целевой аккаунт для проверки подписки не настроен',
+      );
+    }
+    account.isSubscribed = await this.instagram.isFollowerOf(
+      target,
+      account.username,
+    );
+    account.subscriptionCheckedAt = new Date();
+    return this.accountsRepository.save(account);
+  }
+
   private async assertUsernameIsFree(username: string): Promise<void> {
-    const existing = await this.accountsRepository.findOne({
-      where: { username },
-    });
+    const existing = await this.findByUsername(username);
     if (existing) {
       throw new ConflictException(`Account "${username}" already exists`);
     }
