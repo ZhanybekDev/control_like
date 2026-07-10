@@ -1,8 +1,25 @@
 import { useState } from 'react'
-import { Check, X } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
-import { Button, Input } from '@/shared/ui'
+import { Check, TriangleAlert, X } from 'lucide-react'
+import { ApiError } from '@/shared/api'
+import { Button, Input, Label } from '@/shared/ui'
+import {
+  formatKgPhoneInput,
+  isValidKgPhone,
+  normalizeKgPhone,
+  isValidTelegramUsername,
+  normalizeTelegramUsername,
+} from '@/shared/lib'
 import { useUpdateAccount, type Account } from '@/entities/account'
+
+// Maps the update endpoint's status codes to localized copy.
+function updateErrorMessage(error: Error | null): string | null {
+  if (!error) return null
+  if (error instanceof ApiError) {
+    if (error.status === 409) return 'Аккаунт с таким username уже существует.'
+    if (error.status === 404) return 'Аккаунт не найден — возможно, его удалили.'
+  }
+  return error.message
+}
 
 export function EditAccountRow({
   account,
@@ -11,30 +28,118 @@ export function EditAccountRow({
   account: Account
   onDone: () => void
 }) {
-  const { t } = useTranslation()
   const update = useUpdateAccount()
   const [username, setUsername] = useState(account.username)
   const [fullName, setFullName] = useState(account.fullName ?? '')
+  const [telegram, setTelegram] = useState(account.telegramUsername ?? '')
+  const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
 
-  async function save() {
-    await update.mutateAsync(
-      { id: account.id, payload: { username: username.trim(), fullName: fullName.trim() || undefined } },
+  const usernameValid = username.trim().length > 0
+  const phoneValid = isValidKgPhone(phone)
+  const telegramValid =
+    telegram.trim().length === 0 || isValidTelegramUsername(telegram)
+  const canSave = usernameValid && phoneValid && telegramValid
+
+  function save() {
+    if (!canSave) return
+    update.mutate(
+      {
+        id: account.id,
+        payload: {
+          username: username.trim(),
+          fullName: fullName.trim() || undefined,
+          telegramUsername: telegram.trim()
+            ? normalizeTelegramUsername(telegram)
+            : undefined,
+          phone: normalizeKgPhone(phone),
+        },
+      },
       { onSuccess: onDone },
     )
   }
 
+  const errorMessage = updateErrorMessage(update.error)
+
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <Input value={username} onChange={(e) => setUsername(e.target.value)} className="sm:max-w-48" />
-      <Input value={fullName} onChange={(e) => setFullName(e.target.value)} className="sm:max-w-48" />
-      <div className="flex gap-2 sm:ml-auto">
-        <Button size="sm" onClick={save} disabled={update.isPending || !username.trim()}>
+    <div className="flex flex-col gap-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={`username-${account.id}`}>Username</Label>
+        <Input
+          id={`username-${account.id}`}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="username (без @)"
+          aria-label="Username"
+          aria-invalid={!usernameValid}
+        />
+        {!usernameValid ? (
+          <p className="text-sm text-destructive">Username не может быть пустым.</p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`fullName-${account.id}`}>Имя</Label>
+        <Input
+          id={`fullName-${account.id}`}
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          placeholder="Имя"
+          aria-label="Имя"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`telegram-${account.id}`}>Telegram</Label>
+        <Input
+          id={`telegram-${account.id}`}
+          value={telegram}
+          onChange={(e) => setTelegram(e.target.value)}
+          placeholder="@username"
+          aria-label="Telegram"
+          aria-invalid={telegram.trim().length > 0 && !telegramValid}
+        />
+        {telegram.trim().length > 0 && !telegramValid ? (
+          <p className="text-sm text-destructive">
+            Логин: латинские буквы, цифры, «_», 5–32 символа.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`phone-${account.id}`}>Телефон</Label>
+        <Input
+          id={`phone-${account.id}`}
+          value={phone}
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          onChange={(e) => setPhone(formatKgPhoneInput(e.target.value))}
+          placeholder="+996 XXX XXX XXX"
+          aria-label="Телефон"
+          aria-invalid={!phoneValid}
+        />
+        {!phoneValid ? (
+          <p className="text-sm text-destructive">
+            Введи номер в формате +996 XXX XXX XXX.
+          </p>
+        ) : null}
+      </div>
+
+      {errorMessage ? (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {errorMessage}
+        </div>
+      ) : null}
+
+      <div className="flex gap-2 pt-1">
+        <Button size="sm" onClick={save} disabled={update.isPending || !canSave}>
           <Check />
-          {t('common.save')}
+          {update.isPending ? 'Сохраняю…' : 'Сохранить'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone}>
           <X />
-          {t('common.cancel')}
+          Отмена
         </Button>
       </div>
     </div>

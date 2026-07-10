@@ -7,6 +7,14 @@ export function AccountIdentity({ account }: { account: Account }) {
       {account.fullName ? (
         <span className="text-sm text-muted-foreground">{account.fullName}</span>
       ) : null}
+      {account.telegramUsername ? (
+        <span className="text-sm text-muted-foreground">
+          TG @{account.telegramUsername}
+        </span>
+      ) : null}
+      <span className="text-sm text-muted-foreground tabular-nums">
+        {account.phone}
+      </span>
     </div>
   )
 }

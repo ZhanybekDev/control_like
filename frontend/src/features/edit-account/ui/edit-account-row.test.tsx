@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { screen } from '@testing-library/react'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import type { Account } from '@/entities/account'
+import { EditAccountRow } from './edit-account-row'
+
+const account: Account = {
+  id: 7,
+  username: 'john.doe',
+  fullName: 'Иван Иванов',
+  telegramUsername: null,
+  phone: '+996509311322',
+  isActive: true,
+  isSubscribed: null,
+  subscriptionCheckedAt: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('EditAccountRow', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('prefills the phone in the +996 XXX XXX XXX display format', () => {
+    vi.stubGlobal('fetch', vi.fn())
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />)
+
+    expect(screen.getByLabelText('Телефон')).toHaveValue('+996 509 311 322')
+  })
+
+  it('saves the normalized payload and calls onDone', async () => {
+    const fetchMock = vi.fn<
+      (url: string, options?: RequestInit) => Promise<Response>
+    >(async () => jsonResponse({ ...account, fullName: 'Пётр Петров' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onDone = vi.fn()
+
+    renderWithProviders(<EditAccountRow account={account} onDone={onDone} />)
+    const user = userEvent.setup()
+
+    const name = screen.getByLabelText('Имя')
+    await user.clear(name)
+    await user.type(name, 'Пётр Петров')
+    await user.click(screen.getByRole('button', { name: /сохранить/i }))
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, options] = fetchMock.mock.calls[0]
+    expect(String(url)).toMatch(/\/accounts\/7$/)
+    expect(options?.method).toBe('PATCH')
+    expect(JSON.parse(options?.body as string)).toMatchObject({
+      username: 'john.doe',
+      fullName: 'Пётр Петров',
+      phone: '+996509311322',
+    })
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('disables save and shows an error when the phone is invalid', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />)
+    const user = userEvent.setup()
+
+    const phone = screen.getByLabelText('Телефон')
+    await user.clear(phone)
+    await user.type(phone, '123')
+
+    expect(screen.getByRole('button', { name: /сохранить/i })).toBeDisabled()
+    expect(
+      screen.getByText(/\+996 XXX XXX XXX/i),
+    ).toBeInTheDocument()
+  })
+
+  it('surfaces a duplicate-username conflict from the server', async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ message: 'conflict' }, 409),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />)
+    const user = userEvent.setup()
+
+    const username = screen.getByLabelText('Username')
+    await user.clear(username)
+    await user.type(username, 'taken.name')
+    await user.click(screen.getByRole('button', { name: /сохранить/i }))
+
+    expect(
+      await screen.findByText(/username уже существует/i),
+    ).toBeInTheDocument()
+  })
+})
