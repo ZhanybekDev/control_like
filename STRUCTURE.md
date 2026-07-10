@@ -45,7 +45,7 @@ control_like/
 │   │   │   └── users.module.ts
 │   │   ├── accounts/          # CRUD инстаграм-логинов
 │   │   │   ├── dto/           # create/update DTO (class-validator + @Transform)
-│   │   │   ├── entities/      # account.entity.ts (username unique, fullName, telegramUsername (для тега в TG-группе), phone +996 NOT NULL, isSubscribed/subscriptionCheckedAt — подписка на @ssi.gp.kg)
+│   │   │   ├── entities/      # account.entity.ts (username unique, fullName, telegramUsername (тег в TG-группе), telegramChatId (ЛС-рассылка, ставится на /start), phone +996 NOT NULL, isSubscribed/subscriptionCheckedAt — подписка на @ssi.gp.kg)
 │   │   │   ├── accounts.controller.ts   # /api/accounts (+ POST /:id/subscription/refresh)
 │   │   │   ├── accounts.service.ts   # CRUD + refreshSubscription (точечная проверка подписки через InstagramService.isFollowerOf)
 │   │   │   ├── accounts.service.spec.ts # unit (mock repo)
@@ -87,8 +87,8 @@ control_like/
 │   │   │   ├── submissions.controller.ts # POST request-code|verify (@Public, @Throttle 5|10/мин), list/approve/reject/delete под auth
 │   │   │   └── submissions.module.ts     # imports InstagramModule + AccountsModule
 │   │   ├── telegram/         # Telegram-бот (grammY, long-polling)
-│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы уровня команд (личка+ALLOWED_IDS для управления, ALLOWED_GROUP_IDS для /comments), роутинг
-│   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments (reuse Accounts/Likes/Monitoring)
+│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start открыт для регистрации сотрудников, runNotify (рассылка /notify в ЛС)
+│   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments + handleStart (регистрация)/buildPostNotification (/notify) (reuse Accounts/Likes/Monitoring)
 │   │   │   ├── telegram.formatter.ts         # форматирование ответов (список аккаунтов, результат лайков, не оставившие комментарий)
 │   │   │   └── telegram.module.ts            # imports Accounts/Likes/Monitoring
 │   │   ├── whatsapp/         # WhatsApp-шлюз (Baileys, неофициальный WhatsApp Web) для рассылки напоминаний
@@ -101,7 +101,7 @@ control_like/
 │   │   ├── common/           # shared константы: instagram regex (username + post URL), phone regex (+996 KG), telegram.constants (username regex 5–32 + normalizeTelegramUsername)
 │   │   ├── config/
 │   │   │   └── typeorm.config.ts  # DataSource + опции (для Nest и CLI миграций)
-│   │   ├── migrations/        # TypeORM миграции (CreateAccount, CreateUser+seed admin, AddAccountPhone, SeedInstagramSettings, CreateMonitoredPost, AddMonitoredPostCommentCount, CreateAccountSubmission, AddSubmissionVerification, RenameSubmissionCodeColumn, CreateMonitoredPostSnapshot, AddMonitoredPostComments, AddAccountSubscription+seed subscription.target_username, AddAccountTelegramUsername)
+│   │   ├── migrations/        # TypeORM миграции (CreateAccount, CreateUser+seed admin, AddAccountPhone, SeedInstagramSettings, CreateMonitoredPost, AddMonitoredPostCommentCount, CreateAccountSubmission, AddSubmissionVerification, RenameSubmissionCodeColumn, CreateMonitoredPostSnapshot, AddMonitoredPostComments, AddAccountSubscription+seed subscription.target_username, AddAccountTelegramUsername, AddAccountTelegramChatId)
 │   │   ├── app.module.ts      # ConfigModule + TypeOrm + Throttler + Users/Auth/Accounts/Submissions/Telegram/Whatsapp/... + APP_GUARD(JwtAuthGuard, ThrottlerGuard)
 │   │   ├── app.controller.ts  # GET /api (под auth), GET /api/health (@Public — для liveness-проб)
 │   │   ├── app.service.ts
