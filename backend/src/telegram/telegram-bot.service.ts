@@ -20,6 +20,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramBotService.name);
   private bot?: Bot;
   private allowedUsers = new Set<number>();
+  private allowedUsernames = new Set<string>();
   private allowedGroups = new Set<number>();
 
   constructor(
@@ -39,12 +40,15 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     this.allowedUsers = this.parseIds(
       this.config.get<string>('TELEGRAM_ALLOWED_IDS'),
     );
+    this.allowedUsernames = this.parseUsernames(
+      this.config.get<string>('TELEGRAM_ALLOWED_USERNAMES'),
+    );
     this.allowedGroups = this.parseIds(
       this.config.get<string>('TELEGRAM_ALLOWED_GROUP_IDS'),
     );
-    if (this.allowedUsers.size === 0) {
+    if (this.allowedUsers.size === 0 && this.allowedUsernames.size === 0) {
       this.logger.warn(
-        'TELEGRAM_ALLOWED_IDS is empty — management commands will reject every user.',
+        'TELEGRAM_ALLOWED_IDS and TELEGRAM_ALLOWED_USERNAMES are empty — management commands will reject every user.',
       );
     }
     if (this.allowedGroups.size === 0) {
@@ -79,12 +83,23 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     return new Set(ids);
   }
 
+  private parseUsernames(raw: string | undefined): Set<string> {
+    const names = (raw ?? '')
+      .split(',')
+      .map((part) => part.trim().replace(/^@+/, '').toLowerCase())
+      .filter((part) => part.length > 0);
+    return new Set(names);
+  }
+
+  // Admin access: numeric id (TELEGRAM_ALLOWED_IDS) OR @username
+  // (TELEGRAM_ALLOWED_USERNAMES), only in a private chat.
   private isPrivateWhitelisted(ctx: Context): boolean {
-    return (
-      ctx.chat?.type === 'private' &&
-      ctx.from?.id !== undefined &&
-      this.allowedUsers.has(ctx.from.id)
-    );
+    if (ctx.chat?.type !== 'private') return false;
+    const from = ctx.from;
+    if (!from) return false;
+    if (this.allowedUsers.has(from.id)) return true;
+    const username = from.username?.toLowerCase();
+    return username !== undefined && this.allowedUsernames.has(username);
   }
 
   private isAllowedGroup(ctx: Context): boolean {
