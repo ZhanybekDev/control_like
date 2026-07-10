@@ -74,10 +74,10 @@ control_like/
 │   │   │   ├── dto/add-post.dto.ts      # postUrl (IG url regex)
 │   │   │   ├── entities/monitored-post.entity.ts  # shortcode unique, thumbnail bytea, likers jsonb, comments jsonb (снимок комментов наших аккаунтов), totalLikes/commentCount int
 │   │   │   ├── entities/monitored-post-snapshot.entity.ts  # история лайков: monitoredPostId FK CASCADE, totalLikes/commentCount, capturedAt
-│   │   │   ├── monitoring.service.ts    # create/refresh/list/detail/remove/thumbnail/history/remind + getNonCommenters (не оставившие коммент из снимка, для Telegram /comments)
+│   │   │   ├── monitoring.service.ts    # create/refresh/list/detail/remove/thumbnail/history/remind (напоминание в Telegram-ЛС зарегистрированным) + getNonCommenters (для /comments)
 │   │   │   ├── monitoring.service.spec.ts
-│   │   │   ├── monitoring.controller.ts # /api/monitoring (+ /:id/thumbnail binary, /:id/history таймлайн, /:id/remind рассылка)
-│   │   │   └── monitoring.module.ts     # imports WhatsappModule; exports MonitoringService (для TelegramModule)
+│   │   │   ├── monitoring.controller.ts # /api/monitoring (+ /:id/thumbnail binary, /:id/history таймлайн, /:id/remind Telegram-рассылка)
+│   │   │   └── monitoring.module.ts     # imports TelegramSenderModule (для remind) + exports MonitoringService (для TelegramModule)
 │   │   ├── submissions/      # публичная саморегистрация + верификация по коду в IG-био + модерация
 │   │   │   ├── dto/create-submission.dto.ts       # fullName/whatsapp(+996)/department/position/instagramUsername
 │   │   │   ├── dto/verify-submission.dto.ts       # только instagramUsername (код — в био, не вводится)
@@ -90,6 +90,10 @@ control_like/
 │   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start открыт для регистрации сотрудников, runNotify (рассылка /notify в ЛС)
 │   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments + handleStart (регистрация)/buildPostNotification (/notify) (reuse Accounts/Likes/Monitoring)
 │   │   │   ├── telegram.formatter.ts         # форматирование ответов (список аккаунтов, результат лайков, не оставившие комментарий)
+│   │   │   ├── telegram-reminder.util.ts     # buildTelegramReminder (текст напоминания о посте, общий для /notify и веб-кнопки)
+│   │   │   ├── telegram-sender.ts            # интерфейс TelegramSender + токен TELEGRAM_SENDER (для DI без цикла)
+│   │   │   ├── telegram-sender.service.ts    # отправка ЛС через grammY Api (без поллинга); used by MonitoringService.remind
+│   │   │   ├── telegram-sender.module.ts     # bind TELEGRAM_SENDER, exports (imported by MonitoringModule)
 │   │   │   └── telegram.module.ts            # imports Accounts/Likes/Monitoring
 │   │   ├── whatsapp/         # WhatsApp-шлюз (Baileys, неофициальный WhatsApp Web) для рассылки напоминаний
 │   │   │   ├── whatsapp.gateway.ts      # интерфейс WhatsappGateway + токен WHATSAPP_GATEWAY (без импорта baileys — для DI/тестов)

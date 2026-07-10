@@ -27,6 +27,14 @@
 - **Гейты зелёные:** backend lint+build+**136 тестов** (accounts linkTelegramChatByUsername 2, telegram-commands completeRegistration 2 + buildPostNotification 2). **Запущено вживую** (2026-07-10): токен в `backend/.env` (бот **@ssi_gp_kg_bot**), `TELEGRAM_ALLOWED_USERNAMES=zhaany`, бот поллит через `node dist/main` (nohup, отвязан от сессии). Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_IDS`, `TELEGRAM_ALLOWED_USERNAMES`, `TELEGRAM_ALLOWED_GROUP_IDS`. Осталось: поймать id админа из лога + id группы для `/comments`.
 - **⚠️ Деплой на этой машине:** `pkill -f "...ССИ/control_like/backend/dist/main"` НЕ убивает процесс (кириллица `ССИ` в пути ломает матч) → EADDRINUSE на рестарте. Убивать по явному PID (`lsof -iTCP:3000 -sTCP:LISTEN` → `kill -9 <pid>`).
 
+### Кнопка «Отправить напоминание» переведена с WhatsApp на Telegram (2026-07-10)
+
+По просьбе пользователя («по вацапу отказываемся») веб-кнопка «Отправить напоминание» под постом (`POST /monitoring/:id/remind`) теперь шлёт **Telegram-ЛС** зарегистрированным активным аккаунтам (у кого есть `telegramChatId`), не WhatsApp. Ссылка на пост в тексте; отбор получателей от лайков не зависит (как /notify).
+- **Новый seam:** `telegram-sender.ts` (интерфейс `TelegramSender` + токен `TELEGRAM_SENDER`), `TelegramSenderService` (grammY `Api`, БЕЗ поллинга — только исходящие, поэтому не конфликтует с поллящим ботом и **нет цикла** MonitoringModule↔TelegramModule), `TelegramSenderModule` (лист-модуль, импортится MonitoringModule). Текст — `telegram-reminder.util.buildTelegramReminder` (общий с `/notify`; вынесен из telegram-commands).
+- `MonitoringService.remind`: инжектит `TELEGRAM_SENDER` вместо `WHATSAPP_GATEWAY`; 503 если нет токена; получатели = активные с `telegramChatId`; возвращает `{recipients: sent}` (реально отправленных). Фронт-карточка: confirm «…в Telegram всем, кто зарегистрирован в боте?», успех «Отправлено: N».
+- **WhatsApp-модуль остался в кодовой базе, но `remind` его больше не использует** (при старте всё ещё логирует `WhatsApp session logged out` — безвредно). Можно удалить целиком (whatsapp/, baileys, env, app.module) — TODO, если понадобится чистка.
+- Гейты зелёные: backend **137 тестов** (remind переписан на sender-мок), frontend **38** (карточка — «Отправлено»). Живьём: 40 аккаунтов, зарегистрирован **1** (zhkanybekuulu / @zhanysh_dev) — кнопка/notify пока уйдут ему одному.
+
 ---
 
 ## Статус подписки аккаунтов на @ssi.gp.kg — точечная проверка (2026-07-09)
