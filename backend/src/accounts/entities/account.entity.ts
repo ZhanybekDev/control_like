@@ -23,6 +23,12 @@ export class Account {
   @Column({ type: 'varchar', nullable: true })
   telegramUsername: string | null;
 
+  // Numeric Telegram chat id, captured when the user presses /start in the
+  // bot's DM. Required to send a direct message (a bot can't DM by @username).
+  // null = the user hasn't started the bot yet. Stored as string (bigint).
+  @Column({ type: 'bigint', nullable: true })
+  telegramChatId: string | null;
+
   // Contact phone in Kyrgyzstan format (+996XXXXXXXXX). Required.
   @Column()
   phone: string;

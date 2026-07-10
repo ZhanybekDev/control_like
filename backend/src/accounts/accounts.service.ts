@@ -11,6 +11,7 @@ import { SettingsService } from '../settings/settings.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { Account } from './entities/account.entity';
+import { normalizeTelegramUsername } from '../common/telegram.constants';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
@@ -58,6 +59,27 @@ export class AccountsService {
     return this.accountsRepository.findOne({
       where: { username: this.normalizeUsername(username) },
     });
+  }
+
+  // Binds a Telegram chat id to the account whose telegramUsername matches the
+  // given handle (set when the user presses /start in the bot). Returns the
+  // updated account, or null when no account carries that Telegram username.
+  async linkTelegramChat(
+    telegramUsername: string,
+    chatId: string,
+  ): Promise<Account | null> {
+    const normalized = normalizeTelegramUsername(telegramUsername);
+    if (!normalized) {
+      return null;
+    }
+    const account = await this.accountsRepository.findOne({
+      where: { telegramUsername: normalized },
+    });
+    if (!account) {
+      return null;
+    }
+    account.telegramChatId = chatId;
+    return this.accountsRepository.save(account);
   }
 
   async update(id: number, dto: UpdateAccountDto): Promise<Account> {
