@@ -12,6 +12,8 @@ import { TelegramCommandsService } from './telegram-commands.service';
 export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramBotService.name);
   private bot?: Bot;
+  private allowedUsers = new Set<number>();
+  private allowedGroups = new Set<number>();
 
   constructor(
     private readonly config: ConfigService,
@@ -27,17 +29,24 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const allowed = this.parseAllowedIds(
+    this.allowedUsers = this.parseIds(
       this.config.get<string>('TELEGRAM_ALLOWED_IDS'),
     );
-    if (allowed.size === 0) {
+    this.allowedGroups = this.parseIds(
+      this.config.get<string>('TELEGRAM_ALLOWED_GROUP_IDS'),
+    );
+    if (this.allowedUsers.size === 0) {
       this.logger.warn(
-        'TELEGRAM_ALLOWED_IDS is empty — the bot will reject every user.',
+        'TELEGRAM_ALLOWED_IDS is empty — management commands will reject every user.',
+      );
+    }
+    if (this.allowedGroups.size === 0) {
+      this.logger.warn(
+        'TELEGRAM_ALLOWED_GROUP_IDS is empty — /comments will be rejected in every group.',
       );
     }
 
     const bot = new Bot(token);
-    this.registerAuth(bot, allowed);
     this.registerCommands(bot);
     bot.catch((err) => this.logger.error('grammY error', err));
 
@@ -53,7 +62,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private parseAllowedIds(raw: string | undefined): Set<number> {
+  private parseIds(raw: string | undefined): Set<number> {
     const ids = (raw ?? '')
       .split(',')
       .map((part) => part.trim())
@@ -63,35 +72,71 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     return new Set(ids);
   }
 
-  private registerAuth(bot: Bot, allowed: Set<number>): void {
-    bot.use(async (ctx: Context, next) => {
-      const userId = ctx.from?.id;
-      if (userId === undefined || !allowed.has(userId)) {
-        this.logger.warn(`Rejected update from user ${String(userId)}`);
-        if (ctx.chat) {
-          await ctx.reply('⛔ Нет доступа.');
-        }
-        return;
-      }
-      await next();
-    });
+  private isPrivateWhitelisted(ctx: Context): boolean {
+    return (
+      ctx.chat?.type === 'private' &&
+      ctx.from?.id !== undefined &&
+      this.allowedUsers.has(ctx.from.id)
+    );
+  }
+
+  private isAllowedGroup(ctx: Context): boolean {
+    const type = ctx.chat?.type;
+    return (
+      (type === 'group' || type === 'supergroup') &&
+      ctx.chat?.id !== undefined &&
+      this.allowedGroups.has(ctx.chat.id)
+    );
+  }
+
+  // Management commands: private chat + whitelisted user only.
+  private async guardManagement(ctx: Context): Promise<boolean> {
+    if (this.isPrivateWhitelisted(ctx)) return true;
+    this.logger.warn(
+      `Rejected management command from user ${String(ctx.from?.id)} in chat ${String(ctx.chat?.id)}`,
+    );
+    if (ctx.chat?.type === 'private') {
+      await ctx.reply('⛔ Нет доступа.');
+    } else {
+      await ctx.reply('Эта команда доступна только в личных сообщениях бота.');
+    }
+    return false;
+  }
+
+  // /comments: whitelisted group (any member) or whitelisted user in private.
+  private async guardComments(ctx: Context): Promise<boolean> {
+    if (this.isAllowedGroup(ctx) || this.isPrivateWhitelisted(ctx)) return true;
+    this.logger.warn(
+      `Rejected /comments from user ${String(ctx.from?.id)} in chat ${String(ctx.chat?.id)}`,
+    );
+    await ctx.reply('⛔ Нет доступа.');
+    return false;
   }
 
   private registerCommands(bot: Bot): void {
-    bot.command(['start', 'help'], (ctx) =>
-      ctx.reply(this.commands.helpText()),
-    );
-    bot.command('add', async (ctx) =>
-      ctx.reply(await this.commands.handleAdd(ctx.match)),
-    );
-    bot.command('list', async (ctx) =>
-      ctx.reply(await this.commands.handleList()),
-    );
-    bot.command('remove', async (ctx) =>
-      ctx.reply(await this.commands.handleRemove(ctx.match)),
-    );
-    bot.command('check', async (ctx) =>
-      ctx.reply(await this.commands.handleCheck(ctx.match)),
-    );
+    bot.command(['start', 'help'], async (ctx) => {
+      if (!(await this.guardManagement(ctx))) return;
+      await ctx.reply(this.commands.helpText());
+    });
+    bot.command('add', async (ctx) => {
+      if (!(await this.guardManagement(ctx))) return;
+      await ctx.reply(await this.commands.handleAdd(ctx.match));
+    });
+    bot.command('list', async (ctx) => {
+      if (!(await this.guardManagement(ctx))) return;
+      await ctx.reply(await this.commands.handleList());
+    });
+    bot.command('remove', async (ctx) => {
+      if (!(await this.guardManagement(ctx))) return;
+      await ctx.reply(await this.commands.handleRemove(ctx.match));
+    });
+    bot.command('check', async (ctx) => {
+      if (!(await this.guardManagement(ctx))) return;
+      await ctx.reply(await this.commands.handleCheck(ctx.match));
+    });
+    bot.command('comments', async (ctx) => {
+      if (!(await this.guardComments(ctx))) return;
+      await ctx.reply(await this.commands.handleComments(ctx.match));
+    });
   }
 }
