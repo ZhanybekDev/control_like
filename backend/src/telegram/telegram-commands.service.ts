@@ -162,21 +162,26 @@ export class TelegramCommandsService {
     }
   }
 
-  // Регистрирует сотрудника при нажатии /start в личке: связывает его
-  // Telegram chat id с аккаунтом по совпадению @username. Возвращает ответ боту.
-  async handleStart(
-    username: string | undefined,
+  // Текст-приглашение на /start: просим поделиться номером (кнопка добавляется
+  // на уровне бота). По номеру находим аккаунт — надёжнее, чем по @username.
+  startPromptText(): string {
+    return 'Здравствуйте! Чтобы получать напоминания о постах, поделитесь своим номером телефона — нажмите кнопку ниже 👇';
+  }
+
+  // Обрабатывает присланный контакт: связывает Telegram chat id (и @username
+  // для тега в группе) с аккаунтом по совпадению номера телефона.
+  async handleContact(
+    phone: string,
     chatId: number,
+    telegramUsername?: string,
   ): Promise<string> {
-    if (!username) {
-      return 'У вас не задан публичный @username в Telegram. Задайте его в настройках Telegram и снова нажмите /start.';
-    }
-    const account = await this.accounts.linkTelegramChat(
-      username,
+    const account = await this.accounts.linkTelegramChatByPhone(
+      phone,
       String(chatId),
+      telegramUsername,
     );
     if (!account) {
-      return `Здравствуйте! Вас пока нет в списке. Попросите администратора указать ваш Telegram-ник @${username}.`;
+      return 'Ваш номер не найден в списке. Обратитесь к администратору, чтобы вас добавили.';
     }
     return '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.';
   }

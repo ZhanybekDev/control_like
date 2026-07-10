@@ -25,7 +25,7 @@ describe('TelegramCommandsService', () => {
     create: jest.fn(),
     findAll: jest.fn(),
     remove: jest.fn(),
-    linkTelegramChat: jest.fn(),
+    linkTelegramChatByPhone: jest.fn(),
   };
   const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
@@ -274,30 +274,24 @@ describe('TelegramCommandsService', () => {
     });
   });
 
-  describe('handleStart', () => {
-    it('should_prompt_when_no_public_username', async () => {
-      const reply = await service.handleStart(undefined, 42);
-      expect(reply).toMatch(/@username/i);
-      expect(accountsService.linkTelegramChat).not.toHaveBeenCalled();
-    });
-
-    it('should_confirm_when_account_matched', async () => {
-      accountsService.linkTelegramChat.mockResolvedValue(
+  describe('handleContact', () => {
+    it('should_confirm_when_phone_matches_an_account', async () => {
+      accountsService.linkTelegramChatByPhone.mockResolvedValue(
         account({ username: 'jane', telegramChatId: '42' }),
       );
-      const reply = await service.handleStart('jane_tg', 42);
-      expect(accountsService.linkTelegramChat).toHaveBeenCalledWith(
-        'jane_tg',
+      const reply = await service.handleContact('996509311322', 42, 'jane_tg');
+      expect(accountsService.linkTelegramChatByPhone).toHaveBeenCalledWith(
+        '996509311322',
         '42',
+        'jane_tg',
       );
       expect(reply).toMatch(/готово/i);
     });
 
-    it('should_report_when_username_not_in_list', async () => {
-      accountsService.linkTelegramChat.mockResolvedValue(null);
-      const reply = await service.handleStart('ghost', 42);
-      expect(reply).toMatch(/нет в списке/i);
-      expect(reply).toContain('@ghost');
+    it('should_report_when_phone_not_found', async () => {
+      accountsService.linkTelegramChatByPhone.mockResolvedValue(null);
+      const reply = await service.handleContact('996000000000', 42, undefined);
+      expect(reply).toMatch(/не найден/i);
     });
   });
 

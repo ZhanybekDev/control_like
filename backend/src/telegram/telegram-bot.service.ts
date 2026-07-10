@@ -5,7 +5,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Bot, type Context } from 'grammy';
+import { Bot, type Context, Keyboard } from 'grammy';
 import { TelegramCommandsService } from './telegram-commands.service';
 
 // Пауза между отправками рассылки — держим ниже лимита Telegram (~30 msg/s
@@ -184,17 +184,47 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   }
 
   private registerCommands(bot: Bot): void {
-    // /start открыт для всех в личке: сотрудники регистрируются (бот
-    // запоминает их chat id для рассылки), админам показываем список команд.
+    // /start открыт для всех в личке: сотрудники регистрируются, поделившись
+    // номером (бот запоминает их chat id для рассылки), админам — список команд.
     bot.command('start', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
+      const from = ctx.from;
+      this.logger.log(
+        `/start from id=${String(from?.id)} username=@${from?.username ?? '-'}`,
+      );
       if (this.isPrivateWhitelisted(ctx)) {
         await ctx.reply(this.commands.helpText());
         return;
       }
+      const keyboard = new Keyboard()
+        .requestContact('📱 Поделиться номером')
+        .resized()
+        .oneTime();
+      await ctx.reply(this.commands.startPromptText(), {
+        reply_markup: keyboard,
+      });
+    });
+    // Приём контакта после нажатия кнопки — регистрация по номеру телефона.
+    bot.on('message:contact', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
-      if (!from) return;
-      await ctx.reply(await this.commands.handleStart(from.username, from.id));
+      const contact = ctx.message.contact;
+      // request_contact шлёт собственный номер отправителя; чужой отклоняем.
+      if (!from || contact.user_id !== from.id) {
+        await ctx.reply(
+          'Пожалуйста, поделитесь своим собственным номером через кнопку.',
+        );
+        return;
+      }
+      this.logger.log(
+        `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number}`,
+      );
+      const reply = await this.commands.handleContact(
+        contact.phone_number,
+        from.id,
+        from.username,
+      );
+      await ctx.reply(reply, { reply_markup: { remove_keyboard: true } });
     });
     bot.command('help', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
