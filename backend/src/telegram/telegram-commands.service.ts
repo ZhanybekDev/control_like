@@ -26,10 +26,34 @@ const HELP = [
   '/remove <username> — удалить логин',
   '/check <ссылка> — проверить, кто из списка лайкнул пост',
   '/comments <ссылка> — отметить тех, кто не оставил комментарий (для группы)',
+  '/notify <ссылка> — разослать напоминание о посте в личку (кто нажал /start)',
 ].join('\n');
 
 const ADD_USAGE =
   'Использование: /add <username> <phone> [@tg_username]\nНапример: /add john.doe +996509311322 @john_tg';
+
+export interface NotificationRecipient {
+  chatId: string;
+  // Instagram username — for the admin summary / logging.
+  username: string;
+  text: string;
+}
+
+export interface PostNotification {
+  // Ошибка ввода (пустая/некорректная ссылка). Если задана — рассылки нет.
+  error?: string;
+  recipients: NotificationRecipient[];
+  // Ярлыки активных аккаунтов, которым нельзя написать (не нажали /start).
+  notRegistered: string[];
+}
+
+function buildTelegramReminder(
+  postUrl: string,
+  fullName: string | null,
+): string {
+  const greeting = fullName ? `Здравствуйте, ${fullName}!\n` : '';
+  return `${greeting}🔔 Напоминание: загляните под пост и поддержите его 👍\n${postUrl}`;
+}
 
 @Injectable()
 export class TelegramCommandsService {
@@ -136,5 +160,61 @@ export class TelegramCommandsService {
         error instanceof Error ? error.message : 'неизвестная ошибка';
       return `⚠️ Не удалось проверить: ${message}`;
     }
+  }
+
+  // Регистрирует сотрудника при нажатии /start в личке: связывает его
+  // Telegram chat id с аккаунтом по совпадению @username. Возвращает ответ боту.
+  async handleStart(
+    username: string | undefined,
+    chatId: number,
+  ): Promise<string> {
+    if (!username) {
+      return 'У вас не задан публичный @username в Telegram. Задайте его в настройках Telegram и снова нажмите /start.';
+    }
+    const account = await this.accounts.linkTelegramChat(
+      username,
+      String(chatId),
+    );
+    if (!account) {
+      return `Здравствуйте! Вас пока нет в списке. Попросите администратора указать ваш Telegram-ник @${username}.`;
+    }
+    return '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.';
+  }
+
+  // Готовит рассылку напоминания о посте: список получателей (активные аккаунты,
+  // нажавшие /start) с персональным текстом + те, кому нельзя написать.
+  async buildPostNotification(arg: string): Promise<PostNotification> {
+    const url = (arg ?? '').trim();
+    if (!url) {
+      return {
+        error: 'Использование: /notify <ссылка на пост>',
+        recipients: [],
+        notRegistered: [],
+      };
+    }
+    if (!INSTAGRAM_POST_URL_REGEX.test(url)) {
+      return {
+        error:
+          'Это не похоже на ссылку на пост Instagram (нужна форма https://www.instagram.com/p/XXXX/).',
+        recipients: [],
+        notRegistered: [],
+      };
+    }
+
+    const active = (await this.accounts.findAll()).filter((a) => a.isActive);
+    const recipients: NotificationRecipient[] = [];
+    const notRegistered: string[] = [];
+    for (const account of active) {
+      if (account.telegramChatId) {
+        recipients.push({
+          chatId: account.telegramChatId,
+          username: account.username,
+          text: buildTelegramReminder(url, account.fullName),
+        });
+      } else {
+        notRegistered.push(`@${account.telegramUsername ?? account.username}`);
+      }
+    }
+    return { recipients, notRegistered };
   }
 }

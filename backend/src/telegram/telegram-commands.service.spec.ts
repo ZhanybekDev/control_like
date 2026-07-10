@@ -11,6 +11,7 @@ const account = (over: Partial<Account>): Account => ({
   username: 'john',
   fullName: null,
   telegramUsername: null,
+  telegramChatId: null,
   phone: '+996509311322',
   isActive: true,
   createdAt: new Date(),
@@ -24,6 +25,7 @@ describe('TelegramCommandsService', () => {
     create: jest.fn(),
     findAll: jest.fn(),
     remove: jest.fn(),
+    linkTelegramChat: jest.fn(),
   };
   const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
@@ -269,6 +271,72 @@ describe('TelegramCommandsService', () => {
         'https://www.instagram.com/p/AAA/',
       );
       expect(reply).toMatch(/все.*оставили комментарий/i);
+    });
+  });
+
+  describe('handleStart', () => {
+    it('should_prompt_when_no_public_username', async () => {
+      const reply = await service.handleStart(undefined, 42);
+      expect(reply).toMatch(/@username/i);
+      expect(accountsService.linkTelegramChat).not.toHaveBeenCalled();
+    });
+
+    it('should_confirm_when_account_matched', async () => {
+      accountsService.linkTelegramChat.mockResolvedValue(
+        account({ username: 'jane', telegramChatId: '42' }),
+      );
+      const reply = await service.handleStart('jane_tg', 42);
+      expect(accountsService.linkTelegramChat).toHaveBeenCalledWith(
+        'jane_tg',
+        '42',
+      );
+      expect(reply).toMatch(/готово/i);
+    });
+
+    it('should_report_when_username_not_in_list', async () => {
+      accountsService.linkTelegramChat.mockResolvedValue(null);
+      const reply = await service.handleStart('ghost', 42);
+      expect(reply).toMatch(/нет в списке/i);
+      expect(reply).toContain('@ghost');
+    });
+  });
+
+  describe('buildPostNotification', () => {
+    it('should_error_on_non_instagram_url', async () => {
+      const result = await service.buildPostNotification('https://example.com');
+      expect(result.error).toMatch(/instagram/i);
+      expect(result.recipients).toEqual([]);
+    });
+
+    it('should_split_registered_and_not_registered_active_accounts', async () => {
+      accountsService.findAll.mockResolvedValue([
+        account({
+          username: 'jane',
+          fullName: 'Jane',
+          telegramUsername: 'jane_tg',
+          telegramChatId: '111',
+        }),
+        account({
+          username: 'bob',
+          telegramUsername: 'bob_tg',
+          telegramChatId: null,
+        }),
+        account({ username: 'old', telegramChatId: '999', isActive: false }),
+      ]);
+      const result = await service.buildPostNotification(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.recipients).toHaveLength(1);
+      expect(result.recipients[0]).toMatchObject({
+        chatId: '111',
+        username: 'jane',
+      });
+      expect(result.recipients[0].text).toContain(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(result.recipients[0].text).toContain('Jane');
+      expect(result.notRegistered).toEqual(['@bob_tg']);
     });
   });
 });
