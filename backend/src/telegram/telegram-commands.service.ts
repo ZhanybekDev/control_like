@@ -16,6 +16,7 @@ import {
   formatCheckResult,
   formatNonCommenters,
 } from './telegram.formatter';
+import { buildTelegramReminder } from './telegram-reminder.util';
 
 const HELP = [
   'Control Like — бот проверки лайков Instagram.',
@@ -45,14 +46,6 @@ export interface PostNotification {
   recipients: NotificationRecipient[];
   // Ярлыки активных аккаунтов, которым нельзя написать (не нажали /start).
   notRegistered: string[];
-}
-
-function buildTelegramReminder(
-  postUrl: string,
-  fullName: string | null,
-): string {
-  const greeting = fullName ? `Здравствуйте, ${fullName}!\n` : '';
-  return `${greeting}🔔 Напоминание: загляните под пост и поддержите его 👍\n${postUrl}`;
 }
 
 @Injectable()

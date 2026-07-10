@@ -11,10 +11,10 @@ import { InstagramService } from '../instagram/instagram.service';
 import { extractShortcode } from '../instagram/instagram.util';
 import { Account } from '../accounts/entities/account.entity';
 import {
-  WHATSAPP_GATEWAY,
-  type WhatsappGateway,
-} from '../whatsapp/whatsapp.gateway';
-import { buildReminderText } from '../whatsapp/whatsapp.util';
+  TELEGRAM_SENDER,
+  type TelegramSender,
+} from '../telegram/telegram-sender';
+import { buildTelegramReminder } from '../telegram/telegram-reminder.util';
 import {
   MonitoredPost,
   type MonitoredPostComment,
@@ -126,8 +126,8 @@ export class MonitoringService {
     private readonly snapshots: Repository<MonitoredPostSnapshot>,
     private readonly instagram: InstagramService,
     private readonly accounts: AccountsService,
-    @Inject(WHATSAPP_GATEWAY)
-    private readonly whatsapp: WhatsappGateway,
+    @Inject(TELEGRAM_SENDER)
+    private readonly telegram: TelegramSender,
   ) {}
 
   async create(postUrl: string): Promise<MonitoredPostDetail> {
@@ -210,28 +210,24 @@ export class MonitoringService {
     return this.toDetail(post, accounts);
   }
 
-  // Queues a "like within 12 hours" WhatsApp reminder to every active account,
-  // each personalized with the recipient's name. Fails fast (503) when the
-  // WhatsApp gateway is not connected — we never silently drop the request.
+  // Шлёт напоминание о посте в личку каждому активному аккаунту, который
+  // зарегистрировался в боте (есть telegramChatId). Fail-fast (503), если у
+  // бота нет токена. Возвращает число реально отправленных сообщений.
   async remind(id: number): Promise<RemindResult> {
     const post = await this.getOrThrow(id);
-    if (!this.whatsapp.isConnected()) {
+    if (!this.telegram.isConfigured()) {
       throw new ServiceUnavailableException(
-        'WhatsApp не подключён — отсканируйте QR на сервере, чтобы привязать номер.',
+        'Telegram-бот не настроен (нет токена).',
       );
     }
-    const accounts = await this.accounts.findAll();
-    const recipients = accounts
-      .filter((account) => account.isActive)
+    const recipients = (await this.accounts.findAll())
+      .filter((account) => account.isActive && account.telegramChatId)
       .map((account) => ({
-        phone: account.phone,
-        text: buildReminderText(
-          account.fullName ?? account.username,
-          post.postUrl,
-        ),
+        chatId: account.telegramChatId as string,
+        text: buildTelegramReminder(post.postUrl, account.fullName),
       }));
-    const queued = this.whatsapp.enqueueBroadcast(recipients);
-    return { recipients: queued };
+    const { sent } = await this.telegram.sendReminders(recipients);
+    return { recipients: sent };
   }
 
   // Like-count timeline, oldest first, with the per-step delta precomputed so

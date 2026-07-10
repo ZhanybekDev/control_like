@@ -9,9 +9,9 @@ import { InstagramService } from '../instagram/instagram.service';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import {
-  WHATSAPP_GATEWAY,
-  type BroadcastRecipient,
-} from '../whatsapp/whatsapp.gateway';
+  TELEGRAM_SENDER,
+  type TelegramReminderRecipient,
+} from '../telegram/telegram-sender';
 
 const account = (over: Partial<Account>): Account => ({
   id: 1,
@@ -47,10 +47,9 @@ describe('MonitoringService', () => {
     downloadImage: jest.fn(),
   };
   const accounts = { findAll: jest.fn() };
-  const whatsapp = {
-    isConnected: jest.fn(),
-    enqueueBroadcast: jest.fn(),
-    status: jest.fn(),
+  const telegram = {
+    isConfigured: jest.fn(),
+    sendReminders: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -71,7 +70,7 @@ describe('MonitoringService', () => {
         },
         { provide: InstagramService, useValue: instagram },
         { provide: AccountsService, useValue: accounts },
-        { provide: WHATSAPP_GATEWAY, useValue: whatsapp },
+        { provide: TELEGRAM_SENDER, useValue: telegram },
       ],
     }).compile();
     service = module.get(MonitoringService);
@@ -449,56 +448,53 @@ describe('MonitoringService', () => {
     await expect(service.history(99)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('should_queue_personalized_reminders_for_active_accounts_only', async () => {
+  it('should_dm_registered_active_accounts_only', async () => {
     repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    whatsapp.isConnected.mockReturnValue(true);
-    whatsapp.enqueueBroadcast.mockReturnValue(2);
+    telegram.isConfigured.mockReturnValue(true);
+    telegram.sendReminders.mockResolvedValue({ sent: 2, failed: 0 });
     accounts.findAll.mockResolvedValue([
       account({
         id: 1,
         username: 'alice',
         fullName: 'Alice',
-        phone: '+996700000001',
+        telegramChatId: '111',
       }),
       account({
         id: 2,
         username: 'bob',
         fullName: null,
-        phone: '+996700000002',
+        telegramChatId: '222',
       }),
+      // Active but not registered (no chat id) — excluded.
+      account({ id: 3, username: 'dave', telegramChatId: null }),
+      // Registered but inactive — excluded.
       account({
-        id: 3,
+        id: 4,
         username: 'carol',
         isActive: false,
-        phone: '+996700000003',
+        telegramChatId: '444',
       }),
     ]);
 
     const result = await service.remind(5);
 
     expect(result).toEqual({ recipients: 2 });
-    const calls = whatsapp.enqueueBroadcast.mock
-      .calls as BroadcastRecipient[][][];
-    const queued = calls[0][0];
-    // Inactive carol excluded; active accounts queued with their phones.
-    expect(queued.map((r) => r.phone)).toEqual([
-      '+996700000001',
-      '+996700000002',
-    ]);
-    // Personalized: known full name, else the username; both carry the post URL.
-    expect(queued[0].text).toContain('Alice');
-    expect(queued[0].text).toContain(POST_URL);
-    expect(queued[1].text).toContain('bob');
+    const calls = telegram.sendReminders.mock
+      .calls as TelegramReminderRecipient[][][];
+    const recipients = calls[0][0];
+    expect(recipients.map((r) => r.chatId)).toEqual(['111', '222']);
+    expect(recipients[0].text).toContain('Alice');
+    expect(recipients[0].text).toContain(POST_URL);
   });
 
-  it('should_throw_503_when_whatsapp_not_connected', async () => {
+  it('should_throw_503_when_bot_not_configured', async () => {
     repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    whatsapp.isConnected.mockReturnValue(false);
+    telegram.isConfigured.mockReturnValue(false);
 
     await expect(service.remind(5)).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
-    expect(whatsapp.enqueueBroadcast).not.toHaveBeenCalled();
+    expect(telegram.sendReminders).not.toHaveBeenCalled();
   });
 
   it('should_throw_when_reminding_missing_post', async () => {
