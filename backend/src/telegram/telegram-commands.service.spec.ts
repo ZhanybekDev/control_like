@@ -25,7 +25,7 @@ describe('TelegramCommandsService', () => {
     create: jest.fn(),
     findAll: jest.fn(),
     remove: jest.fn(),
-    linkTelegramChatByPhone: jest.fn(),
+    linkTelegramChatByUsername: jest.fn(),
   };
   const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
@@ -274,24 +274,26 @@ describe('TelegramCommandsService', () => {
     });
   });
 
-  describe('handleContact', () => {
-    it('should_confirm_when_phone_matches_an_account', async () => {
-      accountsService.linkTelegramChatByPhone.mockResolvedValue(
+  describe('completeRegistration', () => {
+    it('should_confirm_when_login_matches_an_account', async () => {
+      accountsService.linkTelegramChatByUsername.mockResolvedValue(
         account({ username: 'jane', telegramChatId: '42' }),
       );
-      const reply = await service.handleContact('996509311322', 42, 'jane_tg');
-      expect(accountsService.linkTelegramChatByPhone).toHaveBeenCalledWith(
-        '996509311322',
+      const result = await service.completeRegistration('@Jane', 42, 'jane_tg');
+      expect(accountsService.linkTelegramChatByUsername).toHaveBeenCalledWith(
+        'jane',
         '42',
         'jane_tg',
       );
-      expect(reply).toMatch(/готово/i);
+      expect(result.ok).toBe(true);
+      expect(result.message).toMatch(/готово/i);
     });
 
-    it('should_report_when_phone_not_found', async () => {
-      accountsService.linkTelegramChatByPhone.mockResolvedValue(null);
-      const reply = await service.handleContact('996000000000', 42, undefined);
-      expect(reply).toMatch(/не найден/i);
+    it('should_report_error_when_login_not_found', async () => {
+      accountsService.linkTelegramChatByUsername.mockResolvedValue(null);
+      const result = await service.completeRegistration('ghost', 42, undefined);
+      expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/не найден/i);
     });
   });
 

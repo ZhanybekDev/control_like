@@ -128,33 +128,30 @@ describe('AccountsService', () => {
     });
   });
 
-  describe('linkTelegramChatByPhone', () => {
-    it('should_bind_chat_id_and_username_to_account_matched_by_phone', async () => {
-      const acc = buildAccount({ phone: '+996509311322' });
-      repository.find.mockResolvedValue([acc]);
+  describe('linkTelegramChatByUsername', () => {
+    it('should_bind_chat_id_and_username_to_account_matched_by_login', async () => {
+      const acc = buildAccount({ username: 'jane' });
+      repository.findOne.mockResolvedValue(acc);
       repository.save.mockImplementation((data: Account) =>
         Promise.resolve(data),
       );
 
-      // Telegram sends the number without a '+', so matching is digits-only.
-      const result = await service.linkTelegramChatByPhone(
-        '996509311322',
+      const result = await service.linkTelegramChatByUsername(
+        'Jane',
         '12345',
         '@Jane_TG',
       );
 
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { username: 'jane' },
+      });
       expect(result?.telegramChatId).toBe('12345');
       expect(result?.telegramUsername).toBe('jane_tg');
     });
 
-    it('should_return_null_when_no_account_has_that_phone', async () => {
-      repository.find.mockResolvedValue([
-        buildAccount({ phone: '+996111111111' }),
-      ]);
-      const result = await service.linkTelegramChatByPhone(
-        '996222222222',
-        '12345',
-      );
+    it('should_return_null_when_no_account_has_that_login', async () => {
+      repository.findOne.mockResolvedValue(null);
+      const result = await service.linkTelegramChatByUsername('ghost', '12345');
       expect(result).toBeNull();
       expect(repository.save).not.toHaveBeenCalled();
     });

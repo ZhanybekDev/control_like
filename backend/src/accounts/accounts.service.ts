@@ -61,22 +61,16 @@ export class AccountsService {
     });
   }
 
-  // Binds a Telegram chat id to the account whose phone matches the number the
-  // user shared via the bot's "share contact" button. Also captures their
-  // Telegram @username (for group mentions) when provided. Matching is done on
-  // digits only, since Telegram sends the number without the leading '+'.
-  // Returns the updated account, or null when no account carries that phone.
-  async linkTelegramChatByPhone(
-    phone: string,
+  // Binds a Telegram chat id to the account with the given Instagram username
+  // (entered by the user during bot registration). Also captures their Telegram
+  // @username (for group mentions) when provided. Returns the updated account,
+  // or null when no account carries that Instagram username.
+  async linkTelegramChatByUsername(
+    username: string,
     chatId: string,
     telegramUsername?: string,
   ): Promise<Account | null> {
-    const digits = phone.replace(/\D/g, '');
-    if (!digits) {
-      return null;
-    }
-    const accounts = await this.accountsRepository.find();
-    const account = accounts.find((a) => a.phone.replace(/\D/g, '') === digits);
+    const account = await this.findByUsername(username);
     if (!account) {
       return null;
     }

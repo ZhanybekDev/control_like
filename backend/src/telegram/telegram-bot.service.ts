@@ -22,6 +22,9 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private allowedUsers = new Set<number>();
   private allowedUsernames = new Set<string>();
   private allowedGroups = new Set<number>();
+  // Chat ids that shared a phone and are now expected to send their Instagram
+  // login (registration step 2). In-memory — reset on restart is harmless.
+  private awaitingLogin = new Set<number>();
 
   constructor(
     private readonly config: ConfigService,
@@ -204,7 +207,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         reply_markup: keyboard,
       });
     });
-    // Приём контакта после нажатия кнопки — регистрация по номеру телефона.
+    // Шаг 1 → шаг 2: получили контакт (номер) — просим Instagram-логин.
     bot.on('message:contact', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -216,15 +219,13 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         );
         return;
       }
+      this.awaitingLogin.add(from.id);
       this.logger.log(
-        `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number}`,
+        `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number} — awaiting login`,
       );
-      const reply = await this.commands.handleContact(
-        contact.phone_number,
-        from.id,
-        from.username,
-      );
-      await ctx.reply(reply, { reply_markup: { remove_keyboard: true } });
+      await ctx.reply(this.commands.loginPromptText(), {
+        reply_markup: { remove_keyboard: true },
+      });
     });
     bot.command('help', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
@@ -253,6 +254,25 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.command('comments', async (ctx) => {
       if (!(await this.guardComments(ctx))) return;
       await ctx.reply(await this.commands.handleComments(ctx.match));
+    });
+    // Регистрируется ПОСЛЕ команд: команды (текст со '/') перехватываются своими
+    // обработчиками выше, а сюда доходит только обычный текст — шаг 2 регистрации
+    // (Instagram-логин) от того, кто уже поделился номером.
+    bot.on('message:text', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      const from = ctx.from;
+      if (!from || !this.awaitingLogin.has(from.id)) return;
+      const text = ctx.message.text;
+      if (text.startsWith('/')) return;
+      const result = await this.commands.completeRegistration(
+        text,
+        from.id,
+        from.username,
+      );
+      if (result.ok) {
+        this.awaitingLogin.delete(from.id);
+      }
+      await ctx.reply(result.message);
     });
   }
 }

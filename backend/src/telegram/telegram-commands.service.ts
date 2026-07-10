@@ -162,28 +162,47 @@ export class TelegramCommandsService {
     }
   }
 
-  // Текст-приглашение на /start: просим поделиться номером (кнопка добавляется
-  // на уровне бота). По номеру находим аккаунт — надёжнее, чем по @username.
+  // Шаг 1 регистрации: просим поделиться номером (кнопка — на уровне бота).
   startPromptText(): string {
-    return 'Здравствуйте! Чтобы получать напоминания о постах, поделитесь своим номером телефона — нажмите кнопку ниже 👇';
+    return 'Здравствуйте! Регистрация в 2 шага.\nШаг 1 — поделитесь своим номером телефона кнопкой ниже 👇';
   }
 
-  // Обрабатывает присланный контакт: связывает Telegram chat id (и @username
-  // для тега в группе) с аккаунтом по совпадению номера телефона.
-  async handleContact(
-    phone: string,
+  // Шаг 2 регистрации: после номера просим Instagram-логин.
+  loginPromptText(): string {
+    return 'Шаг 2 — отправьте свой логин в Instagram (например, john.doe), чтобы мы нашли вас в списке.';
+  }
+
+  // Завершает регистрацию: по введённому Instagram-логину находит аккаунт и
+  // связывает с ним Telegram chat id (+ @username для тега в группе). `ok`
+  // говорит боту, снимать ли ожидание логина.
+  async completeRegistration(
+    login: string,
     chatId: number,
     telegramUsername?: string,
-  ): Promise<string> {
-    const account = await this.accounts.linkTelegramChatByPhone(
-      phone,
+  ): Promise<{ ok: boolean; message: string }> {
+    const username = login.trim().replace(/^@+/, '').toLowerCase();
+    if (!username) {
+      return {
+        ok: false,
+        message: 'Отправьте свой логин в Instagram (например, john.doe).',
+      };
+    }
+    const account = await this.accounts.linkTelegramChatByUsername(
+      username,
       String(chatId),
       telegramUsername,
     );
     if (!account) {
-      return 'Ваш номер не найден в списке. Обратитесь к администратору, чтобы вас добавили.';
+      return {
+        ok: false,
+        message: `Логин «${login.trim()}» не найден в списке. Проверьте написание и отправьте ещё раз.`,
+      };
     }
-    return '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.';
+    return {
+      ok: true,
+      message:
+        '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.',
+    };
   }
 
   // Готовит рассылку напоминания о посте: список получателей (активные аккаунты,
