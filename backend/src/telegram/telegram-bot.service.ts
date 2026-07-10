@@ -8,6 +8,13 @@ import { ConfigService } from '@nestjs/config';
 import { Bot, type Context } from 'grammy';
 import { TelegramCommandsService } from './telegram-commands.service';
 
+// Пауза между отправками рассылки — держим ниже лимита Telegram (~30 msg/s
+// на разных получателей), чтобы не ловить 429.
+const NOTIFY_DELAY_MS = 50;
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 @Injectable()
 export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramBotService.name);
@@ -113,10 +120,74 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
+  // Рассылает напоминание о посте в ЛС всем зарегистрированным получателям,
+  // затем отвечает админу сводкой (отправлено / не доставлено / не нажали старт).
+  private async runNotify(
+    bot: Bot,
+    ctx: Context,
+    match: string,
+  ): Promise<void> {
+    const plan = await this.commands.buildPostNotification(match);
+    if (plan.error) {
+      await ctx.reply(plan.error);
+      return;
+    }
+
+    const tail =
+      plan.notRegistered.length > 0
+        ? `\nНе нажали /start: ${plan.notRegistered.join(', ')}`
+        : '';
+
+    if (plan.recipients.length === 0) {
+      await ctx.reply(
+        `Некому отправлять: никто из активных аккаунтов не нажал /start.${tail}`,
+      );
+      return;
+    }
+
+    let sent = 0;
+    const failed: string[] = [];
+    for (const recipient of plan.recipients) {
+      try {
+        await bot.api.sendMessage(recipient.chatId, recipient.text);
+        sent += 1;
+      } catch (error) {
+        failed.push(`@${recipient.username}`);
+        this.logger.warn(
+          `Failed to DM @${recipient.username} (${recipient.chatId})`,
+          error,
+        );
+      }
+      await sleep(NOTIFY_DELAY_MS);
+    }
+
+    const failedLine =
+      failed.length > 0 ? `\n⚠️ Не доставлено: ${failed.join(', ')}` : '';
+    await ctx.reply(
+      `✅ Отправлено ${sent} из ${plan.recipients.length}.${failedLine}${tail}`,
+    );
+  }
+
   private registerCommands(bot: Bot): void {
-    bot.command(['start', 'help'], async (ctx) => {
+    // /start открыт для всех в личке: сотрудники регистрируются (бот
+    // запоминает их chat id для рассылки), админам показываем список команд.
+    bot.command('start', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      if (this.isPrivateWhitelisted(ctx)) {
+        await ctx.reply(this.commands.helpText());
+        return;
+      }
+      const from = ctx.from;
+      if (!from) return;
+      await ctx.reply(await this.commands.handleStart(from.username, from.id));
+    });
+    bot.command('help', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
       await ctx.reply(this.commands.helpText());
+    });
+    bot.command('notify', async (ctx) => {
+      if (!(await this.guardManagement(ctx))) return;
+      await this.runNotify(bot, ctx, ctx.match);
     });
     bot.command('add', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
