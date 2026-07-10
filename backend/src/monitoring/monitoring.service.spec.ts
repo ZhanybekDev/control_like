@@ -1,0 +1,571 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { QueryFailedError } from 'typeorm';
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { MonitoringService } from './monitoring.service';
+import { MonitoredPost } from './entities/monitored-post.entity';
+import { MonitoredPostSnapshot } from './entities/monitored-post-snapshot.entity';
+import { InstagramService } from '../instagram/instagram.service';
+import { AccountsService } from '../accounts/accounts.service';
+import { Account } from '../accounts/entities/account.entity';
+import {
+  WHATSAPP_GATEWAY,
+  type BroadcastRecipient,
+} from '../whatsapp/whatsapp.gateway';
+
+const account = (over: Partial<Account>): Account => ({
+  id: 1,
+  username: 'x',
+  fullName: null,
+  telegramUsername: null,
+  phone: '+996000000000',
+  isActive: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...over,
+});
+
+const POST_URL = 'https://www.instagram.com/p/ABC/';
+
+describe('MonitoringService', () => {
+  let service: MonitoringService;
+  const repo = {
+    findOne: jest.fn(),
+    find: jest.fn(),
+    create: jest.fn((entity: Partial<MonitoredPost>) => entity),
+    save: jest.fn((post: MonitoredPost) => Promise.resolve(post)),
+    delete: jest.fn(),
+  };
+  const snapshots = {
+    insert: jest.fn(),
+    find: jest.fn(),
+  };
+  const instagram = {
+    getPostLikers: jest.fn(),
+    getMediaMetadata: jest.fn(),
+    getPostComments: jest.fn(),
+    downloadImage: jest.fn(),
+  };
+  const accounts = { findAll: jest.fn() };
+  const whatsapp = {
+    isConnected: jest.fn(),
+    enqueueBroadcast: jest.fn(),
+    status: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    // Default: fetch ok, no comments — individual tests override when they care.
+    instagram.getPostComments.mockResolvedValue({
+      total: 0,
+      comments: [],
+      ok: true,
+    });
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        MonitoringService,
+        { provide: getRepositoryToken(MonitoredPost), useValue: repo },
+        {
+          provide: getRepositoryToken(MonitoredPostSnapshot),
+          useValue: snapshots,
+        },
+        { provide: InstagramService, useValue: instagram },
+        { provide: AccountsService, useValue: accounts },
+        { provide: WHATSAPP_GATEWAY, useValue: whatsapp },
+      ],
+    }).compile();
+    service = module.get(MonitoringService);
+  });
+
+  it('should_create_and_put_non_likers_first', async () => {
+    // Non-partial post (all likers fetched): absent accounts are confirmed
+    // non-likers, not "unknown".
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 1,
+      likers: ['alice'],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: 'hi',
+      thumbnailUrl: null,
+      commentCount: 42,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'alice' }),
+      account({ id: 2, username: 'carol' }),
+      account({ id: 3, username: 'bob' }),
+    ]);
+
+    const detail = await service.create(POST_URL);
+
+    expect(repo.save).toHaveBeenCalledTimes(1);
+    // non-likers (bob, carol) alphabetical, then the liker (alice)
+    expect(detail.results.map((r) => r.username)).toEqual([
+      'bob',
+      'carol',
+      'alice',
+    ]);
+    expect(detail.results[0].status).toBe('not_liked');
+    expect(detail.results[2].status).toBe('liked');
+    expect(detail.likedCount).toBe(1);
+    expect(detail.notLikedCount).toBe(2);
+    expect(detail.unknownCount).toBe(0);
+    expect(detail.partial).toBe(false);
+    expect(detail.checked).toBe(3);
+    // Likes + comments are persisted and surfaced for the card.
+    expect(detail.totalLikes).toBe(1);
+    expect(detail.commentCount).toBe(42);
+    expect(repo.save.mock.calls[0][0].commentCount).toBe(42);
+  });
+
+  it('should_mark_absent_accounts_unknown_when_partial', async () => {
+    // 200 total likes but only 1 fetched → absence can't confirm "not liked".
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 200,
+      likers: ['alice'],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'alice' }),
+      account({ id: 2, username: 'bob' }),
+    ]);
+
+    const detail = await service.create(POST_URL);
+
+    const bob = detail.results.find((r) => r.username === 'bob');
+    const alice = detail.results.find((r) => r.username === 'alice');
+    expect(bob?.status).toBe('unknown');
+    expect(alice?.status).toBe('liked');
+    expect(detail.partial).toBe(true);
+    expect(detail.likedCount).toBe(1);
+    expect(detail.notLikedCount).toBe(0);
+    expect(detail.unknownCount).toBe(1);
+  });
+
+  it('should_exclude_inactive_accounts_from_results', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 5,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'a' }),
+      account({ id: 2, username: 'b', isActive: false }),
+    ]);
+
+    const detail = await service.create(POST_URL);
+    expect(detail.checked).toBe(1);
+  });
+
+  it('should_keep_only_active_account_comments_newest_first', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: 'm1',
+      userCount: 3,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 3,
+    });
+    // Instagram returns comments from a stranger + two of our accounts.
+    instagram.getPostComments.mockResolvedValue({
+      total: 3,
+      ok: true,
+      comments: [
+        { username: 'stranger', fullName: 'X', text: 'nice', createdAt: 200 },
+        { username: 'alice', fullName: 'A', text: 'первый', createdAt: 100 },
+        { username: 'bob', fullName: 'B', text: 'второй', createdAt: 300 },
+      ],
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'alice', fullName: 'Алиса' }),
+      account({ id: 2, username: 'bob', fullName: 'Борис' }),
+    ]);
+
+    const detail = await service.create(POST_URL);
+
+    // Called with (mediaId, shortcode); only active-account comments persisted.
+    expect(instagram.getPostComments).toHaveBeenCalledWith('m1', 'ABC');
+    const saved = repo.save.mock.calls[0][0];
+    expect(saved.comments).toEqual([
+      { username: 'alice', text: 'первый', commentedAt: 100 },
+      { username: 'bob', text: 'второй', commentedAt: 300 },
+    ]);
+    // Detail maps them onto current accounts (fresh ФИО), newest first (bob 300).
+    expect(detail.comments.map((c) => c.username)).toEqual(['bob', 'alice']);
+    expect(detail.comments[0]).toMatchObject({
+      id: 2,
+      username: 'bob',
+      fullName: 'Борис',
+      text: 'второй',
+      commentedAt: new Date(300 * 1000).toISOString(),
+    });
+  });
+
+  it('should_keep_previous_comments_when_comment_fetch_soft_fails', async () => {
+    // A transient failure (ok:false) must not wipe the stored snapshot.
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: 'm1',
+      userCount: 0,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 5,
+    });
+    instagram.getPostComments.mockResolvedValue({
+      total: 0,
+      comments: [],
+      ok: false,
+    });
+    const stored = [{ username: 'alice', text: 'привет', commentedAt: 100 }];
+    repo.findOne.mockResolvedValue({
+      id: 5,
+      postUrl: POST_URL,
+      totalLikes: 0,
+      comments: stored,
+    });
+    accounts.findAll.mockResolvedValue([account({ id: 1, username: 'alice' })]);
+
+    const detail = await service.refresh(5);
+
+    const saved = repo.save.mock.calls[0][0];
+    expect(saved.comments).toEqual(stored);
+    expect(detail.comments.map((c) => c.username)).toEqual(['alice']);
+  });
+
+  it('should_skip_comment_fetch_when_no_active_accounts', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: 'm1',
+      userCount: 0,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'a', isActive: false }),
+    ]);
+
+    const detail = await service.create(POST_URL);
+
+    expect(instagram.getPostComments).not.toHaveBeenCalled();
+    expect(detail.comments).toEqual([]);
+  });
+
+  it('should_store_thumbnail_when_metadata_returns_url', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 0,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: 'http://img',
+      commentCount: 0,
+    });
+    instagram.downloadImage.mockResolvedValue({
+      buffer: Buffer.from('x'),
+      mime: 'image/jpeg',
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([]);
+
+    const detail = await service.create(POST_URL);
+
+    expect(instagram.downloadImage).toHaveBeenCalledWith('http://img');
+    const saved = repo.save.mock.calls[0][0];
+    expect(saved.thumbnailMime).toBe('image/jpeg');
+    expect(detail.hasThumbnail).toBe(true);
+  });
+
+  it('should_mark_partial_when_likers_are_truncated', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 5000,
+      likers: ['a'],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([account({ id: 1, username: 'a' })]);
+
+    const detail = await service.create(POST_URL);
+    expect(detail.partial).toBe(true); // 1 fetched < 5000 reported
+  });
+
+  it('should_return_existing_post_on_unique_violation_race', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 10,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    });
+    const winner: Partial<MonitoredPost> = {
+      id: 7,
+      shortcode: 'ABC',
+      mediaId: '1',
+      postUrl: POST_URL,
+      caption: null,
+      thumbnailMime: null,
+      totalLikes: 10,
+      likersFetched: 0,
+      likers: [],
+      lastCheckedAt: new Date(),
+    };
+    // existence check → null; save loses the unique-shortcode race; reload → winner
+    repo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+    repo.save.mockRejectedValueOnce(
+      new QueryFailedError('insert', undefined, {
+        code: '23505',
+      } as unknown as Error),
+    );
+    accounts.findAll.mockResolvedValue([]);
+
+    const detail = await service.create(POST_URL);
+    expect(detail.id).toBe(7);
+  });
+
+  it('should_throw_when_removing_missing_post', async () => {
+    repo.delete.mockResolvedValue({ affected: 0 });
+    await expect(service.remove(99)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('should_record_baseline_snapshot_on_first_check', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 100,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 7,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([]);
+
+    await service.create(POST_URL);
+
+    expect(snapshots.insert).toHaveBeenCalledTimes(1);
+    expect(snapshots.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ totalLikes: 100, commentCount: 7 }),
+    );
+  });
+
+  it('should_record_snapshot_only_when_likes_change_on_refresh', async () => {
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    });
+    accounts.findAll.mockResolvedValue([]);
+
+    // Refresh with the same like count → no new history point.
+    repo.findOne.mockResolvedValue({
+      id: 5,
+      postUrl: POST_URL,
+      totalLikes: 50,
+    });
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 50,
+      likers: [],
+    });
+    await service.refresh(5);
+    expect(snapshots.insert).not.toHaveBeenCalled();
+
+    // Refresh with a changed like count → one new history point.
+    repo.findOne.mockResolvedValue({
+      id: 5,
+      postUrl: POST_URL,
+      totalLikes: 50,
+    });
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 73,
+      likers: [],
+    });
+    await service.refresh(5);
+    expect(snapshots.insert).toHaveBeenCalledTimes(1);
+    expect(snapshots.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ totalLikes: 73 }),
+    );
+  });
+
+  it('should_compute_deltas_in_history_with_null_for_first_point', async () => {
+    repo.findOne.mockResolvedValue({ id: 5 });
+    snapshots.find.mockResolvedValue([
+      { id: 1, totalLikes: 100, commentCount: 1, capturedAt: new Date() },
+      { id: 2, totalLikes: 120, commentCount: 2, capturedAt: new Date() },
+      { id: 3, totalLikes: 90, commentCount: 3, capturedAt: new Date() },
+    ]);
+
+    const history = await service.history(5);
+
+    expect(history.map((h) => h.delta)).toEqual([null, 20, -30]);
+  });
+
+  it('should_throw_when_history_post_missing', async () => {
+    repo.findOne.mockResolvedValue(null);
+    await expect(service.history(99)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('should_queue_personalized_reminders_for_active_accounts_only', async () => {
+    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
+    whatsapp.isConnected.mockReturnValue(true);
+    whatsapp.enqueueBroadcast.mockReturnValue(2);
+    accounts.findAll.mockResolvedValue([
+      account({
+        id: 1,
+        username: 'alice',
+        fullName: 'Alice',
+        phone: '+996700000001',
+      }),
+      account({
+        id: 2,
+        username: 'bob',
+        fullName: null,
+        phone: '+996700000002',
+      }),
+      account({
+        id: 3,
+        username: 'carol',
+        isActive: false,
+        phone: '+996700000003',
+      }),
+    ]);
+
+    const result = await service.remind(5);
+
+    expect(result).toEqual({ recipients: 2 });
+    const calls = whatsapp.enqueueBroadcast.mock
+      .calls as BroadcastRecipient[][][];
+    const queued = calls[0][0];
+    // Inactive carol excluded; active accounts queued with their phones.
+    expect(queued.map((r) => r.phone)).toEqual([
+      '+996700000001',
+      '+996700000002',
+    ]);
+    // Personalized: known full name, else the username; both carry the post URL.
+    expect(queued[0].text).toContain('Alice');
+    expect(queued[0].text).toContain(POST_URL);
+    expect(queued[1].text).toContain('bob');
+  });
+
+  it('should_throw_503_when_whatsapp_not_connected', async () => {
+    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
+    whatsapp.isConnected.mockReturnValue(false);
+
+    await expect(service.remind(5)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(whatsapp.enqueueBroadcast).not.toHaveBeenCalled();
+  });
+
+  it('should_throw_when_reminding_missing_post', async () => {
+    repo.findOne.mockResolvedValue(null);
+    await expect(service.remind(99)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  describe('getNonCommenters', () => {
+    it('should_report_not_found_for_unmonitored_post', async () => {
+      repo.findOne.mockResolvedValue(null);
+      const res = await service.getNonCommenters(POST_URL);
+      expect(res.found).toBe(false);
+      expect(res.nonCommenters).toEqual([]);
+    });
+
+    it('should_flag_empty_snapshot', async () => {
+      repo.findOne.mockResolvedValue({ shortcode: 'ABC', comments: [] });
+      accounts.findAll.mockResolvedValue([
+        account({
+          username: 'john',
+          fullName: 'John',
+          telegramUsername: 'john_tg',
+        }),
+      ]);
+      const res = await service.getNonCommenters(POST_URL);
+      expect(res.found).toBe(true);
+      expect(res.snapshotEmpty).toBe(true);
+    });
+
+    it('should_list_active_accounts_missing_from_comments', async () => {
+      repo.findOne.mockResolvedValue({
+        shortcode: 'ABC',
+        comments: [{ username: 'john', text: 'hi', commentedAt: 1 }],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({
+          username: 'john',
+          fullName: 'John',
+          telegramUsername: 'john_tg',
+        }),
+        account({
+          username: 'jane',
+          fullName: 'Jane',
+          telegramUsername: 'jane_tg',
+        }),
+        account({ username: 'bob', telegramUsername: null, isActive: false }),
+      ]);
+      const res = await service.getNonCommenters(POST_URL);
+      expect(res.everyoneCommented).toBe(false);
+      expect(res.nonCommenters.map((a) => a.username)).toEqual(['jane']);
+    });
+
+    it('should_report_everyone_commented', async () => {
+      repo.findOne.mockResolvedValue({
+        shortcode: 'ABC',
+        comments: [{ username: 'john', text: 'hi', commentedAt: 1 }],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({
+          username: 'john',
+          fullName: 'John',
+          telegramUsername: 'john_tg',
+        }),
+      ]);
+      const res = await service.getNonCommenters(POST_URL);
+      expect(res.everyoneCommented).toBe(true);
+      expect(res.nonCommenters).toEqual([]);
+    });
+  });
+});
