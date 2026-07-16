@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Поднять ежедневные шифрованные бэкапы двух Docker-стеков в Cloudflare R2 с доказанным восстановлением и громким оповещением об отказе, затем закрыть порты и парольный SSH.
+**Goal:** Поднять ежедневные шифрованные бэкапы двух Docker-стеков в Backblaze B2 с доказанным восстановлением и громким оповещением об отказе, затем закрыть порты и парольный SSH.
 
-**Architecture:** `restic` пишет в R2 по systemd-таймеру. Скрипт снимает `pg_dump -Fc` обеих баз, валидирует дампы до заливки, добавляет `uploads`, оба `.env` и учётку туннеля. Отказ ловится через dead man's switch на healthchecks.io. Отдельный еженедельный таймер разворачивает свежий снапшот в одноразовый контейнер и проверяет данные smoke-запросом. Харденинг идёт **последним** — сначала должна существовать возможность откатиться.
+**Architecture:** `restic` пишет в B2 по systemd-таймеру. Скрипт снимает `pg_dump -Fc` обеих баз, валидирует дампы до заливки, добавляет `uploads`, оба `.env` и учётку туннеля. Отказ ловится через dead man's switch на healthchecks.io. Отдельный еженедельный таймер разворачивает свежий снапшот в одноразовый контейнер и проверяет данные smoke-запросом. Харденинг идёт **последним** — сначала должна существовать возможность откатиться.
 
-**Tech Stack:** Ubuntu 24.04.4, Docker Compose, PostgreSQL 17.10 (`postgres:17-alpine`), restic, systemd timers, Cloudflare R2 (S3 API), healthchecks.io
+**Tech Stack:** Ubuntu 24.04.4, Docker Compose, PostgreSQL 17.10 (`postgres:17-alpine`), restic, systemd timers, Backblaze B2 (S3 API), healthchecks.io
 
 **Спека:** `docs/superpowers/specs/2026-07-16-server-backup-dr-design.md`
 
@@ -29,16 +29,24 @@
 - Create: `/etc/backup/backup.env` (на сервере, `600`, root)
 
 **Interfaces:**
-- Produces: рабочий репозиторий restic в R2; переменные `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `HC_URL`, `HC_RESTORE_URL` — их читают Task 2 и Task 4
+- Produces: рабочий репозиторий restic в B2; переменные `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `HC_URL`, `HC_RESTORE_URL` — их читают Task 2 и Task 4
 
-- [ ] **Шаг 1: Пользователь создаёт R2-бакет и токен**
+- [ ] **Шаг 1: Пользователь создаёт B2-бакет и application key**
 
-В Cloudflare (аккаунт `zhanybek`): R2 → Create bucket, имя `ssi-backup`, регион автоматический.
-Затем R2 → Manage API Tokens → Create API Token:
-- Permissions: **Object Read & Write**
-- Specify bucket: **только `ssi-backup`** (не глобальный токен)
+Регистрация на backblaze.com (Backblaze B2). Карту на бесплатном тарифе не просят.
+B2 Cloud Storage → Buckets → Create a Bucket:
+- Bucket Unique Name: `ssi-backup-<любой-суффикс>` (имя глобально уникально во всём B2 — если `ssi-backup` занят, добавить суффикс)
+- Files in Bucket are: **Private**
+- Default Encryption: **Enable** (SSE-B2)
 
-Записать: Access Key ID, Secret Access Key, Account ID.
+После создания на странице бакета записать **Endpoint** — строку вида `s3.us-west-004.backblazeb2.com` (регион зависит от аккаунта, у всех разный — не угадывать, взять фактический).
+
+Затем App Keys → Add a New Application Key:
+- Name: `ssi-backup-restic`
+- Allow access to Bucket(s): **только `ssi-backup-...`** (не мастер-ключ)
+- Type of Access: **Read and Write**
+
+Записать: `keyID`, `applicationKey` (показывается **один раз** — не закрывать страницу, не переписав) и полное имя бакета.
 
 - [ ] **Шаг 2: Пользователь создаёт две проверки на healthchecks.io**
 
@@ -75,12 +83,14 @@ ssh mak@100.112.211.42 'sudo apt-get update -qq && sudo apt-get install -y resti
 
 Значения в угловых скобках — реальные секреты из шагов 1-3.
 
+`RESTIC_REPOSITORY` — S3-совместимый URL B2: `s3:https://<ENDPOINT>/<ИМЯ_БАКЕТА>`, где `<ENDPOINT>` и имя бакета из шага 1. `AWS_ACCESS_KEY_ID` = B2 `keyID`, `AWS_SECRET_ACCESS_KEY` = B2 `applicationKey`.
+
 ```bash
 ssh mak@100.112.211.42 'sudo install -d -m 700 -o root -g root /etc/backup && sudo tee /etc/backup/backup.env > /dev/null' <<'ENVEOF'
-export RESTIC_REPOSITORY=s3:https://<ACCOUNT_ID>.r2.cloudflarestorage.com/ssi-backup
+export RESTIC_REPOSITORY=s3:https://<ENDPOINT>/<ИМЯ_БАКЕТА>
 export RESTIC_PASSWORD=<ПАРОЛЬ_ИЗ_ШАГА_3>
-export AWS_ACCESS_KEY_ID=<ACCESS_KEY_ID>
-export AWS_SECRET_ACCESS_KEY=<SECRET_ACCESS_KEY>
+export AWS_ACCESS_KEY_ID=<B2_keyID>
+export AWS_SECRET_ACCESS_KEY=<B2_applicationKey>
 export HC_URL=https://hc-ping.com/<UUID_NIGHTLY>
 export HC_RESTORE_URL=https://hc-ping.com/<UUID_RESTORE>
 ENVEOF
@@ -111,7 +121,7 @@ ssh mak@100.112.211.42 'sudo bash -c "source /etc/backup/backup.env && restic in
 ssh mak@100.112.211.42 'sudo bash -c "source /etc/backup/backup.env && restic snapshots"'
 ```
 
-Ожидается: PASS, пустой список снапшотов. Связка R2 + токен + пароль работает.
+Ожидается: PASS, пустой список снапшотов. Связка B2 + application key + пароль работает.
 
 ---
 
@@ -249,7 +259,7 @@ ssh mak@100.112.211.42 'sudo ls -A /var/backups/pgdump'
 ```bash
 ssh mak@100.112.211.42 'sudo tee /etc/systemd/system/ssi-backup.service > /dev/null' <<'EOF'
 [Unit]
-Description=Ежедневный бэкап control_like и golden_shop в R2
+Description=Ежедневный бэкап control_like и golden_shop в B2
 After=docker.service network-online.target
 Requires=docker.service
 
@@ -262,7 +272,7 @@ EOF
 - [ ] **Шаг 2: Создать таймер**
 
 `Persistent=true` — если ПК был выключен в 03:30, задача догонится при включении, а не потеряется молча.
-`RandomizedDelaySec` — чтобы не бить в R2 ровно в секунду вместе со всем миром.
+`RandomizedDelaySec` — чтобы не бить в B2 ровно в секунду вместе со всем миром.
 
 ```bash
 ssh mak@100.112.211.42 'sudo tee /etc/systemd/system/ssi-backup.timer > /dev/null' <<'EOF'
@@ -465,7 +475,7 @@ ssh mak@100.112.211.42 'sudo systemctl daemon-reload && sudo systemctl enable --
 
 Ожидается: строка таймера с датой ближайшего воскресенья.
 
-- [ ] **Шаг 5: Добавить ежемесячную проверку целостности R2**
+- [ ] **Шаг 5: Добавить ежемесячную проверку целостности B2**
 
 `restic check --read-data` читает данные из облака целиком, а не только метаданные — ловит порчу на стороне хранилища.
 
@@ -536,7 +546,7 @@ ssh mak@100.112.211.42 'sudo bash -c "time /usr/local/bin/ssi-restore-test.sh" 2
 
 - Предупреждение: пароль restic — в Связке ключей (`restic ssi-backup`) и на бумаге. Без него бэкапы бесполезны
 - Шаги: новая машина → Ubuntu 24.04 → `apt install docker.io docker-compose-v2 restic` → Tailscale → cloudflared
-- Достать пароль из Keychain, воссоздать `/etc/backup/backup.env` (R2-токен — в Cloudflare, можно перевыпустить)
+- Достать пароль из Keychain, воссоздать `/etc/backup/backup.env` (B2 application key — в аккаунте Backblaze, можно перевыпустить)
 - `restic restore latest --target /` — вернёт `.env` обоих проектов и `/etc/cloudflared`
 - Склонировать код из приватных репозиториев GitHub (Task 6)
 - `docker compose up -d` в обоих проектах
