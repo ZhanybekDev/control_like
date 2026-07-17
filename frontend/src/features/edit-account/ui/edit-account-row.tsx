@@ -1,13 +1,19 @@
 import { useState } from 'react'
 import { Check, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label } from '@/shared/ui'
+import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
   normalizeKgPhone,
   isValidTelegramUsername,
   normalizeTelegramUsername,
+  filterTelegramInput,
+  filterInstagramInput,
+  isValidPin,
+  normalizePin,
+  isValidBirthDate,
+  normalizeBirthDate,
 } from '@/shared/lib'
 import { useUpdateAccount, type Account } from '@/entities/account'
 
@@ -31,6 +37,9 @@ export function EditAccountRow({
   const update = useUpdateAccount()
   const [username, setUsername] = useState(account.username)
   const [fullName, setFullName] = useState(account.fullName ?? '')
+  const [pssiName, setPssiName] = useState(account.pssiName)
+  const [pin, setPin] = useState(account.pin ?? '')
+  const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
   const [telegram, setTelegram] = useState(account.telegramUsername ?? '')
   const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
 
@@ -38,7 +47,20 @@ export function EditAccountRow({
   const phoneValid = isValidKgPhone(phone)
   const telegramValid =
     telegram.trim().length === 0 || isValidTelegramUsername(telegram)
-  const canSave = usernameValid && phoneValid && telegramValid
+  const pssiValid = pssiName.trim().length > 0
+  // ПИН и дата рождения необязательны при редактировании: у старых аккаунтов их
+  // может не быть, и это не должно блокировать правку других полей (напр. логина).
+  // Проверяем формат только когда поле заполнено; пустое — оставляем как есть.
+  const pinValid = pin.trim().length === 0 || isValidPin(pin)
+  const birthDateValid =
+    birthDate.trim().length === 0 || isValidBirthDate(birthDate)
+  const canSave =
+    usernameValid &&
+    phoneValid &&
+    telegramValid &&
+    pssiValid &&
+    pinValid &&
+    birthDateValid
 
   function save() {
     if (!canSave) return
@@ -48,6 +70,10 @@ export function EditAccountRow({
         payload: {
           username: username.trim(),
           fullName: fullName.trim() || undefined,
+          pssiName: pssiName.trim(),
+          // Пустое поле → не отправляем (оставляем как было); непустое → нормализуем.
+          pin: pin.trim() ? normalizePin(pin) : undefined,
+          birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
           // Пустое поле → null (явно стираем ник); непустое → нормализованный.
           telegramUsername: telegram.trim()
             ? normalizeTelegramUsername(telegram)
@@ -65,11 +91,12 @@ export function EditAccountRow({
     <div className="flex flex-col gap-3">
       <div className="space-y-1.5">
         <Label htmlFor={`username-${account.id}`}>Username</Label>
-        <Input
+        <PrefixedInput
           id={`username-${account.id}`}
+          prefix="@"
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="username (без @)"
+          onChange={(e) => setUsername(filterInstagramInput(e.target.value))}
+          placeholder="username"
           aria-label="Username"
           aria-invalid={!usernameValid}
         />
@@ -90,12 +117,56 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`telegram-${account.id}`}>Telegram</Label>
+        <Label htmlFor={`pssiName-${account.id}`}>Название ПССИ</Label>
         <Input
+          id={`pssiName-${account.id}`}
+          value={pssiName}
+          onChange={(e) => setPssiName(e.target.value)}
+          placeholder="Центральный аппарат"
+          aria-label="Название ПССИ"
+          aria-invalid={!pssiValid}
+        />
+        {!pssiValid ? (
+          <p className="text-sm text-destructive">Укажите название ПССИ.</p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`pin-${account.id}`}>ПИН</Label>
+        <Input
+          id={`pin-${account.id}`}
+          value={pin}
+          inputMode="numeric"
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 14))}
+          placeholder="14 цифр"
+          aria-label="ПИН"
+          aria-invalid={!pinValid}
+        />
+        {!pinValid ? (
+          <p className="text-sm text-destructive">ПИН — ровно 14 цифр.</p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`birthDate-${account.id}`}>Дата рождения</Label>
+        <Input
+          id={`birthDate-${account.id}`}
+          value={birthDate}
+          type="date"
+          onChange={(e) => setBirthDate(e.target.value)}
+          aria-label="Дата рождения"
+          aria-invalid={birthDate.length > 0 && !birthDateValid}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`telegram-${account.id}`}>Telegram</Label>
+        <PrefixedInput
           id={`telegram-${account.id}`}
+          prefix="@"
           value={telegram}
-          onChange={(e) => setTelegram(e.target.value)}
-          placeholder="@username"
+          onChange={(e) => setTelegram(filterTelegramInput(e.target.value))}
+          placeholder="username"
           aria-label="Telegram"
           aria-invalid={telegram.trim().length > 0 && !telegramValid}
         />

@@ -6,6 +6,11 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+// Default unit ("Название ПССИ") applied to accounts created without one —
+// existing rows are backfilled to this in the migration, and the bot's /add
+// and submission approval paths inherit it via the column default.
+export const DEFAULT_PSSI_NAME = 'Центральный аппарат';
+
 @Entity()
 export class Account {
   @PrimaryGeneratedColumn()
@@ -17,6 +22,21 @@ export class Account {
 
   @Column({ type: 'varchar', nullable: true })
   fullName: string | null;
+
+  // Unit / department name ("Название ПССИ"). Never null: defaults to the
+  // central office when not provided.
+  @Column({ type: 'varchar', default: DEFAULT_PSSI_NAME })
+  pssiName: string;
+
+  // Kyrgyzstan personal identification number — 14 digits, stored as string.
+  // null = not captured (legacy rows and bot/submission-created accounts).
+  @Column({ type: 'varchar', nullable: true })
+  pin: string | null;
+
+  // Date of birth ("Дата рождения") — ISO "YYYY-MM-DD", stored as string.
+  // null = not captured.
+  @Column({ type: 'varchar', nullable: true })
+  birthDate: string | null;
 
   // Telegram @username for group mentions. Stored without '@', lowercased.
   // null = not set (can't be tagged in the group).

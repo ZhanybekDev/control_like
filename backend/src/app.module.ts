@@ -1,22 +1,49 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AccountsModule } from './accounts/accounts.module';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { LikesModule } from './likes/likes.module';
+import { MonitoringModule } from './monitoring/monitoring.module';
+import { SubmissionsModule } from './submissions/submissions.module';
 import { TelegramModule } from './telegram/telegram.module';
+import { UsersModule } from './users/users.module';
+import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { dataSourceOptions } from './config/typeorm.config';
+
+// Generous global rate limit as a safety net. The public submission endpoint
+// overrides it with a much tighter per-IP cap via @Throttle.
+const GLOBAL_THROTTLE_TTL_MS = 60_000;
+const GLOBAL_THROTTLE_LIMIT = 120;
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRoot(dataSourceOptions),
+    ThrottlerModule.forRoot([
+      { ttl: GLOBAL_THROTTLE_TTL_MS, limit: GLOBAL_THROTTLE_LIMIT },
+    ]),
+    UsersModule,
+    AuthModule,
     AccountsModule,
     LikesModule,
+    MonitoringModule,
+    SubmissionsModule,
     TelegramModule,
+    WhatsappModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Every route is protected by JWT unless explicitly marked @Public().
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Per-IP rate limiting; routes opt into tighter limits via @Throttle.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

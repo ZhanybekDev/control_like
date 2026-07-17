@@ -2,7 +2,29 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-07-09
+**Последнее обновление:** 2026-07-13
+
+---
+
+## Деплой (Docker) — корень проекта
+
+Контейнеризация для запуска на одном хосте (домашний сервер / VPS). Все образы собраны и проверены.
+
+```
+control_like/
+├── docker-compose.yml          # 3 сервиса: postgres:17 + backend + frontend(nginx). Читает корневой .env
+├── .env.example                # деплойный шаблон (все переменные бэка + DB). Копировать в .env (gitignored)
+├── backend/
+│   ├── Dockerfile              # multi-stage: deps(+python3/make/g++ для bcrypt/baileys) → builder(nest build) → runtime(node:24-slim)
+│   ├── docker-entrypoint.sh    # прогон миграций (typeorm CLI против dist/config/typeorm.config.js) → node dist/main
+│   └── .dockerignore
+└── frontend/
+    ├── Dockerfile              # builder(vite build) → nginx:1.27-alpine со статикой
+    ├── nginx.conf              # SPA-fallback + proxy /api/ → backend:3000
+    └── .dockerignore
+```
+
+**Запуск на сервере:** `cp .env.example .env` → заполнить секреты → `docker compose up -d --build`. Веб на `:80`, миграции применяются автоматически при старте backend. Бот Telegram и Instagram — исходящие соединения, портов не требуют.
 
 ---
 
@@ -16,10 +38,10 @@ control_like/
 │   ├── src/
 │   │   ├── app/                # композиция: providers (query, router), styles, entry
 │   │   ├── pages/              # login (публичная), register (публичная саморегистрация), home, accounts, submissions (модерация заявок), monitoring (сетка карточек + добавление), monitoring-post (детально + обновить), about
-│   │   ├── widgets/            # site-header (логотип + дропдаун пользователя), accounts-grid (адаптивные карточки)
-│   │   ├── features/           # login, add/edit/delete/toggle-account, account-subscription (бейдж статуса подписки на @ssi.gp.kg + кнопка «Обновить» на карточку), submit-account (2-шаговая публичная форма: данные → код в описание IG-профиля → «Проверить»), instagram-connection (карточка статуса на главной + модалка кук, диалог монтируется в AppLayout), theme-toggle (только zustand-стор; UI темы и logout — в дропдауне site-header)
+│   │   ├── widgets/            # site-header (логотип + дропдаун пользователя), accounts-table (таблица аккаунтов: поиск + фильтры статус/подписка + client-side пагинация по 20)
+│   │   ├── features/           # login, add/edit/delete/toggle-account, account-subscription (бейдж статуса подписки на @ssi.gp.kg + кнопка «Обновить», компактно в ячейке таблицы), edit-account (EditAccountRow + EditAccountDialog), account-details (read-only диалог полной инфы по клику на строку), submit-account (2-шаговая публичная форма: данные → код в описание IG-профиля → «Проверить»), instagram-connection (карточка статуса на главной + модалка кук, диалог монтируется в AppLayout), theme-toggle (только zustand-стор; UI темы и logout — в дропдауне site-header)
 │   │   ├── entities/           # session (auth), account, health, like-check (только LikeResultRow), monitoring (posts: api/queries/mutations + карточка + таймлайн истории лайков), submission (заявки на регистрацию), instagram (status/cookies)
-│   │   ├── shared/             # api (fetch client), config (env+queryClient), store (zustand: instagram-modal), lib (cn, phone +996, instagram username), ui (shadcn)  — i18n убран, текст русскими литералами прямо в компонентах
+│   │   ├── shared/             # api (fetch client), config (env+queryClient), store (zustand: instagram-modal), lib (cn, phone +996, instagram/telegram username + latin-фильтры ввода, pin, birth-date + formatBirthDate), ui (shadcn + PrefixedInput — визуальный @-префикс)  — i18n убран, текст русскими литералами прямо в компонентах
 │   │   └── main.tsx
 │   ├── e2e/                    # Playwright (smoke)
 │   ├── components.json         # shadcn (radix-nova, → @/shared/ui)
@@ -45,7 +67,7 @@ control_like/
 │   │   │   └── users.module.ts
 │   │   ├── accounts/          # CRUD инстаграм-логинов
 │   │   │   ├── dto/           # create/update DTO (class-validator + @Transform)
-│   │   │   ├── entities/      # account.entity.ts (username unique, fullName, telegramUsername (тег в TG-группе), telegramChatId (ЛС-рассылка, ставится на /start), phone +996 NOT NULL, isSubscribed/subscriptionCheckedAt — подписка на @ssi.gp.kg)
+│   │   │   ├── entities/      # account.entity.ts (username unique, fullName, pssiName (Название ПССИ, NOT NULL default 'Центральный аппарат'), pin (ПИН 14 цифр, null), birthDate (дата рождения ISO YYYY-MM-DD, null), telegramUsername (тег в TG-группе), telegramChatId (ЛС-рассылка, ставится на /start), phone +996 NOT NULL, isSubscribed/subscriptionCheckedAt — подписка на @ssi.gp.kg)
 │   │   │   ├── accounts.controller.ts   # /api/accounts (+ POST /:id/subscription/refresh)
 │   │   │   ├── accounts.service.ts   # CRUD + refreshSubscription (точечная проверка подписки через InstagramService.isFollowerOf)
 │   │   │   ├── accounts.service.spec.ts # unit (mock repo)
@@ -79,7 +101,7 @@ control_like/
 │   │   │   ├── monitoring.controller.ts # /api/monitoring (+ /:id/thumbnail binary, /:id/history таймлайн, /:id/remind Telegram-рассылка)
 │   │   │   └── monitoring.module.ts     # imports TelegramSenderModule (для remind) + exports MonitoringService (для TelegramModule)
 │   │   ├── submissions/      # публичная саморегистрация + верификация по коду в IG-био + модерация
-│   │   │   ├── dto/create-submission.dto.ts       # fullName/whatsapp(+996)/department/position/instagramUsername
+│   │   │   ├── dto/create-submission.dto.ts       # fullName/whatsapp(+996)/pssiName/position/pin(14 цифр)/birthDate(ISO)/telegramUsername?(опц.)/instagramUsername
 │   │   │   ├── dto/verify-submission.dto.ts       # только instagramUsername (код — в био, не вводится)
 │   │   │   ├── entities/account-submission.entity.ts  # status awaiting_code|pending|approved|rejected + verificationCode/codeExpiresAt/codeAttempts/codeSentAt
 │   │   │   ├── submissions.service.ts             # requestCode(резолв+выдать код для био)/verify(читает био, сверяет)/list/approve(→Account)/reject/remove
@@ -102,10 +124,10 @@ control_like/
 │   │   │   ├── whatsapp.service.ts      # Baileys lifecycle (opt-in WHATSAPP_ENABLED, QR-пейринг, реконнект, анти-бан очередь sendText)
 │   │   │   ├── whatsapp.controller.ts   # GET /api/whatsapp/status
 │   │   │   └── whatsapp.module.ts       # bind WHATSAPP_GATEWAY → WhatsappService, exports токен
-│   │   ├── common/           # shared константы: instagram regex (username + post URL), phone regex (+996 KG), telegram.constants (username regex 5–32 + normalizeTelegramUsername)
+│   │   ├── common/           # shared константы: instagram regex (username + post URL), phone regex (+996 KG), telegram.constants (username regex 5–32 + normalizeTelegramUsername), pin.constants (ПИН — 14 цифр + normalizePin), birth-date.constants (дата рождения — ISO YYYY-MM-DD + normalizeBirthDate)
 │   │   ├── config/
 │   │   │   └── typeorm.config.ts  # DataSource + опции (для Nest и CLI миграций)
-│   │   ├── migrations/        # TypeORM миграции (CreateAccount, CreateUser+seed admin, AddAccountPhone, SeedInstagramSettings, CreateMonitoredPost, AddMonitoredPostCommentCount, CreateAccountSubmission, AddSubmissionVerification, RenameSubmissionCodeColumn, CreateMonitoredPostSnapshot, AddMonitoredPostComments, AddAccountSubscription+seed subscription.target_username, AddAccountTelegramUsername, AddAccountTelegramChatId)
+│   │   ├── migrations/        # TypeORM миграции (CreateAccount, CreateUser+seed admin, AddAccountPhone, SeedInstagramSettings, CreateMonitoredPost, AddMonitoredPostCommentCount, CreateAccountSubmission, AddSubmissionVerification, RenameSubmissionCodeColumn, CreateMonitoredPostSnapshot, AddMonitoredPostComments, AddAccountSubscription+seed subscription.target_username, AddAccountTelegramUsername, AddAccountTelegramChatId, AddAccountPssiPinBirthDate, RenameSubmissionDepartmentAddPssiFields)
 │   │   ├── app.module.ts      # ConfigModule + TypeOrm + Throttler + Users/Auth/Accounts/Submissions/Telegram/Whatsapp/... + APP_GUARD(JwtAuthGuard, ThrottlerGuard)
 │   │   ├── app.controller.ts  # GET /api (под auth), GET /api/health (@Public — для liveness-проб)
 │   │   ├── app.service.ts
@@ -117,7 +139,11 @@ control_like/
 ├── STRUCTURE.md
 ├── MEMORY.md
 ├── TESTING-SKILL.md
-└── .claude/rules/
+└── .claude/
+    ├── rules/
+    ├── research/
+    └── skills/
+        └── run-app/SKILL.md   # рецепт локального запуска: env-правки, старт, kill по PID, smoke-проверки
 ```
 
 ---

@@ -1,0 +1,506 @@
+import {
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  RotateCw,
+  Send,
+  ShieldCheck,
+  TriangleAlert,
+} from 'lucide-react'
+import { ApiError } from '@/shared/api'
+import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import {
+  formatKgPhoneInput,
+  isValidInstagramUsername,
+  isValidKgPhone,
+  normalizeInstagramUsername,
+  filterInstagramInput,
+  normalizeKgPhone,
+  isValidPin,
+  normalizePin,
+  isValidBirthDate,
+  normalizeBirthDate,
+  isValidTelegramUsername,
+  normalizeTelegramUsername,
+  filterTelegramInput,
+} from '@/shared/lib'
+import {
+  useCreateSubmission,
+  useRequestCode,
+  useVerifyCode,
+  type CreateSubmissionPayload,
+} from '@/entities/submission'
+
+// Bio-code verification is temporarily disabled — applicants submit straight to
+// moderation. Set to `true` to re-enable the verification flow (also re-gate the
+// public POST /submissions endpoint on the backend if spam protection is needed).
+const VERIFICATION_ENABLED: boolean = false
+
+const CODE_TTL_MS = 5 * 60 * 1000
+const RESEND_COOLDOWN_MS = 30 * 1000
+
+// Draft is persisted so a mobile applicant can leave to Instagram to check their
+// username and come back without losing typed-in fields (the tab is often purged
+// and reloaded on return). Cleared on successful submission.
+// v2: field set changed (department → pssiName, + pin / birthDate / telegram), so
+// the key is bumped to avoid loading a stale-shaped draft from the old form.
+const DRAFT_KEY = 'control-like:submit-account-draft-v2'
+
+type FormDraft = {
+  fullName: string
+  whatsapp: string
+  pssiName: string
+  position: string
+  pin: string
+  birthDate: string
+  telegram: string
+  instagram: string
+}
+
+const EMPTY_DRAFT: FormDraft = {
+  fullName: '',
+  whatsapp: '',
+  pssiName: '',
+  position: '',
+  pin: '',
+  birthDate: '',
+  telegram: '',
+  instagram: '',
+}
+
+function loadDraft(): FormDraft {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY)
+    if (!raw) return EMPTY_DRAFT
+    const parsed = JSON.parse(raw) as Partial<FormDraft>
+    return { ...EMPTY_DRAFT, ...parsed }
+  } catch {
+    // Storage unavailable (private mode) or corrupt JSON — start with an empty form.
+    return EMPTY_DRAFT
+  }
+}
+
+function clearDraft(): void {
+  try {
+    localStorage.removeItem(DRAFT_KEY)
+  } catch {
+    // Storage unavailable — nothing to clear.
+  }
+}
+
+// Maps the request-code endpoint's status codes to localized copy.
+function requestErrorMessage(error: Error | null): string | null {
+  if (!error) return null
+  if (error instanceof ApiError) {
+    if (error.status === 409) return 'Такой аккаунт уже есть или ждёт проверки.'
+    if (error.status === 404) return 'Аккаунт Instagram с таким username не найден.'
+    if (error.status === 429) return 'Слишком много попыток. Попробуй позже.'
+  }
+  return error.message
+}
+
+export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
+  const requestCode = useRequestCode()
+  const createSubmission = useCreateSubmission()
+  const [step, setStep] = useState<'form' | 'code'>('form')
+  const [issued, setIssued] = useState<{ code: string; sentAt: number } | null>(
+    null,
+  )
+
+  const [form, setForm] = useState<FormDraft>(loadDraft)
+  const { fullName, whatsapp, pssiName, position, pin, birthDate, telegram, instagram } =
+    form
+
+  const update =
+    (field: keyof FormDraft) => (e: ChangeEvent<HTMLInputElement>) =>
+      setForm((prev) => ({ ...prev, [field]: e.target.value }))
+
+  // Sets a field to an already-filtered value (used for PIN digits and the
+  // latin-only Instagram / Telegram usernames).
+  const setField = (field: keyof FormDraft, value: string) =>
+    setForm((prev) => ({ ...prev, [field]: value }))
+
+  // WhatsApp is auto-formatted to "+996 XXX XXX XXX" as the user types so the
+  // country code and grouping are enforced at input time, not just on submit.
+  const updateWhatsapp = (e: ChangeEvent<HTMLInputElement>) =>
+    setForm((prev) => ({ ...prev, whatsapp: formatKgPhoneInput(e.target.value) }))
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(form))
+    } catch {
+      // Storage unavailable — draft persistence is best-effort.
+    }
+  }, [form])
+
+  function handleSuccess() {
+    clearDraft()
+    onSuccess()
+  }
+
+  const whatsappValid = isValidKgPhone(whatsapp)
+  const whatsappTouched = whatsapp.trim().length > 0
+  const instagramValid = isValidInstagramUsername(instagram)
+  const instagramTouched = instagram.trim().length > 0
+  const pinValid = isValidPin(pin)
+  const pinTouched = pin.trim().length > 0
+  const birthDateValid = isValidBirthDate(birthDate)
+  const telegramValid =
+    telegram.trim().length === 0 || isValidTelegramUsername(telegram)
+
+  const canSubmit =
+    fullName.trim().length > 0 &&
+    pssiName.trim().length > 0 &&
+    position.trim().length > 0 &&
+    birthDateValid &&
+    pinValid &&
+    telegramValid &&
+    whatsappValid &&
+    instagramValid
+
+  const username = normalizeInstagramUsername(instagram)
+  const payload: CreateSubmissionPayload = {
+    fullName: fullName.trim(),
+    whatsapp: normalizeKgPhone(whatsapp),
+    pssiName: pssiName.trim(),
+    position: position.trim(),
+    pin: normalizePin(pin),
+    birthDate: normalizeBirthDate(birthDate),
+    // Telegram optional — omit when empty so the field stays truly optional.
+    ...(telegram.trim()
+      ? { telegramUsername: normalizeTelegramUsername(telegram) }
+      : {}),
+    instagramUsername: username,
+  }
+
+  function sendCode() {
+    requestCode.mutate(payload, {
+      onSuccess: (result) => {
+        setIssued({ code: result.code, sentAt: Date.now() })
+        setStep('code')
+      },
+    })
+  }
+
+  function onFormSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (!canSubmit) return
+    if (VERIFICATION_ENABLED) {
+      sendCode()
+    } else {
+      createSubmission.mutate(payload, { onSuccess: handleSuccess })
+    }
+  }
+
+  const submitPending = VERIFICATION_ENABLED
+    ? requestCode.isPending
+    : createSubmission.isPending
+  const submitError = VERIFICATION_ENABLED
+    ? requestCode.error
+    : createSubmission.error
+
+  if (VERIFICATION_ENABLED && step === 'code' && issued) {
+    return (
+      <CodeStep
+        key={issued.sentAt}
+        username={username}
+        code={issued.code}
+        codeSentAt={issued.sentAt}
+        requestPending={requestCode.isPending}
+        requestError={requestErrorMessage(requestCode.error)}
+        onResend={sendCode}
+        onVerified={handleSuccess}
+        onBack={() => setStep('form')}
+      />
+    )
+  }
+
+  const errorMessage = requestErrorMessage(submitError)
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={onFormSubmit}>
+      <div className="space-y-1.5">
+        <Label htmlFor="fullName">ФИО</Label>
+        <Input
+          id="fullName"
+          value={fullName}
+          onChange={update('fullName')}
+          placeholder="Иван Иванов"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="whatsapp">WhatsApp</Label>
+        <Input
+          id="whatsapp"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={whatsapp}
+          onChange={updateWhatsapp}
+          placeholder="+996 XXX XXX XXX"
+          aria-invalid={whatsappTouched && !whatsappValid}
+        />
+        {whatsappTouched && !whatsappValid ? (
+          <p className="text-sm text-destructive">
+            Введи номер в формате +996 XXX XXX XXX.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="pssiName">Название ПССИ</Label>
+        <Input
+          id="pssiName"
+          value={pssiName}
+          onChange={update('pssiName')}
+          placeholder="Например, Центральный аппарат"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="position">Должность</Label>
+        <Input
+          id="position"
+          value={position}
+          onChange={update('position')}
+          placeholder="Например, Менеджер"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="pin">ПИН</Label>
+        <Input
+          id="pin"
+          inputMode="numeric"
+          value={pin}
+          onChange={(e) =>
+            setField('pin', e.target.value.replace(/\D/g, '').slice(0, 14))
+          }
+          placeholder="14 цифр"
+          aria-invalid={pinTouched && !pinValid}
+        />
+        {pinTouched && !pinValid ? (
+          <p className="text-sm text-destructive">ПИН — ровно 14 цифр.</p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="birthDate">Дата рождения</Label>
+        <Input
+          id="birthDate"
+          type="date"
+          value={birthDate}
+          onChange={update('birthDate')}
+          aria-invalid={birthDate.length > 0 && !birthDateValid}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="telegram">Telegram (необязательно)</Label>
+        <PrefixedInput
+          id="telegram"
+          prefix="@"
+          value={telegram}
+          onChange={(e) => setField('telegram', filterTelegramInput(e.target.value))}
+          placeholder="username"
+          aria-invalid={telegram.trim().length > 0 && !telegramValid}
+        />
+        {telegram.trim().length > 0 && !telegramValid ? (
+          <p className="text-sm text-destructive">
+            Логин: латинские буквы, цифры, «_», 5–32 символа.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="instagram">Instagram</Label>
+        <PrefixedInput
+          id="instagram"
+          prefix="@"
+          value={instagram}
+          onChange={(e) => setField('instagram', filterInstagramInput(e.target.value))}
+          placeholder="username"
+          aria-invalid={instagramTouched && !instagramValid}
+        />
+        {instagramTouched && !instagramValid ? (
+          <p className="text-sm text-destructive">
+            Неверный username Instagram.
+          </p>
+        ) : null}
+      </div>
+
+      {VERIFICATION_ENABLED ? (
+        <p className="text-xs text-muted-foreground">
+          После отправки нужно подтвердить аккаунт — добавить код в описание
+          профиля.
+        </p>
+      ) : null}
+
+      {errorMessage ? (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {errorMessage}
+        </div>
+      ) : null}
+
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={submitPending || !canSubmit}
+      >
+        <Send />
+        {VERIFICATION_ENABLED
+          ? submitPending
+            ? 'Отправляю код…'
+            : 'Получить код'
+          : submitPending
+            ? 'Отправляю…'
+            : 'Отправить заявку'}
+      </Button>
+    </form>
+  )
+}
+
+function formatMMSS(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${m}:${s.toString().padStart(2, '0')}`
+}
+
+function verifyErrorMessage(error: Error | null): string | null {
+  if (!error) return null
+  if (error instanceof ApiError) {
+    if (error.status === 400)
+      return 'Код не найден в описании профиля. Проверь и попробуй снова.'
+    if (error.status === 410) return 'Срок действия кода истёк.'
+    if (error.status === 429) return 'Слишком много попыток проверки. Попробуй позже.'
+    if (error.status === 404) return 'Активной заявки нет. Начни заново.'
+  }
+  return error.message
+}
+
+function CodeStep({
+  username,
+  code,
+  codeSentAt,
+  requestPending,
+  requestError,
+  onResend,
+  onVerified,
+  onBack,
+}: {
+  username: string
+  code: string
+  codeSentAt: number
+  requestPending: boolean
+  requestError: string | null
+  onResend: () => void
+  onVerified: () => void
+  onBack: () => void
+}) {
+  const verifyCode = useVerifyCode()
+  const [copied, setCopied] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  const remaining = codeSentAt + CODE_TTL_MS - now
+  const expired = remaining <= 0
+  const resendIn = codeSentAt + RESEND_COOLDOWN_MS - now
+  const canResend = resendIn <= 0 && !requestPending
+
+  function copyCode() {
+    void navigator.clipboard?.writeText(code).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    )
+  }
+
+  function onCheck() {
+    if (expired) return
+    verifyCode.mutate({ instagramUsername: username }, { onSuccess: onVerified })
+  }
+
+  const errorMessage = expired
+    ? 'Срок действия кода истёк.'
+    : (verifyErrorMessage(verifyCode.error) ?? requestError)
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <ShieldCheck className="size-9 text-primary" />
+        <p className="font-medium">Подтверди, что это твой аккаунт</p>
+        <p className="text-sm text-muted-foreground">
+          {`Добавь код в описание профиля @${username}.`}
+        </p>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+        <code className="text-lg font-semibold tracking-[0.3em]">{code}</code>
+        <Button type="button" variant="ghost" size="sm" onClick={copyCode}>
+          {copied ? <Check /> : <Copy />}
+          {copied ? 'Скопировано' : 'Копировать'}
+        </Button>
+      </div>
+
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>Открой профиль Instagram и нажми «Редактировать профиль».</li>
+        <li>Вставь код в описание профиля и сохрани.</li>
+        <li>Вернись сюда и нажми «Проверить».</li>
+      </ol>
+
+      <p className="text-center text-xs text-muted-foreground">
+        {expired
+          ? 'Срок действия кода истёк. Отправь код заново.'
+          : `Код действует ещё ${formatMMSS(remaining)}`}
+      </p>
+
+      {errorMessage ? (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {errorMessage}
+        </div>
+      ) : null}
+
+      <Button
+        type="button"
+        className="w-full"
+        onClick={onCheck}
+        disabled={verifyCode.isPending || expired}
+      >
+        <ShieldCheck />
+        {verifyCode.isPending ? 'Проверяю…' : 'Проверить'}
+      </Button>
+
+      <div className="flex items-center justify-between text-sm">
+        <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeft />
+          Изменить данные
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onResend}
+          disabled={!canResend}
+        >
+          <RotateCw className={requestPending ? 'animate-spin' : undefined} />
+          {canResend
+            ? 'Отправить код заново'
+            : `Повторить через ${formatMMSS(Math.max(0, resendIn))}`}
+        </Button>
+      </div>
+    </div>
+  )
+}

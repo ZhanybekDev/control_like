@@ -16,11 +16,24 @@ import {
   TELEGRAM_FORMAT_MESSAGE,
   normalizeTelegramUsername,
 } from '../../common/telegram.constants';
+import {
+  PIN_REGEX,
+  PIN_FORMAT_MESSAGE,
+  normalizePin,
+} from '../../common/pin.constants';
+import {
+  BIRTH_DATE_REGEX,
+  BIRTH_DATE_FORMAT_MESSAGE,
+  normalizeBirthDate,
+} from '../../common/birth-date.constants';
 
 const INSTAGRAM_USERNAME = /^[a-zA-Z0-9._]{1,30}$/;
 
 const normalizeUsername = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
+
+const trim = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
 
 // Empty after normalization → null (lets a client clear the login).
 const normalizeTg = ({ value }: { value: unknown }): unknown => {
@@ -43,6 +56,24 @@ export class UpdateAccountDto {
   @IsString()
   @MaxLength(255)
   fullName?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  pssiName?: string;
+
+  @IsOptional()
+  @Transform(normalizePin)
+  @IsString()
+  @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })
+  pin?: string;
+
+  @IsOptional()
+  @Transform(normalizeBirthDate)
+  @IsString()
+  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
+  birthDate?: string;
 
   // null явно стирает ник; @IsOptional пропускает null мимо @Matches.
   @IsOptional()

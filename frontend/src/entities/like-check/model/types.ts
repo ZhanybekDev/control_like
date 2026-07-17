@@ -4,14 +4,3 @@ export interface LikeCheckResultItem {
   fullName: string | null
   liked: boolean
 }
-
-export interface LikeCheckResult {
-  postUrl: string
-  shortcode: string
-  mediaId: string
-  totalLikes: number
-  likersFetched: number
-  checked: number
-  likedCount: number
-  results: LikeCheckResultItem[]
-}

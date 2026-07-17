@@ -45,6 +45,9 @@ yarn-error.log*
 .temp
 .tmp
 
+# WhatsApp (Baileys) session/auth state — never commit
+/.whatsapp-auth
+
 # Runtime data
 pids
 *.pid

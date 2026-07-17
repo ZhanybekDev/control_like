@@ -1,0 +1,74 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { screen, waitFor } from '@testing-library/react'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import { SubmissionsPage } from './submissions-page'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const submission = {
+  id: 7,
+  fullName: 'Иванов Иван',
+  whatsapp: '+996509311322',
+  pssiName: 'Маркетинг',
+  position: 'SMM',
+  pin: '12345678901234',
+  birthDate: '1990-06-15',
+  telegramUsername: 'ivan_tg',
+  instagramUsername: 'john.doe',
+  status: 'pending',
+  createdAt: '2026-06-18T09:00:00.000Z',
+  updatedAt: '2026-06-18T09:00:00.000Z',
+}
+
+describe('SubmissionsPage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('should render a pending submission with all fields', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([submission])))
+    renderWithProviders(<SubmissionsPage />)
+
+    expect(await screen.findByText('Иванов Иван')).toBeInTheDocument()
+    expect(screen.getByText('@john.doe')).toBeInTheDocument()
+    expect(screen.getByText('+996509311322')).toBeInTheDocument()
+    expect(screen.getByText('Маркетинг')).toBeInTheDocument()
+    expect(screen.getByText('SMM')).toBeInTheDocument()
+    expect(screen.getByText('12345678901234')).toBeInTheDocument()
+    expect(screen.getByText('15.06.1990')).toBeInTheDocument()
+    expect(screen.getByText('@ivan_tg')).toBeInTheDocument()
+    expect(screen.getByText(/на модерации/i)).toBeInTheDocument()
+  })
+
+  it('should approve a submission via the approve endpoint', async () => {
+    const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+      if (String(url).endsWith('/submissions/7/approve')) {
+        return jsonResponse({ id: 42, username: 'john.doe' })
+      }
+      if ((options?.method ?? 'GET') === 'GET') {
+        return jsonResponse([submission])
+      }
+      return jsonResponse({})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderWithProviders(<SubmissionsPage />)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /принять/i }))
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, opts]) =>
+            String(url).endsWith('/submissions/7/approve') &&
+            (opts as RequestInit | undefined)?.method === 'POST',
+        ),
+      ).toBe(true),
+    )
+  })
+})

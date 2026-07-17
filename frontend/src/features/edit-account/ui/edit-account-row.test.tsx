@@ -9,6 +9,9 @@ const account: Account = {
   id: 7,
   username: 'john.doe',
   fullName: 'Иван Иванов',
+  pssiName: 'Центральный аппарат',
+  pin: '12345678901234',
+  birthDate: '1990-06-15',
   telegramUsername: null,
   phone: '+996509311322',
   isActive: true,
@@ -57,8 +60,41 @@ describe('EditAccountRow', () => {
     expect(JSON.parse(options?.body as string)).toMatchObject({
       username: 'john.doe',
       fullName: 'Пётр Петров',
+      pssiName: 'Центральный аппарат',
+      pin: '12345678901234',
+      birthDate: '1990-06-15',
       phone: '+996509311322',
     })
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a legacy account (no PIN / birth date) save a login change', async () => {
+    const legacy: Account = { ...account, pin: null, birthDate: null }
+    const fetchMock = vi.fn<
+      (url: string, options?: RequestInit) => Promise<Response>
+    >(async () => jsonResponse({ ...legacy, username: 'new.login' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const onDone = vi.fn()
+
+    renderWithProviders(<EditAccountRow account={legacy} onDone={onDone} />)
+    const user = userEvent.setup()
+
+    const username = screen.getByLabelText('Username')
+    await user.clear(username)
+    await user.type(username, 'new.login')
+
+    const save = screen.getByRole('button', { name: /сохранить/i })
+    expect(save).toBeEnabled()
+    await user.click(save)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const body = JSON.parse(
+      fetchMock.mock.calls[0][1]?.body as string,
+    ) as Record<string, unknown>
+    expect(body.username).toBe('new.login')
+    // Empty PIN / birth date are omitted, not sent as invalid empty strings.
+    expect('pin' in body).toBe(false)
+    expect('birthDate' in body).toBe(false)
     expect(onDone).toHaveBeenCalledTimes(1)
   })
 

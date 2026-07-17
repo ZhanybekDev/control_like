@@ -1,1 +1,8 @@
-export { ApiError, apiGet, apiPost, apiPatch, apiDelete } from './client'
+export {
+  ApiError,
+  apiGet,
+  apiPost,
+  apiPatch,
+  apiDelete,
+  setUnauthorizedHandler,
+} from './client'

@@ -22,6 +22,9 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   id: 1,
   username: 'john',
   fullName: null,
+  pssiName: 'Центральный аппарат',
+  pin: null,
+  birthDate: null,
   telegramUsername: null,
   telegramChatId: null,
   phone: '+996509311322',
@@ -80,11 +83,56 @@ describe('AccountsService', () => {
       expect(repository.create).toHaveBeenCalledWith({
         username: 'john.doe',
         fullName: null,
+        pssiName: 'Центральный аппарат',
+        pin: null,
+        birthDate: null,
         telegramUsername: null,
         phone: '+996509311322',
         isActive: true,
       });
       expect(result.username).toBe('john.doe');
+    });
+
+    it('should_persist_pssi_pin_and_birth_date_when_provided', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+
+      await service.create({
+        username: 'jane',
+        phone: '+996509311322',
+        pssiName: 'УВД Чуйской области',
+        pin: '12345678901234',
+        birthDate: '1990-06-15',
+      });
+
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pssiName: 'УВД Чуйской области',
+          pin: '12345678901234',
+          birthDate: '1990-06-15',
+        }),
+      );
+    });
+
+    it('should_default_pssi_to_central_office_and_leave_pin_birth_date_null', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+
+      await service.create({ username: 'jane', phone: '+996509311322' });
+
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pssiName: 'Центральный аппарат',
+          pin: null,
+          birthDate: null,
+        }),
+      );
     });
 
     it('should_persist_normalized_telegram_username', async () => {

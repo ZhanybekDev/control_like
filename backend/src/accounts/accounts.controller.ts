@@ -42,6 +42,12 @@ export class AccountsController {
     return this.accountsService.update(id, dto);
   }
 
+  @Post(':id/subscription/refresh')
+  @HttpCode(HttpStatus.OK)
+  refreshSubscription(@Param('id', ParseIntPipe) id: number): Promise<Account> {
+    return this.accountsService.refreshSubscription(id);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {

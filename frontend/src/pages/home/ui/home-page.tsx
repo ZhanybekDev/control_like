@@ -1,57 +1,58 @@
 import { Link } from 'react-router-dom'
-import { Heart, RefreshCw, Users } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Heart, Inbox, RefreshCw, Users } from 'lucide-react'
 import {
   Button, Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from '@/shared/ui'
 import { StatusBadge, useHealth } from '@/entities/health'
+import { InstagramConnectionCard } from '@/features/instagram-connection'
 
 export function HomePage() {
-  const { t } = useTranslation()
   const health = useHealth()
   const status = health.isSuccess ? 'ok' : health.isError ? 'error' : 'pending'
 
   return (
     <section className="space-y-8">
       <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">{t('home.title')}</h1>
-        <p className="max-w-2xl text-muted-foreground">{t('home.subtitle')}</p>
+        <h1 className="text-3xl font-semibold tracking-tight">Control Like</h1>
+        <p className="max-w-2xl text-muted-foreground">Проверяй, кто из списка инстаграм-аккаунтов поставил лайк под нужным постом. Управляй списком логинов, вставляй ссылку на пост — и получай результат.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
-              {t('home.backend_title')}
-              <StatusBadge status={status} okLabel={t('common.online')} />
+              Backend
+              <StatusBadge status={status} okLabel="онлайн" />
             </CardTitle>
             <CardDescription>
               {status === 'ok'
-                ? t('home.backend_ok', { service: health.data?.service ?? '' })
+                ? `Соединение с ${health.data?.service ?? ''} установлено`
                 : status === 'error'
                   ? health.error?.message
-                  : t('home.backend_checking')}
+                  : 'Проверяю соединение…'}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button variant="outline" size="sm" onClick={() => void health.refetch()}>
               <RefreshCw />
-              {t('home.backend_recheck')}
+              Проверить снова
             </Button>
           </CardContent>
         </Card>
+
+        <InstagramConnectionCard />
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Users className="size-4 text-muted-foreground" />
-              {t('home.accounts_title')}
+              Аккаунты
             </CardTitle>
-            <CardDescription>{t('home.accounts_desc')}</CardDescription>
+            <CardDescription>Список инстаграм-логинов, которые участвуют в проверке лайков.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild size="sm">
-              <Link to="/accounts">{t('home.accounts_open')}</Link>
+              <Link to="/accounts">Открыть список</Link>
             </Button>
           </CardContent>
         </Card>
@@ -60,13 +61,28 @@ export function HomePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Heart className="size-4 text-muted-foreground" />
-              {t('home.check_title')}
+              Мониторинг
             </CardTitle>
-            <CardDescription>{t('home.check_desc')}</CardDescription>
+            <CardDescription>Отслеживай посты и смотри, кто из аккаунтов поставил лайк.</CardDescription>
           </CardHeader>
           <CardContent>
             <Button asChild size="sm">
-              <Link to="/check">{t('home.check_open')}</Link>
+              <Link to="/monitoring">Открыть мониторинг</Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Inbox className="size-4 text-muted-foreground" />
+              Заявки
+            </CardTitle>
+            <CardDescription>Заявки на добавление аккаунтов от сотрудников.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild size="sm">
+              <Link to="/submissions">Открыть заявки</Link>
             </Button>
           </CardContent>
         </Card>

@@ -1,0 +1,235 @@
+import type { ReactNode } from 'react'
+import {
+  AtSign,
+  Briefcase,
+  Building2,
+  Calendar,
+  Check,
+  Fingerprint,
+  Loader2,
+  Phone,
+  Send,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/shared/api'
+import { APP_TIME_ZONE, formatBirthDate } from '@/shared/lib'
+import { Badge, Button, Card, CardContent } from '@/shared/ui'
+import { accountKeys } from '@/entities/account'
+import {
+  useApproveSubmission,
+  useDeleteSubmission,
+  useRejectSubmission,
+  useSubmissions,
+  type AccountSubmission,
+  type SubmissionStatus,
+} from '@/entities/submission'
+
+const STATUS_VARIANT: Record<
+  SubmissionStatus,
+  'default' | 'secondary' | 'destructive' | 'outline'
+> = {
+  // awaiting_code is filtered out server-side; kept for exhaustiveness.
+  awaiting_code: 'outline',
+  pending: 'default',
+  approved: 'secondary',
+  rejected: 'destructive',
+}
+
+const STATUS_LABEL: Record<SubmissionStatus, string> = {
+  awaiting_code: 'Ожидает кода',
+  pending: 'На модерации',
+  approved: 'Подтверждена',
+  rejected: 'Отклонена',
+}
+
+function formatReceivedAt(iso: string): string {
+  return new Date(iso).toLocaleString('ru-RU', {
+    timeZone: APP_TIME_ZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+export function SubmissionsPage() {
+  const qc = useQueryClient()
+  const submissions = useSubmissions()
+  const approve = useApproveSubmission()
+  const reject = useRejectSubmission()
+  const remove = useDeleteSubmission()
+
+  // Id of the row whose action is currently in flight (null when idle), so only
+  // that card shows a spinner and every action is locked while one runs.
+  const pendingId = approve.isPending
+    ? approve.variables
+    : reject.isPending
+      ? reject.variables
+      : remove.isPending
+        ? remove.variables
+        : null
+
+  // Approving an already-registered login returns 409 — surface that distinctly.
+  const actionError = approve.isError
+    ? approve.error instanceof ApiError && approve.error.status === 409
+      ? 'Аккаунт с таким username уже добавлен.'
+      : approve.error.message
+    : reject.isError
+      ? reject.error.message
+      : remove.isError
+        ? remove.error.message
+        : null
+
+  function onApprove(id: number) {
+    approve.mutate(id, {
+      // The new account must show up on the accounts page immediately.
+      onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+    })
+  }
+
+  return (
+    <section className="space-y-6">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Заявки</h1>
+        <p className="max-w-2xl text-muted-foreground">
+          Заявки на добавление аккаунтов. Подтверди или отклони.
+        </p>
+      </div>
+
+      {actionError ? (
+        <p className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {actionError}
+        </p>
+      ) : null}
+
+      {submissions.isPending ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : submissions.isError ? (
+        <p className="flex items-center gap-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {submissions.error.message}
+        </p>
+      ) : submissions.data.length === 0 ? (
+        <p className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
+          Заявок пока нет.
+        </p>
+      ) : (
+        <div className="grid gap-4">
+          {submissions.data.map((item) => (
+            <SubmissionCard
+              key={item.id}
+              item={item}
+              disabled={pendingId !== null}
+              busy={pendingId === item.id}
+              onApprove={() => onApprove(item.id)}
+              onReject={() => reject.mutate(item.id)}
+              onDelete={() => remove.mutate(item.id)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SubmissionCard({
+  item,
+  disabled,
+  busy,
+  onApprove,
+  onReject,
+  onDelete,
+}: {
+  item: AccountSubmission
+  disabled: boolean
+  busy: boolean
+  onApprove: () => void
+  onReject: () => void
+  onDelete: () => void
+}) {
+  return (
+    <Card>
+      <CardContent className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="font-medium">{item.fullName}</p>
+            <p className="text-sm text-muted-foreground">
+              {`Получено: ${formatReceivedAt(item.createdAt)}`}
+            </p>
+          </div>
+          <Badge variant={STATUS_VARIANT[item.status]} className="font-normal">
+            {STATUS_LABEL[item.status]}
+          </Badge>
+        </div>
+
+        <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+          <Field icon={<AtSign className="size-4" />} value={`@${item.instagramUsername}`} />
+          <Field icon={<Phone className="size-4" />} value={item.whatsapp} />
+          <Field icon={<Building2 className="size-4" />} value={item.pssiName} />
+          <Field icon={<Briefcase className="size-4" />} value={item.position} />
+          {item.pin ? (
+            <Field icon={<Fingerprint className="size-4" />} value={item.pin} />
+          ) : null}
+          {item.birthDate ? (
+            <Field
+              icon={<Calendar className="size-4" />}
+              value={formatBirthDate(item.birthDate)}
+            />
+          ) : null}
+          {item.telegramUsername ? (
+            <Field
+              icon={<Send className="size-4" />}
+              value={`@${item.telegramUsername}`}
+            />
+          ) : null}
+        </dl>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          {item.status === 'pending' ? (
+            <>
+              <Button size="sm" onClick={onApprove} disabled={disabled}>
+                {busy ? <Loader2 className="animate-spin" /> : <Check />}
+                Принять
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={onReject}
+                disabled={disabled}
+              >
+                <X />
+                Отклонить
+              </Button>
+            </>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onDelete}
+            disabled={disabled}
+            aria-label="Удалить"
+          >
+            <Trash2 className="text-destructive" />
+            Удалить
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Field({ icon, value }: { icon: ReactNode; value: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-muted-foreground">{icon}</span>
+      <span className="truncate">{value}</span>
+    </div>
+  )
+}

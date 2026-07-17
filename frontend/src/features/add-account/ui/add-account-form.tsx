@@ -1,20 +1,32 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label } from '@/shared/ui'
+import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
 import {
   isValidKgPhone,
   normalizeKgPhone,
   isValidTelegramUsername,
   normalizeTelegramUsername,
+  filterTelegramInput,
+  filterInstagramInput,
+  isValidPin,
+  normalizePin,
+  isValidBirthDate,
+  normalizeBirthDate,
 } from '@/shared/lib'
 import { useAccounts, useCreateAccount } from '@/entities/account'
+
+// Prefilled unit for new accounts — the central office; editable per account.
+const DEFAULT_PSSI_NAME = 'Центральный аппарат'
 
 export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const create = useCreateAccount()
   const { data: accounts } = useAccounts()
   const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
+  const [pssiName, setPssiName] = useState(DEFAULT_PSSI_NAME)
+  const [pin, setPin] = useState('')
+  const [birthDate, setBirthDate] = useState('')
   const [telegram, setTelegram] = useState('')
   const [phone, setPhone] = useState('')
 
@@ -29,8 +41,18 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const phoneTouched = phone.trim().length > 0
   const telegramValid =
     telegram.trim().length === 0 || isValidTelegramUsername(telegram)
+  const pssiValid = pssiName.trim().length > 0
+  const pinValid = isValidPin(pin)
+  const pinTouched = pin.trim().length > 0
+  const birthDateValid = isValidBirthDate(birthDate)
   const canSubmit =
-    username.trim().length > 0 && phoneValid && telegramValid && !usernameTaken
+    username.trim().length > 0 &&
+    phoneValid &&
+    telegramValid &&
+    pssiValid &&
+    pinValid &&
+    birthDateValid &&
+    !usernameTaken
 
   // A duplicate can still slip past the client check (stale cache / race), so
   // surface the server's 409 with the same localized message instead of raw text.
@@ -47,6 +69,9 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       {
         username: username.trim(),
         fullName: fullName.trim() || undefined,
+        pssiName: pssiName.trim(),
+        pin: normalizePin(pin),
+        birthDate: normalizeBirthDate(birthDate),
         telegramUsername: telegram.trim()
           ? normalizeTelegramUsername(telegram)
           : undefined,
@@ -56,6 +81,9 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         onSuccess: () => {
           setUsername('')
           setFullName('')
+          setPssiName(DEFAULT_PSSI_NAME)
+          setPin('')
+          setBirthDate('')
           setTelegram('')
           setPhone('')
           onSuccess?.()
@@ -68,10 +96,11 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     <form className="flex flex-col gap-4" onSubmit={onSubmit}>
       <div className="space-y-1.5">
         <Label htmlFor="username">Username</Label>
-        <Input
+        <PrefixedInput
           id="username"
+          prefix="@"
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => setUsername(filterInstagramInput(e.target.value))}
           placeholder="john.doe"
           aria-invalid={usernameTaken}
         />
@@ -91,12 +120,52 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="telegram">Telegram</Label>
+        <Label htmlFor="pssiName">Название ПССИ</Label>
         <Input
+          id="pssiName"
+          value={pssiName}
+          onChange={(e) => setPssiName(e.target.value)}
+          placeholder="Центральный аппарат"
+          aria-invalid={!pssiValid}
+        />
+        {!pssiValid ? (
+          <p className="text-sm text-destructive">Укажите название ПССИ.</p>
+        ) : null}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="pin">ПИН</Label>
+        <Input
+          id="pin"
+          inputMode="numeric"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 14))}
+          placeholder="14 цифр"
+          aria-invalid={pinTouched && !pinValid}
+        />
+        {pinTouched && !pinValid ? (
+          <p className="text-sm text-destructive">
+            ПИН — ровно 14 цифр.
+          </p>
+        ) : null}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="birthDate">Дата рождения</Label>
+        <Input
+          id="birthDate"
+          type="date"
+          value={birthDate}
+          onChange={(e) => setBirthDate(e.target.value)}
+          aria-invalid={birthDate.length > 0 && !birthDateValid}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="telegram">Telegram</Label>
+        <PrefixedInput
           id="telegram"
+          prefix="@"
           value={telegram}
-          onChange={(e) => setTelegram(e.target.value)}
-          placeholder="@username"
+          onChange={(e) => setTelegram(filterTelegramInput(e.target.value))}
+          placeholder="username"
           aria-invalid={telegram.trim().length > 0 && !telegramValid}
         />
         {telegram.trim().length > 0 && !telegramValid ? (

@@ -10,7 +10,7 @@ import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
-import { Account } from './entities/account.entity';
+import { Account, DEFAULT_PSSI_NAME } from './entities/account.entity';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
 
 // Settings key holding the Instagram account every login is expected to follow.
@@ -36,6 +36,9 @@ export class AccountsService {
     const account = this.accountsRepository.create({
       username,
       fullName: dto.fullName ?? null,
+      pssiName: dto.pssiName ?? DEFAULT_PSSI_NAME,
+      pin: dto.pin ?? null,
+      birthDate: dto.birthDate ?? null,
       telegramUsername: dto.telegramUsername ?? null,
       phone: dto.phone,
       isActive: dto.isActive ?? true,
@@ -93,6 +96,15 @@ export class AccountsService {
     }
     if (dto.fullName !== undefined) {
       account.fullName = dto.fullName;
+    }
+    if (dto.pssiName !== undefined) {
+      account.pssiName = dto.pssiName;
+    }
+    if (dto.pin !== undefined) {
+      account.pin = dto.pin;
+    }
+    if (dto.birthDate !== undefined) {
+      account.birthDate = dto.birthDate;
     }
     if (dto.telegramUsername !== undefined) {
       account.telegramUsername = dto.telegramUsername;

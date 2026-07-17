@@ -6,8 +6,12 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { extractShortcode, shortcodeToMediaId } from './instagram.util';
+import {
+  INSTAGRAM_COOKIE_FIELDS,
+  type InstagramCookieValues,
+} from './instagram.cookies';
+import { SettingsService } from '../settings/settings.service';
 
 const WEB_API_BASE = 'https://www.instagram.com';
 const MOBILE_API_BASE = 'https://i.instagram.com';
@@ -18,11 +22,44 @@ const DESKTOP_UA =
 const DEFAULT_MOBILE_UA =
   'Instagram 297.0.0.0.51 Android (33/13; 420dpi; 1080x2400; Google; Pixel 6; oriole; google; ru_RU; 461519910)';
 const WWW_CLAIM_TTL = 5 * 60 * 1000;
+// Comment pages to walk before stopping. The ranked "preview" feed returns a
+// small, unstable subset per page, so we paginate by the cursor (next_min_id)
+// until it runs out; this cap bounds requests on very large threads.
+const MAX_COMMENT_PAGES = 20;
+// How long a resolved subscription-target id stays cached.
+const TARGET_ID_TTL = 60 * 60 * 1000;
+
+// Machine-readable marker on the 401 thrown when Instagram rejects the session,
+// so the frontend can distinguish "cookies expired" from any other 401.
+export const INSTAGRAM_SESSION_EXPIRED = 'INSTAGRAM_SESSION_EXPIRED';
+
+export type InstagramConnectionStatus =
+  | { status: 'ok'; username: string }
+  | { status: 'expired'; message?: string }
+  | { status: 'error'; message: string };
 
 export interface IgLiker {
   pk: string;
   username: string;
   full_name?: string;
+}
+
+export interface MediaMetadata {
+  caption: string | null;
+  thumbnailUrl: string | null;
+  commentCount: number;
+}
+
+interface ImageCandidate {
+  url?: string;
+  width: number;
+}
+
+interface MediaInfoItem {
+  caption?: { text?: string } | null;
+  comment_count?: number;
+  image_versions2?: { candidates?: ImageCandidate[] };
+  carousel_media?: { image_versions2?: { candidates?: ImageCandidate[] } }[];
 }
 
 export interface PostLikers {
@@ -39,13 +76,140 @@ interface LikersResponse {
   user_count?: number;
 }
 
+export interface IgComment {
+  /** Comment author's username, lowercased for account matching. */
+  username: string;
+  fullName: string | null;
+  text: string;
+  /** Unix seconds when the comment was posted. */
+  createdAt: number;
+}
+
+export interface PostComments {
+  /** Total comment count reported by Instagram (includes threaded replies). */
+  total: number;
+  /** Top-level comments collected across the fetched pages. */
+  comments: IgComment[];
+  /**
+   * True when at least the first page was read successfully. False means the
+   * fetch soft-failed (network/rate-limit) and `comments` is not authoritative —
+   * callers must not treat it as "no comments" and overwrite good data.
+   */
+  ok: boolean;
+}
+
+interface CommentUser {
+  username?: string;
+  full_name?: string;
+}
+
+interface CommentsResponse {
+  comment_count?: number;
+  has_more_comments?: boolean;
+  // The web endpoint returns the cursor as a string or an opaque object.
+  next_min_id?: string | Record<string, unknown> | null;
+  comments?: {
+    text?: string;
+    created_at?: number;
+    user?: CommentUser;
+  }[];
+}
+
 @Injectable()
 export class InstagramService {
   private readonly logger = new Logger(InstagramService.name);
   private wwwClaim: string | null = null;
   private wwwClaimFetchedAt = 0;
+  // Resolved numeric ids for subscription-target usernames, cached to avoid a
+  // profile lookup on every per-account subscription check.
+  private readonly targetIdCache = new Map<
+    string,
+    { id: string; at: number }
+  >();
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(private readonly settings: SettingsService) {}
+
+  /** Returns the editable session values (full, for the settings form). */
+  getCookieValues(): InstagramCookieValues {
+    return Object.fromEntries(
+      INSTAGRAM_COOKIE_FIELDS.map((f) => [
+        f.name,
+        this.settings.get(f.settingKey) ?? '',
+      ]),
+    );
+  }
+
+  /** Persists the provided session values (only the known fields are written). */
+  async updateCookieValues(
+    values: Record<string, string | undefined>,
+  ): Promise<void> {
+    const toSave: Record<string, string> = {};
+    for (const f of INSTAGRAM_COOKIE_FIELDS) {
+      const value = values[f.name];
+      if (value !== undefined) {
+        toSave[f.settingKey] = value.trim();
+      }
+    }
+    await this.settings.setMany(toSave);
+    // The cached WWW-claim is tied to the previous session; drop it so the next
+    // request mints a fresh one for the new cookies.
+    this.wwwClaim = null;
+    this.wwwClaimFetchedAt = 0;
+  }
+
+  /**
+   * Probes an authenticated Instagram endpoint to tell whether the stored
+   * session is still valid. Never throws — the result is a status the UI maps
+   * to either the green indicator or the cookie-update modal.
+   */
+  async checkConnection(): Promise<InstagramConnectionStatus> {
+    const cookies = this.cookies();
+    // A web session authenticates against the web API; the own-profile endpoint
+    // is the lightest authenticated call and echoes back the logged-in username.
+    if (!cookies.sessionid || !cookies.csrftoken || !cookies.ds_user_id) {
+      return { status: 'expired', message: 'not_configured' };
+    }
+
+    const path = `/api/v1/users/${cookies.ds_user_id}/info/`;
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webHeaders(path),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      return { status: 'error', message: this.describe(error) };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      return { status: 'expired' };
+    }
+    if (!response.ok) {
+      return {
+        status: 'error',
+        message: `Instagram responded with status ${response.status}`,
+      };
+    }
+
+    let data: { status?: string; user?: { username?: string } };
+    try {
+      data = (await response.json()) as {
+        status?: string;
+        user?: { username?: string };
+      };
+    } catch {
+      // A 200 with a non-JSON body (e.g. an HTML checkpoint/challenge page) —
+      // honour the "never throws" contract and report it as an error.
+      return { status: 'error', message: 'Unexpected response from Instagram' };
+    }
+    const username = data.user?.username;
+    if (data.status === 'ok' && username) {
+      return { status: 'ok', username };
+    }
+    // 200 with a non-ok payload (login_required / generic fail) means Instagram
+    // did not accept the session.
+    return { status: 'expired' };
+  }
 
   async getPostLikers(postUrl: string): Promise<PostLikers> {
     const shortcode = extractShortcode(postUrl);
@@ -65,17 +229,288 @@ export class InstagramService {
     };
   }
 
+  /**
+   * Post caption + a thumbnail URL via the media info endpoint. Best-effort:
+   * metadata is optional decoration, so failures resolve to nulls (logged), not
+   * thrown — a post still gets monitored without a preview.
+   */
+  async getMediaMetadata(mediaId: string): Promise<MediaMetadata> {
+    const empty: MediaMetadata = {
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+    };
+    try {
+      await this.ensureWwwClaim();
+      const path = `/api/v1/media/${mediaId}/info/`;
+      const response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webHeaders(path),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) {
+        this.logger.warn(`media info ${mediaId} responded ${response.status}`);
+        return empty;
+      }
+      const item = ((await response.json()) as { items?: MediaInfoItem[] })
+        .items?.[0];
+      if (!item) return empty;
+      return {
+        caption: item.caption?.text ?? null,
+        thumbnailUrl: this.pickThumbnail(item),
+        commentCount: item.comment_count ?? 0,
+      };
+    } catch (error) {
+      this.logger.warn(`media info ${mediaId} failed: ${this.describe(error)}`);
+      return empty;
+    }
+  }
+
+  /**
+   * Fetches a post's top-level comments via the web API (threaded replies stay
+   * collapsed inside their parent). Best-effort: soft failures (network, a
+   * rate-limited HTML response) resolve to an empty list so a post is still
+   * monitored, but an expired session (401/403) throws INSTAGRAM_SESSION_EXPIRED
+   * so the UI can prompt for fresh cookies.
+   */
+  async getPostComments(
+    mediaId: string,
+    shortcode: string,
+  ): Promise<PostComments> {
+    await this.ensureWwwClaim();
+    const referer = `/p/${shortcode}/`;
+    const comments: IgComment[] = [];
+    let total = 0;
+    let minId: string | null = null;
+    let ok = false;
+
+    for (let page = 0; page < MAX_COMMENT_PAGES; page++) {
+      const data = await this.fetchCommentsPage(mediaId, referer, minId);
+      if (!data) break;
+      ok = true;
+      total = data.comment_count ?? total;
+      for (const raw of data.comments ?? []) {
+        const username = raw.user?.username?.toLowerCase();
+        if (!username) continue;
+        comments.push({
+          username,
+          fullName: raw.user?.full_name?.trim() || null,
+          text: raw.text ?? '',
+          createdAt: raw.created_at ?? 0,
+        });
+      }
+      // Paginate by the cursor, NOT has_more_comments: the ranked preview feed
+      // reports has_more_comments=false while more comments remain behind the
+      // cursor. Stop only when Instagram omits the next cursor.
+      const cursor = data.next_min_id;
+      if (cursor == null || cursor === '') break;
+      minId = typeof cursor === 'string' ? cursor : JSON.stringify(cursor);
+    }
+
+    return { total, comments, ok };
+  }
+
+  /** One page of comments; null on a soft failure worth stopping on. */
+  private async fetchCommentsPage(
+    mediaId: string,
+    referer: string,
+    minId: string | null,
+  ): Promise<CommentsResponse | null> {
+    // These query params are required — without them Instagram serves an HTML
+    // page instead of the JSON comments feed.
+    const query = new URLSearchParams({
+      can_support_threading: 'true',
+      permalink_enabled: 'false',
+    });
+    if (minId) query.set('min_id', minId);
+    const path = `/api/v1/media/${mediaId}/comments/?${query.toString()}`;
+
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webXhrHeaders(referer),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (error) {
+      this.logger.warn(`Comments request error: ${this.describe(error)}`);
+      return null;
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
+    }
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.ok || !contentType.includes('json')) {
+      // A soft rate limit makes Instagram fall back to an HTML page.
+      this.logger.warn(
+        `comments ${mediaId} responded ${response.status} (${contentType || 'no content-type'})`,
+      );
+      return null;
+    }
+    return (await response.json()) as CommentsResponse;
+  }
+
+  /** Downloads an image URL into a buffer; null on any failure or non-image. */
+  async downloadImage(
+    url: string,
+  ): Promise<{ buffer: Buffer; mime: string } | null> {
+    try {
+      const response = await fetch(url, {
+        headers: { 'User-Agent': DESKTOP_UA, Referer: `${WEB_API_BASE}/` },
+        signal: AbortSignal.timeout(15000),
+      });
+      const mime = response.headers.get('content-type') ?? '';
+      if (!response.ok || !mime.startsWith('image/')) return null;
+      return { buffer: Buffer.from(await response.arrayBuffer()), mime };
+    } catch (error) {
+      this.logger.warn(`thumbnail download failed: ${this.describe(error)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Fetches the public web profile of a username. Returns the user object
+   * (id, biography, …) or null when the username does not exist; throws on an
+   * expired session so the caller can prompt for fresh cookies.
+   */
+  private async fetchWebProfile(
+    username: string,
+  ): Promise<{ id?: string; biography?: string } | null> {
+    await this.ensureWwwClaim();
+    const path = `/api/v1/users/web_profile_info/?username=${encodeURIComponent(
+      username,
+    )}`;
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webHeaders(`/${username}/`),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `web_profile_info(${username}) failed: ${this.describe(error)}`,
+      );
+      return null;
+    }
+    if (response.status === 404) return null;
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
+    }
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      data?: { user?: { id?: string; biography?: string } };
+    };
+    return data.data?.user ?? null;
+  }
+
+  /** Resolves a username to its numeric user id; null when it does not exist. */
+  async resolveUserId(username: string): Promise<string | null> {
+    const user = await this.fetchWebProfile(username);
+    return user?.id ?? null;
+  }
+
+  /**
+   * Returns the current bio ("biography") text of a username, or null if the
+   * profile cannot be read. Used to verify ownership via a code in the bio.
+   */
+  async getProfileBiography(username: string): Promise<string | null> {
+    const user = await this.fetchWebProfile(username);
+    return user?.biography ?? null;
+  }
+
+  /**
+   * Whether `username` follows `targetUsername`. Uses the follower-search
+   * endpoint (?query=) so it works for accounts with thousands of followers
+   * without paginating the whole list. Throws on a missing target, an expired
+   * session, or an unreadable response — a failed check is never reported as
+   * "not subscribed".
+   */
+  async isFollowerOf(
+    targetUsername: string,
+    username: string,
+  ): Promise<boolean> {
+    const targetId = await this.resolveTargetId(targetUsername);
+    await this.ensureWwwClaim();
+    const query = new URLSearchParams({ count: '40', query: username });
+    const path = `/api/v1/friendships/${targetId}/followers/?${query.toString()}`;
+
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webXhrHeaders(`/${targetUsername}/`),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (error) {
+      throw new ServiceUnavailableException(
+        `Instagram followers request failed: ${this.describe(error)}`,
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
+    }
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.ok || !contentType.includes('json')) {
+      throw new ServiceUnavailableException(
+        `Instagram followers request responded ${response.status}`,
+      );
+    }
+    const data = (await response.json()) as {
+      users?: { username?: string }[];
+    };
+    const needle = username.toLowerCase();
+    return (data.users ?? []).some((u) => u.username?.toLowerCase() === needle);
+  }
+
+  /** Resolves and caches a target username's numeric id; throws when missing. */
+  private async resolveTargetId(username: string): Promise<string> {
+    const key = username.toLowerCase();
+    const cached = this.targetIdCache.get(key);
+    if (cached && Date.now() - cached.at < TARGET_ID_TTL) {
+      return cached.id;
+    }
+    const id = await this.resolveUserId(username);
+    if (!id) {
+      throw new NotFoundException(
+        `Instagram account "${username}" not found — cannot check subscription`,
+      );
+    }
+    this.targetIdCache.set(key, { id, at: Date.now() });
+    return id;
+  }
+
+  // Prefers a candidate around 320-640px wide to keep stored thumbnails small.
+  private pickThumbnail(item: MediaInfoItem): string | null {
+    const candidates =
+      item.image_versions2?.candidates ??
+      item.carousel_media?.[0]?.image_versions2?.candidates ??
+      [];
+    if (candidates.length === 0) return null;
+    const bySize = [...candidates].sort((a, b) => a.width - b.width);
+    const pick =
+      bySize.find((c) => c.width >= 320) ?? bySize[bySize.length - 1];
+    return pick.url ?? null;
+  }
+
   private cookies(): Record<string, string> {
-    const get = (key: string): string => this.config.get<string>(key) ?? '';
+    const get = (name: string): string =>
+      this.settings.get(`instagram.${name}`) ?? '';
     return {
-      sessionid: get('INSTAGRAM_SESSIONID'),
-      mid: get('INSTAGRAM_MID'),
-      ig_did: get('INSTAGRAM_IG_DID'),
-      datr: get('INSTAGRAM_DATR'),
-      ds_user_id: get('INSTAGRAM_DS_USER_ID'),
-      csrftoken: get('INSTAGRAM_CSRFTOKEN'),
-      rur: get('INSTAGRAM_RUR'),
-      dpr: this.config.get<string>('INSTAGRAM_DPR') ?? '1',
+      sessionid: get('sessionid'),
+      mid: get('mid'),
+      ig_did: get('ig_did'),
+      datr: get('datr'),
+      ds_user_id: get('ds_user_id'),
+      csrftoken: get('csrftoken'),
+      rur: get('rur'),
+      dpr: get('dpr') || '1',
       ig_nrcb: '1',
       ps_l: '1',
       ps_n: '1',
@@ -92,9 +527,11 @@ export class InstagramService {
   private assertConfigured(): void {
     const cookies = this.cookies();
     if (!cookies.sessionid || !cookies.csrftoken) {
-      throw new ServiceUnavailableException(
-        'Instagram cookies not configured (set INSTAGRAM_SESSIONID and INSTAGRAM_CSRFTOKEN)',
-      );
+      throw new ServiceUnavailableException({
+        message:
+          'Instagram cookies not configured — set them in the connection settings',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
     }
   }
 
@@ -115,12 +552,23 @@ export class InstagramService {
     };
   }
 
+  // Some web endpoints (comments feed, followers search) reject a bare XHR
+  // profile; the Sec-Fetch trio makes the request read as a first-party fetch
+  // from the referring page and return JSON.
+  private webXhrHeaders(referer: string): Record<string, string> {
+    return {
+      ...this.webHeaders(referer),
+      'Sec-Fetch-Site': 'same-origin',
+      'Sec-Fetch-Mode': 'cors',
+      'Sec-Fetch-Dest': 'empty',
+    };
+  }
+
   private mobileHeaders(): Record<string, string> {
     const cookies = this.cookies();
     return {
       'User-Agent':
-        this.config.get<string>('INSTAGRAM_MOBILE_USER_AGENT') ??
-        DEFAULT_MOBILE_UA,
+        this.settings.get('instagram.mobile_user_agent') || DEFAULT_MOBILE_UA,
       Accept: '*/*',
       'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
       'X-IG-App-ID': MOBILE_APP_ID,
@@ -213,9 +661,10 @@ export class InstagramService {
     }
 
     if (response.status === 401 || response.status === 403) {
-      throw new UnauthorizedException(
-        'Instagram session rejected — cookies are invalid or expired',
-      );
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
     }
     if (response.status === 404) {
       throw new NotFoundException('Instagram post not found');

@@ -1,0 +1,37 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/shared/ui'
+import type { Account } from '@/entities/account'
+import { EditAccountRow } from './edit-account-row'
+
+// Edit form hosted in a modal — used from the accounts table where inline
+// editing of a full form does not fit a row.
+export function EditAccountDialog({
+  account,
+  open,
+  onOpenChange,
+}: {
+  account: Account | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Изменить аккаунт</DialogTitle>
+          <DialogDescription>
+            {account ? `@${account.username}` : 'Аккаунт'}
+          </DialogDescription>
+        </DialogHeader>
+        {account ? (
+          <EditAccountRow account={account} onDone={() => onOpenChange(false)} />
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}

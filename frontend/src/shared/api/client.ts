@@ -16,6 +16,19 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
+// Invoked on a code-less 401 (an expired app session, as opposed to the
+// Instagram-session 401 which carries a `code`). The app registers a handler
+// that clears the session so the router redirects to /login.
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
+}
+
+function hasCode(body: unknown): boolean {
+  return typeof body === 'object' && body !== null && 'code' in body
+}
+
 function buildUrl(path: string): string {
   return `${ENV.apiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`
 }
@@ -49,6 +62,11 @@ async function handleResponse<T>(response: Response): Promise<T> {
   const body: unknown = text.length > 0 ? safeParseJson(text) : null
 
   if (!response.ok) {
+    // A 401 without a `code` is an expired app session (the IG-session 401
+    // carries a code). Let the app clear the session and redirect to login.
+    if (response.status === 401 && !hasCode(body)) {
+      unauthorizedHandler?.()
+    }
     const message =
       extractErrorMessage(body) ?? `Request failed with status ${response.status}`
     throw new ApiError(message, response.status, body)

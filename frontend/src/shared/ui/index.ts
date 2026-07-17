@@ -8,7 +8,17 @@ export {
   CardDescription,
   CardContent,
 } from './card'
+export {
+  Dialog,
+  DialogTrigger,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from './dialog'
 export { Input } from './input'
+export { PrefixedInput } from './prefixed-input'
 export { Label } from './label'
 export { Badge, badgeVariants } from './badge'
 export { Switch } from './switch'

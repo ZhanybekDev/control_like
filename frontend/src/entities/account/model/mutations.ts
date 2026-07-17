@@ -26,3 +26,19 @@ export function useDeleteAccount() {
     onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
   })
 }
+
+// Re-checks one account's subscription status and patches just that row in the
+// cached list — other cards' statuses and any in-flight refreshes are untouched.
+export function useRefreshAccountSubscription() {
+  const qc = useQueryClient()
+  return useMutation<Account, Error, number>({
+    mutationFn: (id) => accountsApi.refreshSubscription(id),
+    onSuccess: (updated) => {
+      qc.setQueryData<Account[]>(accountKeys.list(), (prev) =>
+        prev?.map((account) =>
+          account.id === updated.id ? updated : account,
+        ),
+      )
+    },
+  })
+}

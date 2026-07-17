@@ -10,9 +10,18 @@ export {
   INSTAGRAM_USERNAME_REGEX,
   normalizeInstagramUsername,
   isValidInstagramUsername,
+  filterInstagramInput,
 } from './instagram'
 export {
   TELEGRAM_USERNAME_REGEX,
   normalizeTelegramUsername,
   isValidTelegramUsername,
+  filterTelegramInput,
 } from './telegram'
+export { PIN_REGEX, normalizePin, isValidPin } from './pin'
+export {
+  BIRTH_DATE_REGEX,
+  normalizeBirthDate,
+  isValidBirthDate,
+  formatBirthDate,
+} from './birth-date'

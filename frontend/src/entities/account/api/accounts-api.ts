@@ -9,4 +9,6 @@ export const accountsApi = {
   update: (id: number, payload: UpdateAccountPayload): Promise<Account> =>
     apiPatch<Account>(`/accounts/${id}`, payload),
   remove: (id: number): Promise<void> => apiDelete(`/accounts/${id}`),
+  refreshSubscription: (id: number): Promise<Account> =>
+    apiPost<Account>(`/accounts/${id}/subscription/refresh`, {}),
 }

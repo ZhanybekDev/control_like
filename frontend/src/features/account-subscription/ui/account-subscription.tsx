@@ -1,0 +1,85 @@
+import { Check, HelpCircle, Loader2, RefreshCw, X } from 'lucide-react'
+import { Badge, Button } from '@/shared/ui'
+import { cn } from '@/shared/lib'
+import { useInstagramModalStore } from '@/shared/store'
+import { isInstagramSessionExpired } from '@/entities/instagram'
+import { useRefreshAccountSubscription, type Account } from '@/entities/account'
+
+type StatusKey = 'yes' | 'no' | 'unknown'
+
+const STATUS: Record<
+  StatusKey,
+  { label: string; icon: typeof Check; className: string }
+> = {
+  yes: {
+    label: 'Подписан',
+    icon: Check,
+    className: 'text-emerald-600 dark:text-emerald-400',
+  },
+  no: { label: 'Не подписан', icon: X, className: 'text-destructive' },
+  unknown: {
+    label: 'Не проверено',
+    icon: HelpCircle,
+    className: 'text-muted-foreground',
+  },
+}
+
+function statusKey(isSubscribed: boolean | null): StatusKey {
+  if (isSubscribed === true) return 'yes'
+  if (isSubscribed === false) return 'no'
+  return 'unknown'
+}
+
+// Subscription status badge + a point-wise "Обновить" button that re-checks
+// only this account's follow status against the target.
+export function AccountSubscription({ account }: { account: Account }) {
+  const refresh = useRefreshAccountSubscription()
+  const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
+
+  const meta = STATUS[statusKey(account.isSubscribed)]
+  const Icon = meta.icon
+
+  function onRefresh() {
+    refresh.mutate(account.id, {
+      onError: (error) => {
+        if (isInstagramSessionExpired(error)) openInstagramModal(true)
+      },
+    })
+  }
+
+  const showError =
+    refresh.isError && !isInstagramSessionExpired(refresh.error)
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5">
+        {/* Fixed width so the refresh button lines up across rows regardless of
+            which status label (Подписан / Не подписан / Не проверено) is shown. */}
+        <Badge
+          variant={account.isSubscribed ? 'secondary' : 'outline'}
+          className={cn('w-32 font-normal', meta.className)}
+        >
+          <Icon />
+          {meta.label}
+        </Badge>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Обновить статус подписки"
+          title="Обновить статус подписки"
+          onClick={onRefresh}
+          disabled={refresh.isPending}
+        >
+          {refresh.isPending ? (
+            <Loader2 className="animate-spin" />
+          ) : (
+            <RefreshCw />
+          )}
+        </Button>
+      </div>
+      {showError ? (
+        <p className="text-xs text-destructive">{refresh.error.message}</p>
+      ) : null}
+    </div>
+  )
+}
