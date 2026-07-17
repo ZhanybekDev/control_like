@@ -10,3 +10,11 @@ dist/
 
 # Logs
 *.log
+
+# OS / IDE
+.DS_Store
+.idea/
+
+# WhatsApp linking artifacts (generated at runtime)
+wa-qr.png
+.whatsapp-auth/

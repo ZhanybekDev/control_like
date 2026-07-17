@@ -1,0 +1,61 @@
+# Production-ish stack for a single host (home server / VPS).
+# Values are read from the root .env file — copy .env.example to .env and fill it in.
+#
+#   docker compose up -d --build      # build images and start in background
+#   docker compose logs -f backend    # follow backend logs (Telegram QR/errors)
+#   docker compose down               # stop (data survives in named volumes)
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_DATABASE}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_DATABASE}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    # DB connection is fixed to the compose network regardless of what .env says,
+    # so the same .env works for both local dev and this stack.
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # Persist Baileys/WhatsApp session so re-linking isn't needed on restart.
+      - wa_auth:/app/.whatsapp-auth
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://localhost:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      # Host port : container port. Change 80 to e.g. 8080 if 80 is taken.
+      - "80:80"
+
+volumes:
+  pgdata:
+  wa_auth:
