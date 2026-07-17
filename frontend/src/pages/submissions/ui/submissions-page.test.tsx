@@ -46,6 +46,10 @@ describe('SubmissionsPage', () => {
 
   it('should approve a submission via the approve endpoint', async () => {
     const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+      // Moderation actions only render for admins.
+      if (String(url).endsWith('/auth/me')) {
+        return jsonResponse({ id: 1, username: 'admin', role: 'admin' })
+      }
       if (String(url).endsWith('/submissions/7/approve')) {
         return jsonResponse({ id: 42, username: 'john.doe' })
       }

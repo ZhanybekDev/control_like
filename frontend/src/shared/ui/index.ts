@@ -19,6 +19,8 @@ export {
 } from './dialog'
 export { Input } from './input'
 export { PrefixedInput } from './prefixed-input'
+export { PageContainer } from './page-container'
+export { UserAvatar } from './user-avatar'
 export { Label } from './label'
 export { Badge, badgeVariants } from './badge'
 export { Switch } from './switch'

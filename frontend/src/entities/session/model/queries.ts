@@ -25,3 +25,9 @@ export function useCurrentUser() {
     staleTime: Infinity,
   })
 }
+
+// Whether the current user may perform mutations. Only admins can; regular
+// users get a read-only UI (and the backend rejects their writes with 403).
+export function useIsAdmin(): boolean {
+  return useCurrentUser().data?.role === 'admin'
+}

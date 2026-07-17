@@ -13,6 +13,16 @@ export function useLogin() {
   })
 }
 
+// Sets the user's own password (used by the forced first-login change). On
+// success the session is refetched so `mustChangePassword` flips to false.
+export function useChangePassword() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, string>({
+    mutationFn: (newPassword) => sessionApi.changePassword(newPassword),
+    onSuccess: () => qc.invalidateQueries({ queryKey: sessionKeys.me() }),
+  })
+}
+
 export function useLogout() {
   const qc = useQueryClient()
   return useMutation<{ success: boolean }, Error, void>({

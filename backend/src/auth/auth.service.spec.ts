@@ -10,6 +10,8 @@ const buildUser = (overrides: Partial<User> = {}): User => ({
   id: 1,
   username: 'admin',
   passwordHash: 'hash',
+  role: 'admin',
+  mustChangePassword: false,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
@@ -44,7 +46,12 @@ describe('AuthService', () => {
 
       const result = await service.validateCredentials('admin', 'admin');
 
-      expect(result).toEqual({ id: 1, username: 'admin' });
+      expect(result).toEqual({
+        id: 1,
+        username: 'admin',
+        role: 'admin',
+        mustChangePassword: false,
+      });
     });
 
     it('should_throw_unauthorized_when_user_not_found', async () => {

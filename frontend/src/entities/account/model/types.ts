@@ -4,6 +4,8 @@ export interface Account {
   fullName: string | null
   // Unit name ("Название ПССИ"). Never null (defaults to the central office).
   pssiName: string
+  // Job title ("Должность"). null = not captured (legacy rows, bot-added accounts).
+  position: string | null
   // Personal ID number ("ПИН") — 14 digits. null = not captured.
   pin: string | null
   // Date of birth ("Дата рождения") — ISO "YYYY-MM-DD". null = not captured.
@@ -23,6 +25,7 @@ export interface CreateAccountPayload {
   username: string
   fullName?: string
   pssiName?: string
+  position?: string
   pin?: string
   birthDate?: string
   // null explicitly clears the stored value on update (undefined = leave as is).

@@ -16,8 +16,9 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api'
 import { APP_TIME_ZONE, formatBirthDate } from '@/shared/lib'
-import { Badge, Button, Card, CardContent } from '@/shared/ui'
+import { Badge, Button, Card, CardContent, PageContainer } from '@/shared/ui'
 import { accountKeys } from '@/entities/account'
+import { useIsAdmin } from '@/entities/session'
 import {
   useApproveSubmission,
   useDeleteSubmission,
@@ -58,6 +59,7 @@ function formatReceivedAt(iso: string): string {
 
 export function SubmissionsPage() {
   const qc = useQueryClient()
+  const isAdmin = useIsAdmin()
   const submissions = useSubmissions()
   const approve = useApproveSubmission()
   const reject = useRejectSubmission()
@@ -76,7 +78,7 @@ export function SubmissionsPage() {
   // Approving an already-registered login returns 409 — surface that distinctly.
   const actionError = approve.isError
     ? approve.error instanceof ApiError && approve.error.status === 409
-      ? 'Аккаунт с таким username уже добавлен.'
+      ? 'Пользователь с таким username уже добавлен.'
       : approve.error.message
     : reject.isError
       ? reject.error.message
@@ -92,14 +94,10 @@ export function SubmissionsPage() {
   }
 
   return (
-    <section className="space-y-6">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Заявки</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Заявки на добавление аккаунтов. Подтверди или отклони.
-        </p>
-      </div>
-
+    <PageContainer
+      title="Заявки"
+      description="Заявки на добавление пользователей. Подтверди или отклони."
+    >
       {actionError ? (
         <p className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
@@ -128,6 +126,7 @@ export function SubmissionsPage() {
               item={item}
               disabled={pendingId !== null}
               busy={pendingId === item.id}
+              canModerate={isAdmin}
               onApprove={() => onApprove(item.id)}
               onReject={() => reject.mutate(item.id)}
               onDelete={() => remove.mutate(item.id)}
@@ -135,7 +134,7 @@ export function SubmissionsPage() {
           ))}
         </div>
       )}
-    </section>
+    </PageContainer>
   )
 }
 
@@ -143,6 +142,7 @@ function SubmissionCard({
   item,
   disabled,
   busy,
+  canModerate,
   onApprove,
   onReject,
   onDelete,
@@ -150,6 +150,7 @@ function SubmissionCard({
   item: AccountSubmission
   disabled: boolean
   busy: boolean
+  canModerate: boolean
   onApprove: () => void
   onReject: () => void
   onDelete: () => void
@@ -191,6 +192,7 @@ function SubmissionCard({
           ) : null}
         </dl>
 
+        {canModerate ? (
         <div className="flex flex-wrap gap-2 pt-1">
           {item.status === 'pending' ? (
             <>
@@ -220,6 +222,7 @@ function SubmissionCard({
             Удалить
           </Button>
         </div>
+        ) : null}
       </CardContent>
     </Card>
   )

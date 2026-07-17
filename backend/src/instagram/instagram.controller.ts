@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import {
   InstagramService,
   type InstagramConnectionStatus,
@@ -6,6 +8,9 @@ import {
 import { UpdateInstagramCookiesDto } from './dto/update-cookies.dto';
 import type { InstagramCookieValues } from './instagram.cookies';
 
+// Reads (status/cookies) are open to any authenticated user; updating the
+// session cookies is admin-only.
+@UseGuards(RolesGuard)
 @Controller('instagram')
 export class InstagramController {
   constructor(private readonly instagram: InstagramService) {}
@@ -23,6 +28,7 @@ export class InstagramController {
   }
 
   // Persist new session values, then report the resulting connection status.
+  @Roles('admin')
   @Patch('cookies')
   async updateCookies(
     @Body() dto: UpdateInstagramCookiesDto,

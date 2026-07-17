@@ -10,9 +10,11 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  UserAvatar,
 } from '@/shared/ui'
 import { cn, formatBirthDate } from '@/shared/lib'
 import { useAccounts, type Account } from '@/entities/account'
+import { useIsAdmin } from '@/entities/session'
 import { AccountSubscription } from '@/features/account-subscription'
 import { AccountDetailsDialog } from '@/features/account-details'
 import { EditAccountDialog } from '@/features/edit-account'
@@ -33,6 +35,7 @@ function matchesQuery(account: Account, query: string): boolean {
     account.username,
     account.fullName,
     account.pssiName,
+    account.position,
     account.phone,
     account.telegramUsername,
     account.pin,
@@ -59,9 +62,10 @@ function matchesSubscription(
   return true
 }
 
-const COLUMN_COUNT = 8
-
 export function AccountsTable() {
+  const isAdmin = useIsAdmin()
+  // The "Действия" column only exists for admins, so the colspan shrinks by one.
+  const columnCount = isAdmin ? 9 : 8
   const { data: accounts, isLoading } = useAccounts()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -110,7 +114,7 @@ export function AccountsTable() {
             onChange={(e) => setQueryFromStart(e.target.value)}
             placeholder="Поиск: имя, username, ПССИ, телефон…"
             className="pl-8"
-            aria-label="Поиск по аккаунтам"
+            aria-label="Поиск по пользователям"
           />
         </div>
         <select
@@ -142,21 +146,24 @@ export function AccountsTable() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Аккаунт</TableHead>
+              <TableHead>Пользователь</TableHead>
               <TableHead>ПССИ</TableHead>
+              <TableHead>Должность</TableHead>
               <TableHead>Телефон</TableHead>
               <TableHead>ПИН</TableHead>
               <TableHead>Дата рождения</TableHead>
               <TableHead>Подписка</TableHead>
               <TableHead>Статус</TableHead>
-              <TableHead className="text-right">Действия</TableHead>
+              {isAdmin ? (
+                <TableHead className="text-right">Действия</TableHead>
+              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               [0, 1, 2, 3, 4].map((n) => (
                 <TableRow key={n}>
-                  <TableCell colSpan={COLUMN_COUNT}>
+                  <TableCell colSpan={columnCount}>
                     <Skeleton className="h-6 w-full" />
                   </TableCell>
                 </TableRow>
@@ -164,12 +171,12 @@ export function AccountsTable() {
             ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={COLUMN_COUNT}
+                  colSpan={columnCount}
                   className="py-10 text-center text-muted-foreground"
                 >
                   {accounts && accounts.length > 0
                     ? 'Ничего не найдено по заданному фильтру.'
-                    : 'Пока нет ни одного аккаунта. Добавь первый сверху.'}
+                    : 'Пока нет ни одного пользователя. Добавь первого сверху.'}
                 </TableCell>
               </TableRow>
             ) : (
@@ -179,24 +186,33 @@ export function AccountsTable() {
                     <button
                       type="button"
                       onClick={() => setViewing(account)}
-                      className="flex flex-col text-left transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
+                      className="flex items-center gap-3 text-left transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
                       title="Полная информация"
                     >
-                      <span className="font-medium">@{account.username}</span>
-                      {account.fullName ? (
-                        <span className="text-xs text-muted-foreground">
-                          {account.fullName}
-                        </span>
-                      ) : null}
-                      {account.telegramUsername ? (
-                        <span className="text-xs text-muted-foreground">
-                          TG @{account.telegramUsername}
-                        </span>
-                      ) : null}
+                      <UserAvatar
+                        name={account.fullName || account.username}
+                        className="size-9 text-xs"
+                      />
+                      <span className="flex flex-col">
+                        <span className="font-medium">@{account.username}</span>
+                        {account.fullName ? (
+                          <span className="text-xs text-muted-foreground">
+                            {account.fullName}
+                          </span>
+                        ) : null}
+                        {account.telegramUsername ? (
+                          <span className="text-xs text-muted-foreground">
+                            TG @{account.telegramUsername}
+                          </span>
+                        ) : null}
+                      </span>
                     </button>
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     {account.pssiName || '—'}
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    {account.position || '—'}
                   </TableCell>
                   <TableCell className="tabular-nums">{account.phone}</TableCell>
                   <TableCell className="tabular-nums">
@@ -206,24 +222,26 @@ export function AccountsTable() {
                     {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
                   </TableCell>
                   <TableCell>
-                    <AccountSubscription account={account} />
+                    <AccountSubscription account={account} readOnly={!isAdmin} />
                   </TableCell>
                   <TableCell>
-                    <ToggleAccountSwitch account={account} />
+                    <ToggleAccountSwitch account={account} readOnly={!isAdmin} />
                   </TableCell>
-                  <TableCell>
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="Изменить"
-                        onClick={() => setEditing(account)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <DeleteAccountButton account={account} />
-                    </div>
-                  </TableCell>
+                  {isAdmin ? (
+                    <TableCell>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label="Изменить"
+                          onClick={() => setEditing(account)}
+                        >
+                          <Pencil />
+                        </Button>
+                        <DeleteAccountButton account={account} />
+                      </div>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))
             )}

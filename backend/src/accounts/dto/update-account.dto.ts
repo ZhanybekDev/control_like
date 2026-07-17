@@ -64,6 +64,12 @@ export class UpdateAccountDto {
   pssiName?: string;
 
   @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  position?: string;
+
+  @IsOptional()
   @Transform(normalizePin)
   @IsString()
   @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })

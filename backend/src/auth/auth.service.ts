@@ -27,7 +27,12 @@ export class AuthService {
       throw new UnauthorizedException('Invalid username or password');
     }
 
-    return { id: user.id, username: user.username };
+    return {
+      id: user.id,
+      username: user.username,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword,
+    };
   }
 
   signAccessToken(user: AuthenticatedUser): string {

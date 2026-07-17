@@ -26,7 +26,7 @@ const SUBSCRIPTION = {
   yes: {
     label: 'Подписан',
     icon: Check,
-    className: 'text-emerald-600 dark:text-emerald-400',
+    className: 'text-foreground',
   },
   no: { label: 'Не подписан', icon: X, className: 'text-destructive' },
   unknown: {
@@ -68,8 +68,8 @@ export function AccountDetailsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{account ? `@${account.username}` : 'Аккаунт'}</DialogTitle>
-          <DialogDescription>Полная информация об аккаунте.</DialogDescription>
+          <DialogTitle>{account ? `@${account.username}` : 'Пользователь'}</DialogTitle>
+          <DialogDescription>Полная информация о пользователе.</DialogDescription>
         </DialogHeader>
 
         {account ? (
@@ -77,6 +77,7 @@ export function AccountDetailsDialog({
             <Row label="ФИО">{account.fullName || '—'}</Row>
             <Row label="Instagram">@{account.username}</Row>
             <Row label="Название ПССИ">{account.pssiName || '—'}</Row>
+            <Row label="Должность">{account.position || '—'}</Row>
             <Row label="ПИН">
               <span className="tabular-nums">{account.pin || '—'}</span>
             </Row>

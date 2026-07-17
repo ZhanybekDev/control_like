@@ -10,6 +10,7 @@ const account: Account = {
   username: 'john.doe',
   fullName: 'Иван Иванов',
   pssiName: 'Центральный аппарат',
+  position: 'SMM-специалист',
   pin: '12345678901234',
   birthDate: '1990-06-15',
   telegramUsername: null,

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import {
   BrowserRouter,
@@ -8,13 +8,14 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom'
-import { SiteHeader } from '@/widgets/site-header'
+import { AppSidebar, SidebarMobileHeader } from '@/widgets/app-sidebar'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
-import { HomePage } from '@/pages/home'
+import { ChangePasswordDialog } from '@/features/change-password'
 import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
 import { AboutPage } from '@/pages/about'
+import { AboutMePage } from '@/pages/about-me'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { SubmissionsPage } from '@/pages/submissions'
@@ -42,15 +43,26 @@ function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 function AppLayout() {
+  // The drawer closes itself on link taps (onNavigate), backdrop click, the
+  // close button, and Escape — so no route-change effect is needed here.
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <SiteHeader />
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-        <Outlet />
-      </main>
+      <AppSidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
+      <div className="lg:pl-64">
+        <SidebarMobileHeader onMenu={() => setMobileNavOpen(true)} />
+        {/* Full-width content with minimal side gutters — pages fill the space
+            next to the sidebar instead of being capped and centered. */}
+        <main className="px-4 py-6 sm:px-6">
+          <Outlet />
+        </main>
+      </div>
       {/* Mounted app-wide so the cookie-update modal can be opened from the
           home card or auto-triggered by a failed like check on any page. */}
       <InstagramConnectionDialog />
+      {/* Forces a first-login password change for anyone still on the default. */}
+      <ChangePasswordDialog />
     </div>
   )
 }
@@ -69,7 +81,9 @@ export function RouterProvider() {
             </RequireAuth>
           }
         >
-          <Route path="/" element={<HomePage />} />
+          {/* The home page is the user's own profile ("Обо мне"); admins also
+              manage users here. */}
+          <Route path="/" element={<AboutMePage />} />
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/submissions" element={<SubmissionsPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />

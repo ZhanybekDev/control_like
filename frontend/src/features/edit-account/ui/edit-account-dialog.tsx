@@ -23,9 +23,9 @@ export function EditAccountDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Изменить аккаунт</DialogTitle>
+          <DialogTitle>Изменить пользователя</DialogTitle>
           <DialogDescription>
-            {account ? `@${account.username}` : 'Аккаунт'}
+            {account ? `@${account.username}` : 'Пользователь'}
           </DialogDescription>
         </DialogHeader>
         {account ? (

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Loader2, Plus, TriangleAlert } from 'lucide-react'
-import { Button, Input } from '@/shared/ui'
+import { Button, Input, PageContainer } from '@/shared/ui'
 import { useInstagramModalStore } from '@/shared/store'
+import { useIsAdmin } from '@/entities/session'
 import { isInstagramSessionExpired } from '@/entities/instagram'
 import {
   MonitoredPostCard,
@@ -11,6 +12,7 @@ import {
 } from '@/entities/monitoring'
 
 export function MonitoringPage() {
+  const isAdmin = useIsAdmin()
   const [url, setUrl] = useState('')
   const posts = useMonitoredPosts()
   const add = useAddMonitoredPost()
@@ -37,15 +39,11 @@ export function MonitoringPage() {
   }
 
   return (
-    <section className="space-y-8">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Мониторинг</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Отслеживаемые посты Instagram. Вставь ссылку — пост сохранится с
-          превью и лайками, данные можно обновлять.
-        </p>
-      </div>
-
+    <PageContainer
+      title="Мониторинг"
+      description="Отслеживаемые посты Instagram. Вставь ссылку — пост сохранится с превью и лайками, данные можно обновлять."
+    >
+      {isAdmin ? (
       <div className="space-y-3">
         <form className="flex flex-col gap-3 sm:flex-row" onSubmit={onAdd}>
           <Input
@@ -66,6 +64,7 @@ export function MonitoringPage() {
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {posts.isPending ? (
         <div className="flex justify-center py-12">
@@ -83,10 +82,15 @@ export function MonitoringPage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {posts.data.map((post) => (
-            <MonitoredPostCard key={post.id} post={post} onDelete={onDelete} />
+            <MonitoredPostCard
+              key={post.id}
+              post={post}
+              onDelete={onDelete}
+              readOnly={!isAdmin}
+            />
           ))}
         </div>
       )}
-    </section>
+    </PageContainer>
   )
 }

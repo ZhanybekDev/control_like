@@ -11,13 +11,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+// Admin session — the mutation controls (add button) only render for admins.
+const adminUser = { id: 1, username: 'admin', role: 'admin' }
+
 describe('AccountsPage', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('should show empty state when no accounts', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([])))
     renderWithProviders(<AccountsPage />)
-    expect(await screen.findByText(/пока нет ни одного аккаунта|no accounts yet/i)).toBeInTheDocument()
+    expect(await screen.findByText(/пока нет ни одного пользователя|no accounts yet/i)).toBeInTheDocument()
   })
 
   it('should open the modal, create an account and close it', async () => {
@@ -28,7 +31,8 @@ describe('AccountsPage', () => {
     // Route by HTTP method instead of call order: the form now also reads the
     // accounts list, so the number of GETs is not fixed.
     let isCreated = false
-    const fetchMock = vi.fn(async (_url: string, options?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith('/auth/me')) return jsonResponse(adminUser)
       if ((options?.method ?? 'GET') === 'POST') {
         isCreated = true
         return jsonResponse(created)
@@ -44,7 +48,7 @@ describe('AccountsPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await user.click(
       await screen.findByRole('button', {
-        name: /добавить аккаунт|add account/i,
+        name: /добавить пользователя|add account/i,
       }),
     )
 
@@ -84,13 +88,18 @@ describe('AccountsPage', () => {
   })
 
   it('should keep the add button disabled while the PIN is not 14 digits', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([])))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/auth/me') ? jsonResponse(adminUser) : jsonResponse([]),
+      ),
+    )
     renderWithProviders(<AccountsPage />)
     const user = userEvent.setup()
 
     await user.click(
       await screen.findByRole('button', {
-        name: /добавить аккаунт|add account/i,
+        name: /добавить пользователя|add account/i,
       }),
     )
     const dialog = await screen.findByRole('dialog')
@@ -117,7 +126,14 @@ describe('AccountsPage', () => {
       id: 1, username: 'john', fullName: null, phone: '+996509311322',
       isActive: true, createdAt: '', updatedAt: '',
     }
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([existing])))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/auth/me')
+          ? jsonResponse(adminUser)
+          : jsonResponse([existing]),
+      ),
+    )
 
     renderWithProviders(<AccountsPage />)
     const user = userEvent.setup()
@@ -125,7 +141,7 @@ describe('AccountsPage', () => {
     await screen.findByText('@john') // list loaded
     await user.click(
       await screen.findByRole('button', {
-        name: /добавить аккаунт|add account/i,
+        name: /добавить пользователя|add account/i,
       }),
     )
 

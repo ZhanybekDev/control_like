@@ -21,8 +21,10 @@ import { useUpdateAccount, type Account } from '@/entities/account'
 function updateErrorMessage(error: Error | null): string | null {
   if (!error) return null
   if (error instanceof ApiError) {
-    if (error.status === 409) return 'Аккаунт с таким username уже существует.'
-    if (error.status === 404) return 'Аккаунт не найден — возможно, его удалили.'
+    if (error.status === 409)
+      return 'Пользователь с таким username уже существует.'
+    if (error.status === 404)
+      return 'Пользователь не найден — возможно, его удалили.'
   }
   return error.message
 }
@@ -38,6 +40,7 @@ export function EditAccountRow({
   const [username, setUsername] = useState(account.username)
   const [fullName, setFullName] = useState(account.fullName ?? '')
   const [pssiName, setPssiName] = useState(account.pssiName)
+  const [position, setPosition] = useState(account.position ?? '')
   const [pin, setPin] = useState(account.pin ?? '')
   const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
   const [telegram, setTelegram] = useState(account.telegramUsername ?? '')
@@ -71,6 +74,7 @@ export function EditAccountRow({
           username: username.trim(),
           fullName: fullName.trim() || undefined,
           pssiName: pssiName.trim(),
+          position: position.trim() || undefined,
           // Пустое поле → не отправляем (оставляем как было); непустое → нормализуем.
           pin: pin.trim() ? normalizePin(pin) : undefined,
           birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
@@ -129,6 +133,17 @@ export function EditAccountRow({
         {!pssiValid ? (
           <p className="text-sm text-destructive">Укажите название ПССИ.</p>
         ) : null}
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`position-${account.id}`}>Должность</Label>
+        <Input
+          id={`position-${account.id}`}
+          value={position}
+          onChange={(e) => setPosition(e.target.value)}
+          placeholder="SMM-специалист"
+          aria-label="Должность"
+        />
       </div>
 
       <div className="space-y-1.5">

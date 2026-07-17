@@ -16,14 +16,15 @@ describe('MonitoredPostTimeline', () => {
     vi.restoreAllMocks()
   })
 
-  it('should render a positive delta in green and a negative delta in red', async () => {
+  it('should render a positive delta as neutral and a negative delta in red', async () => {
     vi.spyOn(monitoringApi, 'history').mockResolvedValue(history)
 
     renderWithProviders(<MonitoredPostTimeline postId={1} />)
 
     const up = await screen.findByText('+30')
     const down = await screen.findByText('−20')
-    expect(up.className).toContain('emerald')
+    // Monochrome theme: positive is neutral, only negatives keep the red accent.
+    expect(up.className).toContain('text-foreground')
     expect(down.className).toContain('destructive')
   })
 

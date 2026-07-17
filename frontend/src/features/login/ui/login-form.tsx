@@ -33,7 +33,6 @@ export function LoginForm() {
           autoFocus
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="admin"
         />
       </div>
 
@@ -45,7 +44,6 @@ export function LoginForm() {
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Введи пароль"
         />
       </div>
 

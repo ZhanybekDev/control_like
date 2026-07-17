@@ -27,7 +27,7 @@ export function LikeResultRow({
           variant={item.liked ? 'secondary' : 'outline'}
           className={cn(
             'font-normal',
-            item.liked ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground',
+            item.liked ? 'text-foreground' : 'text-muted-foreground',
           )}
         >
           {item.liked ? <Check /> : <X />}

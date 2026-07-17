@@ -14,7 +14,7 @@ const STATUS: Record<
   yes: {
     label: 'Подписан',
     icon: Check,
-    className: 'text-emerald-600 dark:text-emerald-400',
+    className: 'text-foreground',
   },
   no: { label: 'Не подписан', icon: X, className: 'text-destructive' },
   unknown: {
@@ -32,7 +32,13 @@ function statusKey(isSubscribed: boolean | null): StatusKey {
 
 // Subscription status badge + a point-wise "Обновить" button that re-checks
 // only this account's follow status against the target.
-export function AccountSubscription({ account }: { account: Account }) {
+export function AccountSubscription({
+  account,
+  readOnly = false,
+}: {
+  account: Account
+  readOnly?: boolean
+}) {
   const refresh = useRefreshAccountSubscription()
   const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
 
@@ -62,20 +68,22 @@ export function AccountSubscription({ account }: { account: Account }) {
           <Icon />
           {meta.label}
         </Badge>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Обновить статус подписки"
-          title="Обновить статус подписки"
-          onClick={onRefresh}
-          disabled={refresh.isPending}
-        >
-          {refresh.isPending ? (
-            <Loader2 className="animate-spin" />
-          ) : (
-            <RefreshCw />
-          )}
-        </Button>
+        {readOnly ? null : (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Обновить статус подписки"
+            title="Обновить статус подписки"
+            onClick={onRefresh}
+            disabled={refresh.isPending}
+          >
+            {refresh.isPending ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <RefreshCw />
+            )}
+          </Button>
+        )}
       </div>
       {showError ? (
         <p className="text-xs text-destructive">{refresh.error.message}</p>

@@ -1,0 +1,114 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserRoleDto } from './dto/update-user-role.dto';
+import { User, UserRole } from './entities/user.entity';
+import { UsersService } from './users.service';
+
+// Public-facing user shape — deliberately omits passwordHash, which stays in the
+// entity in memory right after create().
+interface UserProfile {
+  id: number;
+  username: string;
+  role: UserRole;
+  createdAt: Date;
+}
+
+function toProfile(user: User): UserProfile {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    createdAt: user.createdAt,
+  };
+}
+
+@UseGuards(RolesGuard)
+@Controller('users')
+export class UsersController {
+  constructor(private readonly users: UsersService) {}
+
+  // The caller's own profile — available to any authenticated user.
+  @Get('me')
+  async me(@CurrentUser() current: AuthenticatedUser): Promise<UserProfile> {
+    const user = await this.users.findById(current.id);
+    if (!user) {
+      throw new NotFoundException('Пользователь не найден');
+    }
+    return toProfile(user);
+  }
+
+  // Any authenticated user sets their own password (used by the forced
+  // first-login change). No @Roles → not admin-restricted.
+  @Post('me/password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async changePassword(
+    @CurrentUser() current: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<void> {
+    await this.users.changeOwnPassword(current.id, dto.newPassword);
+  }
+
+  @Roles('admin')
+  @Get()
+  async findAll(): Promise<UserProfile[]> {
+    const users = await this.users.findAll();
+    return users.map(toProfile);
+  }
+
+  @Roles('admin')
+  @Post()
+  async create(@Body() dto: CreateUserDto): Promise<UserProfile> {
+    const user = await this.users.create(dto);
+    return toProfile(user);
+  }
+
+  @Roles('admin')
+  @Patch(':id/role')
+  async updateRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserRoleDto,
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<UserProfile> {
+    // Blocking self-role changes stops an admin from demoting themselves and
+    // locking everyone out (mirrors the self-delete guard).
+    if (id === current.id) {
+      throw new BadRequestException('Нельзя изменить свою роль');
+    }
+    const user = await this.users.changeRole(id, dto.role);
+    return toProfile(user);
+  }
+
+  @Roles('admin')
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<void> {
+    // Blocking self-deletion guarantees at least one admin always remains
+    // (an admin can't be logged in and delete themselves), so no lockout.
+    if (id === current.id) {
+      throw new BadRequestException('Нельзя удалить свою учётную запись');
+    }
+    await this.users.remove(id);
+  }
+}

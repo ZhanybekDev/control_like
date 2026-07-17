@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, Heart } from 'lucide-react'
+import { CheckCircle2 } from 'lucide-react'
 import {
   Card,
   CardContent,
@@ -16,9 +16,11 @@ export function RegisterPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Heart className="h-6 w-6" strokeWidth={2.25} />
-          </div>
+          <img
+            src="/logo.png"
+            alt="SSI"
+            className="mx-auto size-16 object-contain"
+          />
           <CardTitle className="text-xl">
             {submitted ? 'Заявка отправлена' : 'Заявка на добавление'}
           </CardTitle>
@@ -29,7 +31,7 @@ export function RegisterPage() {
         <CardContent>
           {submitted ? (
             <div className="flex flex-col items-center gap-4 py-2">
-              <CheckCircle2 className="size-12 text-emerald-500" />
+              <CheckCircle2 className="size-12 text-foreground" />
             </div>
           ) : (
             <SubmitAccountForm onSuccess={() => setSubmitted(true)} />

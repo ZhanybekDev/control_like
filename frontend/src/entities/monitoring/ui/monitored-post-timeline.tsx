@@ -100,7 +100,7 @@ function DeltaBadge({ delta }: { delta: number | null }) {
     <span
       className={
         positive
-          ? 'inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400'
+          ? 'inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground'
           : 'inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive'
       }
     >

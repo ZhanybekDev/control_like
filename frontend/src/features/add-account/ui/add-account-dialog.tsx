@@ -19,12 +19,12 @@ export function AddAccountDialog() {
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus />
-          Добавить аккаунт
+          Добавить пользователя
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Добавить аккаунт</DialogTitle>
+          <DialogTitle>Добавить пользователя</DialogTitle>
           <DialogDescription>
             Укажи username (без @), имя и телефон.
           </DialogDescription>

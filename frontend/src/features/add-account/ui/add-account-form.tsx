@@ -25,6 +25,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
   const [pssiName, setPssiName] = useState(DEFAULT_PSSI_NAME)
+  const [position, setPosition] = useState('')
   const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [telegram, setTelegram] = useState('')
@@ -58,7 +59,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   // surface the server's 409 with the same localized message instead of raw text.
   const errorMessage = create.isError
     ? create.error instanceof ApiError && create.error.status === 409
-      ? 'Этот аккаунт уже есть в списке.'
+      ? 'Этот пользователь уже есть в списке.'
       : create.error.message
     : null
 
@@ -70,6 +71,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         username: username.trim(),
         fullName: fullName.trim() || undefined,
         pssiName: pssiName.trim(),
+        position: position.trim() || undefined,
         pin: normalizePin(pin),
         birthDate: normalizeBirthDate(birthDate),
         telegramUsername: telegram.trim()
@@ -82,6 +84,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           setUsername('')
           setFullName('')
           setPssiName(DEFAULT_PSSI_NAME)
+          setPosition('')
           setPin('')
           setBirthDate('')
           setTelegram('')
@@ -106,7 +109,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
         {usernameTaken ? (
           <p className="text-sm text-destructive">
-            Этот аккаунт уже есть в списке.
+            Этот пользователь уже есть в списке.
           </p>
         ) : null}
       </div>
@@ -131,6 +134,15 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         {!pssiValid ? (
           <p className="text-sm text-destructive">Укажите название ПССИ.</p>
         ) : null}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="position">Должность</Label>
+        <Input
+          id="position"
+          value={position}
+          onChange={(e) => setPosition(e.target.value)}
+          placeholder="SMM-специалист"
+        />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="pin">ПИН</Label>

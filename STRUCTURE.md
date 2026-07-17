@@ -37,9 +37,9 @@ control_like/
 ├── frontend/                   # React 19 + TS (Vite) — Feature-Sliced Design
 │   ├── src/
 │   │   ├── app/                # композиция: providers (query, router), styles, entry
-│   │   ├── pages/              # login (публичная), register (публичная саморегистрация), home, accounts, submissions (модерация заявок), monitoring (сетка карточек + добавление), monitoring-post (детально + обновить), about
-│   │   ├── widgets/            # site-header (логотип + дропдаун пользователя), accounts-table (таблица аккаунтов: поиск + фильтры статус/подписка + client-side пагинация по 20)
-│   │   ├── features/           # login, add/edit/delete/toggle-account, account-subscription (бейдж статуса подписки на @ssi.gp.kg + кнопка «Обновить», компактно в ячейке таблицы), edit-account (EditAccountRow + EditAccountDialog), account-details (read-only диалог полной инфы по клику на строку), submit-account (2-шаговая публичная форма: данные → код в описание IG-профиля → «Проверить»), instagram-connection (карточка статуса на главной + модалка кук, диалог монтируется в AppLayout), theme-toggle (только zustand-стор; UI темы и logout — в дропдауне site-header)
+│   │   ├── pages/              # login (публичная), register (публичная саморегистрация), about-me (Обо мне — ЭТО главная "/": read-only профиль + для админа блок управления пользователями со сменой роли), accounts (в UI называется «Пользователи» — код/роут /accounts не переименованы), submissions (модерация заявок), monitoring (сетка карточек + добавление), monitoring-post (детально + обновить), about
+│   │   ├── widgets/            # app-sidebar (лого + навигация Главная/Пользователи/Мониторинг/Заявки/О программе + футер юзер/тема/выход; фикс-рейл на lg+, drawer на мобиле), accounts-table (таблица аккаунтов «Пользователи»: поиск + фильтры статус/подписка + client-side пагинация по 20)
+│   │   ├── features/           # login, add/edit/delete/toggle-account, account-subscription (бейдж статуса подписки на @ssi.gp.kg + кнопка «Обновить», компактно в ячейке таблицы), edit-account (EditAccountRow + EditAccountDialog), account-details (read-only диалог полной инфы по клику на строку), submit-account (2-шаговая публичная форма: данные → код в описание IG-профиля → «Проверить»), instagram-connection (модалка обновления кук; диалог монтируется в AppLayout и авто-открывается при 401 от Instagram; ручной карточки-входа больше нет — home стал «Обо мне»), change-password (форс-диалог смены пароля: монтируется в AppLayout, показывается пока `session.mustChangePassword`, нельзя закрыть), manage-users (админ-блок на «Обо мне»: список логинов + добавить + удалить + смена роли через дропдаун; свою роль/себя менять/удалять нельзя). theme-toggle УДАЛЁН (приложение dark-only, `<html class="dark">` в index.html, переключателя нет)
 │   │   ├── entities/           # session (auth), account, health, like-check (только LikeResultRow), monitoring (posts: api/queries/mutations + карточка + таймлайн истории лайков), submission (заявки на регистрацию), instagram (status/cookies)
 │   │   ├── shared/             # api (fetch client), config (env+queryClient), store (zustand: instagram-modal), lib (cn, phone +996, instagram/telegram username + latin-фильтры ввода, pin, birth-date + formatBirthDate), ui (shadcn + PrefixedInput — визуальный @-префикс)  — i18n убран, текст русскими литералами прямо в компонентах
 │   │   └── main.tsx
@@ -61,7 +61,7 @@ control_like/
 │   │   │   ├── auth.service.ts           # bcrypt.compare + JWT sign
 │   │   │   ├── auth.service.spec.ts
 │   │   │   └── auth.module.ts            # JwtModule + PassportModule
-│   │   ├── users/             # User entity + UsersService (lookup для auth)
+│   │   ├── users/             # User entity + UsersService (lookup для auth + CRUD) + UsersController (/users/me любому; /users list/create/delete — @Roles('admin'))
 │   │   │   ├── entities/user.entity.ts   # username unique, passwordHash (select:false)
 │   │   │   ├── users.service.ts
 │   │   │   └── users.module.ts

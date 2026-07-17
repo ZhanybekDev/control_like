@@ -189,6 +189,7 @@ export class SubmissionsService {
       fullName: submission.fullName,
       phone: submission.whatsapp,
       pssiName: submission.pssiName,
+      position: submission.position,
       pin: submission.pin ?? undefined,
       birthDate: submission.birthDate ?? undefined,
       telegramUsername: submission.telegramUsername ?? undefined,

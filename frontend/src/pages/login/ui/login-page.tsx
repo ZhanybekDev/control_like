@@ -1,4 +1,3 @@
-import { Heart } from 'lucide-react'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
   Card,
@@ -30,9 +29,11 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <Card className="w-full max-w-sm">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <Heart className="h-6 w-6" strokeWidth={2.25} />
-          </div>
+          <img
+            src="/logo.png"
+            alt="SSI"
+            className="mx-auto size-16 object-contain"
+          />
           <CardTitle className="text-xl">Вход</CardTitle>
           <CardDescription>Войди, чтобы продолжить.</CardDescription>
         </CardHeader>

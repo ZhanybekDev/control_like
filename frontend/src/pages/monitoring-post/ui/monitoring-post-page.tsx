@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  PageContainer,
   Table,
   TableBody,
   TableCell,
@@ -33,6 +34,7 @@ import {
 } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useInstagramModalStore } from '@/shared/store'
+import { useIsAdmin } from '@/entities/session'
 import { isInstagramSessionExpired } from '@/entities/instagram'
 import {
   formatCheckedAt,
@@ -49,6 +51,7 @@ export function MonitoringPostPage() {
   const id = Number(params.id)
   const post = useMonitoredPost(id)
   const refresh = useRefreshMonitoredPost()
+  const isAdmin = useIsAdmin()
   const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
 
   function onRefresh() {
@@ -59,41 +62,47 @@ export function MonitoringPostPage() {
     })
   }
 
+  const backLink = (
+    <Link
+      to="/monitoring"
+      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" />
+      К списку
+    </Link>
+  )
+
   if (!Number.isInteger(id)) {
     return (
-      <section className="space-y-6">
-        <Link
-          to="/monitoring"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          К списку
-        </Link>
-        <p className="text-muted-foreground">Пост не найден.</p>
-      </section>
+      <PageContainer title="Пост не найден" back={backLink}>
+        <p className="text-muted-foreground">
+          Пост не найден — возможно, ссылка устарела.
+        </p>
+      </PageContainer>
     )
   }
 
   return (
-    <section className="space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <Link
-          to="/monitoring"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          К списку
-        </Link>
-        <Button
-          size="sm"
-          onClick={onRefresh}
-          disabled={refresh.isPending || post.isPending}
-        >
-          {refresh.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-          {refresh.isPending ? 'Обновляю…' : 'Обновить данные'}
-        </Button>
-      </div>
-
+    <PageContainer
+      title="Отслеживаемый пост"
+      back={backLink}
+      actions={
+        isAdmin ? (
+          <Button
+            size="sm"
+            onClick={onRefresh}
+            disabled={refresh.isPending || post.isPending}
+          >
+            {refresh.isPending ? (
+              <Loader2 className="animate-spin" />
+            ) : (
+              <RefreshCw />
+            )}
+            {refresh.isPending ? 'Обновляю…' : 'Обновить данные'}
+          </Button>
+        ) : undefined
+      }
+    >
       {refresh.isError ? (
         <p className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
@@ -117,7 +126,7 @@ export function MonitoringPostPage() {
           <CommentsSummary post={post.data} />
         </>
       )}
-    </section>
+    </PageContainer>
   )
 }
 
@@ -129,8 +138,8 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
       <Card>
         <CardContent>
           <p className="py-6 text-center text-muted-foreground">
-            Нет активных аккаунтов для проверки. Добавь их на странице
-            «Аккаунты».
+            Нет активных пользователей для проверки. Добавь их на странице
+            «Пользователи».
           </p>
         </CardContent>
       </Card>
@@ -168,7 +177,7 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
           <p className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
             <TriangleAlert className="size-4 shrink-0" />
             Instagram отдаёт максимум {post.likersFetched} из {post.totalLikes}{' '}
-            лайкнувших. Для {post.unknownCount} аккаунтов вне этой выборки лайк
+            лайкнувших. Для {post.unknownCount} пользователей вне этой выборки лайк
             подтвердить нельзя — статус «Неизвестно», в список напоминания они не
             попадают.
           </p>
@@ -178,7 +187,7 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Аккаунт</TableHead>
+                <TableHead>Пользователь</TableHead>
                 <TableHead className="w-36 text-right">Лайк</TableHead>
               </TableRow>
             </TableHeader>
@@ -236,7 +245,7 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
         <div className="max-h-[60vh] overflow-y-auto">
           {post.comments.length === 0 ? (
             <p className="py-2 text-sm text-muted-foreground">
-              Никто из аккаунтов не оставил комментарий под этим постом.
+              Никто из пользователей не оставил комментарий под этим постом.
             </p>
           ) : (
             <ul className="space-y-3">
@@ -278,7 +287,7 @@ const STATUS_META: Record<
   liked: {
     label: 'Да',
     icon: Check,
-    className: 'text-emerald-600 dark:text-emerald-400',
+    className: 'text-foreground',
   },
   not_liked: { label: 'Нет', icon: X, className: 'text-muted-foreground' },
   unknown: {
@@ -371,7 +380,7 @@ function CopyReminderButton({
         disabled={count === 0}
         className="self-start"
       >
-        {copied ? <Check className="text-emerald-500" /> : <Copy />}
+        {copied ? <Check className="text-foreground" /> : <Copy />}
         {copied ? 'Скопировано' : idleLabel}
       </Button>
       {skippedCount > 0 ? (

@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
+import { UsersService } from '../users/users.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { Account, DEFAULT_PSSI_NAME } from './entities/account.entity';
@@ -23,10 +24,19 @@ export class AccountsService {
     private readonly accountsRepository: Repository<Account>,
     private readonly instagram: InstagramService,
     private readonly settings: SettingsService,
+    private readonly users: UsersService,
   ) {}
 
   private normalizeUsername(username: string): string {
     return username.trim().toLowerCase();
+  }
+
+  // A tracked person with a Telegram username gets an app login (created lazily,
+  // idempotently). No Telegram username → no login.
+  private async ensureLogin(account: Account): Promise<void> {
+    if (account.telegramUsername) {
+      await this.users.ensureForTelegramUsername(account.telegramUsername);
+    }
   }
 
   async create(dto: CreateAccountDto): Promise<Account> {
@@ -37,13 +47,16 @@ export class AccountsService {
       username,
       fullName: dto.fullName ?? null,
       pssiName: dto.pssiName ?? DEFAULT_PSSI_NAME,
+      position: dto.position ?? null,
       pin: dto.pin ?? null,
       birthDate: dto.birthDate ?? null,
       telegramUsername: dto.telegramUsername ?? null,
       phone: dto.phone,
       isActive: dto.isActive ?? true,
     });
-    return this.accountsRepository.save(account);
+    const saved = await this.accountsRepository.save(account);
+    await this.ensureLogin(saved);
+    return saved;
   }
 
   findAll(): Promise<Account[]> {
@@ -81,7 +94,9 @@ export class AccountsService {
     if (telegramUsername) {
       account.telegramUsername = normalizeTelegramUsername(telegramUsername);
     }
-    return this.accountsRepository.save(account);
+    const saved = await this.accountsRepository.save(account);
+    await this.ensureLogin(saved);
+    return saved;
   }
 
   async update(id: number, dto: UpdateAccountDto): Promise<Account> {
@@ -100,6 +115,9 @@ export class AccountsService {
     if (dto.pssiName !== undefined) {
       account.pssiName = dto.pssiName;
     }
+    if (dto.position !== undefined) {
+      account.position = dto.position;
+    }
     if (dto.pin !== undefined) {
       account.pin = dto.pin;
     }
@@ -116,7 +134,9 @@ export class AccountsService {
       account.isActive = dto.isActive;
     }
 
-    return this.accountsRepository.save(account);
+    const saved = await this.accountsRepository.save(account);
+    await this.ensureLogin(saved);
+    return saved;
   }
 
   async remove(id: number): Promise<void> {

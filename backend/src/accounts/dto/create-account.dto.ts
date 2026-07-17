@@ -64,6 +64,13 @@ export class CreateAccountDto {
   @MaxLength(255)
   pssiName?: string;
 
+  // Job title ("Должность"). Optional — the bot's /add and legacy accounts have none.
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  position?: string;
+
   // Personal ID number ("ПИН") — 14 digits when provided.
   @IsOptional()
   @Transform(normalizePin)

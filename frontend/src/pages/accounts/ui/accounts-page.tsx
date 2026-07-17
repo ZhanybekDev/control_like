@@ -8,21 +8,22 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  PageContainer,
 } from '@/shared/ui'
 import { useAccounts, type Account } from '@/entities/account'
+import { useIsAdmin } from '@/entities/session'
 import { AddAccountDialog } from '@/features/add-account'
 import { AccountsTable } from '@/widgets/accounts-table'
 
 export function AccountsPage() {
   const { data: accounts } = useAccounts()
+  const isAdmin = useIsAdmin()
 
   return (
-    <section className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Аккаунты</h1>
-        <p className="text-muted-foreground">Инстаграм-логины, которые будем проверять на лайк под постом.</p>
-      </div>
-
+    <PageContainer
+      title="Пользователи"
+      description="Инстаграм-логины, которые будем проверять на лайк под постом."
+    >
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -33,14 +34,14 @@ export function AccountsPage() {
           </CardTitle>
           <CardAction className="flex flex-wrap items-center gap-2">
             <CopyNonSubscribersButton accounts={accounts ?? []} />
-            <AddAccountDialog />
+            {isAdmin ? <AddAccountDialog /> : null}
           </CardAction>
         </CardHeader>
         <CardContent>
           <AccountsTable />
         </CardContent>
       </Card>
-    </section>
+    </PageContainer>
   )
 }
 
@@ -91,7 +92,7 @@ function CopyNonSubscribersButton({ accounts }: { accounts: Account[] }) {
         onClick={onCopy}
         disabled={named.length === 0}
       >
-        {copied ? <Check className="text-emerald-500" /> : <Copy />}
+        {copied ? <Check className="text-foreground" /> : <Copy />}
         {copied ? 'Скопировано' : `Скопировать не подписанных (${named.length})`}
       </Button>
       {skippedCount > 0 ? (

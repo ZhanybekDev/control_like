@@ -8,8 +8,11 @@ import {
   ParseIntPipe,
   Post,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { AddPostDto } from './dto/add-post.dto';
 import {
   MonitoringService,
@@ -19,10 +22,13 @@ import {
   type RemindResult,
 } from './monitoring.service';
 
+// Reads are open to any authenticated user; every mutation is admin-only.
+@UseGuards(RolesGuard)
 @Controller('monitoring')
 export class MonitoringController {
   constructor(private readonly service: MonitoringService) {}
 
+  @Roles('admin')
   @Post()
   create(@Body() dto: AddPostDto): Promise<MonitoredPostDetail> {
     return this.service.create(dto.postUrl);
@@ -45,18 +51,21 @@ export class MonitoringController {
     return this.service.history(id);
   }
 
+  @Roles('admin')
   @Post(':id/refresh')
   @HttpCode(200)
   refresh(@Param('id', ParseIntPipe) id: number): Promise<MonitoredPostDetail> {
     return this.service.refresh(id);
   }
 
+  @Roles('admin')
   @Post(':id/remind')
   @HttpCode(200)
   remind(@Param('id', ParseIntPipe) id: number): Promise<RemindResult> {
     return this.service.remind(id);
   }
 
+  @Roles('admin')
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {

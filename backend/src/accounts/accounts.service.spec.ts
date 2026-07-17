@@ -9,6 +9,7 @@ import { AccountsService } from './accounts.service';
 import { Account } from './entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
+import { UsersService } from '../users/users.service';
 
 type MockRepository = {
   create: jest.Mock;
@@ -41,6 +42,7 @@ describe('AccountsService', () => {
   let repository: MockRepository;
   const instagram = { isFollowerOf: jest.fn() };
   const settings = { get: jest.fn() };
+  const users = { ensureForTelegramUsername: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -58,6 +60,7 @@ describe('AccountsService', () => {
         { provide: getRepositoryToken(Account), useValue: repository },
         { provide: InstagramService, useValue: instagram },
         { provide: SettingsService, useValue: settings },
+        { provide: UsersService, useValue: users },
       ],
     }).compile();
 
@@ -84,6 +87,7 @@ describe('AccountsService', () => {
         username: 'john.doe',
         fullName: null,
         pssiName: 'Центральный аппарат',
+        position: null,
         pin: null,
         birthDate: null,
         telegramUsername: null,
@@ -104,6 +108,7 @@ describe('AccountsService', () => {
         username: 'jane',
         phone: '+996509311322',
         pssiName: 'УВД Чуйской области',
+        position: 'Инспектор',
         pin: '12345678901234',
         birthDate: '1990-06-15',
       });
@@ -111,6 +116,7 @@ describe('AccountsService', () => {
       expect(repository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           pssiName: 'УВД Чуйской области',
+          position: 'Инспектор',
           pin: '12345678901234',
           birthDate: '1990-06-15',
         }),

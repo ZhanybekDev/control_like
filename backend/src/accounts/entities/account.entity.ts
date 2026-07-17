@@ -28,6 +28,11 @@ export class Account {
   @Column({ type: 'varchar', default: DEFAULT_PSSI_NAME })
   pssiName: string;
 
+  // Job title ("Должность"). null = not captured (legacy rows and accounts added
+  // via the bot's /add). Carried over from the submission on approval.
+  @Column({ type: 'varchar', nullable: true })
+  position: string | null;
+
   // Kyrgyzstan personal identification number — 14 digits, stored as string.
   // null = not captured (legacy rows and bot/submission-created accounts).
   @Column({ type: 'varchar', nullable: true })

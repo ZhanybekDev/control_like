@@ -9,9 +9,11 @@ import type { MonitoredPostSummary } from '../model/types'
 export function MonitoredPostCard({
   post,
   onDelete,
+  readOnly = false,
 }: {
   post: MonitoredPostSummary
   onDelete: (id: number) => void
+  readOnly?: boolean
 }) {
   const remind = useRemindMonitoredPost()
 
@@ -60,7 +62,7 @@ export function MonitoredPostCard({
             className="font-normal"
             title={
               post.partial
-                ? `Выборка усечена: для ${post.unknownCount} аккаунтов лайк не подтверждён (статус «Неизвестно»).`
+                ? `Выборка усечена: для ${post.unknownCount} пользователей лайк не подтверждён (статус «Неизвестно»).`
                 : undefined
             }
           >
@@ -75,16 +77,19 @@ export function MonitoredPostCard({
         </div>
       </Link>
 
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="absolute right-2 top-2 bg-background/70 opacity-0 backdrop-blur transition-opacity group-hover/post:opacity-100 focus-visible:opacity-100"
-        onClick={() => onDelete(post.id)}
-        aria-label="Удалить"
-      >
-        <Trash2 className="text-destructive" />
-      </Button>
+      {readOnly ? null : (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="absolute right-2 top-2 bg-background/70 opacity-0 backdrop-blur transition-opacity group-hover/post:opacity-100 focus-visible:opacity-100"
+          onClick={() => onDelete(post.id)}
+          aria-label="Удалить"
+        >
+          <Trash2 className="text-destructive" />
+        </Button>
+      )}
 
+      {readOnly ? null : (
       <div className="border-t p-3">
         <Button
           variant="outline"
@@ -101,7 +106,7 @@ export function MonitoredPostCard({
           {remind.isPending ? 'Отправляю…' : 'Отправить напоминание'}
         </Button>
         {remind.isSuccess ? (
-          <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-500">
+          <p className="mt-2 text-xs text-muted-foreground">
             {`Отправлено: ${remind.data.recipients}`}
           </p>
         ) : null}
@@ -109,6 +114,7 @@ export function MonitoredPostCard({
           <p className="mt-2 text-xs text-destructive">{remind.error.message}</p>
         ) : null}
       </div>
+      )}
     </Card>
   )
 }

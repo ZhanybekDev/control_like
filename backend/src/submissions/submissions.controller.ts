@@ -8,15 +8,21 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../auth/decorators/public.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { Account } from '../accounts/entities/account.entity';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
 import { AccountSubmission } from './entities/account-submission.entity';
 import { SubmissionsService } from './submissions.service';
 
+// Public self-registration endpoints (@Public below) stay open; moderation
+// actions (approve/reject/delete) are admin-only, reads are for any authed user.
+@UseGuards(RolesGuard)
 @Controller('submissions')
 export class SubmissionsController {
   constructor(private readonly submissions: SubmissionsService) {}
@@ -59,16 +65,19 @@ export class SubmissionsController {
     return this.submissions.findAll();
   }
 
+  @Roles('admin')
   @Post(':id/approve')
   approve(@Param('id', ParseIntPipe) id: number): Promise<Account> {
     return this.submissions.approve(id);
   }
 
+  @Roles('admin')
   @Post(':id/reject')
   reject(@Param('id', ParseIntPipe) id: number): Promise<AccountSubmission> {
     return this.submissions.reject(id);
   }
 
+  @Roles('admin')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
