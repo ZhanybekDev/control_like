@@ -1,11 +1,5 @@
 import { Transform } from 'class-transformer';
-import {
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { INSTAGRAM_USERNAME_REGEX } from '../../common/instagram.constants';
 import {
   KYRGYZSTAN_PHONE_REGEX,
@@ -22,24 +16,12 @@ import {
   BIRTH_DATE_FORMAT_MESSAGE,
   normalizeBirthDate,
 } from '../../common/birth-date.constants';
-import {
-  TELEGRAM_USERNAME_REGEX,
-  TELEGRAM_FORMAT_MESSAGE,
-  normalizeTelegramUsername,
-} from '../../common/telegram.constants';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 const normalizeUsername = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
-
-// Empty after normalization → null (Telegram is optional at registration).
-const normalizeTg = ({ value }: { value: unknown }): unknown => {
-  if (typeof value !== 'string') return value;
-  const normalized = normalizeTelegramUsername(value);
-  return normalized.length ? normalized : null;
-};
 
 export class CreateSubmissionDto {
   @Transform(trim)
@@ -77,13 +59,6 @@ export class CreateSubmissionDto {
   @IsString()
   @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
   birthDate: string;
-
-  // Telegram @username — optional.
-  @IsOptional()
-  @Transform(normalizeTg)
-  @IsString()
-  @Matches(TELEGRAM_USERNAME_REGEX, { message: TELEGRAM_FORMAT_MESSAGE })
-  telegramUsername?: string;
 
   @Transform(normalizeUsername)
   @IsString()

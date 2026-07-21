@@ -1,7 +1,25 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { accountsApi } from '../api/accounts-api'
 import { accountKeys } from './queries'
-import type { Account, CreateAccountPayload, UpdateAccountPayload } from './types'
+import type {
+  Account,
+  AccountRole,
+  CreateAccountPayload,
+  MyProfilePayload,
+  UpdateAccountPayload,
+} from './types'
+
+// Self-service: a user saves edits to their OWN profile. Invalidates (not
+// setQueryData) the /me account so it refetches the enriched shape — the PATCH
+// response is a raw Account without the computed `hasAvatar`, and overwriting the
+// cache with it would drop the flag and hide the photo.
+export function useUpdateMyAccount() {
+  const qc = useQueryClient()
+  return useMutation<Account, Error, MyProfilePayload>({
+    mutationFn: (payload) => accountsApi.updateMe(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.me() }),
+  })
+}
 
 export function useCreateAccount() {
   const qc = useQueryClient()
@@ -15,6 +33,36 @@ export function useUpdateAccount() {
   const qc = useQueryClient()
   return useMutation<Account, Error, { id: number; payload: UpdateAccountPayload }>({
     mutationFn: ({ id, payload }) => accountsApi.update(id, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+  })
+}
+
+// Assigns a role to the person behind an account (creates their login on first
+// promotion). Refetches the list so the new role — and any freshly created
+// login — is reflected.
+export function useSetAccountRole() {
+  const qc = useQueryClient()
+  return useMutation<Account, Error, { id: number; role: AccountRole }>({
+    mutationFn: ({ id, role }) => accountsApi.setRole(id, role),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+  })
+}
+
+// Uploads (or replaces) an account's avatar photo, then refetches so the new
+// image shows everywhere the account appears.
+export function useUploadAccountAvatar() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, { id: number; file: File }>({
+    mutationFn: ({ id, file }) => accountsApi.uploadAvatar(id, file),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+  })
+}
+
+// Removes an account's avatar photo (falls back to initials).
+export function useRemoveAccountAvatar() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, number>({
+    mutationFn: (id) => accountsApi.removeAvatar(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
   })
 }

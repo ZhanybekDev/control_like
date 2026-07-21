@@ -62,6 +62,41 @@ interface MediaInfoItem {
   carousel_media?: { image_versions2?: { candidates?: ImageCandidate[] } }[];
 }
 
+// 'reel' = a clip ("Reels" tab on Instagram); 'post' = everything else in the
+// timeline grid (single image, carousel, video).
+export type InstagramMediaType = 'post' | 'reel';
+
+// One item from a profile's media feed, normalized for monitoring import.
+export interface RecentMediaItem {
+  shortcode: string;
+  mediaId: string;
+  caption: string | null;
+  thumbnailUrl: string | null;
+  mediaType: InstagramMediaType;
+}
+
+// Raw envelope from the hashtag `tags/<tag>/sections/` endpoint. The section /
+// media contents are deeply dynamic Instagram objects that the scraper narrows;
+// here we type only the pagination + section envelope.
+export interface IgHashtagEnvelope {
+  sections?: unknown[];
+  media_grid?:
+    | { sections?: unknown[]; next_max_id?: string | null; has_more?: boolean }
+    | unknown[];
+  items?: unknown[];
+  next_max_id?: string | null;
+  has_more?: boolean;
+}
+
+// A raw item from the /feed/user endpoint. Shares the thumbnail shape with
+// MediaInfoItem so pickThumbnail() accepts it directly.
+interface FeedItem extends MediaInfoItem {
+  pk?: string | number;
+  code?: string;
+  // 'clips' for reels; 'feed'/'igtv'/'carousel_container' for regular posts.
+  product_type?: string;
+}
+
 export interface PostLikers {
   shortcode: string;
   mediaId: string;
@@ -272,6 +307,131 @@ export class InstagramService {
    * monitored, but an expired session (401/403) throws INSTAGRAM_SESSION_EXPIRED
    * so the UI can prompt for fresh cookies.
    */
+  /**
+   * Lists a profile's most recent media (up to `limit`), classified as post or
+   * reel. Used to import the org account's latest posts into monitoring without
+   * running a per-post likers check. Throws on a missing profile or an expired
+   * session so the caller can surface it (never returns a partial success).
+   */
+  async listRecentMedia(
+    username: string,
+    limit: number,
+  ): Promise<RecentMediaItem[]> {
+    const userId = await this.resolveUserId(username);
+    if (!userId) {
+      throw new NotFoundException(`Instagram account "${username}" not found`);
+    }
+    await this.ensureWwwClaim();
+    const query = new URLSearchParams({ count: String(limit) });
+    const path = `/api/v1/feed/user/${userId}/?${query.toString()}`;
+
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webXhrHeaders(`/${username}/`),
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch (error) {
+      throw new ServiceUnavailableException(
+        `Instagram feed request failed: ${this.describe(error)}`,
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
+    }
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.ok || !contentType.includes('json')) {
+      throw new ServiceUnavailableException(
+        `Instagram feed request responded ${response.status}`,
+      );
+    }
+
+    const data = (await response.json()) as { items?: FeedItem[] };
+    return (data.items ?? [])
+      .filter((item): item is FeedItem & { code: string } => Boolean(item.code))
+      .slice(0, limit)
+      .map((item) => ({
+        shortcode: item.code,
+        mediaId: item.pk ? String(item.pk) : shortcodeToMediaId(item.code),
+        caption: item.caption?.text ?? null,
+        thumbnailUrl: this.pickThumbnail(item),
+        mediaType: item.product_type === 'clips' ? 'reel' : 'post',
+      }));
+  }
+
+  /**
+   * Searches viral Reels for a hashtag via the `tags/<tag>/sections/` endpoint
+   * (web first-party XHR headers, then a mobile-API fallback). Returns the raw
+   * sections envelope for the scraper to parse. Throws INSTAGRAM_SESSION_EXPIRED
+   * on 401/403 so the UI can prompt for fresh cookies; ServiceUnavailable when
+   * both APIs soft-fail. Reuses the shared cookie/wwwClaim/header machinery.
+   */
+  async searchHashtagReels(
+    hashtag: string,
+    maxId?: string | null,
+  ): Promise<IgHashtagEnvelope> {
+    await this.ensureWwwClaim();
+    const clean = hashtag.replace(/^#+/, '');
+    const encoded = encodeURIComponent(clean);
+    const path = `/api/v1/tags/${encoded}/sections/`;
+    const referer = `/explore/tags/${encoded}/`;
+    const body = new URLSearchParams({ tab: 'clips', surface: 'grid' });
+    if (maxId) body.append('max_id', maxId);
+    const formType = 'application/x-www-form-urlencoded; charset=UTF-8';
+
+    const web = await this.postHashtagSections(`${WEB_API_BASE}${path}`, body, {
+      ...this.webXhrHeaders(referer),
+      'Content-Type': formType,
+    });
+    if (web) return web;
+
+    const mobile = await this.postHashtagSections(
+      `${MOBILE_API_BASE}${path}`,
+      body,
+      { ...this.mobileHeaders(), 'Content-Type': formType },
+    );
+    if (mobile) return mobile;
+
+    throw new ServiceUnavailableException(
+      `Instagram hashtag "${clean}" search failed`,
+    );
+  }
+
+  // One hashtag sections request; null on a soft failure (worth trying the other
+  // API). 401/403 throws INSTAGRAM_SESSION_EXPIRED — both APIs share the session,
+  // so there is no point retrying the fallback on an auth failure.
+  private async postHashtagSections(
+    url: string,
+    body: URLSearchParams,
+    headers: Record<string, string>,
+  ): Promise<IgHashtagEnvelope | null> {
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: body.toString(),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch {
+      return null;
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
+    }
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.ok || !contentType.includes('json')) {
+      return null;
+    }
+    return (await response.json()) as IgHashtagEnvelope;
+  }
+
   async getPostComments(
     mediaId: string,
     shortcode: string,
@@ -411,7 +571,49 @@ export class InstagramService {
   /** Resolves a username to its numeric user id; null when it does not exist. */
   async resolveUserId(username: string): Promise<string | null> {
     const user = await this.fetchWebProfile(username);
-    return user?.id ?? null;
+    if (user?.id) return user.id;
+    // web_profile_info returns HTTP 400 ("laser.provider asset deleted") for some
+    // business/professional accounts, so it can't resolve their id. Fall back to
+    // the search endpoint, which returns the numeric pk reliably.
+    return this.searchUserId(username);
+  }
+
+  /**
+   * Resolves a username to its numeric id via the top-search endpoint. Used as a
+   * fallback when web_profile_info fails for business accounts. Returns null when
+   * no exact-username match is found; throws on an expired session.
+   */
+  private async searchUserId(username: string): Promise<string | null> {
+    await this.ensureWwwClaim();
+    const query = new URLSearchParams({ query: username });
+    const path = `/api/v1/web/search/topsearch/?${query.toString()}`;
+    let response: Response;
+    try {
+      response = await fetch(`${WEB_API_BASE}${path}`, {
+        headers: this.webXhrHeaders(`/${username}/`),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `topsearch(${username}) failed: ${this.describe(error)}`,
+      );
+      return null;
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException({
+        message: 'Instagram session rejected — cookies are invalid or expired',
+        code: INSTAGRAM_SESSION_EXPIRED,
+      });
+    }
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      users?: { user?: { pk?: string; username?: string } }[];
+    };
+    const needle = username.trim().toLowerCase();
+    const match = (data.users ?? [])
+      .map((entry) => entry.user)
+      .find((user) => user?.username?.toLowerCase() === needle);
+    return match?.pk ?? null;
   }
 
   /**

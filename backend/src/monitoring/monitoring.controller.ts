@@ -20,6 +20,7 @@ import {
   type MonitoredPostHistoryItem,
   type MonitoredPostSummary,
   type RemindResult,
+  type SyncResult,
 } from './monitoring.service';
 
 // Reads are open to any authenticated user; every mutation is admin-only.
@@ -32,6 +33,14 @@ export class MonitoringController {
   @Post()
   create(@Body() dto: AddPostDto): Promise<MonitoredPostDetail> {
     return this.service.create(dto.postUrl);
+  }
+
+  // Imports the org account's latest posts/reels from Instagram into monitoring.
+  @Roles('admin')
+  @Post('sync')
+  @HttpCode(200)
+  sync(): Promise<SyncResult> {
+    return this.service.sync();
   }
 
   @Get()

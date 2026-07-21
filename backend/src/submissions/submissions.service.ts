@@ -8,14 +8,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { In, Repository } from 'typeorm';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
+import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
-import { AccountSubmission } from './entities/account-submission.entity';
+import {
+  AccountSubmission,
+  SubmissionStatus,
+} from './entities/account-submission.entity';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
 const CODE_LENGTH = 6;
@@ -24,6 +29,9 @@ const CODE_LENGTH = 6;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_VERIFY_ATTEMPTS = 10;
 const REISSUE_COOLDOWN_MS = 30 * 1000;
+// 24 random bytes → 48 hex chars, well within Telegram's 64-char start-payload
+// limit and its allowed charset.
+const DEEP_LINK_TOKEN_BYTES = 24;
 
 // @nestjs/common has no TooManyRequestsException in this version.
 const tooManyRequests = (message: string): HttpException =>
@@ -50,6 +58,7 @@ export class SubmissionsService {
     private readonly repo: Repository<AccountSubmission>,
     private readonly instagram: InstagramService,
     private readonly accounts: AccountsService,
+    private readonly config: ConfigService,
   ) {}
 
   // Step 1: issue a code the applicant must place in their Instagram bio, and
@@ -88,7 +97,7 @@ export class SubmissionsService {
     submission.position = dto.position;
     submission.pin = dto.pin;
     submission.birthDate = dto.birthDate;
-    submission.telegramUsername = dto.telegramUsername ?? null;
+    submission.telegramUsername = null;
     submission.instagramUsername = dto.instagramUsername;
     submission.status = 'awaiting_code';
     submission.verificationCode = code;
@@ -100,22 +109,80 @@ export class SubmissionsService {
     return { code, instagramUsername: dto.instagramUsername };
   }
 
-  // Verification disabled: the applicant goes straight into the moderation queue
-  // without proving Instagram ownership. Used while the bio-code flow is off.
-  async createDirect(dto: CreateSubmissionDto): Promise<void> {
+  // Public entry point: park the form data in `awaiting_telegram` and hand back a
+  // Telegram deep link. The applicant proves control by pressing Start in the bot
+  // (see `linkTelegram`), which moves the row into the moderation queue. Reuses an
+  // existing `awaiting_telegram` row for the same Instagram with a fresh token, so
+  // a re-submission doesn't pile up duplicate rows.
+  async createAndAwaitTelegram(
+    dto: CreateSubmissionDto,
+  ): Promise<{ token: string; telegramLink: string }> {
     await this.assertInstagramIsFree(dto.instagramUsername);
-    const submission = this.repo.create({
-      fullName: dto.fullName,
-      whatsapp: dto.whatsapp,
-      pssiName: dto.pssiName,
-      position: dto.position,
-      pin: dto.pin,
-      birthDate: dto.birthDate,
-      telegramUsername: dto.telegramUsername ?? null,
-      instagramUsername: dto.instagramUsername,
-      status: 'pending',
+
+    const existing = await this.repo.findOne({
+      where: {
+        instagramUsername: dto.instagramUsername,
+        status: 'awaiting_telegram',
+      },
     });
+
+    const token = randomBytes(DEEP_LINK_TOKEN_BYTES).toString('hex');
+    const submission = existing ?? this.repo.create();
+    submission.fullName = dto.fullName;
+    submission.whatsapp = dto.whatsapp;
+    submission.pssiName = dto.pssiName;
+    submission.position = dto.position;
+    submission.pin = dto.pin;
+    submission.birthDate = dto.birthDate;
+    submission.telegramUsername = null;
+    submission.telegramChatId = null;
+    submission.instagramUsername = dto.instagramUsername;
+    submission.status = 'awaiting_telegram';
+    submission.telegramDeepLinkToken = token;
     await this.repo.save(submission);
+
+    return { token, telegramLink: this.buildTelegramLink(token) };
+  }
+
+  // Called by the Telegram bot when an applicant presses Start on the deep link.
+  // Captures their Telegram identity and moves the row into the moderation queue.
+  // Returns null when the token matches no `awaiting_telegram` row (unknown token,
+  // or a replay after the row was already linked — the status filter excludes it),
+  // so the bot can reply gracefully rather than erroring.
+  async linkTelegram(
+    token: string,
+    chatId: number,
+    username?: string,
+  ): Promise<AccountSubmission | null> {
+    const submission = await this.repo.findOne({
+      where: {
+        telegramDeepLinkToken: token,
+        status: 'awaiting_telegram',
+      },
+    });
+    if (!submission) {
+      return null;
+    }
+    submission.telegramChatId = String(chatId);
+    submission.telegramUsername = username
+      ? normalizeTelegramUsername(username)
+      : null;
+    submission.status = 'pending';
+    // Token is deliberately kept (not nulled): the frontend polls status by it,
+    // and the `status = awaiting_telegram` filter above already blocks replay.
+    return this.repo.save(submission);
+  }
+
+  // Public: lets the applicant's browser poll for handshake completion. Keyed by
+  // the unguessable token; reveals only the status.
+  async getStatusByToken(token: string): Promise<{ status: SubmissionStatus }> {
+    const submission = await this.repo.findOne({
+      where: { telegramDeepLinkToken: token },
+    });
+    if (!submission) {
+      throw new NotFoundException('Unknown submission token');
+    }
+    return { status: submission.status };
   }
 
   // Step 2: read the applicant's Instagram bio and confirm it contains the code,
@@ -195,6 +262,16 @@ export class SubmissionsService {
       telegramUsername: submission.telegramUsername ?? undefined,
     });
 
+    // Carry the chat id captured during the Telegram handshake onto the account so
+    // post reminders reach the applicant without a second bot registration.
+    if (submission.telegramChatId) {
+      await this.accounts.linkTelegramChatByUsername(
+        submission.instagramUsername,
+        submission.telegramChatId,
+        submission.telegramUsername ?? undefined,
+      );
+    }
+
     submission.status = 'approved';
     await this.repo.save(submission);
     return account;
@@ -211,6 +288,19 @@ export class SubmissionsService {
     if (result.affected === 0) {
       throw new NotFoundException(`Submission ${id} not found`);
     }
+  }
+
+  // Builds the `https://t.me/<bot>?start=<token>` deep link. Fails loudly when the
+  // bot username is not configured rather than emitting a broken `t.me/undefined`
+  // link (NO FALLBACKS).
+  private buildTelegramLink(token: string): string {
+    const botUsername = this.config
+      .get<string>('TELEGRAM_BOT_USERNAME')
+      ?.trim();
+    if (!botUsername) {
+      throw new Error('TELEGRAM_BOT_USERNAME is not configured');
+    }
+    return `https://t.me/${botUsername}?start=${token}`;
   }
 
   private withinCooldown(submission: AccountSubmission): boolean {

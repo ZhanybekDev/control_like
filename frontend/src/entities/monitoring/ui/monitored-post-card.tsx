@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Heart, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react'
-import { Badge, Button, Card } from '@/shared/ui'
+import { Button, Card } from '@/shared/ui'
 import { formatCheckedAt, formatCount } from '../lib/format'
 import { useRemindMonitoredPost } from '../model/mutations'
 import { MonitoredThumbnail } from './monitored-thumbnail'
@@ -57,18 +57,6 @@ export function MonitoredPostCard({
               {formatCount(post.commentCount)}
             </span>
           </div>
-          <Badge
-            variant={post.notLikedCount > 0 ? 'outline' : 'secondary'}
-            className="font-normal"
-            title={
-              post.partial
-                ? `Выборка усечена: для ${post.unknownCount} пользователей лайк не подтверждён (статус «Неизвестно»).`
-                : undefined
-            }
-          >
-            {`${post.notLikedCount} не лайкнули из ${post.checked}`}
-            {post.partial ? ' *' : ''}
-          </Badge>
           {post.lastCheckedAt ? (
             <p className="text-xs text-muted-foreground">
               {`Проверено: ${formatCheckedAt(post.lastCheckedAt)}`}

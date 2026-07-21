@@ -27,11 +27,18 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
 describe('RegisterPage', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  // Verification is disabled — the form submits straight to moderation.
-  it('submits the request directly and shows the thank-you screen', async () => {
+  // Submitting parks the request and hands the applicant a Telegram deep link;
+  // the thank-you screen appears once the handshake poll reports `pending`.
+  it('submits, shows the Telegram step, then the thank-you screen', async () => {
+    const telegramLink = 'https://t.me/control_like_bot?start=tok123'
     const fetchMock = vi.fn<
       (url: string, options?: RequestInit) => Promise<Response>
-    >(async () => jsonResponse({ status: 'received' }, 201))
+    >(async (url) => {
+      if (/\/submissions\/status\//.test(String(url))) {
+        return jsonResponse({ status: 'pending' }, 200)
+      }
+      return jsonResponse({ token: 'tok123', telegramLink }, 201)
+    })
     vi.stubGlobal('fetch', fetchMock)
 
     renderWithProviders(<RegisterPage />)
@@ -40,12 +47,18 @@ describe('RegisterPage', () => {
     await fillForm(user)
     await user.click(screen.getByRole('button', { name: /отправить заявку/i }))
 
+    // Telegram-confirm step with the deep link…
+    const link = await screen.findByRole('link', { name: /Открыть Telegram/i })
+    expect(link).toHaveAttribute('href', telegramLink)
+    // …then the thank-you screen once the poll reports `pending`.
     expect(await screen.findByText(/заявка отправлена/i)).toBeInTheDocument()
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const [url, options] = fetchMock.mock.calls[0]
+    const postCall = fetchMock.mock.calls.find(
+      ([, options]) => options?.method === 'POST',
+    )
+    expect(postCall).toBeDefined()
+    const [url, options] = postCall!
     expect(String(url)).toMatch(/\/submissions$/)
-    expect(options?.method).toBe('POST')
     expect(JSON.parse(options?.body as string)).toMatchObject({
       fullName: 'Иванов Иван',
       instagramUsername: 'john.doe',
@@ -55,6 +68,9 @@ describe('RegisterPage', () => {
       pin: '12345678901234',
       birthDate: '1990-06-15',
     })
+    expect(JSON.parse(options?.body as string)).not.toHaveProperty(
+      'telegramUsername',
+    )
   })
 
   it('keeps the submit button disabled until the form is valid', async () => {

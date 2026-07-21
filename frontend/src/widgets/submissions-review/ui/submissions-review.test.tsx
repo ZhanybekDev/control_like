@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
-import { SubmissionsPage } from './submissions-page'
+import { SubmissionsReview } from './submissions-review'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -26,12 +26,12 @@ const submission = {
   updatedAt: '2026-06-18T09:00:00.000Z',
 }
 
-describe('SubmissionsPage', () => {
+describe('SubmissionsReview', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('should render a pending submission with all fields', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([submission])))
-    renderWithProviders(<SubmissionsPage />)
+    renderWithProviders(<SubmissionsReview />)
 
     expect(await screen.findByText('Иванов Иван')).toBeInTheDocument()
     expect(screen.getByText('@john.doe')).toBeInTheDocument()
@@ -60,7 +60,7 @@ describe('SubmissionsPage', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    renderWithProviders(<SubmissionsPage />)
+    renderWithProviders(<SubmissionsReview />)
     const user = userEvent.setup()
 
     await user.click(await screen.findByRole('button', { name: /принять/i }))

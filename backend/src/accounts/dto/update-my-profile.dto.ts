@@ -1,0 +1,61 @@
+import { Transform } from 'class-transformer';
+import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  KYRGYZSTAN_PHONE_REGEX,
+  PHONE_FORMAT_MESSAGE,
+  normalizePhone,
+} from '../../common/phone.constants';
+import {
+  PIN_REGEX,
+  PIN_FORMAT_MESSAGE,
+  normalizePin,
+} from '../../common/pin.constants';
+import {
+  BIRTH_DATE_REGEX,
+  BIRTH_DATE_FORMAT_MESSAGE,
+  normalizeBirthDate,
+} from '../../common/birth-date.constants';
+
+const trim = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
+
+// Fields a user may edit on their OWN profile (the about-me page). Deliberately a
+// strict subset of UpdateAccountDto: no username / telegramUsername / isActive /
+// role. Because the global ValidationPipe is `forbidNonWhitelisted`, a request
+// carrying any other field is rejected (400) — this DTO is the security boundary.
+export class UpdateMyProfileDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  fullName?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  pssiName?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  position?: string;
+
+  @IsOptional()
+  @Transform(normalizePin)
+  @IsString()
+  @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })
+  pin?: string;
+
+  @IsOptional()
+  @Transform(normalizeBirthDate)
+  @IsString()
+  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
+  birthDate?: string;
+
+  @IsOptional()
+  @Transform(normalizePhone)
+  @IsString()
+  @Matches(KYRGYZSTAN_PHONE_REGEX, { message: PHONE_FORMAT_MESSAGE })
+  phone?: string;
+}

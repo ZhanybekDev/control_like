@@ -2,16 +2,27 @@ import { apiDelete, apiGet, apiPost } from '@/shared/api'
 import type {
   AccountSubmission,
   CreateSubmissionPayload,
+  CreateSubmissionResult,
   RequestCodeResult,
+  SubmissionStatusResult,
   VerifySubmissionPayload,
 } from '../model/types'
 
 export const submissionsApi = {
   list: (signal?: AbortSignal): Promise<AccountSubmission[]> =>
     apiGet<AccountSubmission[]>('/submissions', { signal }),
-  // Public, no-verification path: submit straight to moderation.
-  create: (payload: CreateSubmissionPayload): Promise<{ status: string }> =>
-    apiPost<{ status: string }>('/submissions', payload),
+  // Public: parks the form data and returns a Telegram deep link to confirm.
+  create: (payload: CreateSubmissionPayload): Promise<CreateSubmissionResult> =>
+    apiPost<CreateSubmissionResult>('/submissions', payload),
+  // Public: polls handshake completion by the deep-link token.
+  getStatus: (
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<SubmissionStatusResult> =>
+    apiGet<SubmissionStatusResult>(
+      `/submissions/status/${encodeURIComponent(token)}`,
+      { signal },
+    ),
   // Public step 1: issues the code the applicant places in their Instagram bio.
   requestCode: (payload: CreateSubmissionPayload): Promise<RequestCodeResult> =>
     apiPost<RequestCodeResult>('/submissions/request-code', payload),

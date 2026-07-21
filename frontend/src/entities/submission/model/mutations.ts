@@ -4,13 +4,15 @@ import { submissionKeys } from './queries'
 import type {
   AccountSubmission,
   CreateSubmissionPayload,
+  CreateSubmissionResult,
   RequestCodeResult,
   VerifySubmissionPayload,
 } from './types'
 
-// Public, no-verification path — submit straight to moderation.
+// Public entry point — parks the form data and returns a Telegram deep link the
+// applicant opens to confirm.
 export function useCreateSubmission() {
-  return useMutation<{ status: string }, Error, CreateSubmissionPayload>({
+  return useMutation<CreateSubmissionResult, Error, CreateSubmissionPayload>({
     mutationFn: (payload) => submissionsApi.create(payload),
   })
 }

@@ -1,5 +1,6 @@
 export type SubmissionStatus =
   | 'awaiting_code'
+  | 'awaiting_telegram'
   | 'pending'
   | 'approved'
   | 'rejected'
@@ -27,9 +28,18 @@ export interface CreateSubmissionPayload {
   position: string
   pin: string
   birthDate: string
-  // Telegram is optional at registration.
-  telegramUsername?: string
   instagramUsername: string
+}
+
+// Response to a submission: the Telegram deep link the applicant must open to
+// confirm, plus the token the UI polls for handshake completion.
+export interface CreateSubmissionResult {
+  token: string
+  telegramLink: string
+}
+
+export interface SubmissionStatusResult {
+  status: SubmissionStatus
 }
 
 // Verification reads the Instagram bio, so the applicant only identifies the

@@ -1,10 +1,12 @@
 export type {
   MonitoredPostSummary,
+  MonitoredPostMediaType,
   MonitoredPostDetail,
   MonitoredPostResultItem,
   MonitoredPostCommentItem,
   MonitoredPostHistoryItem,
   RemindResult,
+  SyncResult,
 } from './model/types'
 export { monitoringApi } from './api/monitoring-api'
 export {
@@ -15,6 +17,7 @@ export {
 } from './model/queries'
 export {
   useAddMonitoredPost,
+  useSyncMonitoredPosts,
   useRefreshMonitoredPost,
   useRemindMonitoredPost,
   useRemoveMonitoredPost,

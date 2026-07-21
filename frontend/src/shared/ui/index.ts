@@ -20,7 +20,14 @@ export {
 export { Input } from './input'
 export { PrefixedInput } from './prefixed-input'
 export { PageContainer } from './page-container'
+export { Pagination, DEFAULT_PAGE_SIZE } from './pagination'
 export { UserAvatar } from './user-avatar'
+export {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  TooltipProvider,
+} from './tooltip'
 export { Label } from './label'
 export { Badge, badgeVariants } from './badge'
 export { Switch } from './switch'

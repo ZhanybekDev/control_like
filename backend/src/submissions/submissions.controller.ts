@@ -27,15 +27,24 @@ import { SubmissionsService } from './submissions.service';
 export class SubmissionsController {
   constructor(private readonly submissions: SubmissionsService) {}
 
-  // Public, no-verification path: submit straight to moderation. Active while the
-  // bio-code verification flow is disabled on the frontend.
+  // Public entry point: parks the form data and returns a Telegram deep link the
+  // applicant must open to confirm (moves the request into the moderation queue).
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() dto: CreateSubmissionDto): Promise<{ status: string }> {
-    await this.submissions.createDirect(dto);
-    return { status: 'received' };
+  create(
+    @Body() dto: CreateSubmissionDto,
+  ): Promise<{ token: string; telegramLink: string }> {
+    return this.submissions.createAndAwaitTelegram(dto);
+  }
+
+  // Public: the applicant's browser polls this to detect handshake completion.
+  // Keyed by the unguessable deep-link token; returns only the status.
+  @Public()
+  @Get('status/:token')
+  getStatusByToken(@Param('token') token: string): Promise<{ status: string }> {
+    return this.submissions.getStatusByToken(token);
   }
 
   // Public, step 1. Issues the code to place in the Instagram bio (each call hits

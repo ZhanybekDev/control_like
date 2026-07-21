@@ -48,6 +48,16 @@ export class Account {
   @Column({ type: 'varchar', nullable: true })
   telegramUsername: string | null;
 
+  // Avatar photo bytes, uploaded by an admin. select:false keeps the blob out of
+  // list/detail queries — it is served only via the dedicated avatar endpoint.
+  @Column({ type: 'bytea', nullable: true, select: false })
+  avatar: Buffer | null;
+
+  // MIME type of the stored avatar; also the "has avatar" flag (null = none).
+  // Kept selectable so list queries can report hasAvatar without loading bytes.
+  @Column({ type: 'varchar', nullable: true })
+  avatarMime: string | null;
+
   // Numeric Telegram chat id, captured when the user presses /start in the
   // bot's DM. Required to send a direct message (a bot can't DM by @username).
   // null = the user hasn't started the bot yet. Stored as string (bigint).

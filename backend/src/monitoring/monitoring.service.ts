@@ -15,13 +15,22 @@ import {
   type TelegramSender,
 } from '../telegram/telegram-sender';
 import { buildTelegramReminder } from '../telegram/telegram-reminder.util';
+import { SettingsService } from '../settings/settings.service';
 import {
   MonitoredPost,
   type MonitoredPostComment,
+  type MonitoredPostMediaType,
 } from './entities/monitored-post.entity';
 import { MonitoredPostSnapshot } from './entities/monitored-post-snapshot.entity';
 
 const PG_UNIQUE_VIOLATION = '23505';
+
+// Settings key holding the org's own Instagram account — the source for the
+// "import latest posts" sync (same account users must be subscribed to).
+const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
+
+// How many of the newest media items each sync pulls from the org profile.
+const SYNC_MEDIA_LIMIT = 10;
 
 function isUniqueViolation(error: unknown): boolean {
   return (
@@ -30,10 +39,35 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
+function mediaTypeFromUrl(url: string): MonitoredPostMediaType {
+  return /\/reels?\//.test(url) ? 'reel' : 'post';
+}
+
+// Canonical web URL for a shortcode. Reels keep the /reel/ path so the link
+// opens the reel player; everything else uses /p/.
+function buildPostUrl(
+  shortcode: string,
+  mediaType: MonitoredPostMediaType,
+): string {
+  const segment = mediaType === 'reel' ? 'reel' : 'p';
+  return `https://www.instagram.com/${segment}/${shortcode}/`;
+}
+
+// Result of importing the org profile's latest media into monitoring.
+export interface SyncResult {
+  // Newly monitored items created by this run.
+  imported: number;
+  // Items already monitored, left untouched.
+  skipped: number;
+  // Total media items seen on the profile this run.
+  seen: number;
+}
+
 export interface MonitoredPostSummary {
   id: number;
   shortcode: string;
   postUrl: string;
+  mediaType: MonitoredPostMediaType;
   caption: string | null;
   hasThumbnail: boolean;
   totalLikes: number;
@@ -126,9 +160,69 @@ export class MonitoringService {
     private readonly snapshots: Repository<MonitoredPostSnapshot>,
     private readonly instagram: InstagramService,
     private readonly accounts: AccountsService,
+    private readonly settings: SettingsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
   ) {}
+
+  // Imports the org account's latest media into monitoring. Only new shortcodes
+  // are created (existing ones are left as-is, keeping their like history); the
+  // like-check runs later per-post via refresh. The source is the subscription
+  // target (@ssi.gp.kg) — the same account users must follow.
+  async sync(): Promise<SyncResult> {
+    const username = this.settings.get(SUBSCRIPTION_TARGET_KEY)?.trim();
+    if (!username) {
+      throw new ServiceUnavailableException(
+        'Аккаунт Instagram для импорта не задан (subscription.target_username).',
+      );
+    }
+
+    const media = await this.instagram.listRecentMedia(
+      username,
+      SYNC_MEDIA_LIMIT,
+    );
+
+    let imported = 0;
+    let skipped = 0;
+    for (const item of media) {
+      const existing = await this.repo.findOne({
+        where: { shortcode: item.shortcode },
+      });
+      if (existing) {
+        skipped++;
+        continue;
+      }
+
+      const post = this.repo.create({
+        shortcode: item.shortcode,
+        mediaId: item.mediaId,
+        postUrl: buildPostUrl(item.shortcode, item.mediaType),
+        mediaType: item.mediaType,
+        caption: item.caption,
+      });
+      if (item.thumbnailUrl) {
+        const image = await this.instagram.downloadImage(item.thumbnailUrl);
+        if (image) {
+          post.thumbnail = image.buffer;
+          post.thumbnailMime = image.mime;
+        }
+      }
+
+      try {
+        await this.repo.save(post);
+        imported++;
+      } catch (error) {
+        // Lost a race on the unique shortcode — already monitored, count as skip.
+        if (isUniqueViolation(error)) {
+          skipped++;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    return { imported, skipped, seen: media.length };
+  }
 
   async create(postUrl: string): Promise<MonitoredPostDetail> {
     // Derive the shortcode locally (no I/O) so the likers fetch happens once,
@@ -286,6 +380,7 @@ export class MonitoringService {
     post.shortcode = shortcode;
     post.mediaId = mediaId;
     post.postUrl = postUrl;
+    post.mediaType = mediaTypeFromUrl(postUrl);
     post.totalLikes = userCount;
     post.likersFetched = likers.length;
     post.likers = likers;
@@ -399,6 +494,7 @@ export class MonitoringService {
       id: post.id,
       shortcode: post.shortcode,
       postUrl: post.postUrl,
+      mediaType: post.mediaType,
       caption: post.caption,
       hasThumbnail: Boolean(post.thumbnailMime),
       totalLikes: post.totalLikes,

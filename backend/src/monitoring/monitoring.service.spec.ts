@@ -7,6 +7,7 @@ import { MonitoredPost } from './entities/monitored-post.entity';
 import { MonitoredPostSnapshot } from './entities/monitored-post-snapshot.entity';
 import { InstagramService } from '../instagram/instagram.service';
 import { AccountsService } from '../accounts/accounts.service';
+import { SettingsService } from '../settings/settings.service';
 import { Account } from '../accounts/entities/account.entity';
 import {
   TELEGRAM_SENDER,
@@ -45,8 +46,10 @@ describe('MonitoringService', () => {
     getMediaMetadata: jest.fn(),
     getPostComments: jest.fn(),
     downloadImage: jest.fn(),
+    listRecentMedia: jest.fn(),
   };
   const accounts = { findAll: jest.fn() };
+  const settings = { get: jest.fn() };
   const telegram = {
     isConfigured: jest.fn(),
     sendReminders: jest.fn(),
@@ -70,6 +73,7 @@ describe('MonitoringService', () => {
         },
         { provide: InstagramService, useValue: instagram },
         { provide: AccountsService, useValue: accounts },
+        { provide: SettingsService, useValue: settings },
         { provide: TELEGRAM_SENDER, useValue: telegram },
       ],
     }).compile();
@@ -562,6 +566,60 @@ describe('MonitoringService', () => {
       const res = await service.getNonCommenters(POST_URL);
       expect(res.everyoneCommented).toBe(true);
       expect(res.nonCommenters).toEqual([]);
+    });
+  });
+
+  describe('sync', () => {
+    it('should_import_only_new_media_and_classify_reels', async () => {
+      settings.get.mockReturnValue('ssi.gp.kg');
+      instagram.listRecentMedia.mockResolvedValue([
+        {
+          shortcode: 'NEW1',
+          mediaId: '10',
+          caption: 'post',
+          thumbnailUrl: null,
+          mediaType: 'post',
+        },
+        {
+          shortcode: 'REEL1',
+          mediaId: '11',
+          caption: 'reel',
+          thumbnailUrl: null,
+          mediaType: 'reel',
+        },
+        {
+          shortcode: 'OLD',
+          mediaId: '12',
+          caption: 'existing',
+          thumbnailUrl: null,
+          mediaType: 'post',
+        },
+      ]);
+      // NEW1/REEL1 are unseen; OLD already exists.
+      repo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 9, shortcode: 'OLD' });
+
+      const result = await service.sync();
+
+      expect(instagram.listRecentMedia).toHaveBeenCalledWith('ssi.gp.kg', 10);
+      expect(result).toEqual({ imported: 2, skipped: 1, seen: 3 });
+      const saved = repo.save.mock.calls.map(
+        (c) => c[0] as Partial<MonitoredPost>,
+      );
+      expect(saved.map((p) => p.shortcode)).toEqual(['NEW1', 'REEL1']);
+      expect(saved[1].mediaType).toBe('reel');
+      expect(saved[1].postUrl).toBe('https://www.instagram.com/reel/REEL1/');
+    });
+
+    it('should_throw_when_no_source_account_configured', async () => {
+      settings.get.mockReturnValue('');
+
+      await expect(service.sync()).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(instagram.listRecentMedia).not.toHaveBeenCalled();
     });
   });
 });

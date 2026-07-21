@@ -140,6 +140,38 @@ describe('UsersService', () => {
     });
   });
 
+  describe('setRoleByUsername', () => {
+    it('should_update_the_role_when_the_login_exists', async () => {
+      repo.findOne.mockResolvedValue({ id: 3, username: 'ivan', role: 'user' });
+      repo.save.mockImplementation((u: Partial<User>) => Promise.resolve(u));
+
+      const result = await service.setRoleByUsername('  Ivan  ', 'admin');
+
+      expect(repo.findOne).toHaveBeenCalledWith({
+        where: { username: 'ivan' },
+      });
+      expect(result.role).toBe('admin');
+    });
+
+    it('should_provision_a_default_login_with_the_role_when_none_exists', async () => {
+      repo.findOne.mockResolvedValue(null);
+      let saved: Partial<User> | undefined;
+      repo.save.mockImplementation((data: Partial<User>) => {
+        saved = data;
+        return Promise.resolve(data);
+      });
+
+      await service.setRoleByUsername('newbie', 'admin');
+
+      expect(saved?.username).toBe('newbie');
+      expect(saved?.role).toBe('admin');
+      expect(saved?.mustChangePassword).toBe(true);
+      await expect(
+        bcrypt.compare('123456', saved?.passwordHash ?? ''),
+      ).resolves.toBe(true);
+    });
+  });
+
   describe('changeOwnPassword', () => {
     it('should_hash_the_new_password_and_clear_the_flag', async () => {
       let args: [number, Partial<User>] | undefined;

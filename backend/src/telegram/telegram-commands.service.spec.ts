@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
 import { LikesService, type LikeCheckResult } from '../likes/likes.service';
 import { MonitoringService } from '../monitoring/monitoring.service';
+import { SubmissionsService } from '../submissions/submissions.service';
 import { Account } from '../accounts/entities/account.entity';
 import { TelegramCommandsService } from './telegram-commands.service';
 
@@ -29,6 +30,7 @@ describe('TelegramCommandsService', () => {
   };
   const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
+  const submissionsService = { linkTelegram: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -38,6 +40,7 @@ describe('TelegramCommandsService', () => {
         { provide: AccountsService, useValue: accountsService },
         { provide: LikesService, useValue: likesService },
         { provide: MonitoringService, useValue: monitoringService },
+        { provide: SubmissionsService, useValue: submissionsService },
       ],
     }).compile();
     service = module.get(TelegramCommandsService);
@@ -294,6 +297,39 @@ describe('TelegramCommandsService', () => {
       const result = await service.completeRegistration('ghost', 42, undefined);
       expect(result.ok).toBe(false);
       expect(result.message).toMatch(/не найден/i);
+    });
+  });
+
+  describe('completeTelegramHandshake', () => {
+    it('should_confirm_when_the_token_matches_a_parked_submission', async () => {
+      submissionsService.linkTelegram.mockResolvedValue({ id: 1 });
+
+      const result = await service.completeTelegramHandshake(
+        'tok',
+        42,
+        'ivan_tg',
+      );
+
+      expect(submissionsService.linkTelegram).toHaveBeenCalledWith(
+        'tok',
+        42,
+        'ivan_tg',
+      );
+      expect(result.ok).toBe(true);
+      expect(result.message).toMatch(/подтверждена/i);
+    });
+
+    it('should_report_when_the_token_is_unknown_or_already_linked', async () => {
+      submissionsService.linkTelegram.mockResolvedValue(null);
+
+      const result = await service.completeTelegramHandshake(
+        'nope',
+        42,
+        undefined,
+      );
+
+      expect(result.ok).toBe(false);
+      expect(result.message).toMatch(/недействительна|заново/i);
     });
   });
 

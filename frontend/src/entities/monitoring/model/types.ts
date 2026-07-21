@@ -9,10 +9,14 @@ export interface MonitoredPostResultItem {
   status: LikeStatus
 }
 
+// 'reel' shows under the «Reels» tab; 'post' under «Посты».
+export type MonitoredPostMediaType = 'post' | 'reel'
+
 export interface MonitoredPostSummary {
   id: number
   shortcode: string
   postUrl: string
+  mediaType: MonitoredPostMediaType
   caption: string | null
   hasThumbnail: boolean
   totalLikes: number
@@ -59,4 +63,11 @@ export interface MonitoredPostHistoryItem {
 export interface RemindResult {
   // How many recipients were queued for WhatsApp delivery (after the anti-ban cap).
   recipients: number
+}
+
+// Outcome of importing the org account's latest posts/reels into monitoring.
+export interface SyncResult {
+  imported: number
+  skipped: number
+  seen: number
 }

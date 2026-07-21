@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { IsNull } from 'typeorm';
 import { AccountsService } from './accounts.service';
 import { Account } from './entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
@@ -42,7 +44,12 @@ describe('AccountsService', () => {
   let repository: MockRepository;
   const instagram = { isFollowerOf: jest.fn() };
   const settings = { get: jest.fn() };
-  const users = { ensureForTelegramUsername: jest.fn() };
+  const users = {
+    ensureForTelegramUsername: jest.fn(),
+    findAll: jest.fn(),
+    findByUsername: jest.fn(),
+    setRoleByUsername: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -293,6 +300,70 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('findAllWithRoles', () => {
+    it('should_default_to_user_and_apply_login_roles_by_username', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 1, username: 'nologin' }),
+        buildAccount({
+          id: 2,
+          username: 'tg_person',
+          telegramUsername: 'boss',
+        }),
+        buildAccount({ id: 3, username: 'iguser' }),
+      ]);
+      users.findAll.mockResolvedValue([
+        { username: 'boss', role: 'admin' },
+        { username: 'iguser', role: 'admin' },
+      ]);
+
+      const result = await service.findAllWithRoles();
+
+      // No login → default 'user'.
+      expect(result[0].role).toBe('user');
+      // Matched by Telegram username → admin.
+      expect(result[1].role).toBe('admin');
+      // Matched by Instagram username (no Telegram) → admin.
+      expect(result[2].role).toBe('admin');
+    });
+  });
+
+  describe('setRole', () => {
+    it('should_provision_login_by_instagram_username_when_no_telegram', async () => {
+      repository.findOne.mockResolvedValue(
+        buildAccount({ id: 7, username: 'ivan', telegramUsername: null }),
+      );
+      users.findByUsername.mockResolvedValue(null);
+
+      const result = await service.setRole(7, 'admin', 1);
+
+      expect(users.setRoleByUsername).toHaveBeenCalledWith('ivan', 'admin');
+      expect(result.role).toBe('admin');
+    });
+
+    it('should_key_the_login_by_telegram_username_when_present', async () => {
+      repository.findOne.mockResolvedValue(
+        buildAccount({ id: 8, username: 'ivan', telegramUsername: 'ivan_tg' }),
+      );
+      users.findByUsername.mockResolvedValue(null);
+
+      await service.setRole(8, 'user', 1);
+
+      expect(users.setRoleByUsername).toHaveBeenCalledWith('ivan_tg', 'user');
+    });
+
+    it('should_block_changing_your_own_role', async () => {
+      repository.findOne.mockResolvedValue(
+        buildAccount({ id: 9, username: 'me' }),
+      );
+      users.findByUsername.mockResolvedValue({ id: 42, username: 'me' });
+
+      await expect(service.setRole(9, 'user', 42)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(users.setRoleByUsername).not.toHaveBeenCalled();
+    });
+  });
+
   describe('refreshSubscription', () => {
     it('should_persist_subscribed_status_from_instagram_check', async () => {
       const account = buildAccount({ username: 'john', isSubscribed: null });
@@ -330,6 +401,113 @@ describe('AccountsService', () => {
         ServiceUnavailableException,
       );
       expect(instagram.isFollowerOf).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findByLoginUsername', () => {
+    it('should_resolve_by_telegram_username_first', async () => {
+      const account = buildAccount({ telegramUsername: 'john_tg' });
+      repository.findOne.mockResolvedValueOnce(account);
+
+      const result = await service.findByLoginUsername('John_TG');
+
+      expect(repository.findOne).toHaveBeenCalledWith({
+        where: { telegramUsername: 'john_tg' },
+      });
+      expect(result).toBe(account);
+    });
+
+    it('should_fall_back_to_instagram_only_when_telegram_is_null', async () => {
+      const account = buildAccount({
+        username: 'john',
+        telegramUsername: null,
+      });
+      repository.findOne
+        .mockResolvedValueOnce(null) // no telegram match
+        .mockResolvedValueOnce(account); // instagram + telegram IS NULL
+
+      const result = await service.findByLoginUsername('john');
+
+      // The fallback MUST guard on telegramUsername IS NULL so an account whose
+      // Instagram coincides with this handle but whose real login is a different
+      // Telegram handle is not mis-resolved.
+      expect(repository.findOne).toHaveBeenLastCalledWith({
+        where: { username: 'john', telegramUsername: IsNull() },
+      });
+      expect(result).toBe(account);
+    });
+
+    it('should_return_null_when_nothing_matches', async () => {
+      repository.findOne.mockResolvedValue(null);
+      await expect(service.findByLoginUsername('ghost')).resolves.toBeNull();
+    });
+  });
+
+  describe('getMyProfile', () => {
+    it('should_enrich_with_hasAvatar_true_when_a_photo_is_set', async () => {
+      repository.findOne.mockResolvedValueOnce(
+        buildAccount({ telegramUsername: 'john_tg', avatarMime: 'image/jpeg' }),
+      );
+
+      const result = await service.getMyProfile('john_tg');
+
+      expect(result?.hasAvatar).toBe(true);
+    });
+
+    it('should_report_hasAvatar_false_when_no_photo', async () => {
+      repository.findOne.mockResolvedValueOnce(
+        buildAccount({ telegramUsername: 'john_tg', avatarMime: null }),
+      );
+
+      const result = await service.getMyProfile('john_tg');
+
+      expect(result?.hasAvatar).toBe(false);
+    });
+
+    it('should_return_null_when_the_login_has_no_account', async () => {
+      repository.findOne.mockResolvedValue(null);
+      await expect(service.getMyProfile('admin')).resolves.toBeNull();
+    });
+  });
+
+  describe('updateMyProfile', () => {
+    it('should_apply_only_safe_personal_fields', async () => {
+      const account = buildAccount({ telegramUsername: 'john_tg' });
+      repository.findOne.mockResolvedValueOnce(account);
+      repository.save.mockImplementation((a: Account) => Promise.resolve(a));
+
+      await service.updateMyProfile('john_tg', {
+        fullName: 'Иван Иванов',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '12345678901234',
+        birthDate: '1990-06-15',
+        phone: '+996700111222',
+      });
+
+      expect(repository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fullName: 'Иван Иванов',
+          pssiName: 'Маркетинг',
+          position: 'SMM',
+          pin: '12345678901234',
+          birthDate: '1990-06-15',
+          phone: '+996700111222',
+          // Identity / permission fields are never touched by self-edit.
+          username: 'john',
+          telegramUsername: 'john_tg',
+          isActive: true,
+        }),
+      );
+    });
+
+    it('should_404_when_the_login_has_no_account', async () => {
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateMyProfile('admin', { fullName: 'X' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.save).not.toHaveBeenCalled();
     });
   });
 });

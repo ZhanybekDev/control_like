@@ -46,6 +46,12 @@ export class UsersService {
     return this.users.findOne({ where: { id } });
   }
 
+  findByUsername(username: string): Promise<User | null> {
+    return this.users.findOne({
+      where: { username: username.trim().toLowerCase() },
+    });
+  }
+
   // Oldest first, so the seeded admin stays at the top of the list.
   findAll(): Promise<User[]> {
     return this.users.find({ order: { createdAt: 'ASC' } });
@@ -108,6 +114,27 @@ export class UsersService {
       // exactly the desired end state.
       if (!isUniqueViolation(error)) throw error;
     }
+  }
+
+  // Sets a login's role by its username, provisioning the login first if it
+  // doesn't exist yet (shared default password, must be changed on first login).
+  // Used when an admin assigns a role to a tracked person who never logged in.
+  async setRoleByUsername(rawUsername: string, role: UserRole): Promise<User> {
+    const username = rawUsername.trim().toLowerCase();
+    const existing = await this.users.findOne({ where: { username } });
+    if (existing) {
+      existing.role = role;
+      return this.users.save(existing);
+    }
+
+    const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, BCRYPT_ROUNDS);
+    const user = this.users.create({
+      username,
+      passwordHash,
+      role,
+      mustChangePassword: true,
+    });
+    return this.users.save(user);
   }
 
   // Sets a new password for the given user and clears the must-change flag.

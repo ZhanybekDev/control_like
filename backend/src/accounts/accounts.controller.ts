@@ -2,21 +2,47 @@ import {
   Body,
   Controller,
   Delete,
+  FileTypeValidator,
   Get,
   HttpCode,
   HttpStatus,
+  MaxFileSizeValidator,
   Param,
+  ParseFilePipe,
   ParseIntPipe,
   Patch,
   Post,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import { AccountsService } from './accounts.service';
+import {
+  AccountsService,
+  type AccountWithRole,
+  type AccountWithAvatarFlag,
+} from './accounts.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
+import { UpdateAccountRoleDto } from './dto/update-account-role.dto';
+import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { Account } from './entities/account.entity';
+
+// A multer file, typed locally to avoid depending on @types/multer.
+interface UploadedImage {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+}
+
+const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
+const AVATAR_MIME = /^image\/(jpeg|png|webp|gif)$/;
 
 // Reads are open to any authenticated user; every mutation is admin-only.
 @UseGuards(RolesGuard)
@@ -31,8 +57,28 @@ export class AccountsController {
   }
 
   @Get()
-  findAll(): Promise<Account[]> {
-    return this.accountsService.findAll();
+  findAll(): Promise<AccountWithRole[]> {
+    return this.accountsService.findAllWithRoles();
+  }
+
+  // Self-service: the caller's own account (or null when their login has no
+  // linked account). Any authenticated user. MUST stay above @Get(':id') — its
+  // ParseIntPipe would otherwise 400 on the literal "me".
+  @Get('me')
+  getMyProfile(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<AccountWithAvatarFlag | null> {
+    return this.accountsService.getMyProfile(user.username);
+  }
+
+  // Self-service: a user edits their OWN safe personal fields. The account is
+  // resolved from the JWT, never the request, so no one can edit another account.
+  @Patch('me')
+  updateMyProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateMyProfileDto,
+  ): Promise<Account> {
+    return this.accountsService.updateMyProfile(user.username, dto);
   }
 
   @Get(':id')
@@ -47,6 +93,61 @@ export class AccountsController {
     @Body() dto: UpdateAccountDto,
   ): Promise<Account> {
     return this.accountsService.update(id, dto);
+  }
+
+  // Assigns a role to the person behind an account. Creates their login on first
+  // promotion (they can then sign in with the shared default password).
+  @Roles('admin')
+  @Patch(':id/role')
+  setRole(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateAccountRoleDto,
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<AccountWithRole> {
+    return this.accountsService.setRole(id, dto.role, current.id);
+  }
+
+  // Avatar photo: an admin uploads/replaces or removes it; any authenticated
+  // user can view it via GET (used by the avatar components).
+  @Roles('admin')
+  @Post(':id/avatar')
+  @UseInterceptors(FileInterceptor('file'))
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async uploadAvatar(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({ maxSize: MAX_AVATAR_BYTES }),
+          new FileTypeValidator({ fileType: AVATAR_MIME }),
+        ],
+      }),
+    )
+    file: UploadedImage,
+  ): Promise<void> {
+    await this.accountsService.setAvatar(id, file.buffer, file.mimetype);
+  }
+
+  @Roles('admin')
+  @Delete(':id/avatar')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeAvatar(@Param('id', ParseIntPipe) id: number): Promise<void> {
+    await this.accountsService.removeAvatar(id);
+  }
+
+  @Get(':id/avatar')
+  async avatar(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: Response,
+  ): Promise<void> {
+    const avatar = await this.accountsService.getAvatar(id);
+    if (!avatar) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', avatar.mime);
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.send(avatar.buffer);
   }
 
   @Roles('admin')

@@ -195,6 +195,21 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(
         `/start from id=${String(from?.id)} username=@${from?.username ?? '-'}`,
       );
+      // Deep-link handshake: `/start <token>` from the web-form registration link.
+      // Takes precedence over the help / share-phone branches.
+      const token = ctx.match?.trim();
+      if (token && from) {
+        const result = await this.commands.completeTelegramHandshake(
+          token,
+          from.id,
+          from.username,
+        );
+        this.logger.log(
+          `handshake token=${token} id=${from.id} ok=${result.ok}`,
+        );
+        await ctx.reply(result.message);
+        return;
+      }
       if (this.isPrivateWhitelisted(ctx)) {
         await ctx.reply(this.commands.helpText());
         return;

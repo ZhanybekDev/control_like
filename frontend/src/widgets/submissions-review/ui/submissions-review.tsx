@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   AtSign,
   Briefcase,
@@ -16,7 +16,14 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api'
 import { APP_TIME_ZONE, formatBirthDate } from '@/shared/lib'
-import { Badge, Button, Card, CardContent, PageContainer } from '@/shared/ui'
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  DEFAULT_PAGE_SIZE,
+  Pagination,
+} from '@/shared/ui'
 import { accountKeys } from '@/entities/account'
 import { useIsAdmin } from '@/entities/session'
 import {
@@ -32,8 +39,10 @@ const STATUS_VARIANT: Record<
   SubmissionStatus,
   'default' | 'secondary' | 'destructive' | 'outline'
 > = {
-  // awaiting_code is filtered out server-side; kept for exhaustiveness.
+  // awaiting_code / awaiting_telegram are filtered out server-side; kept for
+  // exhaustiveness.
   awaiting_code: 'outline',
+  awaiting_telegram: 'outline',
   pending: 'default',
   approved: 'secondary',
   rejected: 'destructive',
@@ -41,6 +50,7 @@ const STATUS_VARIANT: Record<
 
 const STATUS_LABEL: Record<SubmissionStatus, string> = {
   awaiting_code: 'Ожидает кода',
+  awaiting_telegram: 'Ожидает Telegram',
   pending: 'На модерации',
   approved: 'Подтверждена',
   rejected: 'Отклонена',
@@ -57,13 +67,30 @@ function formatReceivedAt(iso: string): string {
   })
 }
 
-export function SubmissionsPage() {
+// Submissions moderation block (modal body on the monitoring dashboard):
+// incoming user registration requests with admin approve/reject/delete actions.
+export function SubmissionsReview() {
   const qc = useQueryClient()
   const isAdmin = useIsAdmin()
   const submissions = useSubmissions()
   const approve = useApproveSubmission()
   const reject = useRejectSubmission()
   const remove = useDeleteSubmission()
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
+
+  const all = submissions.data ?? []
+  const pageCount = Math.max(1, Math.ceil(all.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const start = (currentPage - 1) * pageSize
+  const pageItems = all.slice(start, start + pageSize)
+
+  // A page-size change resets to the first page so the visible range stays
+  // predictable instead of landing mid-list.
+  const setPageSizeFromStart = (value: number) => {
+    setPageSize(value)
+    setPage(1)
+  }
 
   // Id of the row whose action is currently in flight (null when idle), so only
   // that card shows a spinner and every action is locked while one runs.
@@ -94,10 +121,7 @@ export function SubmissionsPage() {
   }
 
   return (
-    <PageContainer
-      title="Заявки"
-      description="Заявки на добавление пользователей. Подтверди или отклони."
-    >
+    <div className="space-y-4">
       {actionError ? (
         <p className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
@@ -114,27 +138,39 @@ export function SubmissionsPage() {
           <TriangleAlert className="size-4 shrink-0" />
           {submissions.error.message}
         </p>
-      ) : submissions.data.length === 0 ? (
+      ) : all.length === 0 ? (
         <p className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
           Заявок пока нет.
         </p>
       ) : (
-        <div className="grid gap-4">
-          {submissions.data.map((item) => (
-            <SubmissionCard
-              key={item.id}
-              item={item}
-              disabled={pendingId !== null}
-              busy={pendingId === item.id}
-              canModerate={isAdmin}
-              onApprove={() => onApprove(item.id)}
-              onReject={() => reject.mutate(item.id)}
-              onDelete={() => remove.mutate(item.id)}
-            />
-          ))}
-        </div>
+        <>
+          <div className="grid gap-4">
+            {pageItems.map((item) => (
+              <SubmissionCard
+                key={item.id}
+                item={item}
+                disabled={pendingId !== null}
+                busy={pendingId === item.id}
+                canModerate={isAdmin}
+                onApprove={() => onApprove(item.id)}
+                onReject={() => reject.mutate(item.id)}
+                onDelete={() => remove.mutate(item.id)}
+              />
+            ))}
+          </div>
+          <Pagination
+            page={currentPage}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            rangeStart={start + 1}
+            rangeEnd={Math.min(start + pageSize, all.length)}
+            total={all.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSizeFromStart}
+          />
+        </>
       )}
-    </PageContainer>
+    </div>
   )
 }
 
@@ -193,35 +229,35 @@ function SubmissionCard({
         </dl>
 
         {canModerate ? (
-        <div className="flex flex-wrap gap-2 pt-1">
-          {item.status === 'pending' ? (
-            <>
-              <Button size="sm" onClick={onApprove} disabled={disabled}>
-                {busy ? <Loader2 className="animate-spin" /> : <Check />}
-                Принять
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={onReject}
-                disabled={disabled}
-              >
-                <X />
-                Отклонить
-              </Button>
-            </>
-          ) : null}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onDelete}
-            disabled={disabled}
-            aria-label="Удалить"
-          >
-            <Trash2 className="text-destructive" />
-            Удалить
-          </Button>
-        </div>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {item.status === 'pending' ? (
+              <>
+                <Button size="sm" onClick={onApprove} disabled={disabled}>
+                  {busy ? <Loader2 className="animate-spin" /> : <Check />}
+                  Принять
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={onReject}
+                  disabled={disabled}
+                >
+                  <X />
+                  Отклонить
+                </Button>
+              </>
+            ) : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onDelete}
+              disabled={disabled}
+              aria-label="Удалить"
+            >
+              <Trash2 className="text-destructive" />
+              Удалить
+            </Button>
+          </div>
         ) : null}
       </CardContent>
     </Card>

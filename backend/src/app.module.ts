@@ -11,6 +11,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { SubmissionsModule } from './submissions/submissions.module';
+import { ScraperModule } from './scraper/scraper.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { UsersModule } from './users/users.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
@@ -34,6 +35,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     LikesModule,
     MonitoringModule,
     SubmissionsModule,
+    ScraperModule,
     TelegramModule,
     WhatsappModule,
   ],

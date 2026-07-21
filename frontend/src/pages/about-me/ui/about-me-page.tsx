@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Loader2, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react'
 import { Badge, Card, PageContainer, UserAvatar } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib'
 import { useMyProfile, type UserRole } from '@/entities/user'
-import { UsersManagement } from '@/features/manage-users'
+import { AccountAvatar, useMyAccount } from '@/entities/account'
+import { ProfileCard } from './profile-card'
 
 const ROLE_LABEL: Record<UserRole, string> = {
   admin: 'Администратор',
@@ -29,7 +30,12 @@ function ProfileStat({ label, value }: { label: string; value: ReactNode }) {
 }
 
 export function AboutMePage() {
-  const { data: profile, isLoading, isError, error } = useMyProfile()
+  const profileQuery = useMyProfile()
+  const accountQuery = useMyAccount()
+
+  const profile = profileQuery.data
+  const isLoading = profileQuery.isLoading || accountQuery.isLoading
+  const error = profileQuery.error ?? accountQuery.error
 
   return (
     <PageContainer
@@ -40,15 +46,21 @@ export function AboutMePage() {
         <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Загрузка…
         </div>
-      ) : isError ? (
+      ) : error ? (
         <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <TriangleAlert className="size-4" /> {error.message}
         </div>
       ) : profile ? (
-        <>
         <Card className="overflow-hidden pt-0">
           <div className="flex flex-col items-center gap-4 border-b bg-muted/40 px-6 py-6 text-center sm:flex-row sm:text-left">
-            <UserAvatar name={profile.username} className="size-16 text-xl" />
+            {accountQuery.data ? (
+              <AccountAvatar
+                account={accountQuery.data}
+                className="size-16 text-xl"
+              />
+            ) : (
+              <UserAvatar name={profile.username} className="size-16 text-xl" />
+            )}
             <div className="flex flex-col items-center gap-1.5 sm:items-start">
               <h2 className="text-xl font-semibold tracking-tight">
                 {profile.username}
@@ -62,19 +74,29 @@ export function AboutMePage() {
               </Badge>
             </div>
           </div>
-          <dl className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-3">
-            <ProfileStat label="Логин" value={profile.username} />
-            <ProfileStat label="Роль" value={ROLE_LABEL[profile.role]} />
-            <ProfileStat
-              label="В системе с"
-              value={formatDate(profile.createdAt)}
+
+          {accountQuery.data ? (
+            <ProfileCard
+              account={accountQuery.data}
+              roleLabel={ROLE_LABEL[profile.role]}
+              joinedAtLabel={formatDate(profile.createdAt)}
             />
-          </dl>
+          ) : (
+            <dl className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-3">
+              <ProfileStat label="Логин" value={profile.username} />
+              <ProfileStat label="Роль" value={ROLE_LABEL[profile.role]} />
+              <ProfileStat
+                label="В системе с"
+                value={formatDate(profile.createdAt)}
+              />
+              <div className="bg-card px-6 py-4 sm:col-span-3">
+                <p className="text-sm text-muted-foreground">
+                  Профиль не привязан к аккаунту.
+                </p>
+              </div>
+            </dl>
+          )}
         </Card>
-        {profile.role === 'admin' ? (
-          <UsersManagement currentUserId={profile.id} />
-        ) : null}
-        </>
       ) : null}
     </PageContainer>
   )

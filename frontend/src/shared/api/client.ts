@@ -102,3 +102,20 @@ export const apiPatch = <T>(path: string, body: unknown, options?: RequestOption
   request<T>('PATCH', path, body, options)
 export const apiDelete = (path: string, options?: RequestOptions): Promise<void> =>
   request<void>('DELETE', path, undefined, options)
+
+// Multipart upload (e.g. an avatar). The browser sets the multipart Content-Type
+// with its boundary, so we must NOT set it ourselves.
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  options: RequestOptions = {},
+): Promise<T> {
+  const response = await fetch(buildUrl(path), {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+    body: formData,
+    signal: options.signal,
+  })
+  return handleResponse<T>(response)
+}

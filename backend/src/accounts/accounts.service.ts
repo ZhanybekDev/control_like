@@ -1,21 +1,33 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { UsersService } from '../users/users.service';
+import { UserRole } from '../users/entities/user.entity';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
+import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { Account, DEFAULT_PSSI_NAME } from './entities/account.entity';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
+
+// An account plus the role of its app-login and whether it has an avatar photo.
+// People with no login default to 'user' — everyone is a regular user until an
+// admin promotes them.
+export type AccountWithRole = Account & { role: UserRole; hasAvatar: boolean };
+
+// An account plus its avatar flag — the shape the self-service profile endpoint
+// returns (role comes from /users/me, not the account).
+export type AccountWithAvatarFlag = Account & { hasAvatar: boolean };
 
 @Injectable()
 export class AccountsService {
@@ -37,6 +49,80 @@ export class AccountsService {
     if (account.telegramUsername) {
       await this.users.ensureForTelegramUsername(account.telegramUsername);
     }
+  }
+
+  // The login username a person's role is keyed by: their Telegram username when
+  // present, otherwise their Instagram login (so people without Telegram can
+  // still be assigned a role — a login is provisioned under that name).
+  private loginUsernameFor(account: Account): string {
+    return (account.telegramUsername ?? account.username).trim().toLowerCase();
+  }
+
+  // Accounts enriched with their app-login role for the admin table. One users
+  // query builds the username→role map; anyone without a login is a 'user'.
+  async findAllWithRoles(): Promise<AccountWithRole[]> {
+    const accounts = await this.findAll();
+    const roleByUsername = new Map(
+      (await this.users.findAll()).map((user) => [user.username, user.role]),
+    );
+    return accounts.map((account) => ({
+      ...account,
+      role:
+        (account.telegramUsername
+          ? roleByUsername.get(account.telegramUsername)
+          : undefined) ??
+        roleByUsername.get(account.username) ??
+        'user',
+      hasAvatar: Boolean(account.avatarMime),
+    }));
+  }
+
+  // Stores (or replaces) an account's avatar photo.
+  async setAvatar(id: number, buffer: Buffer, mime: string): Promise<void> {
+    const account = await this.findOne(id);
+    account.avatar = buffer;
+    account.avatarMime = mime;
+    await this.accountsRepository.save(account);
+  }
+
+  // Clears an account's avatar photo (falls back to initials).
+  async removeAvatar(id: number): Promise<void> {
+    const account = await this.findOne(id);
+    account.avatar = null;
+    account.avatarMime = null;
+    await this.accountsRepository.save(account);
+  }
+
+  // Reads an account's avatar bytes for the serve endpoint; null when unset.
+  // The blob is select:false, so it must be requested explicitly.
+  async getAvatar(
+    id: number,
+  ): Promise<{ buffer: Buffer; mime: string } | null> {
+    const account = await this.accountsRepository
+      .createQueryBuilder('account')
+      .addSelect('account.avatar')
+      .where('account.id = :id', { id })
+      .getOne();
+    if (!account?.avatar || !account.avatarMime) return null;
+    return { buffer: account.avatar, mime: account.avatarMime };
+  }
+
+  // Assigns a role to the person behind an account, provisioning their login on
+  // first promotion. Blocks changing your own role (mirrors the users endpoint),
+  // so an admin can't demote themselves and lock everyone out.
+  async setRole(
+    accountId: number,
+    role: UserRole,
+    actingUserId: number,
+  ): Promise<AccountWithRole> {
+    const account = await this.findOne(accountId);
+    const loginUsername = this.loginUsernameFor(account);
+    const existingLogin = await this.users.findByUsername(loginUsername);
+    if (existingLogin && existingLogin.id === actingUserId) {
+      throw new BadRequestException('Нельзя изменить свою роль');
+    }
+    await this.users.setRoleByUsername(loginUsername, role);
+    return { ...account, role, hasAvatar: Boolean(account.avatarMime) };
   }
 
   async create(dto: CreateAccountDto): Promise<Account> {
@@ -75,6 +161,67 @@ export class AccountsService {
     return this.accountsRepository.findOne({
       where: { username: this.normalizeUsername(username) },
     });
+  }
+
+  // Resolves the account a login belongs to — the reverse of `loginUsernameFor`
+  // (telegramUsername ?? username). Telegram takes precedence; the Instagram
+  // fallback is guarded by `telegramUsername IS NULL` so an account whose
+  // Instagram login coincides with this handle but whose Telegram is a different
+  // handle (its real login) is NOT mis-resolved.
+  async findByLoginUsername(login: string): Promise<Account | null> {
+    const handle = login.trim().toLowerCase();
+    const byTelegram = await this.accountsRepository.findOne({
+      where: { telegramUsername: handle },
+    });
+    if (byTelegram) {
+      return byTelegram;
+    }
+    return this.accountsRepository.findOne({
+      where: { username: handle, telegramUsername: IsNull() },
+    });
+  }
+
+  // The caller's own account for the about-me page, enriched with `hasAvatar`
+  // (the raw entity has no such flag, and the avatar component gates on it).
+  // Null when the login has no linked account (e.g. a bare admin login).
+  async getMyProfile(login: string): Promise<AccountWithAvatarFlag | null> {
+    const account = await this.findByLoginUsername(login);
+    if (!account) {
+      return null;
+    }
+    return { ...account, hasAvatar: Boolean(account.avatarMime) };
+  }
+
+  // Applies a user's edits to their OWN profile. Restricted to safe personal
+  // fields (identity, role and active status are untouched), so no login
+  // re-mapping is ever needed.
+  async updateMyProfile(
+    login: string,
+    dto: UpdateMyProfileDto,
+  ): Promise<Account> {
+    const account = await this.findByLoginUsername(login);
+    if (!account) {
+      throw new NotFoundException('Профиль не привязан к аккаунту');
+    }
+    if (dto.fullName !== undefined) {
+      account.fullName = dto.fullName;
+    }
+    if (dto.pssiName !== undefined) {
+      account.pssiName = dto.pssiName;
+    }
+    if (dto.position !== undefined) {
+      account.position = dto.position;
+    }
+    if (dto.pin !== undefined) {
+      account.pin = dto.pin;
+    }
+    if (dto.birthDate !== undefined) {
+      account.birthDate = dto.birthDate;
+    }
+    if (dto.phone !== undefined) {
+      account.phone = dto.phone;
+    }
+    return this.accountsRepository.save(account);
   }
 
   // Binds a Telegram chat id to the account with the given Instagram username

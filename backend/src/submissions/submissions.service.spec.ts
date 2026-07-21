@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ConflictException,
@@ -46,10 +47,16 @@ describe('SubmissionsService', () => {
     resolveUserId: jest.fn(),
     getProfileBiography: jest.fn(),
   };
-  const accounts = { create: jest.fn(), findByUsername: jest.fn() };
+  const accounts = {
+    create: jest.fn(),
+    findByUsername: jest.fn(),
+    linkTelegramChatByUsername: jest.fn(),
+  };
+  const config = { get: jest.fn().mockReturnValue('test_bot') };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    config.get.mockReturnValue('test_bot');
     qb.addSelect.mockReturnThis();
     qb.where.mockReturnThis();
     qb.andWhere.mockReturnThis();
@@ -59,6 +66,7 @@ describe('SubmissionsService', () => {
         { provide: getRepositoryToken(AccountSubmission), useValue: repo },
         { provide: InstagramService, useValue: instagram },
         { provide: AccountsService, useValue: accounts },
+        { provide: ConfigService, useValue: config },
       ],
     }).compile();
     service = module.get(SubmissionsService);
@@ -128,26 +136,138 @@ describe('SubmissionsService', () => {
     });
   });
 
-  describe('createDirect (verification disabled)', () => {
-    it('should_create_a_pending_submission_without_verification', async () => {
+  describe('createAndAwaitTelegram', () => {
+    it('should_park_submission_awaiting_telegram_and_return_a_deep_link', async () => {
+      // 1st findOne: blocking check (none), 2nd: existing awaiting_telegram (none).
       repo.findOne.mockResolvedValue(null);
       accounts.findByUsername.mockResolvedValue(null);
 
-      await service.createDirect(dto());
+      const result = await service.createAndAwaitTelegram(dto());
 
       const saved = repo.save.mock.calls[0][0];
-      expect(saved.status).toBe('pending');
+      expect(saved.status).toBe('awaiting_telegram');
       expect(saved.instagramUsername).toBe('ivan');
+      expect(saved.telegramUsername).toBeNull();
+      expect(saved.telegramDeepLinkToken).toMatch(/^[a-f0-9]{48}$/);
+      expect(result.token).toBe(saved.telegramDeepLinkToken);
+      expect(result.telegramLink).toBe(
+        `https://t.me/test_bot?start=${result.token}`,
+      );
       expect(instagram.resolveUserId).not.toHaveBeenCalled();
+    });
+
+    it('should_reuse_an_existing_awaiting_telegram_row_with_a_fresh_token', async () => {
+      const existing = {
+        id: 7,
+        instagramUsername: 'ivan',
+        status: 'awaiting_telegram',
+        telegramDeepLinkToken: 'old',
+      } as AccountSubmission;
+      repo.findOne
+        .mockResolvedValueOnce(null) // not blocking
+        .mockResolvedValueOnce(existing); // existing awaiting_telegram row
+      accounts.findByUsername.mockResolvedValue(null);
+
+      const result = await service.createAndAwaitTelegram(dto());
+
+      const saved = repo.save.mock.calls[0][0];
+      expect(saved.id).toBe(7);
+      expect(saved.telegramDeepLinkToken).toBe(result.token);
+      expect(saved.telegramDeepLinkToken).not.toBe('old');
+      expect(repo.create).not.toHaveBeenCalled();
     });
 
     it('should_409_when_login_already_taken', async () => {
       repo.findOne.mockResolvedValue({ id: 1, status: 'approved' });
 
-      await expect(service.createDirect(dto())).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(
+        service.createAndAwaitTelegram(dto()),
+      ).rejects.toBeInstanceOf(ConflictException);
       expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('should_throw_when_bot_username_is_not_configured', async () => {
+      repo.findOne.mockResolvedValue(null);
+      accounts.findByUsername.mockResolvedValue(null);
+      config.get.mockReturnValue(undefined);
+
+      await expect(service.createAndAwaitTelegram(dto())).rejects.toThrow(
+        /TELEGRAM_BOT_USERNAME/,
+      );
+    });
+  });
+
+  describe('linkTelegram', () => {
+    it('should_capture_identity_and_move_to_pending', async () => {
+      const row = {
+        id: 3,
+        status: 'awaiting_telegram',
+        telegramDeepLinkToken: 'tok',
+      } as AccountSubmission;
+      repo.findOne.mockResolvedValue(row);
+
+      const result = await service.linkTelegram('tok', 42, 'Ivan_TG');
+
+      const saved = repo.save.mock.calls[0][0];
+      expect(saved.status).toBe('pending');
+      expect(saved.telegramChatId).toBe('42');
+      expect(saved.telegramUsername).toBe('ivan_tg');
+      // Token kept for the frontend poll; status gate blocks replay.
+      expect(saved.telegramDeepLinkToken).toBe('tok');
+      expect(result).toBe(saved);
+    });
+
+    it('should_store_null_username_when_telegram_has_none', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 3,
+        status: 'awaiting_telegram',
+        telegramDeepLinkToken: 'tok',
+      });
+
+      await service.linkTelegram('tok', 42, undefined);
+
+      const saved = repo.save.mock.calls[0][0];
+      expect(saved.telegramChatId).toBe('42');
+      expect(saved.telegramUsername).toBeNull();
+    });
+
+    it('should_return_null_for_an_unknown_or_already_linked_token', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      const result = await service.linkTelegram('nope', 42, 'x');
+
+      expect(result).toBeNull();
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getStatusByToken', () => {
+    it('should_return_awaiting_telegram_before_the_handshake', async () => {
+      repo.findOne.mockResolvedValue({
+        status: 'awaiting_telegram',
+      });
+
+      await expect(service.getStatusByToken('tok')).resolves.toEqual({
+        status: 'awaiting_telegram',
+      });
+    });
+
+    it('should_return_pending_after_the_handshake', async () => {
+      repo.findOne.mockResolvedValue({
+        status: 'pending',
+      });
+
+      await expect(service.getStatusByToken('tok')).resolves.toEqual({
+        status: 'pending',
+      });
+    });
+
+    it('should_404_for_an_unknown_token', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(service.getStatusByToken('nope')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 
@@ -252,6 +372,31 @@ describe('SubmissionsService', () => {
       expect(account.id).toBe(42);
       expect(repo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'approved' }),
+      );
+    });
+
+    it('should_carry_the_captured_chat_id_onto_the_account', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 6,
+        instagramUsername: 'ivan',
+        fullName: 'Иван Иванов',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '12345678901234',
+        birthDate: '1990-06-15',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockResolvedValue({ id: 43, username: 'ivan' });
+
+      await service.approve(6);
+
+      expect(accounts.linkTelegramChatByUsername).toHaveBeenCalledWith(
+        'ivan',
+        '42',
+        'ivan_tg',
       );
     });
 

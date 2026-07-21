@@ -9,15 +9,31 @@ function initialsOf(name: string): string {
   return (words[0][0] + words[1][0]).toUpperCase()
 }
 
-// A simple initials avatar — there is no avatar upload, so the name's initials
-// stand in as the picture.
+// An avatar: shows the photo at `src` when provided, otherwise the name's
+// initials as a coloured circle.
 export function UserAvatar({
   name,
+  src,
   className,
 }: {
   name: string
+  // A resolved image URL (e.g. a blob object URL). Omitted → initials.
+  src?: string | null
   className?: string
 }) {
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        aria-hidden
+        className={cn(
+          'shrink-0 rounded-full bg-muted object-cover',
+          className,
+        )}
+      />
+    )
+  }
   return (
     <span
       aria-hidden

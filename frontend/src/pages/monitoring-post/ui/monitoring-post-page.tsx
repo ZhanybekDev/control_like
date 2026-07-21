@@ -63,8 +63,9 @@ export function MonitoringPostPage() {
   }
 
   const backLink = (
+    // Reopens the posts modal on the monitoring dashboard (the list lives there).
     <Link
-      to="/monitoring"
+      to="/monitoring?posts=1"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
     >
       <ArrowLeft className="size-4" />

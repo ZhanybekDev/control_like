@@ -14,11 +14,11 @@ import { ChangePasswordDialog } from '@/features/change-password'
 import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
+import { ScraperPage } from '@/pages/scraper'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
-import { SubmissionsPage } from '@/pages/submissions'
 import { useCurrentUser } from '@/entities/session'
 
 function FullScreenLoader() {
@@ -85,9 +85,9 @@ export function RouterProvider() {
               manage users here. */}
           <Route path="/" element={<AboutMePage />} />
           <Route path="/accounts" element={<AccountsPage />} />
-          <Route path="/submissions" element={<SubmissionsPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/monitoring/:id" element={<MonitoringPostPage />} />
+          <Route path="/scraper" element={<ScraperPage />} />
           <Route path="/about" element={<AboutPage />} />
         </Route>
       </Routes>

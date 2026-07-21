@@ -1,3 +1,6 @@
+// A person's app-login role. Everyone without a login is a regular 'user'.
+export type AccountRole = 'admin' | 'user'
+
 export interface Account {
   id: number
   username: string
@@ -14,6 +17,12 @@ export interface Account {
   telegramUsername: string | null
   phone: string
   isActive: boolean
+  // Role of the account's app-login. Present on the list endpoint (defaults to
+  // 'user' when there's no login); absent on create/update responses.
+  role?: AccountRole
+  // Whether an avatar photo is set (served via GET /accounts/:id/avatar). Present
+  // on the list endpoint; absent → treat as no avatar (initials fallback).
+  hasAvatar?: boolean
   // Whether the account follows the subscription target. null = never checked.
   isSubscribed: boolean | null
   subscriptionCheckedAt: string | null
@@ -35,3 +44,14 @@ export interface CreateAccountPayload {
 }
 
 export type UpdateAccountPayload = Partial<CreateAccountPayload>
+
+// Fields a user may edit on their OWN profile (about-me). A strict subset —
+// identity (username/telegram), role and active status are never self-editable.
+export interface MyProfilePayload {
+  fullName?: string
+  pssiName?: string
+  position?: string
+  pin?: string
+  birthDate?: string
+  phone?: string
+}

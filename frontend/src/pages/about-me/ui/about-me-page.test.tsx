@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { AboutMePage } from './about-me-page'
 
@@ -10,28 +11,95 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
+const user = {
+  id: 5,
+  username: 'ivan_tg',
+  role: 'user',
+  createdAt: '2026-06-04T10:00:00.000Z',
+}
+
 const admin = {
   id: 1,
   username: 'admin',
   role: 'admin',
   createdAt: '2026-06-04T10:00:00.000Z',
 }
-const ivan = {
-  id: 2,
-  username: 'ivan',
-  role: 'user',
-  createdAt: '2026-07-01T10:00:00.000Z',
+
+const account = {
+  id: 42,
+  username: 'ivanov',
+  fullName: 'Иван Иванов',
+  pssiName: 'Центральный аппарат',
+  position: 'IT специалист',
+  pin: '20910200300383',
+  birthDate: '2003-10-09',
+  telegramUsername: 'ivan_tg',
+  telegramChatId: null,
+  phone: '+996509311322',
+  isActive: true,
+  isSubscribed: null,
+  subscriptionCheckedAt: null,
+  hasAvatar: false,
+  createdAt: '2026-06-04T10:00:00.000Z',
+  updatedAt: '2026-06-04T10:00:00.000Z',
 }
 
 describe('AboutMePage', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('should show the profile and, for an admin, the users section', async () => {
+  it('renders the linked account and edits only the safe fields', async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({
+          url,
+          method: init?.method ?? 'GET',
+          body: init?.body ? JSON.parse(init.body as string) : undefined,
+        })
+        if (url.endsWith('/users/me')) return jsonResponse(user)
+        if (url.endsWith('/accounts/me')) return jsonResponse(account)
+        return jsonResponse({}, 404)
+      }),
+    )
+
+    renderWithProviders(<AboutMePage />)
+
+    // Account fields render (not just the login).
+    expect(await screen.findByText('Иван Иванов')).toBeInTheDocument()
+    expect(screen.getByText('@ivanov')).toBeInTheDocument()
+
+    // Enter edit mode and change a safe field.
+    await userEvent.click(screen.getByRole('button', { name: /Редактировать/ }))
+    const fullName = screen.getByLabelText('ФИО')
+    await userEvent.clear(fullName)
+    await userEvent.type(fullName, 'Пётр Петров')
+    await userEvent.click(screen.getByRole('button', { name: /Сохранить/ }))
+
+    const patch = await waitFor(() => {
+      const found = calls.find(
+        (c) => c.method === 'PATCH' && c.url.endsWith('/accounts/me'),
+      )
+      if (!found) throw new Error('no PATCH yet')
+      return found
+    })
+    const body = patch.body as Record<string, unknown>
+    expect(body.fullName).toBe('Пётр Петров')
+    expect(body.pssiName).toBe('Центральный аппарат')
+    expect(body.phone).toBe('+996509311322')
+    // Identity / permission fields are never part of a self-edit request.
+    expect(body).not.toHaveProperty('username')
+    expect(body).not.toHaveProperty('telegramUsername')
+    expect(body).not.toHaveProperty('isActive')
+    expect(body).not.toHaveProperty('role')
+  })
+
+  it('shows a "not linked" note when the login has no account', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
         if (url.endsWith('/users/me')) return jsonResponse(admin)
-        if (url.endsWith('/users')) return jsonResponse([admin, ivan])
+        if (url.endsWith('/accounts/me')) return jsonResponse(null)
         return jsonResponse({}, 404)
       }),
     )
@@ -39,17 +107,33 @@ describe('AboutMePage', () => {
     renderWithProviders(<AboutMePage />)
 
     expect(
-      await screen.findByRole('heading', { name: 'Обо мне' }),
+      await screen.findByText(/Профиль не привязан к аккаунту/),
     ).toBeInTheDocument()
-    expect(await screen.findByText('В системе с')).toBeInTheDocument()
-    expect(screen.getByText('admin', { selector: 'h2' })).toBeInTheDocument()
-    // Admin-only management section, listing other users with a role control.
     expect(
-      await screen.findByRole('heading', { name: 'Пользователи' }),
-    ).toBeInTheDocument()
-    expect(await screen.findByText('ivan')).toBeInTheDocument()
+      screen.queryByRole('button', { name: /Редактировать/ }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('exposes no photo upload/remove controls', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/users/me')) return jsonResponse(user)
+        if (url.endsWith('/accounts/me')) return jsonResponse(account)
+        return jsonResponse({}, 404)
+      }),
+    )
+
+    renderWithProviders(<AboutMePage />)
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Редактировать/ }),
+    )
+
     expect(
-      screen.getByRole('combobox', { name: /Роль пользователя ivan/i }),
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: /Загрузить фото/ }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /Удалить фото/ }),
+    ).not.toBeInTheDocument()
   })
 })

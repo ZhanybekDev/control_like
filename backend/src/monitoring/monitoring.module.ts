@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountsModule } from '../accounts/accounts.module';
 import { InstagramModule } from '../instagram/instagram.module';
+import { SettingsModule } from '../settings/settings.module';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { MonitoredPost } from './entities/monitored-post.entity';
 import { MonitoredPostSnapshot } from './entities/monitored-post-snapshot.entity';
@@ -13,6 +14,7 @@ import { MonitoringService } from './monitoring.service';
     TypeOrmModule.forFeature([MonitoredPost, MonitoredPostSnapshot]),
     InstagramModule,
     AccountsModule,
+    SettingsModule,
     TelegramSenderModule,
   ],
   controllers: [MonitoringController],

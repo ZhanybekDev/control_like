@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Check, TriangleAlert, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { Check, ImageUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import { Button, Input, Label, PrefixedInput, UserAvatar } from '@/shared/ui'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
@@ -15,7 +15,73 @@ import {
   isValidBirthDate,
   normalizeBirthDate,
 } from '@/shared/lib'
-import { useUpdateAccount, type Account } from '@/entities/account'
+import {
+  AccountAvatar,
+  useRemoveAccountAvatar,
+  useUpdateAccount,
+  useUploadAccountAvatar,
+  type Account,
+} from '@/entities/account'
+
+// The picked file is always converted to a small JPEG before upload, so this
+// only guards against absurdly large inputs (before any processing).
+const MAX_INPUT_BYTES = 30 * 1024 * 1024
+// Longest edge and JPEG quality of the stored avatar after downscaling.
+const AVATAR_MAX_EDGE = 1024
+const AVATAR_JPEG_QUALITY = 0.85
+
+function isHeic(file: File): boolean {
+  return (
+    /\.(heic|heif)$/i.test(file.name) ||
+    file.type === 'image/heic' ||
+    file.type === 'image/heif'
+  )
+}
+
+// Draws a blob onto a canvas capped at AVATAR_MAX_EDGE and re-encodes it as JPEG,
+// keeping stored avatars small and in a universally displayable format.
+async function downscaleToJpeg(blob: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob)
+  const scale = Math.min(
+    1,
+    AVATAR_MAX_EDGE / Math.max(bitmap.width, bitmap.height),
+  )
+  const width = Math.max(1, Math.round(bitmap.width * scale))
+  const height = Math.max(1, Math.round(bitmap.height * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('canvas 2d context unavailable')
+  ctx.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close()
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (out) => (out ? resolve(out) : reject(new Error('encode failed'))),
+      'image/jpeg',
+      AVATAR_JPEG_QUALITY,
+    )
+  })
+}
+
+// Prepares any picked image (including iPhone HEIC) as a small JPEG File ready to
+// upload. HEIC can't be drawn by the browser, so it's converted first via a
+// lazy-loaded decoder; the result is then downscaled like any other image.
+async function prepareAvatarImage(file: File): Promise<File> {
+  let source: Blob = file
+  if (isHeic(file)) {
+    const { default: heic2any } = await import('heic2any')
+    const converted = await heic2any({
+      blob: file,
+      toType: 'image/jpeg',
+      quality: 0.9,
+    })
+    source = Array.isArray(converted) ? converted[0] : converted
+  }
+  const jpeg = await downscaleToJpeg(source)
+  const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar'
+  return new File([jpeg], `${baseName}.jpg`, { type: 'image/jpeg' })
+}
 
 // Maps the update endpoint's status codes to localized copy.
 function updateErrorMessage(error: Error | null): string | null {
@@ -37,6 +103,75 @@ export function EditAccountRow({
   onDone: () => void
 }) {
   const update = useUpdateAccount()
+  const uploadAvatar = useUploadAccountAvatar()
+  const removeAvatar = useRemoveAccountAvatar()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const previewUrlRef = useRef<string | null>(null)
+  // null → use the server avatar (AccountAvatar); { url } → a local override just
+  // set by this session (uploaded photo URL, or null after a remove).
+  const [avatarOverride, setAvatarOverride] = useState<{
+    url: string | null
+  } | null>(null)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [converting, setConverting] = useState(false)
+
+  // Free the last object URL when the dialog unmounts.
+  useEffect(
+    () => () => {
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+    },
+    [],
+  )
+
+  const hasAvatarNow = avatarOverride
+    ? avatarOverride.url !== null
+    : Boolean(account.hasAvatar)
+
+  async function onPickAvatar(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = '' // allow re-selecting the same file
+    if (!file) return
+    setAvatarError(null)
+    if (!file.type.startsWith('image/') && !isHeic(file)) {
+      setAvatarError('Выбери изображение (JPEG, PNG, HEIC и т.д.).')
+      return
+    }
+    if (file.size > MAX_INPUT_BYTES) {
+      setAvatarError('Файл слишком большой — более 30 МБ.')
+      return
+    }
+
+    setConverting(true)
+    try {
+      // HEIC (iPhone) is converted to JPEG here; every image is downscaled to a
+      // small JPEG so what's stored is compact and displays in any browser.
+      const prepared = await prepareAvatarImage(file)
+      const url = URL.createObjectURL(prepared)
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+      previewUrlRef.current = url
+      setAvatarOverride({ url })
+      uploadAvatar.mutate(
+        { id: account.id, file: prepared },
+        {
+          onError: (error) => {
+            setAvatarOverride(null)
+            setAvatarError(error.message)
+          },
+        },
+      )
+    } catch {
+      setAvatarError('Не удалось обработать изображение — попробуй другое.')
+    } finally {
+      setConverting(false)
+    }
+  }
+
+  function onRemoveAvatar() {
+    removeAvatar.mutate(account.id, {
+      onSuccess: () => setAvatarOverride({ url: null }),
+    })
+  }
+
   const [username, setUsername] = useState(account.username)
   const [fullName, setFullName] = useState(account.fullName ?? '')
   const [pssiName, setPssiName] = useState(account.pssiName)
@@ -93,6 +228,59 @@ export function EditAccountRow({
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="space-y-1.5">
+        <Label>Фото</Label>
+        <div className="flex items-center gap-4">
+          {avatarOverride ? (
+            <UserAvatar
+              name={account.fullName || account.username}
+              src={avatarOverride.url}
+              className="size-16 text-xl"
+            />
+          ) : (
+            <AccountAvatar account={account} className="size-16 text-xl" />
+          )}
+          <div className="flex flex-col gap-2">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*,.heic,.heif"
+              className="hidden"
+              onChange={onPickAvatar}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploadAvatar.isPending || converting}
+            >
+              <ImageUp />
+              {converting
+                ? 'Обрабатываю…'
+                : uploadAvatar.isPending
+                  ? 'Загружаю…'
+                  : 'Загрузить фото'}
+            </Button>
+            {hasAvatarNow ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                onClick={onRemoveAvatar}
+                disabled={removeAvatar.isPending}
+              >
+                <Trash2 className="text-destructive" />
+                Удалить фото
+              </Button>
+            ) : null}
+          </div>
+        </div>
+        {avatarError ? (
+          <p className="text-sm text-destructive">{avatarError}</p>
+        ) : null}
+      </div>
+
       <div className="space-y-1.5">
         <Label htmlFor={`username-${account.id}`}>Username</Label>
         <PrefixedInput

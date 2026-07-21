@@ -4,6 +4,7 @@ import type {
   MonitoredPostHistoryItem,
   MonitoredPostSummary,
   RemindResult,
+  SyncResult,
 } from '../model/types'
 
 export const monitoringApi = {
@@ -18,6 +19,8 @@ export const monitoringApi = {
     apiGet<MonitoredPostHistoryItem[]>(`/monitoring/${id}/history`, { signal }),
   add: (postUrl: string): Promise<MonitoredPostDetail> =>
     apiPost<MonitoredPostDetail>('/monitoring', { postUrl }),
+  sync: (): Promise<SyncResult> =>
+    apiPost<SyncResult>('/monitoring/sync', {}),
   refresh: (id: number): Promise<MonitoredPostDetail> =>
     apiPost<MonitoredPostDetail>(`/monitoring/${id}/refresh`, {}),
   remind: (id: number): Promise<RemindResult> =>

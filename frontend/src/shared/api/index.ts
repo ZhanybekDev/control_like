@@ -4,5 +4,6 @@ export {
   apiPost,
   apiPatch,
   apiDelete,
+  apiUpload,
   setUnauthorizedHandler,
 } from './client'

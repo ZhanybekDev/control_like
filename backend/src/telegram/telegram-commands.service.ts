@@ -2,6 +2,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { AccountsService } from '../accounts/accounts.service';
 import { LikesService } from '../likes/likes.service';
 import { MonitoringService } from '../monitoring/monitoring.service';
+import { SubmissionsService } from '../submissions/submissions.service';
 import {
   INSTAGRAM_POST_URL_REGEX,
   INSTAGRAM_USERNAME_REGEX,
@@ -54,6 +55,7 @@ export class TelegramCommandsService {
     private readonly accounts: AccountsService,
     private readonly likes: LikesService,
     private readonly monitoring: MonitoringService,
+    private readonly submissions: SubmissionsService,
   ) {}
 
   helpText(): string {
@@ -195,6 +197,34 @@ export class TelegramCommandsService {
       ok: true,
       message:
         '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.',
+    };
+  }
+
+  // Web-form deep-link handshake: the applicant filled the form on the site and
+  // pressed Start on the returned link (`?start=<token>`). Attaches their Telegram
+  // identity to the parked submission and moves it into the moderation queue. `ok`
+  // is false for an unknown/expired token (or a replay after linking).
+  async completeTelegramHandshake(
+    token: string,
+    chatId: number,
+    telegramUsername?: string,
+  ): Promise<{ ok: boolean; message: string }> {
+    const submission = await this.submissions.linkTelegram(
+      token,
+      chatId,
+      telegramUsername,
+    );
+    if (!submission) {
+      return {
+        ok: false,
+        message:
+          'Ссылка недействительна или заявка уже подтверждена. Если это ошибка — отправьте заявку на сайте заново.',
+      };
+    }
+    return {
+      ok: true,
+      message:
+        '✅ Заявка подтверждена. После проверки администратором аккаунт добавят в список.',
     };
   }
 

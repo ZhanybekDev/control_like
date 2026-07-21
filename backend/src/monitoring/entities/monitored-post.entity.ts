@@ -13,6 +13,9 @@ export interface MonitoredPostComment {
   commentedAt: number;
 }
 
+// 'reel' = a clip (shown under the «Reels» tab); 'post' = a regular grid post.
+export type MonitoredPostMediaType = 'post' | 'reel';
+
 // A persisted Instagram post we keep checking. The likers snapshot is compared
 // against the current account list on read, so the per-account result reflects
 // the latest accounts even between refreshes.
@@ -29,6 +32,10 @@ export class MonitoredPost {
 
   @Column()
   postUrl: string;
+
+  // Whether this is a regular post or a reel — drives the «Посты»/«Reels» tabs.
+  @Column({ type: 'varchar', default: 'post' })
+  mediaType: MonitoredPostMediaType;
 
   @Column({ type: 'text', nullable: true })
   caption: string | null;

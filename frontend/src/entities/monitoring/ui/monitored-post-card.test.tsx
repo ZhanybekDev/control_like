@@ -16,6 +16,7 @@ const post: MonitoredPostSummary = {
   id: 1,
   shortcode: 'ABC',
   postUrl: 'https://www.instagram.com/p/ABC/',
+  mediaType: 'post',
   caption: 'Hello',
   // No thumbnail → the card renders a placeholder instead of fetching a blob.
   hasThumbnail: false,

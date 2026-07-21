@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -8,6 +9,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Loader2,
   RotateCw,
   Send,
   ShieldCheck,
@@ -26,15 +28,14 @@ import {
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
-  isValidTelegramUsername,
-  normalizeTelegramUsername,
-  filterTelegramInput,
 } from '@/shared/lib'
 import {
   useCreateSubmission,
   useRequestCode,
   useVerifyCode,
+  useSubmissionStatus,
   type CreateSubmissionPayload,
+  type CreateSubmissionResult,
 } from '@/entities/submission'
 
 // Bio-code verification is temporarily disabled — applicants submit straight to
@@ -48,9 +49,9 @@ const RESEND_COOLDOWN_MS = 30 * 1000
 // Draft is persisted so a mobile applicant can leave to Instagram to check their
 // username and come back without losing typed-in fields (the tab is often purged
 // and reloaded on return). Cleared on successful submission.
-// v2: field set changed (department → pssiName, + pin / birthDate / telegram), so
-// the key is bumped to avoid loading a stale-shaped draft from the old form.
-const DRAFT_KEY = 'control-like:submit-account-draft-v2'
+// v3: the typed Telegram field was removed (identity is now captured via the bot
+// deep-link handshake), so the key is bumped to avoid loading a stale-shaped draft.
+const DRAFT_KEY = 'control-like:submit-account-draft-v3'
 
 type FormDraft = {
   fullName: string
@@ -59,7 +60,6 @@ type FormDraft = {
   position: string
   pin: string
   birthDate: string
-  telegram: string
   instagram: string
 }
 
@@ -70,7 +70,6 @@ const EMPTY_DRAFT: FormDraft = {
   position: '',
   pin: '',
   birthDate: '',
-  telegram: '',
   instagram: '',
 }
 
@@ -113,8 +112,12 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     null,
   )
 
+  // Set once the form is submitted: the Telegram deep link + poll token that drive
+  // the "confirm in Telegram" step.
+  const [handshake, setHandshake] = useState<CreateSubmissionResult | null>(null)
+
   const [form, setForm] = useState<FormDraft>(loadDraft)
-  const { fullName, whatsapp, pssiName, position, pin, birthDate, telegram, instagram } =
+  const { fullName, whatsapp, pssiName, position, pin, birthDate, instagram } =
     form
 
   const update =
@@ -122,7 +125,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       setForm((prev) => ({ ...prev, [field]: e.target.value }))
 
   // Sets a field to an already-filtered value (used for PIN digits and the
-  // latin-only Instagram / Telegram usernames).
+  // latin-only Instagram username).
   const setField = (field: keyof FormDraft, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }))
 
@@ -151,8 +154,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const pinValid = isValidPin(pin)
   const pinTouched = pin.trim().length > 0
   const birthDateValid = isValidBirthDate(birthDate)
-  const telegramValid =
-    telegram.trim().length === 0 || isValidTelegramUsername(telegram)
 
   const canSubmit =
     fullName.trim().length > 0 &&
@@ -160,7 +161,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     position.trim().length > 0 &&
     birthDateValid &&
     pinValid &&
-    telegramValid &&
     whatsappValid &&
     instagramValid
 
@@ -172,10 +172,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     position: position.trim(),
     pin: normalizePin(pin),
     birthDate: normalizeBirthDate(birthDate),
-    // Telegram optional — omit when empty so the field stays truly optional.
-    ...(telegram.trim()
-      ? { telegramUsername: normalizeTelegramUsername(telegram) }
-      : {}),
     instagramUsername: username,
   }
 
@@ -194,7 +190,13 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     if (VERIFICATION_ENABLED) {
       sendCode()
     } else {
-      createSubmission.mutate(payload, { onSuccess: handleSuccess })
+      createSubmission.mutate(payload, {
+        onSuccess: (result) => {
+          // Clear the draft now; the applicant moves on to confirm in Telegram.
+          clearDraft()
+          setHandshake(result)
+        },
+      })
     }
   }
 
@@ -204,6 +206,16 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const submitError = VERIFICATION_ENABLED
     ? requestCode.error
     : createSubmission.error
+
+  if (handshake) {
+    return (
+      <TelegramStep
+        telegramLink={handshake.telegramLink}
+        token={handshake.token}
+        onConfirmed={onSuccess}
+      />
+    )
+  }
 
   if (VERIFICATION_ENABLED && step === 'code' && issued) {
     return (
@@ -303,23 +315,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="telegram">Telegram (необязательно)</Label>
-        <PrefixedInput
-          id="telegram"
-          prefix="@"
-          value={telegram}
-          onChange={(e) => setField('telegram', filterTelegramInput(e.target.value))}
-          placeholder="username"
-          aria-invalid={telegram.trim().length > 0 && !telegramValid}
-        />
-        {telegram.trim().length > 0 && !telegramValid ? (
-          <p className="text-sm text-destructive">
-            Логин: латинские буквы, цифры, «_», 5–32 символа.
-          </p>
-        ) : null}
-      </div>
-
-      <div className="space-y-1.5">
         <Label htmlFor="instagram">Instagram</Label>
         <PrefixedInput
           id="instagram"
@@ -365,6 +360,68 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
             : 'Отправить заявку'}
       </Button>
     </form>
+  )
+}
+
+// After the form is submitted, the applicant confirms ownership by opening the
+// Telegram bot (deep link) and pressing Start. This step polls the handshake
+// status and advances to the success screen once the bot has captured them.
+function TelegramStep({
+  telegramLink,
+  token,
+  onConfirmed,
+}: {
+  telegramLink: string
+  token: string
+  onConfirmed: () => void
+}) {
+  const { data } = useSubmissionStatus(token)
+  const status = data?.status
+  const confirmed = useRef(false)
+
+  useEffect(() => {
+    if (status === 'pending' && !confirmed.current) {
+      confirmed.current = true
+      onConfirmed()
+    }
+  }, [status, onConfirmed])
+
+  // Admin acted before the applicant returned — stop the spinner, show a note.
+  if (status === 'rejected' || status === 'approved') {
+    return (
+      <div className="flex flex-col items-center gap-3 text-center">
+        <ShieldCheck className="size-9 text-primary" />
+        <p className="font-medium">Заявка обработана</p>
+        <p className="text-sm text-muted-foreground">
+          Ваша заявка уже рассмотрена администратором.
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <Send className="size-9 text-primary" />
+        <p className="font-medium">Подтвердите заявку в Telegram</p>
+        <p className="text-sm text-muted-foreground">
+          Откройте нашего бота и нажмите «Start» — так мы свяжем заявку с вашим
+          Telegram. После этого администратор проверит и добавит аккаунт.
+        </p>
+      </div>
+
+      <Button asChild className="w-full">
+        <a href={telegramLink} target="_blank" rel="noopener noreferrer">
+          <Send />
+          Открыть Telegram
+        </a>
+      </Button>
+
+      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Ожидаем подтверждения…
+      </div>
+    </div>
   )
 }
 

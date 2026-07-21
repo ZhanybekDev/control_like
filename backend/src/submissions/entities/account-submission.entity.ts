@@ -10,6 +10,7 @@ import {
 // (not yet in the moderation queue). `pending`: code verified, awaiting an admin.
 export type SubmissionStatus =
   | 'awaiting_code'
+  | 'awaiting_telegram'
   | 'pending'
   | 'approved'
   | 'rejected';
@@ -46,9 +47,22 @@ export class AccountSubmission {
   @Column({ type: 'varchar', nullable: true })
   birthDate: string | null;
 
-  // Telegram @username (optional), stored normalized (no '@', lowercase).
+  // Telegram @username, captured by the bot during the deep-link handshake and
+  // stored normalized (no '@', lowercase). Null until the applicant presses Start
+  // (or when their Telegram account has no @username).
   @Column({ type: 'varchar', nullable: true })
   telegramUsername: string | null;
+
+  // Numeric Telegram chat id, captured by the bot handshake. bigint to match the
+  // sibling `account.telegramChatId` column; TypeORM returns bigint as a string.
+  @Column({ type: 'bigint', nullable: true })
+  telegramChatId: string | null;
+
+  // Unguessable token embedded in the Telegram deep link (`?start=<token>`). The
+  // bot resolves the submission by this token on Start. Kept after linking (the
+  // frontend polls status by it); the status gate — not nulling — prevents replay.
+  @Column({ type: 'varchar', nullable: true })
+  telegramDeepLinkToken: string | null;
 
   // Instagram login, stored normalized (trimmed, lowercased).
   @Column()

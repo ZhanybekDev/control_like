@@ -1,0 +1,170 @@
+import { useState, type FormEvent } from 'react'
+import { Loader2, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Button, Input } from '@/shared/ui'
+import { cn } from '@/shared/lib'
+import { useInstagramModalStore } from '@/shared/store'
+import { useIsAdmin } from '@/entities/session'
+import { isInstagramSessionExpired } from '@/entities/instagram'
+import {
+  MonitoredPostCard,
+  useAddMonitoredPost,
+  useMonitoredPosts,
+  useRemoveMonitoredPost,
+  useSyncMonitoredPosts,
+  type MonitoredPostMediaType,
+} from '@/entities/monitoring'
+
+const TABS: { key: MonitoredPostMediaType; label: string }[] = [
+  { key: 'post', label: 'Посты' },
+  { key: 'reel', label: 'Reels' },
+]
+
+// Monitored posts block (modal body on the monitoring dashboard): the add form
+// and a one-click import of the org account's latest posts (admin), plus the
+// tracked media split into «Посты» / «Reels» tabs.
+export function MonitoredPosts() {
+  const isAdmin = useIsAdmin()
+  const [url, setUrl] = useState('')
+  const [tab, setTab] = useState<MonitoredPostMediaType>('post')
+  const posts = useMonitoredPosts()
+  const add = useAddMonitoredPost()
+  const sync = useSyncMonitoredPosts()
+  const remove = useRemoveMonitoredPost()
+  const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
+
+  function onAdd(event: FormEvent) {
+    event.preventDefault()
+    const value = url.trim()
+    if (!value) return
+    add.mutate(value, {
+      onSuccess: () => {
+        // Stay on the list — the new card appears via the invalidated list query.
+        setUrl('')
+      },
+      onError: (error) => {
+        if (isInstagramSessionExpired(error)) openInstagramModal(true)
+      },
+    })
+  }
+
+  function onSync() {
+    sync.mutate(undefined, {
+      onError: (error) => {
+        if (isInstagramSessionExpired(error)) openInstagramModal(true)
+      },
+    })
+  }
+
+  function onDelete(id: number) {
+    if (window.confirm('Удалить пост из мониторинга?')) remove.mutate(id)
+  }
+
+  const all = posts.data ?? []
+  const counts = {
+    post: all.filter((p) => p.mediaType === 'post').length,
+    reel: all.filter((p) => p.mediaType === 'reel').length,
+  }
+  // Reversed so the list runs oldest → newest within the current tab.
+  const visible = all.filter((p) => p.mediaType === tab).reverse()
+
+  return (
+    <div className="space-y-4">
+      {isAdmin ? (
+        <div className="space-y-3">
+          <form
+            className="flex flex-col gap-3 sm:flex-row"
+            onSubmit={onAdd}
+          >
+            <Input
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              className="flex-1"
+              placeholder="https://www.instagram.com/p/XXXX/"
+            />
+            <Button type="submit" disabled={add.isPending || !url.trim()}>
+              {add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
+              {add.isPending ? 'Добавляю…' : 'Добавить'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onSync}
+              disabled={sync.isPending}
+              title="Импортировать последние посты и Reels из @ssi.gp.kg"
+            >
+              {sync.isPending ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <RefreshCw />
+              )}
+              {sync.isPending ? 'Обновляю…' : 'Обновить из Instagram'}
+            </Button>
+          </form>
+          {add.isError ? (
+            <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <TriangleAlert className="size-4 shrink-0" />
+              {add.error.message}
+            </div>
+          ) : null}
+          {sync.isError ? (
+            <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <TriangleAlert className="size-4 shrink-0" />
+              {sync.error.message}
+            </div>
+          ) : null}
+          {sync.isSuccess ? (
+            <p className="text-sm text-muted-foreground">
+              {`Импортировано: ${sync.data.imported}, уже было: ${sync.data.skipped} (из ${sync.data.seen}).`}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex gap-1 rounded-lg border p-1">
+        {TABS.map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={cn(
+              'flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              tab === key
+                ? 'bg-accent text-accent-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {label} ({counts[key]})
+          </button>
+        ))}
+      </div>
+
+      {posts.isPending ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="size-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : posts.isError ? (
+        <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {posts.error.message}
+        </div>
+      ) : visible.length === 0 ? (
+        <p className="py-12 text-center text-muted-foreground">
+          {tab === 'reel'
+            ? 'Пока нет отслеживаемых Reels.'
+            : 'Пока нет отслеживаемых постов.'}
+        </p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visible.map((post) => (
+            <MonitoredPostCard
+              key={post.id}
+              post={post}
+              onDelete={onDelete}
+              readOnly={!isAdmin}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

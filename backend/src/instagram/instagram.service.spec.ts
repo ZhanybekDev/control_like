@@ -223,6 +223,43 @@ describe('InstagramService', () => {
     });
   });
 
+  describe('resolveUserId', () => {
+    it('falls_back_to_search_when_web_profile_info_fails', async () => {
+      withSession();
+      jest.spyOn(global, 'fetch').mockImplementation((input: unknown) => {
+        const url = String(input);
+        // web_profile_info 400s for some business accounts (laser.provider bug).
+        if (url.includes('web_profile_info')) {
+          return Promise.resolve(
+            new Response(JSON.stringify({ status: 'fail' }), { status: 400 }),
+          );
+        }
+        if (url.includes('topsearch')) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                users: [
+                  { user: { pk: '111', username: 'ssi.gp.kg.fanpage' } },
+                  { user: { pk: '77442483155', username: 'ssi.gp.kg' } },
+                ],
+              }),
+              {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              },
+            ),
+          );
+        }
+        // Any other call (e.g. the WWW-claim mint) — a harmless 200.
+        return Promise.resolve(new Response('{}', { status: 200 }));
+      });
+
+      await expect(service.resolveUserId('ssi.gp.kg')).resolves.toBe(
+        '77442483155',
+      );
+    });
+  });
+
   describe('cookie values', () => {
     it('should_write_only_known_trimmed_fields', async () => {
       await service.updateCookieValues({

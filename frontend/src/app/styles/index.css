@@ -126,6 +126,14 @@
   body { @apply bg-background text-foreground; }
   html { @apply font-sans; }
 
+  /* Tailwind v4 Preflight resets buttons to `cursor: default`; restore the
+     pointer cursor for anything clickable (disabled controls keep the default). */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    cursor: pointer;
+  }
+
   /* Browsers paint autofilled/preview inputs with their own light background,
      which looks broken in the dark theme. The huge inset box-shadow repaints the
      field in the theme colour (!important beats the browser's internal preview
