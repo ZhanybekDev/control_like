@@ -76,3 +76,15 @@ export interface LoginEvent {
   /** True on the last event of an attempt, so a client knows to close. */
   terminal?: boolean;
 }
+
+/**
+ * The single attempt slot is taken. Deliberately not an `InstagramLoginError`:
+ * that type's reasons describe what Instagram answered, and this is a local
+ * concurrency refusal.
+ */
+export class LoginAlreadyRunningError extends Error {
+  constructor() {
+    super('Вход в Instagram уже выполняется');
+    this.name = 'LoginAlreadyRunningError';
+  }
+}

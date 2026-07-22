@@ -179,4 +179,62 @@ describe('InstagramLoginPanel', () => {
       await screen.findByText(/уже выполняется/),
     ).toBeInTheDocument()
   })
+
+  it('should_adopt_an_attempt_that_was_already_running_when_it_mounted', async () => {
+    stubEnvironment()
+    renderWithProviders(<InstagramLoginPanel />)
+
+    // Subscribed on mount, without anyone pressing «Войти» in this tab.
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull())
+    const source = FakeEventSource.last as FakeEventSource
+
+    source.emit(event({ attemptId: 'login-7', step: 'device', state: 'done' }))
+
+    expect(await screen.findByText('Получаю ключ шифрования')).toBeInTheDocument()
+
+    // Having adopted login-7, it must then ignore a different attempt.
+    source.emit(
+      event({
+        attemptId: 'login-8',
+        step: 'verify',
+        state: 'failed',
+        message: 'Чужая ошибка',
+        terminal: true,
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByText(/Чужая ошибка/)).not.toBeInTheDocument(),
+    )
+  })
+
+  it('should_close_quietly_when_no_attempt_has_ever_run', async () => {
+    stubEnvironment()
+    renderWithProviders(<InstagramLoginPanel />)
+
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull())
+    const source = FakeEventSource.last as FakeEventSource
+
+    // The server completes an empty stream immediately; the browser reports
+    // that as an error and would reconnect forever if we treated it as one.
+    source.onerror?.()
+
+    expect(source.closed).toBe(true)
+    expect(
+      screen.queryByText(/Соединение с сервером прервалось/),
+    ).not.toBeInTheDocument()
+  })
+
+  it('should_report_a_dropped_connection_once_events_have_arrived', async () => {
+    stubEnvironment()
+    renderWithProviders(<InstagramLoginPanel />)
+    await waitFor(() => expect(FakeEventSource.last).not.toBeNull())
+    const source = FakeEventSource.last as FakeEventSource
+
+    source.emit(event({ step: 'device', state: 'running' }))
+    source.onerror?.()
+
+    expect(
+      await screen.findByText(/Соединение с сервером прервалось/),
+    ).toBeInTheDocument()
+  })
 })

@@ -72,17 +72,11 @@ describe('CredentialCipher', () => {
     const cipher = await cipherWith(undefined);
     expect(() => cipher.encrypt('x')).toThrow(CredentialsKeyMissingError);
     expect(() => cipher.decrypt('a:b:c')).toThrow(CredentialsKeyMissingError);
-    expect(cipher.isConfigured()).toBe(false);
   });
 
   it('should_reject_a_key_of_the_wrong_length', async () => {
     const cipher = await cipherWith(randomBytes(16).toString('base64'));
     expect(() => cipher.encrypt('x')).toThrow(CredentialsKeyInvalidError);
-    expect(cipher.isConfigured()).toBe(false);
-  });
-
-  it('should_report_configured_for_a_usable_key', async () => {
-    expect((await cipherWith(KEY)).isConfigured()).toBe(true);
   });
 
   it('should_name_the_env_var_in_every_key_error', async () => {

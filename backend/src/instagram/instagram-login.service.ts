@@ -15,6 +15,7 @@ import {
 } from './device.constants';
 import {
   InstagramLoginError,
+  LoginAlreadyRunningError,
   type LoginEvent,
   type LoginStep,
 } from './instagram-login.types';
@@ -51,6 +52,10 @@ interface Attempt {
   events: LoginEvent[];
   subject: Subject<LoginEvent>;
   promise: Promise<void>;
+  /** Aborts the in-flight requests when the attempt deadline passes. */
+  controller: AbortController;
+  /** Set once a terminal event has been emitted; makes ending idempotent. */
+  ended: boolean;
 }
 
 @Injectable()
@@ -116,7 +121,7 @@ export class InstagramLoginService {
 
   start(): string {
     if (this.running) {
-      throw new InstagramLoginError('unknown_response', 'вход уже выполняется');
+      throw new LoginAlreadyRunningError();
     }
     this.running = true;
     // Stamped before the first await, so simultaneous status polls cannot both
@@ -132,6 +137,8 @@ export class InstagramLoginService {
       events: [],
       subject,
       promise: Promise.resolve(),
+      controller: new AbortController(),
+      ended: false,
     };
     this.attempt = attempt;
 
@@ -161,14 +168,16 @@ export class InstagramLoginService {
 
   private async run(attempt: Attempt): Promise<void> {
     const deadline = setTimeout(() => {
-      // Fails the attempt loudly rather than leaving the slot held forever.
+      // Aborting is the point: releasing the slot without cancelling would let
+      // a timed-out attempt keep running and later overwrite a newer session's
+      // cookies with its own stale ones.
+      attempt.controller.abort();
       this.fail(
         attempt,
         'verify',
         new InstagramLoginError('network', 'таймаут'),
       );
-      attempt.subject.complete();
-      this.running = false;
+      void this.guardWrite.then(() => this.release(attempt));
     }, LOGIN_ATTEMPT_TIMEOUT_MS);
     // A pending deadline must not hold the process open on shutdown.
     deadline.unref();
@@ -183,11 +192,18 @@ export class InstagramLoginService {
       // The attempt is not over until its guard state is durable: otherwise a
       // restart moments after a checkpoint would come back unblocked.
       await this.guardWrite;
-      // Released before the stream closes, so a client that waits for the
-      // terminal event never sees a slot that is still notionally held.
-      this.running = false;
-      attempt.subject.complete();
+      this.release(attempt);
     }
+  }
+
+  /**
+   * Closes the stream and hands the slot back — but only if this attempt still
+   * owns it. After a deadline the slot may already belong to a newer attempt,
+   * and releasing it again would let a third run start alongside.
+   */
+  private release(attempt: Attempt): void {
+    if (this.attempt === attempt) this.running = false;
+    attempt.subject.complete();
   }
 
   private stepOf(error: unknown): {
@@ -252,6 +268,11 @@ export class InstagramLoginService {
     step: LoginStep,
     error: InstagramLoginError,
   ): void {
+    // The deadline and the aborted request both report a failure; counting them
+    // twice would trip the three-strike ceiling after two real failures.
+    if (attempt.ended) return;
+    attempt.ended = true;
+
     // Reason and step only — never the credentials or a raw response body.
     this.logger.error(
       `Login attempt ${attempt.id} failed at ${step}: ${error.reason}`,
@@ -301,7 +322,21 @@ export class InstagramLoginService {
       // no cookie at all on a first-ever login.
       if (stored[name]) jar.set(name, stored[name]);
     }
-    const shared = await this.step('device', () => this.fetchSharedData(jar));
+    const shared = await this.step('device', () =>
+      this.fetchSharedData(jar, attempt.controller.signal),
+    );
+    // Without it the login POST would carry an empty X-CSRFToken, Instagram
+    // would answer 403, and the flow would report that as an unrecognised
+    // response instead of naming the real cause.
+    if (!jar.get('csrftoken')) {
+      throw new StepError(
+        'device',
+        new InstagramLoginError(
+          'device_failed',
+          'Instagram не выдал csrftoken',
+        ),
+      );
+    }
     this.emit(attempt, { step: 'device', state: 'done' });
 
     // 3. encrypt
@@ -322,7 +357,12 @@ export class InstagramLoginService {
     // 4. authenticate
     this.emit(attempt, { step: 'authenticate', state: 'running' });
     const login = await this.step('authenticate', () =>
-      this.postLogin(jar, secrets.username as string, encPassword),
+      this.postLogin(
+        jar,
+        secrets.username as string,
+        encPassword,
+        attempt.controller.signal,
+      ),
     );
     this.emit(attempt, { step: 'authenticate', state: 'done' });
 
@@ -341,6 +381,7 @@ export class InstagramLoginService {
           secrets.username as string,
           login.twoFactorIdentifier as string,
           secrets.totpSeed as string,
+          attempt.controller.signal,
         ),
       );
       this.emit(attempt, { step: 'two_factor', state: 'done' });
@@ -355,6 +396,14 @@ export class InstagramLoginService {
       }
       return Promise.resolve(Object.fromEntries(jar));
     });
+    if (attempt.ended) {
+      // The deadline passed while this was in flight; a newer attempt may
+      // already own the session and must not be overwritten.
+      throw new StepError(
+        'harvest',
+        new InstagramLoginError('network', 'попытка прервана'),
+      );
+    }
     await this.instagram.updateCookieValues(harvested);
     this.emit(attempt, { step: 'harvest', state: 'done' });
 
@@ -370,6 +419,7 @@ export class InstagramLoginService {
         ),
       );
     }
+    attempt.ended = true;
     this.emit(attempt, {
       step: 'verify',
       state: 'done',
@@ -400,11 +450,15 @@ export class InstagramLoginService {
     }
   }
 
-  private async fetchSharedData(jar: Map<string, string>): Promise<SharedData> {
+  private async fetchSharedData(
+    jar: Map<string, string>,
+    signal: AbortSignal,
+  ): Promise<SharedData> {
     const response = await this.request(
       `${WEB_API_BASE}/data/shared_data/`,
       { headers: this.headers(jar) },
       jar,
+      signal,
     );
 
     let body: {
@@ -434,6 +488,7 @@ export class InstagramLoginService {
     jar: Map<string, string>,
     username: string,
     encPassword: string,
+    signal: AbortSignal,
   ): Promise<{ twoFactorIdentifier?: string }> {
     const response = await this.request(
       `${WEB_API_BASE}/api/v1/web/accounts/login/ajax/`,
@@ -451,6 +506,7 @@ export class InstagramLoginService {
         }).toString(),
       },
       jar,
+      signal,
     );
 
     return this.readLoginResponse(response);
@@ -518,6 +574,7 @@ export class InstagramLoginService {
     username: string,
     identifier: string,
     seed: string,
+    signal: AbortSignal,
   ): Promise<void> {
     // Generated immediately before the request: a code minted earlier in the
     // flow can fall outside its 30-second window in transit.
@@ -552,6 +609,7 @@ export class InstagramLoginService {
         }).toString(),
       },
       jar,
+      signal,
     );
 
     let body: { authenticated?: boolean; message?: string };
@@ -577,13 +635,19 @@ export class InstagramLoginService {
     url: string,
     init: RequestInit,
     jar: Map<string, string>,
+    signal: AbortSignal,
   ): Promise<Response> {
     let response: Response;
     try {
       response = await fetch(url, {
         ...init,
         redirect: 'manual',
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        // Whichever fires first: this request's own timeout, or the whole
+        // attempt being abandoned at its deadline.
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        ]),
       });
     } catch (error) {
       throw new InstagramLoginError(

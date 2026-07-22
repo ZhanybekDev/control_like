@@ -100,19 +100,6 @@ export class CredentialCipher {
     }
   }
 
-  /**
-   * True when the key is present and usable — lets callers report "the feature
-   * is not configured" without provoking an exception they would only swallow.
-   */
-  isConfigured(): boolean {
-    try {
-      this.key();
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   private key(): Buffer {
     const raw = this.config.get<string>(ENV_VAR);
     if (!raw || raw.trim().length === 0) {
