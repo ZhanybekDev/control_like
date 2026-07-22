@@ -30,7 +30,7 @@ export function TaskPage() {
   const { data: me } = useCurrentUser()
   const query = useTask(taskId)
 
-  if (query.isLoading) {
+  if (query.isLoading || !me) {
     return (
       <PageContainer title="Задание">
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -60,7 +60,7 @@ export function TaskPage() {
   }
 
   const task = query.data
-  if (!task || !me) return null
+  if (!task) return null
 
   const overdue = isOverdue(task)
 

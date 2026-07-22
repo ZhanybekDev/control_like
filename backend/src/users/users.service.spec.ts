@@ -38,6 +38,25 @@ describe('UsersService', () => {
     service = module.get(UsersService);
   });
 
+  describe('findAssignable', () => {
+    it('should_select_only_id_and_username_ordered_by_username', async () => {
+      repo.find.mockResolvedValue([]);
+      await service.findAssignable();
+      // The narrow select is the only thing keeping role, passwordHash and
+      // mustChangePassword out of a response every authenticated user can read.
+      expect(repo.find).toHaveBeenCalledWith({
+        select: { id: true, username: true },
+        order: { username: 'ASC' },
+      });
+    });
+
+    it('should_return_what_the_repository_gives_back', async () => {
+      const rows = [{ id: 2, username: 'anna' }] as User[];
+      repo.find.mockResolvedValue(rows);
+      await expect(service.findAssignable()).resolves.toEqual(rows);
+    });
+  });
+
   describe('create', () => {
     it('should_normalize_username_hash_password_and_persist_when_free', async () => {
       repo.findOne.mockResolvedValue(null);

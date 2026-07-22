@@ -73,31 +73,43 @@ describe('TasksService', () => {
   });
 
   describe('list', () => {
-    it('should_filter_by_assignee_when_box_is_inbox', async () => {
-      repo.find.mockResolvedValue([]);
-      await service.list(ANNA, 'inbox');
-      expect(repo.find).toHaveBeenCalledWith({
-        where: { assigneeId: ANNA.id },
-        relations: { assignee: true, createdBy: true, assignedBy: true },
-        order: { createdAt: 'DESC' },
-      });
+    it('should_return_only_tasks_assigned_to_the_actor_for_inbox', async () => {
+      const mine = { id: 1, assigneeId: ANNA.id } as Task;
+      repo.find.mockImplementation(({ where }: { where: object }) =>
+        Promise.resolve(
+          JSON.stringify(where) === JSON.stringify({ assigneeId: ANNA.id })
+            ? [mine]
+            : [],
+        ),
+      );
+      await expect(service.list(ANNA, 'inbox')).resolves.toEqual([mine]);
     });
 
-    it('should_filter_by_giver_when_box_is_outbox', async () => {
-      repo.find.mockResolvedValue([]);
-      await service.list(ANNA, 'outbox');
-      expect(repo.find).toHaveBeenCalledWith({
-        where: { assignedById: ANNA.id },
-        relations: { assignee: true, createdBy: true, assignedBy: true },
-        order: { createdAt: 'DESC' },
-      });
+    it('should_return_only_tasks_the_actor_gave_out_for_outbox', async () => {
+      const handedOut = { id: 2, assignedById: ANNA.id } as Task;
+      repo.find.mockImplementation(({ where }: { where: object }) =>
+        Promise.resolve(
+          JSON.stringify(where) === JSON.stringify({ assignedById: ANNA.id })
+            ? [handedOut]
+            : [],
+        ),
+      );
+      await expect(service.list(ANNA, 'outbox')).resolves.toEqual([handedOut]);
+      // A task given to me must not show up as one I handed out.
+      await expect(service.list(IVAN, 'outbox')).resolves.toEqual([]);
     });
 
-    it('should_load_participants_in_one_query', async () => {
-      repo.find.mockResolvedValue([]);
+    it('should_resolve_participants_by_join_rather_than_per_task_lookups', async () => {
+      repo.find.mockResolvedValue([{ id: 1 }, { id: 2 }, { id: 3 }] as Task[]);
       await service.list(ANNA, 'inbox');
-      expect(repo.find).toHaveBeenCalledTimes(1);
+      // The N+1 the source had came from a findById per participant per task.
       expect(users.findById).not.toHaveBeenCalled();
+      expect(repo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          relations: { assignee: true, createdBy: true, assignedBy: true },
+          order: { createdAt: 'DESC' },
+        }),
+      );
     });
   });
 
@@ -231,6 +243,16 @@ describe('TasksService', () => {
       expect(repo.delete).not.toHaveBeenCalled();
     });
 
+    it('should_403_a_participant_who_is_not_an_owner_on_delete', async () => {
+      // Distinguishes «ownership is required» from «the outsider merely wasn't
+      // a participant»: ivan is a participant here and must still be refused.
+      load(givenByAnna());
+      await expect(service.remove(IVAN, 10)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
     it('should_let_every_participant_read', async () => {
       load(givenByAnna());
       await expect(service.findOne(IVAN, 10)).resolves.toBeDefined();
@@ -337,6 +359,24 @@ describe('TasksService', () => {
         service.update(IVAN, 10, { status: 'В работе', title: 'И имя' }),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('should_clear_the_deadline_when_it_is_explicitly_null', async () => {
+      load(givenByAnna({ deadline: new Date('2026-08-01T00:00:00Z') }));
+      await service.update(ANNA, 10, { deadline: null });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ deadline: null }),
+      );
+    });
+
+    it('should_set_a_real_date_when_a_deadline_is_provided', async () => {
+      load(givenByAnna());
+      await service.update(ANNA, 10, { deadline: '2026-08-01T00:00:00.000Z' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          deadline: new Date('2026-08-01T00:00:00.000Z'),
+        }),
+      );
     });
 
     it('should_400_an_empty_payload', async () => {

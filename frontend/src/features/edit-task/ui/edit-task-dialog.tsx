@@ -12,7 +12,11 @@ import {
   Label,
   Textarea,
 } from '@/shared/ui'
-import { useUpdateTask, type Task } from '@/entities/task'
+import {
+  useUpdateTask,
+  type Task,
+  type UpdateTaskPayload,
+} from '@/entities/task'
 
 // The date input wants YYYY-MM-DD; the API speaks ISO timestamps.
 function toDateInput(deadline: string | null): string {
@@ -26,7 +30,10 @@ export function EditTaskDialog({ task }: { task: Task }) {
   const [description, setDescription] = useState(task.description)
   const [deadline, setDeadline] = useState(toDateInput(task.deadline))
 
-  function reset() {
+  // Re-seeded every time the dialog opens, not only when it closes: the page
+  // refetches in the background, and a form still holding the values from mount
+  // would silently revert somebody else's edit on save.
+  function seedFromTask() {
     setTitle(task.title)
     setDescription(task.description)
     setDeadline(toDateInput(task.deadline))
@@ -40,12 +47,15 @@ export function EditTaskDialog({ task }: { task: Task }) {
     if (!canSubmit) return
 
     // Only changed fields travel, so an untouched deadline is never rewritten
-    // and an unchanged payload never reaches the API as an empty PATCH.
-    const payload = {
+    // and an unchanged payload never reaches the API as an empty PATCH. An
+    // emptied date field means «clear it», which the API spells as null —
+    // building a Date from '' would throw instead.
+    const deadlineChanged = deadline !== toDateInput(task.deadline)
+    const payload: UpdateTaskPayload = {
       ...(title.trim() !== task.title ? { title: title.trim() } : {}),
       ...(description !== task.description ? { description } : {}),
-      ...(deadline !== toDateInput(task.deadline)
-        ? { deadline: new Date(deadline).toISOString() }
+      ...(deadlineChanged
+        ? { deadline: deadline ? new Date(deadline).toISOString() : null }
         : {}),
     }
     if (Object.keys(payload).length === 0) {
@@ -61,7 +71,7 @@ export function EditTaskDialog({ task }: { task: Task }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (!next) reset()
+        seedFromTask()
       }}
     >
       <DialogTrigger asChild>

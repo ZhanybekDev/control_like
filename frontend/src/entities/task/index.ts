@@ -25,7 +25,6 @@ export { taskApi } from './api/task-api'
 export { isOverdue } from './lib/is-overdue'
 export {
   isOwner,
-  isParticipant,
   canEditContent,
   canDelete,
   canSetStatus,

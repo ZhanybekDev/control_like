@@ -24,6 +24,7 @@ export class TaskComment {
   @JoinColumn({ name: 'taskId' })
   task: Task;
 
+  @Index()
   @Column()
   authorId: number;
 

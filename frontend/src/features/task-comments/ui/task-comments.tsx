@@ -88,6 +88,13 @@ export function TaskComments({
         </ul>
       )}
 
+      {remove.isError ? (
+        <p className="flex items-center gap-2 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {remove.error.message}
+        </p>
+      ) : null}
+
       <div className="flex flex-col gap-2">
         <Textarea
           aria-label="Комментарий"

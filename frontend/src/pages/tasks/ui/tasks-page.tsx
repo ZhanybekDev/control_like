@@ -27,9 +27,16 @@ function unacceptedCount(tasks: Task[]): number {
   return tasks.filter((task) => task.status !== 'Принято').length
 }
 
-function TaskList({ box }: { box: TaskBox }) {
+function TaskList({
+  box,
+  filter,
+  onFilter,
+}: {
+  box: TaskBox
+  filter: Filter
+  onFilter: (value: Filter) => void
+}) {
   const query = useTasks(box)
-  const [filter, setFilter] = useState<Filter>(ALL)
 
   if (query.isLoading) {
     return (
@@ -58,7 +65,7 @@ function TaskList({ box }: { box: TaskBox }) {
           <button
             key={value}
             type="button"
-            onClick={() => setFilter(value)}
+            onClick={() => onFilter(value)}
             className={cn(
               'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors',
               filter === value
@@ -112,6 +119,10 @@ function TabLabel({ label, box }: { label: string; box: TaskBox }) {
 }
 
 export function TasksPage() {
+  // Held here because Radix unmounts the inactive tab, which would reset a
+  // filter chosen inside it on every tab switch.
+  const [filter, setFilter] = useState<Filter>(ALL)
+
   return (
     <PageContainer
       title="Задания"
@@ -134,10 +145,10 @@ export function TasksPage() {
           </TabsList>
 
           <TabsContent value="inbox">
-            <TaskList box="inbox" />
+            <TaskList box="inbox" filter={filter} onFilter={setFilter} />
           </TabsContent>
           <TabsContent value="outbox">
-            <TaskList box="outbox" />
+            <TaskList box="outbox" filter={filter} onFilter={setFilter} />
           </TabsContent>
         </Tabs>
       </div>

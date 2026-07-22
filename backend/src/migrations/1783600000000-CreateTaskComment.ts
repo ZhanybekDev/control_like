@@ -28,8 +28,13 @@ export class CreateTaskComment1783600000000 implements MigrationInterface {
         FOREIGN KEY ("authorId") REFERENCES "user"("id") ON DELETE CASCADE
     `);
 
+    // Both cascading FKs are indexed: without these, deleting a task or a user
+    // sequentially scans the whole table.
     await queryRunner.query(
       `CREATE INDEX "IDX_task_comment_taskId" ON "task_comment" ("taskId")`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX "IDX_task_comment_authorId" ON "task_comment" ("authorId")`,
     );
   }
 

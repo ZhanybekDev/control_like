@@ -6,12 +6,10 @@ import {
   canEditContent,
   canSetStatus,
   isOwner,
-  isParticipant,
 } from './permissions'
 
 const ANNA = { id: 1, username: 'anna' }
 const IVAN = { id: 2, username: 'ivan' }
-const OLEG_ID = 99
 
 // «я выдаю»: anna gives ivan a task, so anna is creator and giver.
 function given(status: TaskStatus = 'Новое'): Task {
@@ -42,12 +40,6 @@ describe('task permissions', () => {
     // In «мне выдали» both sides own it: anna entered it, ivan gave it.
     expect(isOwner(received(), ANNA.id)).toBe(true)
     expect(isOwner(received(), IVAN.id)).toBe(true)
-  })
-
-  it('should_treat_only_the_three_named_people_as_participants', () => {
-    expect(isParticipant(given(), ANNA.id)).toBe(true)
-    expect(isParticipant(given(), IVAN.id)).toBe(true)
-    expect(isParticipant(given(), OLEG_ID)).toBe(false)
   })
 
   it('should_let_only_the_assignee_move_the_status', () => {

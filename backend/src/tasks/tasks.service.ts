@@ -131,7 +131,11 @@ export class TasksService {
 
     if (dto.title !== undefined) task.title = dto.title;
     if (dto.description !== undefined) task.description = dto.description;
-    if (dto.deadline !== undefined) task.deadline = new Date(dto.deadline);
+    if (dto.deadline !== undefined) {
+      // An explicit null clears the deadline; anything else is a validated
+      // ISO-8601 string.
+      task.deadline = dto.deadline === null ? null : new Date(dto.deadline);
+    }
     if (dto.status !== undefined) task.status = dto.status;
 
     await this.tasks.save(task);

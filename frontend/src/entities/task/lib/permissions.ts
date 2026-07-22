@@ -12,10 +12,6 @@ export function isOwner(task: Task, viewerId: number): boolean {
   return task.createdBy.id === viewerId || task.assignedBy.id === viewerId
 }
 
-export function isParticipant(task: Task, viewerId: number): boolean {
-  return task.assignee.id === viewerId || isOwner(task, viewerId)
-}
-
 // An accepted task is frozen: no content edits, no status moves. Only deletion
 // remains, which is why canDelete does not consider the status.
 export function canEditContent(task: Task, viewerId: number): boolean {

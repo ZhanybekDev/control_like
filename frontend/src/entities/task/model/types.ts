@@ -52,7 +52,8 @@ export interface CreateTaskPayload {
 export interface UpdateTaskPayload {
   title?: string
   description?: string
-  deadline?: string
+  // null clears the deadline; omitting the field leaves it untouched.
+  deadline?: string | null
   status?: TaskStatus
 }
 
