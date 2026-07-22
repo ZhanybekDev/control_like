@@ -32,6 +32,13 @@ interface UserProfile {
   createdAt: Date;
 }
 
+// What the task board is allowed to learn about other people: enough to render
+// a dropdown, nothing more.
+interface AssignableUser {
+  id: number;
+  username: string;
+}
+
 function toProfile(user: User): UserProfile {
   return {
     id: user.id,
@@ -54,6 +61,14 @@ export class UsersController {
       throw new NotFoundException('Пользователь не найден');
     }
     return toProfile(user);
+  }
+
+  // Candidates for giving or receiving a task. No @Roles → any authenticated
+  // user, which the assignee dropdown needs; the full admin listing above stays
+  // restricted. Only id and username are exposed.
+  @Get('assignable')
+  findAssignable(): Promise<AssignableUser[]> {
+    return this.users.findAssignable();
   }
 
   // Any authenticated user sets their own password (used by the forced

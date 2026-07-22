@@ -57,6 +57,16 @@ export class UsersService {
     return this.users.find({ order: { createdAt: 'ASC' } });
   }
 
+  // Everyone a task can be handed to or recorded as coming from. Deliberately
+  // narrow: the task board needs a name to render and an id to post, and
+  // nothing else about the account may reach other users.
+  findAssignable(): Promise<Pick<User, 'id' | 'username'>[]> {
+    return this.users.find({
+      select: { id: true, username: true },
+      order: { username: 'ASC' },
+    });
+  }
+
   async create(dto: CreateUserDto): Promise<User> {
     const username = dto.username.trim().toLowerCase();
     const existing = await this.users.findOne({ where: { username } });
