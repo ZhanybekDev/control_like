@@ -5,7 +5,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { TrimmedString, WhenPresent } from './when-present';
+import { TrimmedString, WhenPresent } from '../../common/validation';
 
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 5000;

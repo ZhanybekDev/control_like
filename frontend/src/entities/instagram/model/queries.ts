@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { instagramApi } from '../api/instagram-api'
-import type { InstagramCookies, InstagramStatus } from './types'
+import type {
+  InstagramCookies,
+  InstagramCredentialsStatus,
+  InstagramStatus,
+} from './types'
 
 const STATUS_REFETCH_MS = 5 * 60_000
 
@@ -8,6 +12,7 @@ export const instagramKeys = {
   all: ['instagram'] as const,
   status: () => [...instagramKeys.all, 'status'] as const,
   cookies: () => [...instagramKeys.all, 'cookies'] as const,
+  credentials: () => [...instagramKeys.all, 'credentials'] as const,
 }
 
 // Live Instagram session status, polled so a session that lapses while the app
@@ -32,6 +37,17 @@ export function useInstagramCookies(enabled: boolean) {
     enabled,
     staleTime: 0,
     gcTime: 0,
+    retry: 0,
+  })
+}
+
+// Admin-only, like the route behind it: pass `enabled: false` for anyone else so
+// the UI never fires a request the backend answers with 403.
+export function useInstagramCredentials(enabled: boolean) {
+  return useQuery<InstagramCredentialsStatus>({
+    queryKey: instagramKeys.credentials(),
+    queryFn: ({ signal }) => instagramApi.credentials(signal),
+    enabled,
     retry: 0,
   })
 }

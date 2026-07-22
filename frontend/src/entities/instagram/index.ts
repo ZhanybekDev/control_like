@@ -3,13 +3,19 @@ export type {
   InstagramStatusKind,
   InstagramCookies,
   InstagramCookieField,
+  InstagramCredentialsStatus,
+  UpdateInstagramCredentials,
 } from './model/types'
 export {
   instagramKeys,
   useInstagramStatus,
   useInstagramCookies,
+  useInstagramCredentials,
 } from './model/queries'
-export { useUpdateInstagramCookies } from './model/mutations'
+export {
+  useUpdateInstagramCookies,
+  useUpdateInstagramCredentials,
+} from './model/mutations'
 export {
   INSTAGRAM_COOKIE_FIELDS,
   type CookieFieldDescriptor,

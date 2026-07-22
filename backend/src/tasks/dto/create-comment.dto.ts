@@ -1,5 +1,5 @@
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
-import { TrimmedString } from './when-present';
+import { TrimmedString } from '../../common/validation';
 
 const MAX_TEXT = 5000;
 

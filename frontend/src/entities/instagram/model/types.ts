@@ -23,3 +23,19 @@ export const INSTAGRAM_COOKIE_FIELD_NAMES = [
 export type InstagramCookieField = (typeof INSTAGRAM_COOKIE_FIELD_NAMES)[number]
 
 export type InstagramCookies = Record<InstagramCookieField, string>
+
+// Whether each credential is configured. The values themselves never leave the
+// backend, so the UI only ever learns "set" or "not set".
+export interface InstagramCredentialsStatus {
+  username: string
+  hasPassword: boolean
+  hasTotp: boolean
+}
+
+// Omitted field = leave unchanged; empty string = clear. Never null — the API
+// rejects it, so the form must send one of the two.
+export interface UpdateInstagramCredentials {
+  username?: string
+  password?: string
+  totpSeed?: string
+}

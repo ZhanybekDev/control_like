@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { instagramApi } from '../api/instagram-api'
 import { instagramKeys } from './queries'
-import type { InstagramCookies, InstagramStatus } from './types'
+import type {
+  InstagramCookies,
+  InstagramCredentialsStatus,
+  InstagramStatus,
+  UpdateInstagramCredentials,
+} from './types'
 
 export function useUpdateInstagramCookies() {
   const qc = useQueryClient()
@@ -12,6 +17,21 @@ export function useUpdateInstagramCookies() {
       // indicator updates immediately, then drop the cached secret values.
       qc.setQueryData(instagramKeys.status(), status)
       void qc.invalidateQueries({ queryKey: instagramKeys.cookies() })
+    },
+  })
+}
+
+export function useUpdateInstagramCredentials() {
+  const qc = useQueryClient()
+  return useMutation<
+    InstagramCredentialsStatus,
+    Error,
+    UpdateInstagramCredentials
+  >({
+    mutationFn: (payload) => instagramApi.updateCredentials(payload),
+    onSuccess: (status) => {
+      // The PATCH answers with the fresh status, so seed it rather than refetch.
+      qc.setQueryData(instagramKeys.credentials(), status)
     },
   })
 }
