@@ -42,6 +42,8 @@ export {
   TableCaption,
 } from './table'
 export { Skeleton } from './skeleton'
+export { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs'
+export { Textarea } from './textarea'
 export {
   DropdownMenu,
   DropdownMenuTrigger,

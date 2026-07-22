@@ -1,4 +1,12 @@
-import { Activity, Flame, Home, Info, LogOut, Users } from 'lucide-react'
+import {
+  Activity,
+  ClipboardList,
+  Flame,
+  Home,
+  Info,
+  LogOut,
+  Users,
+} from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { cn } from '@/shared/lib'
 import { Button, UserAvatar } from '@/shared/ui'
@@ -12,6 +20,7 @@ const NAV_ITEMS = [
   { to: '/accounts', label: 'Пользователи', icon: Users, end: false },
   { to: '/monitoring', label: 'Мониторинг', icon: Activity, end: false },
   { to: '/scraper', label: 'Виральные видео', icon: Flame, end: false },
+  { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
   { to: '/about', label: 'О программе', icon: Info, end: false },
 ] as const
 

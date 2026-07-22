@@ -15,6 +15,7 @@ import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
 import { ScraperPage } from '@/pages/scraper'
+import { TasksPage } from '@/pages/tasks'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
 import { LoginPage } from '@/pages/login'
@@ -88,6 +89,7 @@ export function RouterProvider() {
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/monitoring/:id" element={<MonitoringPostPage />} />
           <Route path="/scraper" element={<ScraperPage />} />
+          <Route path="/tasks" element={<TasksPage />} />
           <Route path="/about" element={<AboutPage />} />
         </Route>
       </Routes>

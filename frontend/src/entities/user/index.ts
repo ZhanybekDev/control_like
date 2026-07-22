@@ -1,5 +1,15 @@
-export type { AppUser, CreateUserPayload, UserRole } from './model/types'
-export { userKeys, useMyProfile, useUsers } from './model/queries'
+export type {
+  AppUser,
+  AssignableUser,
+  CreateUserPayload,
+  UserRole,
+} from './model/types'
+export {
+  userKeys,
+  useMyProfile,
+  useUsers,
+  useAssignableUsers,
+} from './model/queries'
 export {
   useCreateUser,
   useDeleteUser,
