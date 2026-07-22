@@ -5,10 +5,22 @@ export type {
   TaskStatus,
   CreateTaskPayload,
   UpdateTaskPayload,
+  TaskComment,
 } from './model/types'
 export { TASK_STATUSES, ASSIGNEE_STATUSES } from './model/types'
-export { taskKeys, useTasks, useTask } from './model/queries'
-export { useCreateTask, useUpdateTask, useDeleteTask } from './model/mutations'
+export {
+  taskKeys,
+  useTasks,
+  useTask,
+  useTaskComments,
+} from './model/queries'
+export {
+  useCreateTask,
+  useUpdateTask,
+  useDeleteTask,
+  useAddComment,
+  useRemoveComment,
+} from './model/mutations'
 export { taskApi } from './api/task-api'
 export { isOverdue } from './lib/is-overdue'
 export {

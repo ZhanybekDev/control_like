@@ -8,9 +8,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsRelations, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { UsersService } from '../users/users.service';
+import { CreateCommentDto } from './dto/create-comment.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { TaskBox } from './dto/list-tasks.query';
 import { UpdateTaskDto } from './dto/update-task.dto';
+import { TaskComment } from './task-comment.entity';
 import { Task, TaskStatus } from './task.entity';
 
 // Loaded on every read so the response mapper always has its participants,
@@ -36,6 +38,8 @@ export class TasksService {
   constructor(
     @InjectRepository(Task)
     private readonly tasks: Repository<Task>,
+    @InjectRepository(TaskComment)
+    private readonly comments: Repository<TaskComment>,
     private readonly users: UsersService,
   ) {}
 
@@ -140,6 +144,66 @@ export class TasksService {
       throw new ForbiddenException('Удалить задание может только выдавший');
     }
     await this.tasks.delete(id);
+  }
+
+  /**
+   * Discussion stays open on an accepted task: the task is frozen for edits,
+   * not for talking about what happened.
+   */
+  async listComments(
+    actor: AuthenticatedUser,
+    taskId: number,
+  ): Promise<TaskComment[]> {
+    const task = await this.getWithParticipants(taskId);
+    this.assertParticipant(task, actor);
+
+    return this.comments.find({
+      where: { taskId },
+      relations: { author: true },
+      order: { createdAt: 'ASC' },
+    });
+  }
+
+  async addComment(
+    actor: AuthenticatedUser,
+    taskId: number,
+    dto: CreateCommentDto,
+  ): Promise<TaskComment> {
+    const task = await this.getWithParticipants(taskId);
+    this.assertParticipant(task, actor);
+
+    const saved = await this.comments.save(
+      this.comments.create({ taskId, authorId: actor.id, text: dto.text }),
+    );
+    return this.getCommentWithAuthor(saved.id);
+  }
+
+  async removeComment(
+    actor: AuthenticatedUser,
+    taskId: number,
+    commentId: number,
+  ): Promise<void> {
+    const comment = await this.comments.findOne({ where: { id: commentId } });
+    // Scoping by taskId as well stops a participant of one task from deleting a
+    // comment that belongs to another by guessing its id.
+    if (!comment || comment.taskId !== taskId) {
+      throw new NotFoundException(`Комментарий #${commentId} не найден`);
+    }
+    if (comment.authorId !== actor.id) {
+      throw new ForbiddenException('Удалить можно только свой комментарий');
+    }
+    await this.comments.delete(commentId);
+  }
+
+  private async getCommentWithAuthor(id: number): Promise<TaskComment> {
+    const comment = await this.comments.findOne({
+      where: { id },
+      relations: { author: true },
+    });
+    if (!comment) {
+      throw new NotFoundException(`Комментарий #${id} не найден`);
+    }
+    return comment;
   }
 
   private assertStatusChange(

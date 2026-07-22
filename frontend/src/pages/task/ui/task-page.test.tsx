@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import type { Task, TaskStatus } from '@/entities/task'
@@ -43,6 +43,7 @@ function stubFetch(viewer: typeof ANNA, current: Task) {
         patched.push(JSON.parse(String(init.body)))
         return json(current)
       }
+      if (url.includes('/tasks/7/comments')) return json([])
       if (url.includes('/tasks/7')) return json(current)
       return json({ message: `unexpected ${url}` }, 500)
     }),
@@ -91,7 +92,7 @@ describe('TaskPage', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: /Принять задание/ }),
     )
-    expect(patched[0]).toEqual({ status: 'Принято' })
+    await waitFor(() => expect(patched[0]).toEqual({ status: 'Принято' }))
   })
 
   it('should_not_offer_acceptance_before_the_work_is_completed', async () => {
@@ -137,6 +138,7 @@ describe('TaskPage', () => {
         const url = String(input)
         if (url.includes('/auth/me'))
           return json({ ...ANNA, role: 'user', mustChangePassword: false })
+        if (url.includes('/comments')) return json([])
         return json({ message: 'Нет доступа к этому заданию' }, 403)
       }),
     )

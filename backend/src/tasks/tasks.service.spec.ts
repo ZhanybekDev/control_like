@@ -9,6 +9,7 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { toTaskResponse } from './dto/task-response.dto';
+import { TaskComment } from './task-comment.entity';
 import { Task } from './task.entity';
 import { TasksService } from './tasks.service';
 
@@ -42,6 +43,13 @@ describe('TasksService', () => {
     save: jest.fn((task: Task) => Promise.resolve({ ...task, id: 10 })),
     delete: jest.fn(() => Promise.resolve({ affected: 1 })),
   };
+  const comments = {
+    find: jest.fn(() => Promise.resolve([])),
+    findOne: jest.fn(),
+    create: jest.fn((data: Partial<TaskComment>) => data as TaskComment),
+    save: jest.fn((c: TaskComment) => Promise.resolve({ ...c, id: 77 })),
+    delete: jest.fn(() => Promise.resolve({ affected: 1 })),
+  };
   const users = {
     findById: jest.fn((id: number) =>
       Promise.resolve(
@@ -56,6 +64,7 @@ describe('TasksService', () => {
       providers: [
         TasksService,
         { provide: getRepositoryToken(Task), useValue: repo },
+        { provide: getRepositoryToken(TaskComment), useValue: comments },
         { provide: UsersService, useValue: users },
       ],
     }).compile();
@@ -350,6 +359,71 @@ describe('TasksService', () => {
       await expect(service.remove(IVAN, 10)).rejects.toThrow(
         'Удалить задание может только выдавший',
       );
+    });
+  });
+
+  describe('comments', () => {
+    it('should_let_a_participant_read_the_thread', async () => {
+      load(givenByAnna());
+      await service.listComments(IVAN, 10);
+      expect(comments.find).toHaveBeenCalledWith({
+        where: { taskId: 10 },
+        relations: { author: true },
+        order: { createdAt: 'ASC' },
+      });
+    });
+
+    it('should_403_a_non_participant_reading_or_posting', async () => {
+      load(givenByAnna());
+      await expect(service.listComments(OUTSIDER, 10)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(
+        service.addComment(OUTSIDER, 10, { text: 'привет' }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(comments.save).not.toHaveBeenCalled();
+    });
+
+    it('should_stay_open_on_an_accepted_task', async () => {
+      load(givenByAnna({ status: 'Принято' }));
+      comments.findOne.mockResolvedValue({
+        id: 77,
+        author: userRow(1, 'anna'),
+      });
+      await expect(
+        service.addComment(ANNA, 10, { text: 'спасибо' }),
+      ).resolves.toBeDefined();
+    });
+
+    it('should_let_only_the_author_delete_their_comment', async () => {
+      comments.findOne.mockResolvedValue({
+        id: 77,
+        taskId: 10,
+        authorId: ANNA.id,
+      });
+      await expect(service.removeComment(IVAN, 10, 77)).rejects.toThrow(
+        'Удалить можно только свой комментарий',
+      );
+
+      comments.findOne.mockResolvedValue({
+        id: 77,
+        taskId: 10,
+        authorId: ANNA.id,
+      });
+      await service.removeComment(ANNA, 10, 77);
+      expect(comments.delete).toHaveBeenCalledWith(77);
+    });
+
+    it('should_404_a_comment_that_belongs_to_another_task', async () => {
+      comments.findOne.mockResolvedValue({
+        id: 77,
+        taskId: 999,
+        authorId: ANNA.id,
+      });
+      await expect(service.removeComment(ANNA, 10, 77)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(comments.delete).not.toHaveBeenCalled();
     });
   });
 

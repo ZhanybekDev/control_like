@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { CommentResponse, toCommentResponse } from './dto/comment-response.dto';
+import { CreateCommentDto } from './dto/create-comment.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { ListTasksQuery } from './dto/list-tasks.query';
 import { TaskResponse, toTaskResponse } from './dto/task-response.dto';
@@ -64,6 +66,35 @@ export class TasksController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<void> {
     await this.tasks.remove(actor, id);
+  }
+
+  @Get(':id/comments')
+  async listComments(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<CommentResponse[]> {
+    const comments = await this.tasks.listComments(actor, id);
+    return comments.map(toCommentResponse);
+  }
+
+  @Post(':id/comments')
+  async addComment(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateCommentDto,
+  ): Promise<CommentResponse> {
+    const comment = await this.tasks.addComment(actor, id, dto);
+    return toCommentResponse(comment);
+  }
+
+  @Delete(':id/comments/:commentId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeComment(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('commentId', ParseIntPipe) commentId: number,
+  ): Promise<void> {
+    await this.tasks.removeComment(actor, id, commentId);
   }
 
   // Keep last.

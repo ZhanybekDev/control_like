@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { taskApi } from '../api/task-api'
 import { taskKeys } from './queries'
-import type { CreateTaskPayload, Task, UpdateTaskPayload } from './types'
+import type {
+  CreateTaskPayload,
+  Task,
+  TaskComment,
+  UpdateTaskPayload,
+} from './types'
 
 // A new task lands in the actor's outbox when they assign it, and in their
 // inbox when they record one given to them — so both boxes are invalidated
@@ -36,6 +41,26 @@ export function useDeleteTask(id: number) {
     onSuccess: () => {
       qc.removeQueries({ queryKey: taskKeys.detail(id) })
       void qc.invalidateQueries({ queryKey: taskKeys.all })
+    },
+  })
+}
+
+export function useAddComment(taskId: number) {
+  const qc = useQueryClient()
+  return useMutation<TaskComment, Error, string>({
+    mutationFn: (text) => taskApi.addComment(taskId, text),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: taskKeys.comments(taskId) })
+    },
+  })
+}
+
+export function useRemoveComment(taskId: number) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, number>({
+    mutationFn: (commentId) => taskApi.removeComment(taskId, commentId),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: taskKeys.comments(taskId) })
     },
   })
 }

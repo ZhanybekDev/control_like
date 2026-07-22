@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { CreateTaskDialog } from './create-task-dialog'
@@ -48,7 +48,9 @@ describe('CreateTaskDialog', () => {
 
     await fillAndSubmit('Выдать')
 
-    expect(posted[0]).toEqual({ assigneeId: 2, title: 'Собрать отчёт' })
+    await waitFor(() =>
+      expect(posted[0]).toEqual({ assigneeId: 2, title: 'Собрать отчёт' }),
+    )
   })
 
   it('should_name_the_picked_person_as_giver_when_recording_a_received_task', async () => {
@@ -60,11 +62,13 @@ describe('CreateTaskDialog', () => {
 
     await fillAndSubmit('Записать')
 
-    expect(posted[0]).toEqual({
-      assigneeId: 1,
-      assignedById: 2,
-      title: 'Собрать отчёт',
-    })
+    await waitFor(() =>
+      expect(posted[0]).toEqual({
+        assigneeId: 1,
+        assignedById: 2,
+        title: 'Собрать отчёт',
+      }),
+    )
   })
 
   it('should_not_offer_yourself_as_the_counterpart', async () => {

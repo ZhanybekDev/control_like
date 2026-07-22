@@ -55,3 +55,10 @@ export interface UpdateTaskPayload {
   deadline?: string
   status?: TaskStatus
 }
+
+export interface TaskComment {
+  id: number
+  text: string
+  createdAt: string
+  author: TaskParticipant
+}

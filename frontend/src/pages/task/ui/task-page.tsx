@@ -13,6 +13,7 @@ import {
 import { EditTaskDialog } from '@/features/edit-task'
 import { DeleteTaskButton } from '@/features/delete-task'
 import { TaskStatusActions } from '@/features/task-status'
+import { TaskComments } from '@/features/task-comments'
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
@@ -102,6 +103,8 @@ export function TaskPage() {
         </div>
 
         <TaskStatusActions task={task} viewerId={me.id} />
+
+        <TaskComments taskId={task.id} viewerId={me.id} />
 
         {canEditContent(task, me.id) || canDelete(task, me.id) ? (
           <div className="flex flex-wrap gap-2 border-t border-border/70 pt-4">
