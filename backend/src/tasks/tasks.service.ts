@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,7 +10,8 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { UsersService } from '../users/users.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { TaskBox } from './dto/list-tasks.query';
-import { Task } from './task.entity';
+import { UpdateTaskDto } from './dto/update-task.dto';
+import { Task, TaskStatus } from './task.entity';
 
 // Loaded on every read so the response mapper always has its participants,
 // in one query rather than a lookup per participant.
@@ -18,6 +20,16 @@ const PARTICIPANT_RELATIONS: FindOptionsRelations<Task> = {
   createdBy: true,
   assignedBy: true,
 };
+
+/**
+ * Owners are the two sides that decided the task exists: whoever entered it and
+ * whoever is named as its giver. In «я выдаю» they are the same person; in «мне
+ * выдали» the person who typed it in keeps the right to fix or delete it.
+ * The assignee, if they are neither, only moves the status.
+ */
+function isOwner(task: Task, actorId: number): boolean {
+  return task.createdById === actorId || task.assignedById === actorId;
+}
 
 @Injectable()
 export class TasksService {
@@ -70,6 +82,100 @@ export class TasksService {
     const saved = await this.tasks.save(task);
 
     return this.getWithParticipants(saved.id);
+  }
+
+  async findOne(actor: AuthenticatedUser, id: number): Promise<Task> {
+    const task = await this.getWithParticipants(id);
+    this.assertParticipant(task, actor);
+    return task;
+  }
+
+  /**
+   * Content and status travel in one PATCH but are authorized separately:
+   * content belongs to the owners, status to the assignee (or the giver, for
+   * acceptance). A payload touching both is checked against both, so a request
+   * either fully applies or fully fails — nothing is silently dropped.
+   */
+  async update(
+    actor: AuthenticatedUser,
+    id: number,
+    dto: UpdateTaskDto,
+  ): Promise<Task> {
+    const task = await this.getWithParticipants(id);
+    this.assertParticipant(task, actor);
+
+    const touchesContent =
+      dto.title !== undefined ||
+      dto.description !== undefined ||
+      dto.deadline !== undefined;
+    if (!touchesContent && dto.status === undefined) {
+      throw new BadRequestException('Нечего обновлять');
+    }
+
+    // An accepted task is closed: neither its content nor its status moves
+    // again. Deleting it stays possible for an owner.
+    if (task.status === 'Принято') {
+      throw new ForbiddenException('Задание уже принято');
+    }
+
+    if (touchesContent && !isOwner(task, actor.id)) {
+      throw new ForbiddenException('Изменить задание может только выдавший');
+    }
+    if (dto.status !== undefined) {
+      this.assertStatusChange(task, actor, dto.status);
+    }
+
+    if (dto.title !== undefined) task.title = dto.title;
+    if (dto.description !== undefined) task.description = dto.description;
+    if (dto.deadline !== undefined) task.deadline = new Date(dto.deadline);
+    if (dto.status !== undefined) task.status = dto.status;
+
+    await this.tasks.save(task);
+    return this.getWithParticipants(id);
+  }
+
+  async remove(actor: AuthenticatedUser, id: number): Promise<void> {
+    const task = await this.getWithParticipants(id);
+    if (!isOwner(task, actor.id)) {
+      throw new ForbiddenException('Удалить задание может только выдавший');
+    }
+    await this.tasks.delete(id);
+  }
+
+  private assertStatusChange(
+    task: Task,
+    actor: AuthenticatedUser,
+    next: TaskStatus,
+  ): void {
+    if (next === 'Принято') {
+      // Checked before the giver test so somebody accepting too early gets the
+      // reason rather than a permissions message.
+      if (task.status !== 'Выполнено') {
+        throw new ForbiddenException(
+          'Принять можно только выполненное задание',
+        );
+      }
+      if (task.assignedById !== actor.id) {
+        throw new ForbiddenException('Принять задание может только выдавший');
+      }
+      return;
+    }
+
+    // The three open statuses form a free set: the assignee may move between
+    // them in any direction, including correcting a premature «Выполнено».
+    if (task.assigneeId !== actor.id) {
+      throw new ForbiddenException('Статус меняет исполнитель');
+    }
+  }
+
+  private assertParticipant(task: Task, actor: AuthenticatedUser): void {
+    const participates =
+      task.assigneeId === actor.id ||
+      task.createdById === actor.id ||
+      task.assignedById === actor.id;
+    if (!participates) {
+      throw new ForbiddenException('Нет доступа к этому заданию');
+    }
   }
 
   // Checking up front turns a foreign-key violation (a raw 23503 surfacing as a

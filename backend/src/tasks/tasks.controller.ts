@@ -1,14 +1,30 @@
-import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { ListTasksQuery } from './dto/list-tasks.query';
 import { TaskResponse, toTaskResponse } from './dto/task-response.dto';
+import { UpdateTaskDto } from './dto/update-task.dto';
 import { TasksService } from './tasks.service';
 
 // No @Roles anywhere: the global JwtAuthGuard already requires a session, and
 // every authenticated user takes part in the board on equal terms. Access to an
 // individual task is decided by participation, not by role.
+//
+// Route order matters — `@Get(':id')` must stay the last declaration in this
+// file, or it swallows every literal path added after it.
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}
@@ -28,6 +44,35 @@ export class TasksController {
     @Body() dto: CreateTaskDto,
   ): Promise<TaskResponse> {
     const task = await this.tasks.create(actor, dto);
+    return toTaskResponse(task);
+  }
+
+  @Patch(':id')
+  async update(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateTaskDto,
+  ): Promise<TaskResponse> {
+    const task = await this.tasks.update(actor, id, dto);
+    return toTaskResponse(task);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    await this.tasks.remove(actor, id);
+  }
+
+  // Keep last.
+  @Get(':id')
+  async findOne(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<TaskResponse> {
+    const task = await this.tasks.findOne(actor, id);
     return toTaskResponse(task);
   }
 }

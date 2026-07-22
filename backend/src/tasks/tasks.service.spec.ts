@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -36,6 +40,7 @@ describe('TasksService', () => {
     findOne: jest.fn(),
     create: jest.fn((data: Partial<Task>) => data as Task),
     save: jest.fn((task: Task) => Promise.resolve({ ...task, id: 10 })),
+    delete: jest.fn(() => Promise.resolve({ affected: 1 })),
   };
   const users = {
     findById: jest.fn((id: number) =>
@@ -147,6 +152,203 @@ describe('TasksService', () => {
       await service.create(ANNA, { assigneeId: IVAN_ID, title: 'Без деталей' });
       expect(repo.create).toHaveBeenCalledWith(
         expect.objectContaining({ description: '', deadline: null }),
+      );
+    });
+  });
+
+  // «я выдаю»: anna hands a task to ivan, so anna is creator and giver.
+  // «мне выдали»: anna records a task ivan gave her, so anna is creator and
+  // assignee while ivan is the giver.
+  function givenByAnna(over: Partial<Task> = {}): Task {
+    return {
+      id: 10,
+      title: 'Отчёт',
+      description: '',
+      deadline: null,
+      status: 'Новое',
+      assigneeId: IVAN_ID,
+      createdById: ANNA.id,
+      assignedById: ANNA.id,
+      ...over,
+    } as Task;
+  }
+
+  function receivedByAnna(over: Partial<Task> = {}): Task {
+    return givenByAnna({
+      assigneeId: ANNA.id,
+      createdById: ANNA.id,
+      assignedById: IVAN_ID,
+      ...over,
+    });
+  }
+
+  const IVAN: AuthenticatedUser = {
+    id: IVAN_ID,
+    username: 'ivan',
+    role: 'user',
+    mustChangePassword: false,
+  };
+  const OUTSIDER: AuthenticatedUser = {
+    id: 99,
+    username: 'oleg',
+    role: 'user',
+    mustChangePassword: false,
+  };
+
+  function load(task: Task): void {
+    repo.findOne.mockResolvedValue(task);
+  }
+
+  describe('access', () => {
+    it('should_403_a_non_participant_on_read', async () => {
+      load(givenByAnna());
+      await expect(service.findOne(OUTSIDER, 10)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+    });
+
+    it('should_403_a_non_participant_on_update', async () => {
+      load(givenByAnna());
+      await expect(
+        service.update(OUTSIDER, 10, { status: 'В работе' }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('should_403_a_non_participant_on_delete', async () => {
+      load(givenByAnna());
+      await expect(service.remove(OUTSIDER, 10)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
+    it('should_let_every_participant_read', async () => {
+      load(givenByAnna());
+      await expect(service.findOne(IVAN, 10)).resolves.toBeDefined();
+      await expect(service.findOne(ANNA, 10)).resolves.toBeDefined();
+    });
+  });
+
+  describe('status machine', () => {
+    it('should_let_the_assignee_move_between_open_statuses', async () => {
+      load(givenByAnna({ status: 'Новое' }));
+      await service.update(IVAN, 10, { status: 'В работе' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'В работе' }),
+      );
+    });
+
+    it('should_let_the_assignee_move_a_status_backwards', async () => {
+      load(givenByAnna({ status: 'Выполнено' }));
+      await service.update(IVAN, 10, { status: 'В работе' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'В работе' }),
+      );
+    });
+
+    it('should_403_the_giver_moving_an_open_status', async () => {
+      load(givenByAnna({ status: 'Новое' }));
+      await expect(
+        service.update(ANNA, 10, { status: 'В работе' }),
+      ).rejects.toThrow('Статус меняет исполнитель');
+    });
+
+    it('should_let_the_giver_accept_a_completed_task', async () => {
+      load(givenByAnna({ status: 'Выполнено' }));
+      await service.update(ANNA, 10, { status: 'Принято' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'Принято' }),
+      );
+    });
+
+    it('should_403_accepting_a_task_that_is_not_completed', async () => {
+      load(givenByAnna({ status: 'В работе' }));
+      await expect(
+        service.update(ANNA, 10, { status: 'Принято' }),
+      ).rejects.toThrow('Принять можно только выполненное задание');
+    });
+
+    it('should_403_the_assignee_accepting', async () => {
+      load(givenByAnna({ status: 'Выполнено' }));
+      await expect(
+        service.update(IVAN, 10, { status: 'Принято' }),
+      ).rejects.toThrow('Принять задание может только выдавший');
+    });
+
+    it('should_403_the_creator_accepting_a_task_given_to_them', async () => {
+      // The «мне выдали» hole: anna entered it and executes it, so without the
+      // giver check she could accept her own work.
+      load(receivedByAnna({ status: 'Выполнено' }));
+      await expect(
+        service.update(ANNA, 10, { status: 'Принято' }),
+      ).rejects.toThrow('Принять задание может только выдавший');
+    });
+
+    it('should_freeze_an_accepted_task_for_every_patch', async () => {
+      load(givenByAnna({ status: 'Принято' }));
+      await expect(
+        service.update(ANNA, 10, { title: 'Другое имя' }),
+      ).rejects.toThrow('Задание уже принято');
+      await expect(
+        service.update(IVAN, 10, { status: 'В работе' }),
+      ).rejects.toThrow('Задание уже принято');
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('content edits', () => {
+    it('should_let_an_owner_edit_content', async () => {
+      load(givenByAnna());
+      await service.update(ANNA, 10, { title: 'Новый заголовок' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Новый заголовок' }),
+      );
+    });
+
+    it('should_let_the_creator_of_a_received_task_edit_and_delete_it', async () => {
+      load(receivedByAnna());
+      await service.update(ANNA, 10, { title: 'Уточнил формулировку' });
+      expect(repo.save).toHaveBeenCalled();
+
+      load(receivedByAnna());
+      await service.remove(ANNA, 10);
+      expect(repo.delete).toHaveBeenCalledWith(10);
+    });
+
+    it('should_403_an_assignee_who_is_not_an_owner', async () => {
+      load(givenByAnna());
+      await expect(
+        service.update(IVAN, 10, { description: 'Дописал' }),
+      ).rejects.toThrow('Изменить задание может только выдавший');
+    });
+
+    it('should_reject_a_mixed_payload_whole_when_only_one_group_is_allowed', async () => {
+      load(givenByAnna());
+      await expect(
+        service.update(IVAN, 10, { status: 'В работе', title: 'И имя' }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('should_400_an_empty_payload', async () => {
+      load(givenByAnna());
+      await expect(service.update(ANNA, 10, {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('remove', () => {
+    it('should_let_an_owner_delete', async () => {
+      load(givenByAnna());
+      await service.remove(ANNA, 10);
+      expect(repo.delete).toHaveBeenCalledWith(10);
+    });
+
+    it('should_403_an_assignee_who_is_not_an_owner', async () => {
+      load(givenByAnna());
+      await expect(service.remove(IVAN, 10)).rejects.toThrow(
+        'Удалить задание может только выдавший',
       );
     });
   });

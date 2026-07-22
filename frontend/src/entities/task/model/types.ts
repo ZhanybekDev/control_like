@@ -46,3 +46,12 @@ export interface CreateTaskPayload {
   // Only for «мне выдали задание», where the actor is also the assignee.
   assignedById?: number
 }
+
+// Content fields and status are authorized separately on the backend, so a
+// payload mixing them is only accepted from someone entitled to both.
+export interface UpdateTaskPayload {
+  title?: string
+  description?: string
+  deadline?: string
+  status?: TaskStatus
+}

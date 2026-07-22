@@ -1,0 +1,115 @@
+import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, CalendarClock, Loader2, TriangleAlert } from 'lucide-react'
+import { PageContainer } from '@/shared/ui'
+import { cn } from '@/shared/lib'
+import { useCurrentUser } from '@/entities/session'
+import {
+  StatusBadge,
+  canDelete,
+  canEditContent,
+  isOverdue,
+  useTask,
+} from '@/entities/task'
+import { EditTaskDialog } from '@/features/edit-task'
+import { DeleteTaskButton } from '@/features/delete-task'
+import { TaskStatusActions } from '@/features/task-status'
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm">{value}</span>
+    </div>
+  )
+}
+
+export function TaskPage() {
+  const { id } = useParams()
+  const taskId = Number(id)
+  const { data: me } = useCurrentUser()
+  const query = useTask(taskId)
+
+  if (query.isLoading) {
+    return (
+      <PageContainer title="Задание">
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Загрузка…
+        </div>
+      </PageContainer>
+    )
+  }
+
+  if (query.isError) {
+    return (
+      <PageContainer title="Задание">
+        <div className="flex flex-col items-start gap-4">
+          <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <TriangleAlert className="size-4 shrink-0" />
+            {query.error.message}
+          </div>
+          <Link
+            to="/tasks"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" />К списку заданий
+          </Link>
+        </div>
+      </PageContainer>
+    )
+  }
+
+  const task = query.data
+  if (!task || !me) return null
+
+  const overdue = isOverdue(task)
+
+  return (
+    <PageContainer title={task.title}>
+      <div className="flex max-w-3xl flex-col gap-6">
+        <Link
+          to="/tasks"
+          className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />К списку заданий
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge status={task.status} />
+          {task.deadline ? (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 text-sm text-muted-foreground',
+                overdue && 'text-destructive',
+              )}
+            >
+              <CalendarClock className="size-4" />
+              До {new Date(task.deadline).toLocaleDateString('ru-RU')}
+              {overdue ? ' — просрочено' : ''}
+            </span>
+          ) : null}
+        </div>
+
+        {task.description ? (
+          <p className="text-sm whitespace-pre-wrap">{task.description}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">Без описания.</p>
+        )}
+
+        <div className="grid gap-4 rounded-lg border border-border/70 p-4 sm:grid-cols-3">
+          <Field label="Исполнитель" value={task.assignee.username} />
+          <Field label="Выдал" value={task.assignedBy.username} />
+          <Field label="Завёл" value={task.createdBy.username} />
+        </div>
+
+        <TaskStatusActions task={task} viewerId={me.id} />
+
+        {canEditContent(task, me.id) || canDelete(task, me.id) ? (
+          <div className="flex flex-wrap gap-2 border-t border-border/70 pt-4">
+            {canEditContent(task, me.id) ? <EditTaskDialog task={task} /> : null}
+            {canDelete(task, me.id) ? <DeleteTaskButton task={task} /> : null}
+          </div>
+        ) : null}
+      </div>
+    </PageContainer>
+  )
+}
