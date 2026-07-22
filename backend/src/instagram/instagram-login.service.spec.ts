@@ -1,0 +1,446 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import sodium from 'libsodium-wrappers';
+import { firstValueFrom, toArray } from 'rxjs';
+import { InstagramService } from './instagram.service';
+import { InstagramCredentialsService } from './instagram-credentials.service';
+import { CredentialsUnreadableError } from './credential-cipher';
+import { InstagramLoginService } from './instagram-login.service';
+import { readySodium } from './instagram-password';
+import { DESKTOP_UA } from './device.constants';
+import type { LoginEvent, LoginReason } from './instagram-login.types';
+
+const USERNAME = 'ssi.gp.bot';
+const PASSWORD = 'tehvcT5=';
+const SEED = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+interface Call {
+  url: string;
+  init: RequestInit;
+}
+
+function jsonResponse(
+  body: unknown,
+  init: { status?: number; cookies?: string[] } = {},
+): Response {
+  const response = new Response(JSON.stringify(body), {
+    status: init.status ?? 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (init.cookies) {
+    for (const cookie of init.cookies) {
+      response.headers.append('set-cookie', cookie);
+    }
+  }
+  return response;
+}
+
+describe('InstagramLoginService', () => {
+  let service: InstagramLoginService;
+  let calls: Call[];
+  let publicKeyHex: string;
+
+  const secrets = {
+    username: USERNAME as string | null,
+    password: PASSWORD as string | null,
+    totpSeed: null as string | null,
+  };
+  const credentials = { getSecrets: jest.fn(() => ({ ...secrets })) };
+  const instagram = {
+    getCookieValues: jest.fn(() => ({
+      sessionid: 'old-dead-session',
+      csrftoken: '',
+      ds_user_id: '',
+      mid: 'stored-mid',
+      ig_did: 'stored-igdid',
+      datr: '',
+      rur: '',
+      dpr: '',
+    })),
+    updateCookieValues: jest.fn(() => Promise.resolve()),
+    checkConnection: jest.fn(() =>
+      Promise.resolve({ status: 'ok', username: USERNAME }),
+    ),
+  };
+
+  beforeAll(async () => {
+    await readySodium();
+    const pair = sodium.crypto_box_keypair() as unknown as {
+      publicKey: Uint8Array;
+    };
+    publicKeyHex = Buffer.from(pair.publicKey).toString('hex');
+  });
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    calls = [];
+    secrets.username = USERNAME;
+    secrets.password = PASSWORD;
+    secrets.totpSeed = null;
+    instagram.checkConnection.mockResolvedValue({
+      status: 'ok',
+      username: USERNAME,
+    });
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        InstagramLoginService,
+        { provide: InstagramService, useValue: instagram },
+        { provide: InstagramCredentialsService, useValue: credentials },
+      ],
+    }).compile();
+    service = module.get(InstagramLoginService);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Answers shared_data, then whatever the test says the login returns. */
+  function stubFetch(...responses: Response[]): void {
+    let index = 0;
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input as string;
+        calls.push({ url, init: init ?? {} });
+        if (url.includes('/data/shared_data/')) {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                encryption: {
+                  public_key: publicKeyHex,
+                  key_id: '219',
+                  version: '10',
+                },
+              },
+              { cookies: ['csrftoken=fresh-token; Path=/'] },
+            ),
+          );
+        }
+        const next = responses[index];
+        index = Math.min(index + 1, responses.length - 1);
+        return Promise.resolve(next);
+      });
+  }
+
+  const successfulLogin = () =>
+    jsonResponse(
+      { authenticated: true, user: true, status: 'ok' },
+      {
+        cookies: [
+          'sessionid=new-session; Path=/',
+          'ds_user_id=12345; Path=/',
+          'rur="RVA,12345"; Path=/',
+        ],
+      },
+    );
+
+  // Mirrors the real client: POST /login first, then subscribe. The recorded
+  // replay is what makes no event get lost in between.
+  async function runToEnd(): Promise<LoginEvent[]> {
+    service.start();
+    return firstValueFrom(service.stream().pipe(toArray()));
+  }
+
+  function terminal(events: LoginEvent[]): LoginEvent {
+    const last = events[events.length - 1];
+    expect(last.terminal).toBe(true);
+    return last;
+  }
+
+  async function expectReason(reason: LoginReason): Promise<LoginEvent> {
+    const events = await runToEnd();
+    const last = terminal(events);
+    expect(last.state).toBe('failed');
+    expect(last.reason).toBe(reason);
+    return last;
+  }
+
+  describe('happy path', () => {
+    it('should_walk_every_step_and_end_with_the_resolved_username', async () => {
+      stubFetch(successfulLogin());
+      const events = await runToEnd();
+
+      expect(
+        events.filter((e) => e.state === 'done').map((e) => e.step),
+      ).toEqual([
+        'credentials',
+        'device',
+        'encrypt',
+        'authenticate',
+        'harvest',
+        'verify',
+      ]);
+      expect(terminal(events).message).toBe(USERNAME);
+    });
+
+    it('should_stamp_every_event_with_the_attempt_id', async () => {
+      stubFetch(successfulLogin());
+      const events = await runToEnd();
+      expect(new Set(events.map((e) => e.attemptId)).size).toBe(1);
+    });
+
+    it('should_save_the_harvested_cookies', async () => {
+      stubFetch(successfulLogin());
+      await runToEnd();
+
+      expect(instagram.updateCookieValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionid: 'new-session',
+          ds_user_id: '12345',
+          csrftoken: 'fresh-token',
+          // Instagram quotes rur; storing it verbatim is what the API expects.
+          rur: '"RVA,12345"',
+        }),
+      );
+    });
+  });
+
+  describe('transport', () => {
+    it('should_send_the_shared_device_fingerprint_and_no_session_cookie', async () => {
+      stubFetch(successfulLogin());
+      await runToEnd();
+
+      const login = calls.find((c) => c.url.includes('/login/ajax/'));
+      const headers = login?.init.headers as Record<string, string>;
+      expect(headers['User-Agent']).toBe(DESKTOP_UA);
+      expect(headers['X-CSRFToken']).toBe('fresh-token');
+      expect(headers['X-IG-WWW-Claim']).toBeUndefined();
+      expect(headers.Cookie).not.toContain('sessionid');
+    });
+
+    it('should_reuse_stored_device_cookies_and_omit_unknown_ones', async () => {
+      stubFetch(successfulLogin());
+      await runToEnd();
+
+      const shared = calls.find((c) => c.url.includes('shared_data'));
+      const cookie = (shared?.init.headers as Record<string, string>).Cookie;
+      expect(cookie).toContain('mid=stored-mid');
+      expect(cookie).toContain('ig_did=stored-igdid');
+      // datr is empty in the store — it must be absent, not sent as `datr=`.
+      expect(cookie).not.toContain('datr=');
+    });
+
+    it('should_read_multiple_set_cookie_headers_separately', async () => {
+      stubFetch(successfulLogin());
+      await runToEnd();
+      // getSetCookie(), not headers.get('set-cookie') — the latter comma-joins
+      // them into one string and corrupts the harvest.
+      const saved = instagram.updateCookieValues.mock
+        .calls[0][0] as unknown as Record<string, string>;
+      expect(saved.sessionid).toBe('new-session');
+      expect(saved.ds_user_id).toBe('12345');
+    });
+  });
+
+  describe('response branches', () => {
+    it('should_report_unknown_user_before_bad_password', async () => {
+      // Instagram sends both keys for an unknown login; the precise one wins.
+      stubFetch(jsonResponse({ user: false, authenticated: false }));
+      await expectReason('unknown_user');
+    });
+
+    it('should_report_bad_password', async () => {
+      stubFetch(jsonResponse({ user: true, authenticated: false }));
+      await expectReason('bad_password');
+    });
+
+    it('should_report_checkpoint_from_a_checkpoint_url', async () => {
+      stubFetch(jsonResponse({ checkpoint_url: '/challenge/' }));
+      await expectReason('checkpoint');
+    });
+
+    it('should_report_rate_limited_for_http_429', async () => {
+      stubFetch(jsonResponse({}, { status: 429 }));
+      await expectReason('rate_limited');
+    });
+
+    it('should_report_rate_limited_for_the_200_wait_notice', async () => {
+      // The common throttle is a 200 with this message, not a 429 — reading it
+      // as a wrong password sends an admin off changing working credentials.
+      stubFetch(
+        jsonResponse({
+          message: 'Please wait a few minutes before you try again.',
+        }),
+      );
+      await expectReason('rate_limited');
+    });
+
+    it('should_report_unknown_response_for_anything_unrecognised', async () => {
+      stubFetch(jsonResponse({ status: 'something_new' }));
+      const last = await expectReason('unknown_response');
+      expect(last.message).toContain('200');
+    });
+
+    it('should_report_device_failed_when_the_key_is_missing', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({}));
+      await expectReason('device_failed');
+    });
+
+    it('should_report_network_when_the_request_throws', async () => {
+      jest.spyOn(global, 'fetch').mockRejectedValue(new Error('ECONNRESET'));
+      await expectReason('network');
+    });
+  });
+
+  describe('two factor', () => {
+    const twoFactorRequired = () =>
+      jsonResponse({
+        two_factor_required: true,
+        two_factor_info: { two_factor_identifier: 'tf-id-123' },
+      });
+
+    it('should_fail_without_a_seed_and_say_why', async () => {
+      stubFetch(twoFactorRequired());
+      const last = await expectReason('two_factor_unavailable');
+      expect(last.message).toContain('SMS');
+    });
+
+    it('should_carry_the_identifier_captured_in_the_login_step', async () => {
+      secrets.totpSeed = SEED;
+      stubFetch(
+        twoFactorRequired(),
+        jsonResponse(
+          { authenticated: true },
+          {
+            cookies: [
+              'sessionid=new-session; Path=/',
+              'ds_user_id=12345; Path=/',
+            ],
+          },
+        ),
+      );
+      await runToEnd();
+
+      const call = calls.find((c) => c.url.includes('/two_factor/'));
+      const body = call?.init.body as string;
+      expect(body).toContain('identifier=tf-id-123');
+      expect(body).toContain('verificationCode=');
+    });
+
+    it('should_report_two_factor_failed_when_the_code_is_rejected', async () => {
+      secrets.totpSeed = SEED;
+      stubFetch(twoFactorRequired(), jsonResponse({ authenticated: false }));
+      await expectReason('two_factor_failed');
+    });
+
+    it('should_post_a_six_digit_code', async () => {
+      secrets.totpSeed = SEED;
+      stubFetch(
+        twoFactorRequired(),
+        jsonResponse(
+          { authenticated: true },
+          {
+            cookies: [
+              'sessionid=new-session; Path=/',
+              'ds_user_id=12345; Path=/',
+            ],
+          },
+        ),
+      );
+      await runToEnd();
+
+      const call = calls.find((c) => c.url.includes('/two_factor/'));
+      const code = new URLSearchParams(call?.init.body as string).get(
+        'verificationCode',
+      );
+      expect(code).toMatch(/^\d{6}$/);
+    });
+
+    it('should_surface_a_wrong_seed_as_a_rejected_code', async () => {
+      // otplib derives a code from any input, so a malformed seed cannot be
+      // caught locally — it shows up as Instagram refusing the code, and the
+      // message has to point at the seed and the clock.
+      secrets.totpSeed = 'WRONGSEEDWRONGSEED';
+      stubFetch(twoFactorRequired(), jsonResponse({ authenticated: false }));
+      const last = await expectReason('two_factor_failed');
+      expect(last.message).toContain('время на сервере');
+    });
+  });
+
+  describe('credentials and harvest', () => {
+    it('should_fail_without_credentials_and_touch_no_network', async () => {
+      secrets.password = null;
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      await expectReason('no_credentials');
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should_distinguish_unreadable_credentials_from_absent_ones', async () => {
+      credentials.getSecrets.mockImplementationOnce(() => {
+        throw new CredentialsUnreadableError();
+      });
+      await expectReason('credentials_unreadable');
+    });
+
+    it('should_fail_the_harvest_when_a_required_cookie_is_missing', async () => {
+      // No ds_user_id: checkConnection would call the session unconfigured.
+      stubFetch(
+        jsonResponse(
+          { authenticated: true },
+          { cookies: ['sessionid=new-session; Path=/'] },
+        ),
+      );
+      const last = await expectReason('harvest_failed');
+      expect(last.message).toContain('ds_user_id');
+    });
+
+    it('should_harvest_a_csrftoken_the_login_response_never_resent', async () => {
+      // csrftoken arrives in the device step and is not re-sent by a login that
+      // did not change it — harvesting from the login response alone would fail
+      // a perfectly good login.
+      stubFetch(successfulLogin());
+      await runToEnd();
+
+      const saved = instagram.updateCookieValues.mock
+        .calls[0][0] as unknown as Record<string, string>;
+      expect(saved.csrftoken).toBe('fresh-token');
+    });
+
+    it('should_fail_when_the_session_does_not_verify', async () => {
+      stubFetch(successfulLogin());
+      instagram.checkConnection.mockResolvedValue({ status: 'expired' });
+      // A green checklist must never end on a dead session.
+      await expectReason('verify_failed');
+    });
+  });
+
+  describe('single flight', () => {
+    it('should_refuse_a_second_attempt_while_one_runs', async () => {
+      stubFetch(successfulLogin());
+      service.start();
+      const events = firstValueFrom(service.stream().pipe(toArray()));
+
+      expect(service.isRunning()).toBe(true);
+      expect(() => service.start()).toThrow();
+
+      await events;
+      expect(service.isRunning()).toBe(false);
+    });
+
+    it('should_replay_recorded_events_to_a_late_subscriber', async () => {
+      stubFetch(successfulLogin());
+      await runToEnd();
+
+      // Subscribing after the attempt finished replays and completes rather
+      // than hanging the connection open.
+      const replayed = await firstValueFrom(service.stream().pipe(toArray()));
+      expect(replayed.length).toBeGreaterThan(0);
+      expect(replayed[replayed.length - 1].terminal).toBe(true);
+    });
+  });
+
+  it('should_never_put_a_secret_in_an_event', async () => {
+    secrets.totpSeed = SEED;
+    stubFetch(
+      jsonResponse({
+        two_factor_required: true,
+        two_factor_info: { two_factor_identifier: 'tf-id' },
+      }),
+      jsonResponse({ authenticated: false }),
+    );
+    const events = await runToEnd();
+
+    const serialised = JSON.stringify(events);
+    expect(serialised).not.toContain(PASSWORD);
+    expect(serialised).not.toContain(SEED);
+  });
+});

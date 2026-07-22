@@ -5,7 +5,10 @@ export type {
   InstagramCookieField,
   InstagramCredentialsStatus,
   UpdateInstagramCredentials,
+  LoginStep,
+  LoginEvent,
 } from './model/types'
+export { LOGIN_STEPS, LOGIN_STEP_LABEL } from './model/types'
 export {
   instagramKeys,
   useInstagramStatus,

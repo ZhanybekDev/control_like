@@ -39,3 +39,35 @@ export interface UpdateInstagramCredentials {
   password?: string
   totpSeed?: string
 }
+
+// Mirrors the backend's LOGIN_STEPS: the checklist the panel renders.
+export const LOGIN_STEPS = [
+  'credentials',
+  'device',
+  'encrypt',
+  'authenticate',
+  'two_factor',
+  'harvest',
+  'verify',
+] as const
+
+export type LoginStep = (typeof LOGIN_STEPS)[number]
+
+export const LOGIN_STEP_LABEL: Record<LoginStep, string> = {
+  credentials: 'Читаю сохранённые данные',
+  device: 'Получаю ключ шифрования',
+  encrypt: 'Шифрую пароль',
+  authenticate: 'Вхожу в аккаунт',
+  two_factor: 'Подтверждаю код 2FA',
+  harvest: 'Сохраняю cookie сессии',
+  verify: 'Проверяю сессию',
+}
+
+export interface LoginEvent {
+  attemptId: string
+  step: LoginStep
+  state: 'running' | 'done' | 'failed'
+  message?: string
+  reason?: string
+  terminal?: boolean
+}

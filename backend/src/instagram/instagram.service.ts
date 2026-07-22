@@ -12,13 +12,16 @@ import {
   type InstagramCookieValues,
 } from './instagram.cookies';
 import { SettingsService } from '../settings/settings.service';
+import {
+  ACCEPT_LANGUAGE,
+  ASBD_ID,
+  DESKTOP_UA,
+  WEB_API_BASE,
+  WEB_APP_ID,
+} from './device.constants';
 
-const WEB_API_BASE = 'https://www.instagram.com';
 const MOBILE_API_BASE = 'https://i.instagram.com';
-const WEB_APP_ID = '936619743392459';
 const MOBILE_APP_ID = '567067343352427';
-const DESKTOP_UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const DEFAULT_MOBILE_UA =
   'Instagram 297.0.0.0.51 Android (33/13; 420dpi; 1080x2400; Google; Pixel 6; oriole; google; ru_RU; 461519910)';
 const WWW_CLAIM_TTL = 5 * 60 * 1000;
@@ -742,9 +745,9 @@ export class InstagramService {
     return {
       'User-Agent': DESKTOP_UA,
       Accept: '*/*',
-      'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+      'Accept-Language': ACCEPT_LANGUAGE,
       'X-IG-App-ID': WEB_APP_ID,
-      'X-ASBD-ID': '359341',
+      'X-ASBD-ID': ASBD_ID,
       'X-CSRFToken': cookies.csrftoken,
       'X-IG-WWW-Claim': this.wwwClaim ?? '0',
       'X-Requested-With': 'XMLHttpRequest',
@@ -772,9 +775,9 @@ export class InstagramService {
       'User-Agent':
         this.settings.get('instagram.mobile_user_agent') || DEFAULT_MOBILE_UA,
       Accept: '*/*',
-      'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
+      'Accept-Language': ACCEPT_LANGUAGE,
       'X-IG-App-ID': MOBILE_APP_ID,
-      'X-ASBD-ID': '359341',
+      'X-ASBD-ID': ASBD_ID,
       'X-IG-Device-ID': cookies.ig_did || cookies.mid,
       'X-IG-Android-ID': cookies.mid,
       'X-IG-Capabilities': '3brTvw==',

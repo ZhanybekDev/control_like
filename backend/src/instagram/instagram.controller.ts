@@ -1,11 +1,18 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
+  Header,
+  HttpCode,
+  HttpStatus,
   Patch,
+  Post,
   ServiceUnavailableException,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
+import { map, type Observable } from 'rxjs';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import {
@@ -20,6 +27,8 @@ import {
   CredentialsKeyInvalidError,
   CredentialsKeyMissingError,
 } from './credential-cipher';
+import { InstagramLoginService } from './instagram-login.service';
+import type { LoginEvent } from './instagram-login.types';
 import { UpdateInstagramCookiesDto } from './dto/update-cookies.dto';
 import { UpdateInstagramCredentialsDto } from './dto/update-credentials.dto';
 import type { InstagramCookieValues } from './instagram.cookies';
@@ -34,6 +43,7 @@ export class InstagramController {
   constructor(
     private readonly instagram: InstagramService,
     private readonly credentials: InstagramCredentialsService,
+    private readonly login: InstagramLoginService,
   ) {}
 
   // Live probe of the stored Instagram session.
@@ -77,6 +87,29 @@ export class InstagramController {
       throw toHttpError(error);
     }
     return this.credentials.getStatus();
+  }
+
+  // Starts a login and answers immediately; progress travels on the SSE stream
+  // below. Admin-only: a login runs against the single shared account and the
+  // stream carries the Instagram username.
+  @Roles('admin')
+  @Post('login')
+  @HttpCode(HttpStatus.ACCEPTED)
+  startLogin(): { attemptId: string } {
+    if (this.login.isRunning()) {
+      throw new ConflictException('Вход в Instagram уже выполняется');
+    }
+    return { attemptId: this.login.start() };
+  }
+
+  // X-Accel-Buffering disables proxy buffering for this response even where the
+  // nginx config has not been reloaded — without it the checklist arrives in one
+  // lump when the attempt ends instead of step by step.
+  @Roles('admin')
+  @Sse('login/events')
+  @Header('X-Accel-Buffering', 'no')
+  loginEvents(): Observable<{ data: LoginEvent }> {
+    return this.login.stream().pipe(map((event) => ({ data: event })));
   }
 }
 
