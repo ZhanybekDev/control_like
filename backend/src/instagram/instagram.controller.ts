@@ -3,6 +3,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  Logger,
   Header,
   HttpCode,
   HttpStatus,
@@ -40,16 +41,37 @@ import type { InstagramCookieValues } from './instagram.cookies';
 @UseGuards(RolesGuard)
 @Controller('instagram')
 export class InstagramController {
+  private readonly logger = new Logger(InstagramController.name);
+
   constructor(
     private readonly instagram: InstagramService,
     private readonly credentials: InstagramCredentialsService,
     private readonly login: InstagramLoginService,
   ) {}
 
-  // Live probe of the stored Instagram session.
+  /**
+   * Live probe of the stored Instagram session, open to any authenticated user
+   * because the dashboard indicator needs it.
+   *
+   * An expired session kicks off an automatic re-login **without waiting for
+   * it**: awaiting would hold an ordinary poll for up to the attempt deadline
+   * (60s), which is also nginx's default read timeout, so the browser would get
+   * a 504 instead of a status — and every open dashboard would stall behind one
+   * slow login. The healed session shows up on the following poll.
+   */
   @Get('status')
-  status(): Promise<InstagramConnectionStatus> {
-    return this.instagram.checkConnection();
+  async status(): Promise<InstagramConnectionStatus> {
+    const status = await this.instagram.checkConnection();
+    if (status.status === 'expired') {
+      // Nothing is swallowed: the guard never throws, and a rejection would
+      // still be logged rather than reaching the process as unhandled.
+      void this.login.attemptAutomatic().catch((error: unknown) => {
+        this.logger.error(
+          `Automatic Instagram login failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    }
+    return status;
   }
 
   // Current session values, used to prefill the update form.
@@ -99,6 +121,9 @@ export class InstagramController {
     if (this.login.isRunning()) {
       throw new ConflictException('Вход в Instagram уже выполняется');
     }
+    // An admin who has just fixed the password or cleared a checkpoint must not
+    // be told to wait out a cooldown they did not cause.
+    this.login.resetGuards();
     return { attemptId: this.login.start() };
   }
 

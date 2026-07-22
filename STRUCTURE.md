@@ -79,7 +79,7 @@ control_like/
 │   │   │   ├── settings.service.ts             # get/getMany/set/setMany + onModuleInit-кэш
 │   │   │   ├── settings.service.spec.ts
 │   │   │   └── settings.module.ts
-│   │   ├── instagram/         # клиент приватного IG API (cookie-auth, куки в settings)
+│   │   ├── instagram/        # +credential-cipher (AES-256-GCM, ленивый ключ), instagram-credentials.service, instagram-password (enc_password через libsodium crypto_box_seal), instagram-login.service (7 шагов + SSE + гвард автовхода), device.constants (общий отпечаток устройства)         # клиент приватного IG API (cookie-auth, куки в settings)
 │   │   │   ├── dto/update-cookies.dto.ts # обновление кук (sessionid/csrftoken обязательны)
 │   │   │   ├── instagram.cookies.ts     # канон полей кук (сервис/миграция/DTO)
 │   │   │   ├── instagram.util.ts        # extractShortcode + shortcodeToMediaId

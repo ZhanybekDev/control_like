@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Observable, Subject, concat, of } from 'rxjs';
 import { authenticator } from 'otplib';
+import { SettingsService } from '../settings/settings.service';
 import { InstagramService } from './instagram.service';
 import { InstagramCredentialsService } from './instagram-credentials.service';
 import { CredentialsUnreadableError } from './credential-cipher';
@@ -17,6 +18,17 @@ import {
   type LoginEvent,
   type LoginStep,
 } from './instagram-login.types';
+
+/** At most one automatic attempt per this window, however often status is polled. */
+const LOGIN_COOLDOWN_MS = 10 * 60 * 1000;
+/** After this many consecutive failures only a manual login runs again. */
+const MAX_CONSECUTIVE_FAILURES = 3;
+
+const GUARD_KEYS = {
+  lastAttemptAt: 'instagram.login.last_attempt_at',
+  failures: 'instagram.login.failures',
+  blocked: 'instagram.login.blocked_reason',
+} as const;
 
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Whole-attempt deadline: a hung login must never pin the single slot. */
@@ -48,9 +60,23 @@ export class InstagramLoginService {
   private running = false;
   private counter = 0;
 
+  // In-memory is the authority during the process's life: the slot claim and
+  // the cooldown stamp have to be synchronous, and SettingsService.set is not.
+  // The stored copy exists so a restart does not resume hammering a checkpointed
+  // account — the exact thing the ceiling is for.
+  private lastAttemptAt = 0;
+  private consecutiveFailures = 0;
+  private checkpointBlocked = false;
+  private guardLoaded = false;
+  // Guard writes are fire-and-forget but must land in the order they were made:
+  // the stamp from start() and the block from fail() touch the same keys, and
+  // unordered writes would let the earlier one erase a checkpoint block.
+  private guardWrite: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly instagram: InstagramService,
     private readonly credentials: InstagramCredentialsService,
+    private readonly settings: SettingsService,
   ) {}
 
   isRunning(): boolean {
@@ -62,11 +88,41 @@ export class InstagramLoginService {
    * synchronous — `running` flips before the first `await` — so two concurrent
    * callers cannot both pass the check.
    */
+  /**
+   * Runs a login only if the guards allow it, and never throws — it is called
+   * from the status route, which must keep its own contract.
+   *
+   * A manual login ignores all three guards; this is the only caller they
+   * apply to.
+   */
+  attemptAutomatic(): Promise<void> {
+    this.loadGuard();
+
+    if (this.running) return this.attempt?.promise ?? Promise.resolve();
+
+    const status = this.credentials.getStatus();
+    if (!status.username || !status.hasPassword) return Promise.resolve();
+    if (this.checkpointBlocked) return Promise.resolve();
+    if (this.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      return Promise.resolve();
+    }
+    if (Date.now() - this.lastAttemptAt < LOGIN_COOLDOWN_MS) {
+      return Promise.resolve();
+    }
+
+    this.start();
+    return this.attempt?.promise ?? Promise.resolve();
+  }
+
   start(): string {
     if (this.running) {
       throw new InstagramLoginError('unknown_response', 'вход уже выполняется');
     }
     this.running = true;
+    // Stamped before the first await, so simultaneous status polls cannot both
+    // pass the cooldown check.
+    this.lastAttemptAt = Date.now();
+    void this.persistGuard();
 
     this.counter += 1;
     const id = `login-${this.counter}`;
@@ -124,6 +180,9 @@ export class InstagramLoginService {
       this.fail(attempt, failed.step, failed.error);
     } finally {
       clearTimeout(deadline);
+      // The attempt is not over until its guard state is durable: otherwise a
+      // restart moments after a checkpoint would come back unblocked.
+      await this.guardWrite;
       // Released before the stream closes, so a client that waits for the
       // terminal event never sees a slot that is still notionally held.
       this.running = false;
@@ -147,6 +206,47 @@ export class InstagramLoginService {
     };
   }
 
+  /** A manual login clears every automatic guard: the admin has just acted. */
+  resetGuards(): void {
+    this.consecutiveFailures = 0;
+    this.checkpointBlocked = false;
+    void this.persistGuard();
+  }
+
+  private loadGuard(): void {
+    if (this.guardLoaded) return;
+    this.guardLoaded = true;
+    this.lastAttemptAt = Number(
+      this.settings.get(GUARD_KEYS.lastAttemptAt) ?? 0,
+    );
+    this.consecutiveFailures = Number(
+      this.settings.get(GUARD_KEYS.failures) ?? 0,
+    );
+    this.checkpointBlocked =
+      this.settings.get(GUARD_KEYS.blocked) === 'checkpoint';
+  }
+
+  private persistGuard(): Promise<void> {
+    const snapshot = {
+      [GUARD_KEYS.lastAttemptAt]: String(this.lastAttemptAt),
+      [GUARD_KEYS.failures]: String(this.consecutiveFailures),
+      [GUARD_KEYS.blocked]: this.checkpointBlocked ? 'checkpoint' : '',
+    };
+    this.guardWrite = this.guardWrite.then(async () => {
+      try {
+        await this.settings.setMany(snapshot);
+      } catch (error) {
+        // The in-memory guard still holds for this process; losing the stored
+        // copy only costs the ceiling across a restart, so it must never fail
+        // a login.
+        this.logger.error(
+          `Could not persist the login guard: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    });
+    return this.guardWrite;
+  }
+
   private fail(
     attempt: Attempt,
     step: LoginStep,
@@ -156,6 +256,11 @@ export class InstagramLoginService {
     this.logger.error(
       `Login attempt ${attempt.id} failed at ${step}: ${error.reason}`,
     );
+    this.consecutiveFailures += 1;
+    // Retrying a checkpoint is what escalates it to a ban, so this one stops
+    // the automatic path outright until an admin intervenes.
+    if (error.reason === 'checkpoint') this.checkpointBlocked = true;
+    void this.persistGuard();
     this.emit(attempt, {
       step,
       state: 'failed',
@@ -271,6 +376,9 @@ export class InstagramLoginService {
       message: status.username,
       terminal: true,
     });
+    this.consecutiveFailures = 0;
+    this.checkpointBlocked = false;
+    void this.persistGuard();
     this.logger.log(`Login attempt ${attempt.id} succeeded`);
   }
 

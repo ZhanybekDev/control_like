@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import sodium from 'libsodium-wrappers';
 import { firstValueFrom, toArray } from 'rxjs';
+import { SettingsService } from '../settings/settings.service';
 import { InstagramService } from './instagram.service';
 import { InstagramCredentialsService } from './instagram-credentials.service';
 import { CredentialsUnreadableError } from './credential-cipher';
@@ -44,7 +45,23 @@ describe('InstagramLoginService', () => {
     password: PASSWORD as string | null,
     totpSeed: null as string | null,
   };
-  const credentials = { getSecrets: jest.fn(() => ({ ...secrets })) };
+  const guardStore = new Map<string, string>();
+  const settings = {
+    get: jest.fn((key: string) => guardStore.get(key) ?? null),
+    setMany: jest.fn((values: Record<string, string>) => {
+      for (const [key, value] of Object.entries(values))
+        guardStore.set(key, value);
+      return Promise.resolve();
+    }),
+  };
+  const credentials = {
+    getSecrets: jest.fn(() => ({ ...secrets })),
+    getStatus: jest.fn(() => ({
+      username: secrets.username ?? '',
+      hasPassword: secrets.password !== null,
+      hasTotp: secrets.totpSeed !== null,
+    })),
+  };
   const instagram = {
     getCookieValues: jest.fn(() => ({
       sessionid: 'old-dead-session',
@@ -72,6 +89,7 @@ describe('InstagramLoginService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    guardStore.clear();
     calls = [];
     secrets.username = USERNAME;
     secrets.password = PASSWORD;
@@ -86,6 +104,7 @@ describe('InstagramLoginService', () => {
         InstagramLoginService,
         { provide: InstagramService, useValue: instagram },
         { provide: InstagramCredentialsService, useValue: credentials },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
     service = module.get(InstagramLoginService);
@@ -442,5 +461,105 @@ describe('InstagramLoginService', () => {
     const serialised = JSON.stringify(events);
     expect(serialised).not.toContain(PASSWORD);
     expect(serialised).not.toContain(SEED);
+  });
+
+  describe('automatic attempts', () => {
+    async function settle(): Promise<void> {
+      await service.attemptAutomatic();
+      // The stream completes a tick after the run resolves.
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    it('should_log_in_when_nothing_blocks_it', async () => {
+      stubFetch(successfulLogin());
+      await settle();
+      expect(instagram.updateCookieValues).toHaveBeenCalled();
+    });
+
+    it('should_do_nothing_without_credentials', async () => {
+      secrets.password = null;
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      await settle();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should_allow_only_one_attempt_inside_the_cooldown', async () => {
+      stubFetch(successfulLogin());
+      await settle();
+      const afterFirst = instagram.updateCookieValues.mock.calls.length;
+
+      await settle();
+      expect(instagram.updateCookieValues.mock.calls.length).toBe(afterFirst);
+    });
+
+    it('should_run_once_when_two_polls_arrive_in_the_same_tick', async () => {
+      stubFetch(successfulLogin());
+      // The stamp and the slot claim are both synchronous, so the second caller
+      // joins the in-flight attempt rather than starting a second login.
+      const both = Promise.all([
+        service.attemptAutomatic(),
+        service.attemptAutomatic(),
+      ]);
+      await both;
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(instagram.updateCookieValues).toHaveBeenCalledTimes(1);
+    });
+
+    it('should_stop_after_three_consecutive_failures', async () => {
+      stubFetch(jsonResponse({ user: true, authenticated: false }));
+      for (let i = 0; i < 3; i += 1) {
+        guardStore.set('instagram.login.last_attempt_at', '0');
+
+        await settle();
+      }
+      const attempts = calls.length;
+
+      guardStore.set('instagram.login.last_attempt_at', '0');
+      await settle();
+      expect(calls.length).toBe(attempts);
+    });
+
+    it('should_stop_immediately_on_a_checkpoint', async () => {
+      stubFetch(jsonResponse({ checkpoint_url: '/challenge/' }));
+      await settle();
+      const attempts = calls.length;
+
+      // Retrying a checkpoint is what escalates it to a ban.
+      guardStore.set('instagram.login.last_attempt_at', '0');
+      await settle();
+      expect(calls.length).toBe(attempts);
+      expect(guardStore.get('instagram.login.blocked_reason')).toBe(
+        'checkpoint',
+      );
+    });
+
+    it('should_reload_the_block_from_settings_on_a_fresh_instance', async () => {
+      guardStore.set('instagram.login.blocked_reason', 'checkpoint');
+      const fetchSpy = jest.spyOn(global, 'fetch');
+      // A restarted container must not resume hammering a checkpointed account.
+      await settle();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('should_let_a_manual_login_ignore_and_clear_the_guards', async () => {
+      guardStore.set('instagram.login.blocked_reason', 'checkpoint');
+      guardStore.set('instagram.login.failures', '5');
+      stubFetch(successfulLogin());
+
+      service.resetGuards();
+      await runToEnd();
+
+      expect(instagram.updateCookieValues).toHaveBeenCalled();
+      expect(guardStore.get('instagram.login.blocked_reason')).toBe('');
+      expect(guardStore.get('instagram.login.failures')).toBe('0');
+    });
+
+    it('should_clear_the_failure_count_after_a_success', async () => {
+      guardStore.set('instagram.login.failures', '2');
+      stubFetch(successfulLogin());
+      await runToEnd();
+      expect(guardStore.get('instagram.login.failures')).toBe('0');
+    });
   });
 });
