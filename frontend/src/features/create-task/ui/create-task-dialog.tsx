@@ -14,7 +14,7 @@ import {
 } from '@/shared/ui'
 import { useCurrentUser } from '@/entities/session'
 import { useAssignableUsers } from '@/entities/user'
-import { useCreateTask } from '@/entities/task'
+import { fromDateInputValue, useCreateTask } from '@/entities/task'
 
 const selectClass =
   'h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 dark:bg-input/30'
@@ -74,7 +74,7 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
         ...(mode === 'received' ? { assignedById: person } : {}),
         title: title.trim(),
         ...(description.trim() ? { description: description.trim() } : {}),
-        ...(deadline ? { deadline: new Date(deadline).toISOString() } : {}),
+        ...(deadline ? { deadline: fromDateInputValue(deadline) } : {}),
       },
       {
         onSuccess: () => {

@@ -109,4 +109,23 @@ describe('TasksPage', () => {
 
     expect(await screen.findByText('Всё сломалось')).toBeInTheDocument()
   })
+
+  it('should_keep_the_chosen_status_filter_across_a_tab_switch', async () => {
+    // Radix unmounts the inactive tab, so a filter owned by the tab body would
+    // silently reset every time the user looks at the other box.
+    stubFetch(
+      [task({ id: 1, title: 'Входящее в работе', status: 'В работе' })],
+      [task({ id: 2, title: 'Выданное новое', status: 'Новое' })],
+    )
+    renderWithProviders(<TasksPage />)
+    await screen.findByText('Входящее в работе')
+
+    await userEvent.click(screen.getByRole('button', { name: 'В работе' }))
+    await userEvent.click(screen.getByRole('tab', { name: /Выданные мной/ }))
+
+    expect(
+      await screen.findByText('Нет заданий со статусом «В работе».'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Выданное новое')).not.toBeInTheDocument()
+  })
 })

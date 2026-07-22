@@ -46,4 +46,10 @@ describe('UpdateTaskDto', () => {
   it('should_reject_an_empty_title', async () => {
     expect(await errorsFor({ title: '' })).toEqual(['title']);
   });
+
+  it('should_reject_a_whitespace_only_title', async () => {
+    // Without the trim, @IsNotEmpty() accepts '   ' and the task ends up
+    // nameless in every list.
+    expect(await errorsFor({ title: '   ' })).toEqual(['title']);
+  });
 });

@@ -13,22 +13,30 @@ import {
   Textarea,
 } from '@/shared/ui'
 import {
+  fromDateInputValue,
+  toDateInputValue,
   useUpdateTask,
   type Task,
   type UpdateTaskPayload,
 } from '@/entities/task'
 
-// The date input wants YYYY-MM-DD; the API speaks ISO timestamps.
-function toDateInput(deadline: string | null): string {
-  return deadline ? new Date(deadline).toISOString().slice(0, 10) : ''
-}
+type Field = 'title' | 'description' | 'deadline'
 
 export function EditTaskDialog({ task }: { task: Task }) {
   const update = useUpdateTask(task.id)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
-  const [deadline, setDeadline] = useState(toDateInput(task.deadline))
+  const [deadline, setDeadline] = useState(toDateInputValue(task.deadline))
+  // Which fields the user actually touched. Diffing against the live task
+  // instead would resend an untouched field as an edit whenever the other side
+  // changes it while this dialog is open.
+  const [touched, setTouched] = useState<Set<Field>>(new Set())
+
+  function edit(field: Field, apply: () => void) {
+    apply()
+    setTouched((current) => new Set(current).add(field))
+  }
 
   // Re-seeded every time the dialog opens, not only when it closes: the page
   // refetches in the background, and a form still holding the values from mount
@@ -36,7 +44,8 @@ export function EditTaskDialog({ task }: { task: Task }) {
   function seedFromTask() {
     setTitle(task.title)
     setDescription(task.description)
-    setDeadline(toDateInput(task.deadline))
+    setDeadline(toDateInputValue(task.deadline))
+    setTouched(new Set())
     update.reset()
   }
 
@@ -46,16 +55,18 @@ export function EditTaskDialog({ task }: { task: Task }) {
     event.preventDefault()
     if (!canSubmit) return
 
-    // Only changed fields travel, so an untouched deadline is never rewritten
-    // and an unchanged payload never reaches the API as an empty PATCH. An
-    // emptied date field means «clear it», which the API spells as null —
-    // building a Date from '' would throw instead.
-    const deadlineChanged = deadline !== toDateInput(task.deadline)
+    // Only fields the user touched travel. An emptied date field means «clear
+    // it», which the API spells as null — building a Date from '' would throw.
     const payload: UpdateTaskPayload = {
-      ...(title.trim() !== task.title ? { title: title.trim() } : {}),
-      ...(description !== task.description ? { description } : {}),
-      ...(deadlineChanged
-        ? { deadline: deadline ? new Date(deadline).toISOString() : null }
+      ...(touched.has('title') && title.trim() !== task.title
+        ? { title: title.trim() }
+        : {}),
+      ...(touched.has('description') && description !== task.description
+        ? { description }
+        : {}),
+      ...(touched.has('deadline') &&
+      deadline !== toDateInputValue(task.deadline)
+        ? { deadline: deadline ? fromDateInputValue(deadline) : null }
         : {}),
     }
     if (Object.keys(payload).length === 0) {
@@ -93,7 +104,9 @@ export function EditTaskDialog({ task }: { task: Task }) {
               id="edit-task-title"
               value={title}
               maxLength={200}
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(event) =>
+                edit('title', () => setTitle(event.target.value))
+              }
             />
           </div>
 
@@ -104,7 +117,9 @@ export function EditTaskDialog({ task }: { task: Task }) {
               value={description}
               maxLength={5000}
               rows={3}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={(event) =>
+                edit('description', () => setDescription(event.target.value))
+              }
             />
           </div>
 
@@ -114,7 +129,9 @@ export function EditTaskDialog({ task }: { task: Task }) {
               id="edit-task-deadline"
               type="date"
               value={deadline}
-              onChange={(event) => setDeadline(event.target.value)}
+              onChange={(event) =>
+                edit('deadline', () => setDeadline(event.target.value))
+              }
             />
           </div>
 

@@ -135,4 +135,22 @@ describe('EditTaskDialog', () => {
 
     expect(await screen.findByText('Задание уже принято')).toBeInTheDocument()
   })
+
+  it('should_not_resend_an_untouched_field_when_the_task_changes_while_open', async () => {
+    const patched = stubFetch()
+    const { rerender } = renderWithProviders(<EditTaskDialog task={task()} />)
+    await open()
+
+    // The user is typing a description when the other owner renames the task
+    // and the page refetches underneath them.
+    const description = screen.getByLabelText('Описание')
+    await userEvent.clear(description)
+    await userEvent.type(description, 'Уточнил')
+    rerender(<EditTaskDialog task={task({ title: 'Отчёт за июль' })} />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    // Only the field they actually touched travels; the rename survives.
+    await waitFor(() => expect(patched[0]).toEqual({ description: 'Уточнил' }))
+  })
 })

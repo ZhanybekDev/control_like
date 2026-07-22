@@ -102,4 +102,22 @@ describe('TaskComments', () => {
     await userEvent.click(await screen.findByLabelText('Удалить комментарий'))
     await waitFor(() => expect(deleted[0]).toContain('/tasks/7/comments/1'))
   })
+
+  it('should_surface_a_failed_deletion_instead_of_silently_leaving_it', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'DELETE')
+          return json({ message: 'Удалить можно только свой комментарий' }, 403)
+        return json([comment({ id: 1, author: ANNA })])
+      }),
+    )
+    renderWithProviders(<TaskComments taskId={7} viewerId={ANNA.id} />)
+
+    await userEvent.click(await screen.findByLabelText('Удалить комментарий'))
+
+    expect(
+      await screen.findByText('Удалить можно только свой комментарий'),
+    ).toBeInTheDocument()
+  })
 })
