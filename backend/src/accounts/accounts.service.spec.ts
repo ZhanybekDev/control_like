@@ -187,6 +187,21 @@ describe('AccountsService', () => {
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.save).not.toHaveBeenCalled();
     });
+
+    it('should_throw_conflict_when_the_pin_is_already_used', async () => {
+      repository.findOne
+        .mockResolvedValueOnce(null) // username free
+        .mockResolvedValueOnce(buildAccount({ id: 9, pin: '12345678901234' })); // pin taken
+
+      await expect(
+        service.create({
+          username: 'jane',
+          phone: '+996509311322',
+          pin: '12345678901234',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('linkTelegramChatByUsername', () => {
@@ -236,6 +251,16 @@ describe('AccountsService', () => {
   });
 
   describe('update', () => {
+    it('should_throw_conflict_when_changing_pin_to_one_in_use', async () => {
+      repository.findOne
+        .mockResolvedValueOnce(buildAccount({ id: 1, pin: '11111111111111' })) // findOne(id)
+        .mockResolvedValueOnce(buildAccount({ id: 2, pin: '12345678901234' })); // pin taken
+
+      await expect(
+        service.update(1, { pin: '12345678901234' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
     it('should_apply_changed_fields', async () => {
       const account = buildAccount({ fullName: null, isActive: true });
       repository.findOne.mockResolvedValueOnce(account); // findOne(id)

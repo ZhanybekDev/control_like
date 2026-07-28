@@ -4,6 +4,7 @@ import {
   GoneException,
   HttpException,
   HttpStatus,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +15,10 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
+import {
+  TELEGRAM_SENDER,
+  type TelegramSender,
+} from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
 import {
@@ -49,6 +54,26 @@ const BLOCKING_STATUSES = ['pending', 'approved'] as const;
 // Statuses visible to the moderator (everything except the unverified stage).
 const MODERATION_STATUSES = ['pending', 'approved', 'rejected'] as const;
 
+// Public app URL and the shared starting password new logins get (see
+// UsersService.DEFAULT_PASSWORD) — included in the approval DM so the applicant
+// can log in and is prompted to change it.
+const APP_LOGIN_URL = 'https://ssi-dev.com';
+const DEFAULT_LOGIN_PASSWORD = '123456';
+
+// DM sent to the applicant when an admin approves their request: the login link,
+// their PIN and the temporary password.
+function buildApprovedMessage(pin: string | null): string {
+  return [
+    '✅ Ваша заявка одобрена! Аккаунт добавлен.',
+    '',
+    `Вход: ${APP_LOGIN_URL}`,
+    ...(pin ? [`ПИН: ${pin}`] : []),
+    `Пароль: ${DEFAULT_LOGIN_PASSWORD}`,
+    '',
+    'При первом входе система попросит задать новый пароль.',
+  ].join('\n');
+}
+
 function generateCode(): string {
   let code = '';
   for (let i = 0; i < CODE_LENGTH; i += 1) {
@@ -65,6 +90,8 @@ export class SubmissionsService {
     private readonly instagram: InstagramService,
     private readonly accounts: AccountsService,
     private readonly config: ConfigService,
+    @Inject(TELEGRAM_SENDER)
+    private readonly telegram: TelegramSender,
   ) {}
 
   // Step 1: issue a code the applicant must place in their Instagram bio, and
@@ -282,6 +309,18 @@ export class SubmissionsService {
 
     submission.status = 'approved';
     await this.repo.save(submission);
+
+    // Notify the applicant on Telegram with their PIN + temporary password. Best
+    // effort: a send failure (or no bot token) never blocks the approval.
+    if (submission.telegramChatId && this.telegram.isConfigured()) {
+      await this.telegram.sendReminders([
+        {
+          chatId: submission.telegramChatId,
+          text: buildApprovedMessage(submission.pin),
+        },
+      ]);
+    }
+
     return account;
   }
 

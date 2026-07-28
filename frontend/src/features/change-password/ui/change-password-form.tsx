@@ -8,13 +8,21 @@ const MIN_LENGTH = 6
 // Shared body for both the forced first-login dialog and the voluntary
 // «Сменить пароль» dialog: a new password + confirmation, validated and
 // submitted. `onSuccess` lets a dismissible wrapper close itself.
-export function ChangePasswordForm({ onSuccess }: { onSuccess?: () => void }) {
+// `requireCurrent` is false for the forced first-login change (only new +
+// confirm), true for a voluntary change (also asks the current password).
+export function ChangePasswordForm({
+  onSuccess,
+  requireCurrent = true,
+}: {
+  onSuccess?: () => void
+  requireCurrent?: boolean
+}) {
   const change = useChangePassword()
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
 
-  const currentOk = current.length > 0
+  const currentOk = !requireCurrent || current.length > 0
   const lengthOk = password.length >= MIN_LENGTH
   const matches = password === confirm
   const canSubmit = currentOk && lengthOk && matches
@@ -23,7 +31,10 @@ export function ChangePasswordForm({ onSuccess }: { onSuccess?: () => void }) {
     event.preventDefault()
     if (!canSubmit) return
     change.mutate(
-      { currentPassword: current, newPassword: password },
+      {
+        currentPassword: requireCurrent ? current : undefined,
+        newPassword: password,
+      },
       {
         onSuccess: () => {
           setCurrent('')
@@ -37,17 +48,19 @@ export function ChangePasswordForm({ onSuccess }: { onSuccess?: () => void }) {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-      <div className="space-y-1.5">
-        <Label htmlFor="current-password">Текущий пароль</Label>
-        <PasswordInput
-          id="current-password"
-          value={current}
-          onChange={(event) => setCurrent(event.target.value)}
-          placeholder="Ваш пароль сейчас"
-          autoComplete="current-password"
-          autoFocus
-        />
-      </div>
+      {requireCurrent ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="current-password">Текущий пароль</Label>
+          <PasswordInput
+            id="current-password"
+            value={current}
+            onChange={(event) => setCurrent(event.target.value)}
+            placeholder="Ваш пароль сейчас"
+            autoComplete="current-password"
+            autoFocus
+          />
+        </div>
+      ) : null}
 
       <div className="space-y-1.5">
         <Label htmlFor="new-password">Новый пароль</Label>
@@ -57,6 +70,7 @@ export function ChangePasswordForm({ onSuccess }: { onSuccess?: () => void }) {
           onChange={(event) => setPassword(event.target.value)}
           placeholder="Минимум 6 символов"
           autoComplete="new-password"
+          autoFocus={!requireCurrent}
           aria-invalid={password.length > 0 && !lengthOk}
         />
         {password.length > 0 && !lengthOk ? (

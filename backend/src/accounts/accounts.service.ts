@@ -129,6 +129,9 @@ export class AccountsService {
   async create(dto: CreateAccountDto): Promise<Account> {
     const username = this.normalizeUsername(dto.username);
     await this.assertUsernameIsFree(username);
+    if (dto.pin) {
+      await this.assertPinIsFree(dto.pin);
+    }
 
     const account = this.accountsRepository.create({
       username,
@@ -182,9 +185,9 @@ export class AccountsService {
     });
   }
 
-  // Resolves the login username for an employee who logs in by PIN. Fail-closed:
-  // `pin` is not unique, so 0 or ≥2 matches → null (a PIN must never resolve to
-  // an arbitrary account). Exactly one match → its `loginUsernameFor`.
+  // Resolves the login username for an employee who logs in by PIN. `pin` is
+  // unique (UQ_account_pin), so there is at most one match: 0 → null, exactly one
+  // → its `loginUsernameFor`. The ≥2 guard stays as fail-closed defence in depth.
   async findLoginUsernameByPin(pin: string): Promise<string | null> {
     const matches = await this.accountsRepository.find({ where: { pin } });
     if (matches.length !== 1) {
@@ -225,6 +228,9 @@ export class AccountsService {
       account.position = dto.position;
     }
     if (dto.pin !== undefined) {
+      if (dto.pin && dto.pin !== account.pin) {
+        await this.assertPinIsFree(dto.pin, account.id);
+      }
       account.pin = dto.pin;
     }
     if (dto.birthDate !== undefined) {
@@ -278,6 +284,9 @@ export class AccountsService {
       account.position = dto.position;
     }
     if (dto.pin !== undefined) {
+      if (dto.pin && dto.pin !== account.pin) {
+        await this.assertPinIsFree(dto.pin, account.id);
+      }
       account.pin = dto.pin;
     }
     if (dto.birthDate !== undefined) {
@@ -326,6 +335,21 @@ export class AccountsService {
     const existing = await this.findByUsername(username);
     if (existing) {
       throw new ConflictException(`Account "${username}" already exists`);
+    }
+  }
+
+  // A PIN identifies at most one account (enforced by UQ_account_pin). This gives
+  // a friendly error before the DB constraint would; `excludeId` lets an account
+  // keep its own PIN on update.
+  private async assertPinIsFree(
+    pin: string,
+    excludeId?: number,
+  ): Promise<void> {
+    const existing = await this.accountsRepository.findOne({ where: { pin } });
+    if (existing && existing.id !== excludeId) {
+      throw new ConflictException(
+        `ПИН «${pin}» уже используется другим аккаунтом`,
+      );
     }
   }
 }

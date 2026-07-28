@@ -33,7 +33,7 @@ export function ChangePasswordDialog() {
             Вы вошли с временным паролем. Задайте новый, чтобы продолжить.
           </DialogDescription>
         </DialogHeader>
-        <ChangePasswordForm />
+        <ChangePasswordForm requireCurrent={false} />
       </DialogContent>
     </Dialog>
   )

@@ -12,6 +12,7 @@ import { SubmissionsService } from './submissions.service';
 import { AccountSubmission } from './entities/account-submission.entity';
 import { AccountsService } from '../accounts/accounts.service';
 import { InstagramService } from '../instagram/instagram.service';
+import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 
 const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
@@ -53,10 +54,15 @@ describe('SubmissionsService', () => {
     linkTelegramChatByUsername: jest.fn(),
   };
   const config = { get: jest.fn().mockReturnValue('test_bot') };
+  const telegram = {
+    isConfigured: jest.fn().mockReturnValue(true),
+    sendReminders: jest.fn().mockResolvedValue({ sent: 1, failed: 0 }),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     config.get.mockReturnValue('test_bot');
+    telegram.isConfigured.mockReturnValue(true);
     qb.addSelect.mockReturnThis();
     qb.where.mockReturnThis();
     qb.andWhere.mockReturnThis();
@@ -67,6 +73,7 @@ describe('SubmissionsService', () => {
         { provide: InstagramService, useValue: instagram },
         { provide: AccountsService, useValue: accounts },
         { provide: ConfigService, useValue: config },
+        { provide: TELEGRAM_SENDER, useValue: telegram },
       ],
     }).compile();
     service = module.get(SubmissionsService);
@@ -399,6 +406,34 @@ describe('SubmissionsService', () => {
         '42',
         'ivan_tg',
       );
+      // The applicant is notified on Telegram with their PIN + temp password.
+      const calls = telegram.sendReminders.mock.calls as [
+        { chatId: string; text: string }[],
+      ][];
+      const recipient = calls[0][0][0];
+      expect(recipient.chatId).toBe('42');
+      expect(recipient.text).toContain('12345678901234'); // their PIN
+      expect(recipient.text).toContain('123456'); // temp password
+      expect(recipient.text).toContain('https://ssi-dev.com'); // login link
+    });
+
+    it('should_not_notify_when_no_chat_id_was_captured', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 7,
+        instagramUsername: 'jane',
+        fullName: 'Jane',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '12345678901235',
+        telegramChatId: null,
+        status: 'pending',
+      });
+      accounts.create.mockResolvedValue({ id: 44, username: 'jane' });
+
+      await service.approve(7);
+
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 
     it('should_refuse_to_approve_an_unverified_submission', async () => {

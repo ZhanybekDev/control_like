@@ -20,7 +20,7 @@ export function useChangePassword() {
   return useMutation<
     void,
     Error,
-    { currentPassword: string; newPassword: string }
+    { currentPassword?: string; newPassword: string }
   >({
     mutationFn: ({ currentPassword, newPassword }) =>
       sessionApi.changePassword(currentPassword, newPassword),

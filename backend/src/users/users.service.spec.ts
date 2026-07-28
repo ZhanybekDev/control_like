@@ -235,17 +235,19 @@ describe('UsersService', () => {
   });
 
   describe('changeOwnPassword', () => {
-    const stubUserWithPassword = async (plain: string) => {
+    const stubUser = async (plain: string, mustChangePassword = false) => {
       const passwordHash = await bcrypt.hash(plain, 10);
       repo.createQueryBuilder.mockReturnValue({
         addSelect: jest.fn().mockReturnThis(),
         where: jest.fn().mockReturnThis(),
-        getOne: jest.fn().mockResolvedValue({ id: 7, passwordHash }),
+        getOne: jest
+          .fn()
+          .mockResolvedValue({ id: 7, passwordHash, mustChangePassword }),
       });
     };
 
-    it('should_hash_the_new_password_and_clear_the_flag_when_current_is_correct', async () => {
-      await stubUserWithPassword('oldsecret');
+    it('should_verify_the_current_password_and_clear_the_flag_for_a_voluntary_change', async () => {
+      await stubUser('oldsecret');
       let args: [number, Partial<User>] | undefined;
       repo.update.mockImplementation((id: number, patch: Partial<User>) => {
         args = [id, patch];
@@ -261,13 +263,31 @@ describe('UsersService', () => {
       ).resolves.toBe(true);
     });
 
-    it('should_reject_a_wrong_current_password', async () => {
-      await stubUserWithPassword('oldsecret');
+    it('should_reject_a_wrong_current_password_on_a_voluntary_change', async () => {
+      await stubUser('oldsecret');
 
       await expect(
         service.changeOwnPassword(7, 'WRONG', 'newsecret'),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('should_skip_the_current_password_for_a_forced_first_login_change', async () => {
+      await stubUser('temp123', true);
+      let args: [number, Partial<User>] | undefined;
+      repo.update.mockImplementation((id: number, patch: Partial<User>) => {
+        args = [id, patch];
+        return Promise.resolve({});
+      });
+
+      // No current password supplied — allowed because mustChangePassword is set.
+      await service.changeOwnPassword(7, undefined, 'newsecret');
+
+      expect(args?.[0]).toBe(7);
+      expect(args?.[1].mustChangePassword).toBe(false);
+      await expect(
+        bcrypt.compare('newsecret', args?.[1].passwordHash ?? ''),
+      ).resolves.toBe(true);
     });
   });
 

@@ -192,11 +192,13 @@ export class UsersService {
   }
 
   // Sets a new password for the given user and clears the must-change flag.
-  // Requires the current password and verifies it first, so a left-open session
-  // can't be used to silently take over the account.
+  // A voluntary change requires the current password and verifies it, so a
+  // left-open session can't silently take over the account. A forced first-login
+  // change (mustChangePassword) skips that check — the user just authenticated
+  // with the temporary password, so they only pick the new one.
   async changeOwnPassword(
     userId: number,
-    currentPassword: string,
+    currentPassword: string | undefined,
     newPassword: string,
   ): Promise<void> {
     const user = await this.users
@@ -208,9 +210,14 @@ export class UsersService {
       throw new NotFoundException(`Пользователь #${userId} не найден`);
     }
 
-    const matches = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!matches) {
-      throw new BadRequestException('Текущий пароль указан неверно');
+    if (!user.mustChangePassword) {
+      if (!currentPassword) {
+        throw new BadRequestException('Укажите текущий пароль');
+      }
+      const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+      if (!matches) {
+        throw new BadRequestException('Текущий пароль указан неверно');
+      }
     }
 
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);

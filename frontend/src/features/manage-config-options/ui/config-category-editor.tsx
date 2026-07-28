@@ -9,6 +9,24 @@ import {
   type ConfigCategory,
 } from '@/entities/config-option'
 
+// Values may be a plain name or "Название — адрес". Splitting on the em dash
+// lets the list show the name prominently and the address as a muted second
+// line, instead of one hard-to-scan run of text.
+function OptionValue({ value }: { value: string }) {
+  const sep = value.indexOf(' — ')
+  if (sep === -1) {
+    return <span className="text-sm font-medium">{value}</span>
+  }
+  return (
+    <span className="min-w-0 flex-1 space-y-0.5">
+      <span className="block text-sm font-medium">{value.slice(0, sep)}</span>
+      <span className="block text-xs leading-snug text-muted-foreground">
+        {value.slice(sep + 3)}
+      </span>
+    </span>
+  )
+}
+
 // Manages the editable option list for one category: list existing values, edit
 // a value in place, delete one, and add a new one. Deleting/editing is a picklist
 // change only — accounts that already stored a value keep it.
@@ -70,7 +88,7 @@ export function ConfigCategoryEditor({
             Не удалось загрузить список.
           </p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border/60">
             {options.map((option) =>
               editingId === option.id ? (
                 <li key={option.id} className="flex items-center gap-2">
@@ -97,26 +115,31 @@ export function ConfigCategoryEditor({
                   </Button>
                 </li>
               ) : (
-                <li key={option.id} className="flex items-center gap-2">
-                  <span className="flex-1 text-sm">{option.value}</span>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => startEdit(option.id, option.value)}
-                    aria-label={`Изменить «${option.value}»`}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => onDelete(option.id, option.value)}
-                    disabled={remove.isPending}
-                    aria-label={`Удалить «${option.value}»`}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+                <li
+                  key={option.id}
+                  className="flex items-start justify-between gap-2 rounded-lg px-2 py-2 hover:bg-muted/40"
+                >
+                  <OptionValue value={option.value} />
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => startEdit(option.id, option.value)}
+                      aria-label={`Изменить «${option.value}»`}
+                    >
+                      <Pencil className="size-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => onDelete(option.id, option.value)}
+                      disabled={remove.isPending}
+                      aria-label={`Удалить «${option.value}»`}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 </li>
               ),
             )}
