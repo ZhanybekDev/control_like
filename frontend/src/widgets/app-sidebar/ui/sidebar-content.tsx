@@ -20,9 +20,27 @@ import { useMyAccount } from '@/entities/account'
 // regular users (the route's actions are admin-gated on the server anyway).
 const NAV_ITEMS = [
   { to: '/', label: 'Главная', icon: Home, end: true },
-  { to: '/accounts', label: 'Пользователи', icon: Users, end: false },
-  { to: '/monitoring', label: 'Мониторинг', icon: Activity, end: false },
-  { to: '/scraper', label: 'Виральные видео', icon: Flame, end: false },
+  {
+    to: '/accounts',
+    label: 'Пользователи',
+    icon: Users,
+    end: false,
+    adminOnly: true,
+  },
+  {
+    to: '/monitoring',
+    label: 'Мониторинг',
+    icon: Activity,
+    end: false,
+    adminOnly: true,
+  },
+  {
+    to: '/scraper',
+    label: 'Виральные видео',
+    icon: Flame,
+    end: false,
+    adminOnly: true,
+  },
   { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
   {
     to: '/configuration',

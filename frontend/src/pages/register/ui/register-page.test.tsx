@@ -37,7 +37,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText('ФИО'), 'Иванов Иван')
+  // Wait for the form (the page renders null until the no-session check resolves).
+  await user.type(await screen.findByLabelText('ФИО'), 'Иванов Иван')
   // The field auto-prepends "+996", so the user types only the national part.
   await user.type(screen.getByLabelText(/WhatsApp/i), '509311322')
   await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
@@ -59,6 +60,8 @@ describe('RegisterPage', () => {
     const fetchMock = vi.fn<
       (url: string, options?: RequestInit) => Promise<Response>
     >(async (url) => {
+      // No session → the register page renders (doesn't redirect a logged-in user).
+      if (String(url).endsWith('/auth/me')) return jsonResponse(null, 401)
       if (/\/submissions\/status\//.test(String(url))) {
         return jsonResponse({ status: 'pending' }, 200)
       }
@@ -99,11 +102,14 @@ describe('RegisterPage', () => {
   })
 
   it('keeps the submit button disabled until the form is valid', async () => {
-    vi.stubGlobal('fetch', vi.fn())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 401 })),
+    )
     renderWithProviders(<RegisterPage />)
     const user = userEvent.setup()
 
-    await user.type(screen.getByLabelText('ФИО'), 'Иванов Иван')
+    await user.type(await screen.findByLabelText('ФИО'), 'Иванов Иван')
     await user.type(screen.getByLabelText(/WhatsApp/i), '123')
     await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
     await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
@@ -117,5 +123,10 @@ describe('RegisterPage', () => {
       screen.getByRole('button', { name: /отправить заявку/i }),
     ).toBeDisabled()
     expect(screen.getByText(/\+996 XXX XXX XXX/i)).toBeInTheDocument()
+    // Cross-link back to the login page for users who already have an account.
+    expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute(
+      'href',
+      '/login',
+    )
   })
 })

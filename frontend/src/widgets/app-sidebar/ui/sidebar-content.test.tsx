@@ -3,15 +3,14 @@ import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { SidebarContent } from './sidebar-content'
 
-// Links shown to every authenticated user (admin-only links are covered
-// separately below).
-const NAV_LABELS = [
-  'Главная',
+// Links shown to every authenticated user.
+const NAV_LABELS = ['Главная', 'Задания', 'О программе']
+// Links only admins see.
+const ADMIN_LABELS = [
   'Пользователи',
   'Мониторинг',
   'Виральные видео',
-  'Задания',
-  'О программе',
+  'Конфигурация',
 ]
 
 function stubSession(role: 'admin' | 'user') {
@@ -46,18 +45,24 @@ describe('SidebarContent', () => {
   it('should_hide_admin_only_links_from_regular_users', () => {
     renderWithProviders(<SidebarContent />)
 
-    expect(
-      screen.queryByRole('link', { name: 'Конфигурация' }),
-    ).not.toBeInTheDocument()
+    for (const label of ADMIN_LABELS) {
+      expect(
+        screen.queryByRole('link', { name: label }),
+      ).not.toBeInTheDocument()
+    }
   })
 
   it('should_show_admin_only_links_to_admins', async () => {
     stubSession('admin')
     renderWithProviders(<SidebarContent />)
 
+    // Wait for the session, then every admin link is present.
     expect(
       await screen.findByRole('link', { name: 'Конфигурация' }),
     ).toBeInTheDocument()
+    for (const label of ADMIN_LABELS) {
+      expect(screen.getByRole('link', { name: label })).toBeInTheDocument()
+    }
   })
 
   it('should_mark_only_the_current_route_as_active', () => {
@@ -68,8 +73,8 @@ describe('SidebarContent', () => {
       'aria-current',
       'page',
     )
-    expect(
-      screen.getByRole('link', { name: 'Пользователи' }),
-    ).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Задания' })).not.toHaveAttribute(
+      'aria-current',
+    )
   })
 })

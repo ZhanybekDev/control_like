@@ -46,6 +46,17 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+// Admin-only pages (users, monitoring, scraper, configuration): a regular user
+// who reaches one directly by URL is sent back to their home page.
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { data: user, isPending } = useCurrentUser()
+
+  if (isPending) return <FullScreenLoader />
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role !== 'admin') return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
 function AppLayout() {
   // The drawer closes itself on link taps (onNavigate), backdrop click, the
   // close button, and Escape — so no route-change effect is needed here.
@@ -87,16 +98,51 @@ export function RouterProvider() {
             </RequireAuth>
           }
         >
-          {/* The home page is the user's own profile ("Обо мне"); admins also
-              manage users here. */}
+          {/* The home page is the user's own profile ("Обо мне"). */}
           <Route path="/" element={<AboutMePage />} />
-          <Route path="/accounts" element={<AccountsPage />} />
-          <Route path="/monitoring" element={<MonitoringPage />} />
-          <Route path="/monitoring/:id" element={<MonitoringPostPage />} />
-          <Route path="/scraper" element={<ScraperPage />} />
+          {/* Admin-only sections. */}
+          <Route
+            path="/accounts"
+            element={
+              <RequireAdmin>
+                <AccountsPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/monitoring"
+            element={
+              <RequireAdmin>
+                <MonitoringPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/monitoring/:id"
+            element={
+              <RequireAdmin>
+                <MonitoringPostPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/scraper"
+            element={
+              <RequireAdmin>
+                <ScraperPage />
+              </RequireAdmin>
+            }
+          />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/tasks/:id" element={<TaskPage />} />
-          <Route path="/configuration" element={<ConfigurationPage />} />
+          <Route
+            path="/configuration"
+            element={
+              <RequireAdmin>
+                <ConfigurationPage />
+              </RequireAdmin>
+            }
+          />
           <Route path="/about" element={<AboutPage />} />
         </Route>
       </Routes>
