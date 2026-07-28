@@ -10,10 +10,12 @@ export interface AppUser {
 }
 
 // A person a task can be given to or received from. Deliberately narrower than
-// AppUser: the board never learns anyone's role.
+// AppUser: the board never learns anyone's role. `fullName` is the display name
+// (null when the person has no account/name on file — fall back to `username`).
 export interface AssignableUser {
   id: number
   username: string
+  fullName: string | null
 }
 
 export interface CreateUserPayload {

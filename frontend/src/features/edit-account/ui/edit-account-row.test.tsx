@@ -3,6 +3,32 @@ import userEvent from '@testing-library/user-event'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import type { Account } from '@/entities/account'
+
+// The option dropdown has its own test; stub it to a plain select so these save
+// tests don't see its extra /config-options fetch in their call counts.
+vi.mock('@/entities/config-option', () => ({
+  ConfigOptionSelect: ({
+    id,
+    value,
+    ariaLabel,
+    onChange,
+  }: {
+    id?: string
+    value: string
+    ariaLabel?: string
+    onChange: (value: string) => void
+  }) => (
+    <select
+      id={id}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value={value}>{value}</option>
+    </select>
+  ),
+}))
+
 import { EditAccountRow } from './edit-account-row'
 
 const account: Account = {

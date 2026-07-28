@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,8 +7,18 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import { Account } from '../accounts/entities/account.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User, UserRole } from './entities/user.entity';
+
+// A person a task can be handed to or recorded as coming from: their login id
+// plus a display name — the account's full name, falling back to the login when
+// no account or name is on file. Read-only projection; nothing else leaks.
+export interface AssignablePerson {
+  id: number;
+  username: string;
+  fullName: string | null;
+}
 
 // Matches the cost factor used to seed the admin in the CreateUser migration.
 const BCRYPT_ROUNDS = 10;
@@ -30,6 +41,8 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(Account)
+    private readonly accounts: Repository<Account>,
   ) {}
 
   // passwordHash is `select: false`, so it must be requested explicitly.
@@ -57,14 +70,45 @@ export class UsersService {
     return this.users.find({ order: { createdAt: 'ASC' } });
   }
 
-  // Everyone a task can be handed to or recorded as coming from. Deliberately
-  // narrow: the task board needs a name to render and an id to post, and
-  // nothing else about the account may reach other users.
-  findAssignable(): Promise<Pick<User, 'id' | 'username'>[]> {
-    return this.users.find({
-      select: { id: true, username: true },
-      order: { username: 'ASC' },
-    });
+  // Everyone a task can be handed to or recorded as coming from, each with a
+  // display name. The task board renders `fullName` (falling back to the login),
+  // so nothing beyond id/username/fullName about a person reaches other users.
+  // Ordered by the shown name so the dropdown reads naturally.
+  async findAssignable(): Promise<AssignablePerson[]> {
+    const [users, accounts] = await Promise.all([
+      this.users.find({
+        select: { id: true, username: true },
+      }),
+      // Full name lives on the account, keyed to a login by
+      // `telegramUsername ?? username` (mirrors AccountsService.loginUsernameFor).
+      this.accounts.find({
+        select: { username: true, telegramUsername: true, fullName: true },
+      }),
+    ]);
+
+    const fullNameByLogin = new Map<string, string>();
+    for (const account of accounts) {
+      if (!account.fullName) continue;
+      const login = (account.telegramUsername ?? account.username)
+        .trim()
+        .toLowerCase();
+      if (!fullNameByLogin.has(login)) {
+        fullNameByLogin.set(login, account.fullName);
+      }
+    }
+
+    return users
+      .map((user) => ({
+        id: user.id,
+        username: user.username,
+        fullName: fullNameByLogin.get(user.username) ?? null,
+      }))
+      .sort((a, b) =>
+        (a.fullName ?? a.username).localeCompare(
+          b.fullName ?? b.username,
+          'ru',
+        ),
+      );
   }
 
   async create(dto: CreateUserDto): Promise<User> {
@@ -99,12 +143,12 @@ export class UsersService {
     return this.users.save(user);
   }
 
-  // Ensures a login exists for a person's Telegram username. Idempotent: a new
-  // login gets the shared default password and must change it on first login;
-  // if one already exists, nothing happens. Empty input is a no-op (a person
-  // without a Telegram account simply has no login).
-  async ensureForTelegramUsername(telegramUsername: string): Promise<void> {
-    const username = telegramUsername.trim().toLowerCase();
+  // Ensures a login exists under the given login username (a person's Telegram
+  // handle, or the Instagram handle backing their PIN). Idempotent: a new login
+  // gets the shared default password and must change it on first login; if one
+  // already exists, nothing happens. Empty input is a no-op.
+  async ensureLoginUser(loginUsername: string): Promise<void> {
+    const username = loginUsername.trim().toLowerCase();
     if (!username) return;
 
     const existing = await this.users.findOne({ where: { username } });
@@ -148,7 +192,27 @@ export class UsersService {
   }
 
   // Sets a new password for the given user and clears the must-change flag.
-  async changeOwnPassword(userId: number, newPassword: string): Promise<void> {
+  // Requires the current password and verifies it first, so a left-open session
+  // can't be used to silently take over the account.
+  async changeOwnPassword(
+    userId: number,
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const user = await this.users
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.id = :id', { id: userId })
+      .getOne();
+    if (!user) {
+      throw new NotFoundException(`Пользователь #${userId} не найден`);
+    }
+
+    const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!matches) {
+      throw new BadRequestException('Текущий пароль указан неверно');
+    }
+
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     await this.users.update(userId, {
       passwordHash,

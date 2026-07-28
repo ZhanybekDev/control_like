@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Check, ImageUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PrefixedInput, UserAvatar } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
@@ -310,13 +311,13 @@ export function EditAccountRow({
 
       <div className="space-y-1.5">
         <Label htmlFor={`pssiName-${account.id}`}>Название ПССИ</Label>
-        <Input
+        <ConfigOptionSelect
           id={`pssiName-${account.id}`}
+          category="subdivision"
           value={pssiName}
-          onChange={(e) => setPssiName(e.target.value)}
-          placeholder="Центральный аппарат"
-          aria-label="Название ПССИ"
-          aria-invalid={!pssiValid}
+          onChange={setPssiName}
+          ariaLabel="Название ПССИ"
+          invalid={!pssiValid}
         />
         {!pssiValid ? (
           <p className="text-sm text-destructive">Укажите название ПССИ.</p>
@@ -325,12 +326,12 @@ export function EditAccountRow({
 
       <div className="space-y-1.5">
         <Label htmlFor={`position-${account.id}`}>Должность</Label>
-        <Input
+        <ConfigOptionSelect
           id={`position-${account.id}`}
+          category="position"
           value={position}
-          onChange={(e) => setPosition(e.target.value)}
-          placeholder="SMM-специалист"
-          aria-label="Должность"
+          onChange={setPosition}
+          ariaLabel="Должность"
         />
       </div>
 

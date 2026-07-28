@@ -54,14 +54,14 @@ control_like/
 ├── backend/                    # NestJS 11 + TypeORM 1.0 + pg
 │   ├── src/
 │   │   ├── auth/              # JWT-аутентификация (httpOnly cookie), без регистрации
-│   │   │   ├── dto/login.dto.ts          # username + password
+│   │   │   ├── dto/login.dto.ts          # username (несёт 14-значный ПИН) + password
 │   │   │   ├── decorators/               # @Public(), @CurrentUser()
 │   │   │   ├── guards/jwt-auth.guard.ts  # глобальный APP_GUARD (всё защищено)
 │   │   │   ├── strategies/jwt.strategy.ts # токен из cookie access_token
 │   │   │   ├── auth.controller.ts        # POST /api/auth/login|logout, GET /api/auth/me
-│   │   │   ├── auth.service.ts           # bcrypt.compare + JWT sign
+│   │   │   ├── auth.service.ts           # ТОЛЬКО ПИН: 14-значный ПИН → логин (fail-closed), не-ПИН → 401; bcrypt.compare + JWT sign
 │   │   │   ├── auth.service.spec.ts
-│   │   │   └── auth.module.ts            # JwtModule + PassportModule
+│   │   │   └── auth.module.ts            # JwtModule + PassportModule + AccountsModule (для резолва ПИН)
 │   │   ├── users/             # User entity + UsersService (lookup для auth + CRUD) + UsersController (/users/me любому; /users list/create/delete — @Roles('admin'))
 │   │   │   ├── entities/user.entity.ts   # username unique, passwordHash (select:false)
 │   │   │   ├── users.service.ts

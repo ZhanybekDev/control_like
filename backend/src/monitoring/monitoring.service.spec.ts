@@ -123,6 +123,29 @@ describe('MonitoringService', () => {
     expect(repo.save.mock.calls[0][0].commentCount).toBe(42);
   });
 
+  it('should_capture_the_publish_time_when_adding_a_post_by_url', async () => {
+    instagram.getPostLikers.mockResolvedValue({
+      shortcode: 'ABC',
+      mediaId: '1',
+      userCount: 0,
+      likers: [],
+    });
+    instagram.getMediaMetadata.mockResolvedValue({
+      caption: null,
+      thumbnailUrl: null,
+      commentCount: 0,
+      takenAt: 1_700_000_000,
+    });
+    repo.findOne.mockResolvedValue(null);
+    accounts.findAll.mockResolvedValue([]);
+
+    await service.create(POST_URL);
+
+    expect(repo.save.mock.calls[0][0].takenAt).toEqual(
+      new Date(1_700_000_000 * 1000),
+    );
+  });
+
   it('should_mark_absent_accounts_unknown_when_partial', async () => {
     // 200 total likes but only 1 fetched → absence can't confirm "not liked".
     instagram.getPostLikers.mockResolvedValue({
@@ -613,6 +636,55 @@ describe('MonitoringService', () => {
       expect(saved[1].postUrl).toBe('https://www.instagram.com/reel/REEL1/');
     });
 
+    it('should_store_the_instagram_publish_time_on_import', async () => {
+      settings.get.mockReturnValue('ssi.gp.kg');
+      instagram.listRecentMedia.mockResolvedValue([
+        {
+          shortcode: 'NEW1',
+          mediaId: '10',
+          caption: null,
+          thumbnailUrl: null,
+          mediaType: 'post',
+          takenAt: 1_700_000_000,
+        },
+      ]);
+      repo.findOne.mockResolvedValueOnce(null);
+
+      await service.sync();
+
+      const saved = repo.save.mock.calls[0][0] as Partial<MonitoredPost>;
+      expect(saved.takenAt).toEqual(new Date(1_700_000_000 * 1000));
+    });
+
+    it('should_backfill_publish_time_for_an_existing_post_that_lacks_it', async () => {
+      settings.get.mockReturnValue('ssi.gp.kg');
+      instagram.listRecentMedia.mockResolvedValue([
+        {
+          shortcode: 'OLD',
+          mediaId: '12',
+          caption: null,
+          thumbnailUrl: null,
+          mediaType: 'post',
+          takenAt: 1_700_000_500,
+        },
+      ]);
+      repo.findOne.mockResolvedValueOnce({
+        id: 9,
+        shortcode: 'OLD',
+        takenAt: null,
+      });
+
+      const result = await service.sync();
+
+      expect(result).toEqual({ imported: 0, skipped: 1, seen: 1 });
+      const saved = repo.save.mock.calls.map(
+        (c) => c[0] as Partial<MonitoredPost>,
+      );
+      expect(saved).toHaveLength(1);
+      expect(saved[0].id).toBe(9);
+      expect(saved[0].takenAt).toEqual(new Date(1_700_000_500 * 1000));
+    });
+
     it('should_throw_when_no_source_account_configured', async () => {
       settings.get.mockReturnValue('');
 
@@ -620,6 +692,22 @@ describe('MonitoringService', () => {
         ServiceUnavailableException,
       );
       expect(instagram.listRecentMedia).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findAll', () => {
+    it('should_order_by_newest_publish_time_first_then_recently_added', async () => {
+      repo.find.mockResolvedValue([]);
+      accounts.findAll.mockResolvedValue([]);
+
+      await service.findAll();
+
+      expect(repo.find).toHaveBeenCalledWith({
+        order: {
+          takenAt: { direction: 'DESC', nulls: 'LAST' },
+          createdAt: 'DESC',
+        },
+      });
     });
   });
 });

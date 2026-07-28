@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { LogIn, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label } from '@/shared/ui'
+import { Button, Input, Label, PasswordInput } from '@/shared/ui'
 import { useLogin } from '@/entities/session'
 
 export function LoginForm() {
@@ -19,17 +19,18 @@ export function LoginForm() {
   // failure (network/server) and must be shown verbatim, not masked.
   const errorMessage = login.isError
     ? login.error instanceof ApiError && login.error.status === 401
-      ? 'Неверный логин или пароль.'
+      ? 'Неверный ПИН или пароль.'
       : login.error.message
     : null
 
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
       <div className="space-y-1.5">
-        <Label htmlFor="username">Логин</Label>
+        <Label htmlFor="username">ПИН</Label>
         <Input
           id="username"
-          autoComplete="username"
+          autoComplete="off"
+          inputMode="numeric"
           autoFocus
           value={username}
           onChange={(e) => setUsername(e.target.value)}
@@ -38,9 +39,8 @@ export function LoginForm() {
 
       <div className="space-y-1.5">
         <Label htmlFor="password">Пароль</Label>
-        <Input
+        <PasswordInput
           id="password"
-          type="password"
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

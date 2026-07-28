@@ -19,14 +19,41 @@ vi.mock('@/entities/submission', () => ({
   useSubmissionStatus: () => ({ data: statusData }),
 }))
 
+// The option-list dropdown is exercised in its own test; here it is a plain
+// select so the flow test can pick values without a network round-trip.
+vi.mock('@/entities/config-option', () => ({
+  ConfigOptionSelect: ({
+    id,
+    value,
+    onChange,
+  }: {
+    id?: string
+    value: string
+    onChange: (value: string) => void
+  }) => (
+    <select
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">—</option>
+      <option value="Центральный аппарат">Центральный аппарат</option>
+      <option value="IT специалист">IT специалист</option>
+    </select>
+  ),
+}))
+
 import { SubmitAccountForm } from './submit-account-form'
 
 async function fillValidForm() {
   const user = userEvent.setup()
   await user.type(screen.getByLabelText('ФИО'), 'Иван Иванов')
   await user.type(screen.getByLabelText('WhatsApp'), '+996509311322')
-  await user.type(screen.getByLabelText('Название ПССИ'), 'Центральный аппарат')
-  await user.type(screen.getByLabelText('Должность'), 'IT специалист')
+  await user.selectOptions(
+    screen.getByLabelText('Название ПССИ'),
+    'Центральный аппарат',
+  )
+  await user.selectOptions(screen.getByLabelText('Должность'), 'IT специалист')
   await user.type(screen.getByLabelText('ПИН'), '20910200300383')
   fireEvent.change(screen.getByLabelText('Дата рождения'), {
     target: { value: '2003-10-09' },

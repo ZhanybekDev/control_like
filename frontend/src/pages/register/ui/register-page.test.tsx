@@ -2,6 +2,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+
+// The option dropdown is covered in its own test; here it is a plain select so
+// the registration flow can pick values without a network round-trip.
+vi.mock('@/entities/config-option', () => ({
+  ConfigOptionSelect: ({
+    id,
+    value,
+    onChange,
+  }: {
+    id?: string
+    value: string
+    onChange: (value: string) => void
+  }) => (
+    <select
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">—</option>
+      <option value="Маркетинг">Маркетинг</option>
+      <option value="SMM">SMM</option>
+    </select>
+  ),
+}))
+
 import { RegisterPage } from './register-page'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -15,8 +40,8 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('ФИО'), 'Иванов Иван')
   // The field auto-prepends "+996", so the user types only the national part.
   await user.type(screen.getByLabelText(/WhatsApp/i), '509311322')
-  await user.type(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
-  await user.type(screen.getByLabelText('Должность'), 'SMM')
+  await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
+  await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
   await user.type(screen.getByLabelText(/^ПИН$/i), '12345678901234')
   fireEvent.change(screen.getByLabelText('Дата рождения'), {
     target: { value: '1990-06-15' },
@@ -80,8 +105,8 @@ describe('RegisterPage', () => {
 
     await user.type(screen.getByLabelText('ФИО'), 'Иванов Иван')
     await user.type(screen.getByLabelText(/WhatsApp/i), '123')
-    await user.type(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
-    await user.type(screen.getByLabelText('Должность'), 'SMM')
+    await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
+    await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
     await user.type(screen.getByLabelText(/^ПИН$/i), '12345678901234')
     fireEvent.change(screen.getByLabelText('Дата рождения'), {
       target: { value: '1990-06-15' },

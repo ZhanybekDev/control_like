@@ -51,6 +51,8 @@ export interface MediaMetadata {
   caption: string | null;
   thumbnailUrl: string | null;
   commentCount: number;
+  // Instagram publish time (unix seconds); null when the response omits it.
+  takenAt: number | null;
 }
 
 interface ImageCandidate {
@@ -61,6 +63,8 @@ interface ImageCandidate {
 interface MediaInfoItem {
   caption?: { text?: string } | null;
   comment_count?: number;
+  // Publish time in unix seconds (present on both feed and media-info items).
+  taken_at?: number;
   image_versions2?: { candidates?: ImageCandidate[] };
   carousel_media?: { image_versions2?: { candidates?: ImageCandidate[] } }[];
 }
@@ -76,6 +80,8 @@ export interface RecentMediaItem {
   caption: string | null;
   thumbnailUrl: string | null;
   mediaType: InstagramMediaType;
+  // Instagram publish time (unix seconds); null when the feed omits it.
+  takenAt: number | null;
 }
 
 // Raw envelope from the hashtag `tags/<tag>/sections/` endpoint. The section /
@@ -277,6 +283,7 @@ export class InstagramService {
       caption: null,
       thumbnailUrl: null,
       commentCount: 0,
+      takenAt: null,
     };
     try {
       await this.ensureWwwClaim();
@@ -296,6 +303,7 @@ export class InstagramService {
         caption: item.caption?.text ?? null,
         thumbnailUrl: this.pickThumbnail(item),
         commentCount: item.comment_count ?? 0,
+        takenAt: item.taken_at ?? null,
       };
     } catch (error) {
       this.logger.warn(`media info ${mediaId} failed: ${this.describe(error)}`);
@@ -362,6 +370,7 @@ export class InstagramService {
         caption: item.caption?.text ?? null,
         thumbnailUrl: this.pickThumbnail(item),
         mediaType: item.product_type === 'clips' ? 'reel' : 'post',
+        takenAt: item.taken_at ?? null,
       }));
   }
 

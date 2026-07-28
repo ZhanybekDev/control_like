@@ -25,6 +25,9 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   // Chat ids that shared a phone and are now expected to send their Instagram
   // login (registration step 2). In-memory — reset on restart is harmless.
   private awaitingLogin = new Set<number>();
+  // chat id → web-form deep-link token, set after `/start <token>` while we wait
+  // for the applicant to share their phone (which completes the handshake).
+  private pendingHandshake = new Map<number, string>();
 
   constructor(
     private readonly config: ConfigService,
@@ -196,18 +199,19 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         `/start from id=${String(from?.id)} username=@${from?.username ?? '-'}`,
       );
       // Deep-link handshake: `/start <token>` from the web-form registration link.
-      // Takes precedence over the help / share-phone branches.
+      // Takes precedence over the help / share-phone branches. We don't complete
+      // here — we ask the applicant to share their phone, and finish the handshake
+      // when the contact arrives (see the message:contact handler).
       const token = ctx.match?.trim();
       if (token && from) {
-        const result = await this.commands.completeTelegramHandshake(
-          token,
-          from.id,
-          from.username,
-        );
-        this.logger.log(
-          `handshake token=${token} id=${from.id} ok=${result.ok}`,
-        );
-        await ctx.reply(result.message);
+        this.pendingHandshake.set(from.id, token);
+        const keyboard = new Keyboard()
+          .requestContact('📱 Поделиться номером')
+          .resized()
+          .oneTime();
+        await ctx.reply(this.commands.handshakePromptText(), {
+          reply_markup: keyboard,
+        });
         return;
       }
       if (this.isPrivateWhitelisted(ctx)) {
@@ -232,6 +236,23 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         await ctx.reply(
           'Пожалуйста, поделитесь своим собственным номером через кнопку.',
         );
+        return;
+      }
+      // Web-form handshake awaiting a phone → complete it with the shared number.
+      const handshakeToken = this.pendingHandshake.get(from.id);
+      if (handshakeToken) {
+        this.pendingHandshake.delete(from.id);
+        const result = await this.commands.completeTelegramHandshake(
+          handshakeToken,
+          from.id,
+          contact.phone_number,
+        );
+        this.logger.log(
+          `handshake token=${handshakeToken} id=${from.id} ok=${result.ok}`,
+        );
+        await ctx.reply(result.message, {
+          reply_markup: { remove_keyboard: true },
+        });
         return;
       }
       this.awaitingLogin.add(from.id);

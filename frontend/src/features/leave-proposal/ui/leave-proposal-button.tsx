@@ -1,0 +1,115 @@
+import { useState, type FormEvent } from 'react'
+import { Check, Lightbulb, Loader2, TriangleAlert } from 'lucide-react'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Label,
+  Textarea,
+} from '@/shared/ui'
+import { useCreateProposal } from '@/entities/proposal'
+
+// App-wide floating button (bottom-right on every authenticated page) that opens
+// the «Предложение» modal — one description field submitted to the admin queue.
+export function LeaveProposalButton() {
+  const [open, setOpen] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [description, setDescription] = useState('')
+  const create = useCreateProposal()
+
+  function onOpenChange(next: boolean) {
+    setOpen(next)
+    if (!next) {
+      setDescription('')
+      setSent(false)
+      create.reset()
+    }
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    const value = description.trim()
+    if (!value) return
+    create.mutate(value, {
+      onSuccess: () => {
+        setDescription('')
+        setSent(true)
+      },
+    })
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="fixed bottom-5 right-5 z-40 shadow-lg"
+      >
+        <Lightbulb />
+        Оставить предложение
+      </Button>
+
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Предложение</DialogTitle>
+            <DialogDescription>
+              Опишите идею или улучшение — администратор его рассмотрит.
+            </DialogDescription>
+          </DialogHeader>
+
+          {sent ? (
+            <div className="flex flex-col items-center gap-3 py-6 text-center">
+              <div className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <Check className="size-6" />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Спасибо! Предложение отправлено.
+              </p>
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                Закрыть
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={onSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="proposal-description">Описание</Label>
+                <Textarea
+                  id="proposal-description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  rows={5}
+                  placeholder="Ваше предложение…"
+                  autoFocus
+                />
+              </div>
+
+              {create.isError ? (
+                <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  <TriangleAlert className="size-4 shrink-0" />
+                  {create.error.message}
+                </div>
+              ) : null}
+
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={create.isPending || !description.trim()}
+              >
+                {create.isPending ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Lightbulb />
+                )}
+                {create.isPending ? 'Отправляю…' : 'Отправить'}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

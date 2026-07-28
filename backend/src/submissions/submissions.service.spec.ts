@@ -198,7 +198,7 @@ describe('SubmissionsService', () => {
   });
 
   describe('linkTelegram', () => {
-    it('should_capture_identity_and_move_to_pending', async () => {
+    it('should_save_the_shared_phone_and_move_to_pending', async () => {
       const row = {
         id: 3,
         status: 'awaiting_telegram',
@@ -206,35 +206,36 @@ describe('SubmissionsService', () => {
       } as AccountSubmission;
       repo.findOne.mockResolvedValue(row);
 
-      const result = await service.linkTelegram('tok', 42, 'Ivan_TG');
+      const result = await service.linkTelegram('tok', 42, '996509311322');
 
       const saved = repo.save.mock.calls[0][0];
       expect(saved.status).toBe('pending');
       expect(saved.telegramChatId).toBe('42');
-      expect(saved.telegramUsername).toBe('ivan_tg');
+      // The shared phone becomes the contact; a missing "+" is added.
+      expect(saved.whatsapp).toBe('+996509311322');
+      // The Telegram @username is deliberately NOT captured.
+      expect(saved.telegramUsername).toBeNull();
       // Token kept for the frontend poll; status gate blocks replay.
       expect(saved.telegramDeepLinkToken).toBe('tok');
       expect(result).toBe(saved);
     });
 
-    it('should_store_null_username_when_telegram_has_none', async () => {
+    it('should_canonicalise_a_spaced_plus_prefixed_number', async () => {
       repo.findOne.mockResolvedValue({
         id: 3,
         status: 'awaiting_telegram',
         telegramDeepLinkToken: 'tok',
       });
 
-      await service.linkTelegram('tok', 42, undefined);
+      await service.linkTelegram('tok', 42, '+996 509 311 322');
 
-      const saved = repo.save.mock.calls[0][0];
-      expect(saved.telegramChatId).toBe('42');
-      expect(saved.telegramUsername).toBeNull();
+      expect(repo.save.mock.calls[0][0].whatsapp).toBe('+996509311322');
     });
 
     it('should_return_null_for_an_unknown_or_already_linked_token', async () => {
       repo.findOne.mockResolvedValue(null);
 
-      const result = await service.linkTelegram('nope', 42, 'x');
+      const result = await service.linkTelegram('nope', 42, '996509311322');
 
       expect(result).toBeNull();
       expect(repo.save).not.toHaveBeenCalled();

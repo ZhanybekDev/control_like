@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Plus, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   isValidKgPhone,
   normalizeKgPhone,
@@ -124,12 +125,12 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="pssiName">Название ПССИ</Label>
-        <Input
+        <ConfigOptionSelect
           id="pssiName"
+          category="subdivision"
           value={pssiName}
-          onChange={(e) => setPssiName(e.target.value)}
-          placeholder="Центральный аппарат"
-          aria-invalid={!pssiValid}
+          onChange={setPssiName}
+          invalid={!pssiValid}
         />
         {!pssiValid ? (
           <p className="text-sm text-destructive">Укажите название ПССИ.</p>
@@ -137,11 +138,11 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="position">Должность</Label>
-        <Input
+        <ConfigOptionSelect
           id="position"
+          category="position"
           value={position}
-          onChange={(e) => setPosition(e.target.value)}
-          placeholder="SMM-специалист"
+          onChange={setPosition}
         />
       </div>
       <div className="space-y-1.5">

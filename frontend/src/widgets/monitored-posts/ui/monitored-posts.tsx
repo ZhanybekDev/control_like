@@ -64,8 +64,8 @@ export function MonitoredPosts() {
     post: all.filter((p) => p.mediaType === 'post').length,
     reel: all.filter((p) => p.mediaType === 'reel').length,
   }
-  // Reversed so the list runs oldest → newest within the current tab.
-  const visible = all.filter((p) => p.mediaType === tab).reverse()
+  // Server returns newest-first (by Instagram publish date); render as-is.
+  const visible = all.filter((p) => p.mediaType === tab)
 
   return (
     <div className="space-y-4">

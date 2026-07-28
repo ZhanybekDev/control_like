@@ -43,11 +43,12 @@ export class AccountsService {
     return username.trim().toLowerCase();
   }
 
-  // A tracked person with a Telegram username gets an app login (created lazily,
-  // idempotently). No Telegram username → no login.
+  // A tracked person with a Telegram username OR a PIN gets an app login
+  // (created lazily, idempotently). The login is keyed by `loginUsernameFor`
+  // (Telegram handle, else Instagram handle). No Telegram and no PIN → no login.
   private async ensureLogin(account: Account): Promise<void> {
-    if (account.telegramUsername) {
-      await this.users.ensureForTelegramUsername(account.telegramUsername);
+    if (account.telegramUsername || account.pin) {
+      await this.users.ensureLoginUser(this.loginUsernameFor(account));
     }
   }
 
@@ -179,6 +180,17 @@ export class AccountsService {
     return this.accountsRepository.findOne({
       where: { username: handle, telegramUsername: IsNull() },
     });
+  }
+
+  // Resolves the login username for an employee who logs in by PIN. Fail-closed:
+  // `pin` is not unique, so 0 or ≥2 matches → null (a PIN must never resolve to
+  // an arbitrary account). Exactly one match → its `loginUsernameFor`.
+  async findLoginUsernameByPin(pin: string): Promise<string | null> {
+    const matches = await this.accountsRepository.find({ where: { pin } });
+    if (matches.length !== 1) {
+      return null;
+    }
+    return this.loginUsernameFor(matches[0]);
   }
 
   // The caller's own account for the about-me page, enriched with `hasAvatar`

@@ -2,7 +2,83 @@
 
 Живой контекст проекта. Это внешняя память Claude между сессиями. Пополняется **в конце каждой задачи**, не в начале.
 
-**Последнее обновление:** 2026-07-22
+**Последнее обновление:** 2026-07-24
+
+---
+
+## Telegram-подтверждение заявки: сохраняем ТЕЛЕФОН, не @username (2026-07-26)
+
+Раньше в web-form deep-link handshake (`/start <token>`) сервер сохранял `from.username` (Telegram @username) в `submission.telegramUsername`. Проблема: @username в Telegram опционален — у многих его нет. Теперь бот после `/start <token>` просит поделиться номером (кнопка `requestContact`), и на приход контакта завершает handshake, сохраняя **номер телефона** в `submission.whatsapp`, а `telegramUsername = null`.
+
+- **`telegram-bot.service`**: новое состояние `pendingHandshake: Map<chatId, token>`. `/start <token>` кладёт token и шлёт кнопку «Поделиться номером» (НЕ завершает сразу). `message:contact` сперва проверяет pendingHandshake → `completeTelegramHandshake(token, chatId, contact.phone_number)`; иначе — старый bot-native flow (awaitingLogin).
+- **`completeTelegramHandshake(token, chatId, phone)`** + `handshakePromptText()`. **`submissions.linkTelegram(token, chatId, phone)`** → `whatsapp = normalizeTelegramPhone(phone)` (добавляет `+` если нет), `telegramUsername = null`. На approve `account.phone = submission.whatsapp` = телефон из Telegram.
+- **Scope**: изменён ТОЛЬКО web-form confirmation (что и просил юзер — «where users confirm»). Bot-native `completeRegistration` (share phone → Instagram-логин) и легаси-аккаунты с `telegramUsername` НЕ трогались — глобальное удаление @username это отдельный большой рефактор (login-derivation `telegramUsername ?? username`, @mentions, ensureLogin). Форма всё ещё собирает WhatsApp — он перезаписывается Telegram-номером при подтверждении.
+- **Не проверено вживую**: локально Telegram-бот выключен (пустой токен, иначе 409 с продом). Логика покрыта unit-тестами (linkTelegram сохраняет phone+null username); реальный диалог бота нужно проверить на сервере/тест-ботом. Схема НЕ менялась (пишем в существующий `whatsapp`).
+- **Проверено**: backend 365, lint/build чисто.
+
+---
+
+## Предложения (proposals) — app-wide кнопка + admin-ревью в «Конфигурации» (2026-07-26)
+
+Любой авторизованный юзер оставляет предложение через плавающую кнопку «Оставить предложение» (fixed bottom-right, смонтирована в `AppLayout` → на всех авторизованных страницах). Модалка «Предложение» с одним полем «Описание» (textarea). Админ смотрит все на странице «Конфигурация» → плитка «Предложения» (модалка): описание, автор (ФИО), дата отправки, статус.
+
+- **Бэкенд-модуль `proposals`**: таблица `proposal { id, description, status:'in_progress'(default)|'accepted'|'rejected', authorId FK user ON DELETE CASCADE, createdAt }`, миграция `1783900000000`. `POST /proposals` — любой авторизованный (`@CurrentUser` → authorId); `GET`/`PATCH :id` — `@Roles('admin')`. GET обогащает автора ФИО (join account по `telegramUsername ?? username`, как в findAssignable) — модуль импортит `forFeature([Proposal, Account])`.
+- **Фронт entity `proposal`** (types/api/queries/mutations) + `PROPOSAL_STATUS_LABELS` (В работе/Принято/Отклонено). Фича `leave-proposal` (глобальная FAB + модалка с success-экраном). Фича `manage-proposals` (`ProposalsReview`) — список с цветной левой границей по статусу + `<select>` смены статуса; рендерится в модалке плитки на config-странице (плитка показывает счётчик `in_progress`).
+- **`DashboardTile`/`TileMetric` вынесены в `shared/ui`** (из `pages/monitoring`) — переиспользуются config-страницей; monitoring обновил импорт. Config-страница стала плитками→модалка (по просьбе «как modal»).
+- **Проверено:** backend 365, frontend 140, lint/build чисто. Live e2e (login по PIN → POST → admin GET с ФИО автора → PATCH статус) + браузер (FAB, 3 плитки, модалка ревью со статусом «Принято»).
+
+---
+
+## «Подразделение»/«Должность» — управляемые списки + новая страница «Конфигурация» (2026-07-26)
+
+Поля `pssiName` («Название ПССИ» / «Подразделение») и `position` («Должность») были free-text во всех анкетах. Стали `<select>` из редактируемых списков; управление — на новой странице `/configuration` (admin-only).
+
+- **Новый бэкенд-модуль `config-options`**: таблица `config_option { id, category:'subdivision'|'position', value, createdAt }`, unique(category,value). Миграция `1783800000000` + сид (`subdivision:'Центральный аппарат'`, `position:'Сотрудник'`) — иначе публичная регистрация (оба поля required) сломалась бы на пустом списке. `GET /config-options` **публичный** (регистрация читает списки до логина), `POST/PATCH/DELETE` — `@Roles('admin')`.
+- **Picklist-семантика, не FK**: правка/удаление опции меняют только будущий выбор; аккаунты, уже сохранившие значение строкой, не трогаются. `pssiName`/`position` на account по-прежнему просто строки — бэкенд не валидирует их против списка (легаси-значения существуют; select-only обеспечивает фронт).
+- **Фронт entity `config-option`**: api/queries/mutations + reused `ConfigOptionSelect` (грузит список, фильтрует по category, и **показывает текущее значение даже если его больше нет в списке** — легаси не теряется).
+- **4 формы переведены на select**: регистрация (`submit-account`), admin add (`add-account`), admin edit (`edit-account-row`), self-профиль (`profile-card`).
+- **Страница «Конфигурация»** (`/configuration`) — фича `manage-config-options` (`ConfigCategoryEditor`): список + add + inline-edit + delete с confirm. Пункт в сайдбаре теперь **admin-only** (`adminOnly` флаг + `useIsAdmin` фильтр).
+- **Лейбл поля НЕ меняли** (осталось «Название ПССИ», не «Подразделение») — чтобы не расходиться с остальным UI; секция на config-странице названа «Подразделения (Название ПССИ)».
+- **Проверено:** backend 360, frontend 136, lint/build чисто; публичный GET и 401 на admin-POST — вживую; combobox'ы в форме регистрации отрендерились с сид-опциями.
+
+---
+
+## Задания: выпадашка исполнителя показывает ФИО, не логин (2026-07-24)
+
+`GET /users/assignable` отдавал `{id, username}` — в дропдауне «кому выдать» был Instagram-логин. ФИО живёт на `account.fullName`, а не на `user` (логин). Теперь эндпоинт отдаёт `{id, username, fullName}`, фронт рендерит `fullName ?? username`.
+
+- **`UsersService` читает `Account` репозиторий напрямую** (не `AccountsService`!). `AccountsModule` импортит `UsersModule`, поэтому обратная зависимость сервисов = цикл. Решение: `UsersModule` регистрирует `TypeOrmModule.forFeature([User, Account])` (только entity/repo, не модуль — цикла нет), `findAssignable` джойнит логины с аккаунтами по `telegramUsername ?? username` (зеркало `loginUsernameFor`). Это read-only display-джойн — задокументировано в коде.
+- **Fallback:** нет аккаунта/ФИО (напр. голый admin-логин) → `fullName=null` → UI показывает логин. Список сортируется по показываемому имени (`localeCompare 'ru'`).
+- **Область:** только дропдаун создания задания (`create-task-dialog`). Карточки/деталка задания всё ещё показывают логин участников (берут из task-response DTO `{id, username}`) — не трогалось.
+- **Проверено:** backend 352, frontend 128, lint/build чисто.
+
+---
+
+## Мониторинг: посты сортируются newest-first по дате публикации (2026-07-24)
+
+Раньше список отслеживаемых постов шёл oldest→newest: бэк отдавал `lastCheckedAt DESC`, а виджет делал `.reverse()`. При «Обновить из Instagram» новые импортированные посты (у них `lastCheckedAt=null` → Postgres кладёт NULLS FIRST в DESC → наверх у бэка) после `.reverse()` падали ВНИЗ. Юзер хотел как в Instagram — новые сверху.
+
+- **Прокси не работают, нужна реальная дата публикации.** Sync вставляет медиа Instagram newest-first (media[0]=новейший сохраняется первым), а ручное добавление — newest-last. Значит `createdAt`/`id` в любом направлении ломают один из двух потоков. Единственно верно — хранить `taken_at` Instagram и сортировать по нему.
+- **Добавлена колонка `monitored_post.takenAt`** (timestamp, nullable; миграция `1783700000000`). `taken_at` (unix-секунды) берётся из `/feed/user` (sync) и `/media/{id}/info/` (ручное добавление через runCheck). Оба уже вызывались — добавлены поля в `RecentMediaItem`/`MediaMetadata` + `MediaInfoItem.taken_at`.
+- **Sync бэкфиллит** `takenAt` у уже существующих постов с `takenAt=null` — старые строки постепенно встают на правильное место без ручной миграции данных.
+- **Порядок:** `findAll` → `{ takenAt: {direction:'DESC', nulls:'LAST'}, createdAt:'DESC' }`. Легаси-строки без даты уходят вниз, среди них — недавно добавленные первыми. Фронт (`widgets/monitored-posts`) больше НЕ реверсит — рендерит как пришло.
+- **Проверено:** backend 352 теста (capture на import + ручном add, backfill, порядок find), lint/build чисто; frontend 127 тестов, lint/build чисто.
+
+---
+
+## Вход сотрудников по ПИН (2026-07-24)
+
+Сотрудник входит по 14-значному ПИН (ПИН паспорта КР) + пароль. Раньше логин `user` заводился **только** при наличии Telegram-username, и вход был по username — поэтому на проде входить могли лишь 3 админа, а ~40 сотрудников (у них ПИН, а не Telegram) не могли войти вообще. Планы+ревью: `.claude/plans/current-plan.md`, `.claude/reviews/*pin-login*` (4 прохода: 1 BLOCK → 3 APPROVE, 5 правок). Ветка `feature/pin-login` от `main`. Без миграции — колонка `account.pin` уже была.
+
+- **Триггер провижининга логина сдвинут с «есть Telegram» на «есть Telegram ИЛИ ПИН».** `ensureLogin(account)` теперь зовёт `users.ensureLoginUser(loginUsernameFor(account))` при `telegramUsername || pin`. Метод `ensureForTelegramUsername` переименован в `ensureLoginUser` (он и так был generic — дефолтный пароль `123456` + `mustChangePassword`). Так админ, задавая ПИН (через `create`, одобрение заявки, или админ-`update`), автоматически создаёт логин без доп. проводки. Нет ПИН и нет Telegram → логина по-прежнему нет.
+- **`updateMyProfile` (самоправка профиля) НЕ зовёт `ensureLogin`** — и это правильно: чтобы дойти до эндпоинта, нужна сессия, значит логин уже есть; а `loginUsernameFor` предпочитает существующий Telegram-логин.
+- **`findLoginUsernameByPin` — fail-closed.** `pin` НЕ уникален, поэтому 0 или ≥2 совпадений → `null` (ПИН никогда не резолвится в произвольный аккаунт), ровно одно → `loginUsernameFor`. Это соблюдает NO FALLBACKS: явный отказ, а не подстановка.
+- **Пробел в ПИН обязателен к стрипу в auth.** Регистрация хранит ПИН без пробелов (`normalizePin`), а UI учит вводить `"1234 5678 9012 34"` — но login-DTO триммит только края. Поэтому `validateCredentials` сперва `identifier.replace(/\s/g,'')`, потом `PIN_REGEX.test`. Без этого ПИН в том виде, как учит приложение, читался бы как username и давал 401.
+- **Единое сообщение на все отказы.** Неизвестный/неоднозначный ПИН, неизвестный username, неверный пароль — все кидают один `UnauthorizedException('Invalid username or password')`. Тайминг-энумерация ПИН возможна (неизвестный ПИН отвечает до bcrypt) — но это **тот же паттерн**, что уже был для неизвестных username, нового класса утечки не вводится; заявлена только идентичность сообщения, не тайминг-безопасность.
+- **`AuthModule` теперь импортит `AccountsModule`** (тот экспортит `AccountsService`). Цикла нет: `AuthModule` импортится только корневым `app.module.ts`, ничто из дерева `AccountsModule` его не тянет.
+- **Username-вход УДАЛЁН — авторизация только по ПИН (2026-07-24, follow-up).** По требованию: `resolveLogin` больше не имеет username-ветки — не-ПИН ввод → `null` → generic 401. Форма логина «ПИН» без подсказки про админский логин, `inputMode="numeric"`, ошибка «Неверный ПИН или пароль». Проводной параметр всё ещё `username` (несёт ПИН). **Последствие: логины без ПИН заблокированы** — локально это `admin` (bare-логин без аккаунта) и `qa_nonadmin`; на проде админ-доступ держится на `zhanysh_dev`/`inter_500` (у их аккаунтов есть ПИН). Как минимум у одного админа обязан быть ПИН, иначе некому назначать ПИН остальным. **`admin`/`admin` больше не работает** — smoke-тест из скилла `run-app` (шаг с admin/admin) устарел. Проверено вживую: username-вход (admin/admin, zhanysh_dev, произвольная строка) → 401; ПИН-вход валидного аккаунта (raw и spaced) → 200, неверный пароль → 401 (сид через psql, затем очистка).
+- **`AuthModule → AccountsModule` — DI-граф проверен рантайм-тестом.** Code-review (iter1) поймал, что новое ребро модуля с blast radius «весь API не поднимется» не бутается ни одним прогнанным тестом: unit-тесты мокают сервисы, а полный `AppModule` не поднять — `app.module` тянет `whatsapp.module` → `baileys`, а он **ESM-only и падает на дефолтном Jest-трансформе** (`SyntaxError: Cannot use import statement outside a module`). Это **pre-existing** ограничение: `test/app.e2e-spec.ts` не запускается в этом окружении независимо от наших правок. Обход: `auth.module.spec.ts` бутает **подграф** AuthModule (Auth→Accounts/Users + Instagram/Settings, все без whatsapp) с замоканными репозиториями и env-конфигом — `.compile()` инстанцирует весь граф, значит его успех = граф резолвится без цикла. Лежит в `src/`, поэтому гоняется обычным `npm run test`.
+- **Проверено:** backend 348 тестов (incl. AuthModule wiring; auth-спеки переписаны под PIN-only) + lint/build чисто; frontend 125 тестов + lint/build чисто. Живой прогон на проде (задать ПИН тестовому аккаунту, войти по ПИН+`123456`, форс-смена, проверить админа и spaced-ПИН) — за человеком.
 
 ---
 

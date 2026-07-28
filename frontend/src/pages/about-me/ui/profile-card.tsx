@@ -2,6 +2,8 @@ import { type ReactNode, useState } from 'react'
 import { Check, Pencil, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
+import { ChangePasswordButton } from '@/features/change-password'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
@@ -122,12 +124,12 @@ export function ProfileCard({
         <Field label="Название ПССИ">
           {editing ? (
             <>
-              <Input
+              <ConfigOptionSelect
+                category="subdivision"
                 value={pssiName}
-                onChange={(e) => setPssiName(e.target.value)}
-                placeholder="Центральный аппарат"
-                aria-label="Название ПССИ"
-                aria-invalid={!pssiValid}
+                onChange={setPssiName}
+                ariaLabel="Название ПССИ"
+                invalid={!pssiValid}
               />
               <FieldError show={!pssiValid} text="Укажите название ПССИ." />
             </>
@@ -138,11 +140,11 @@ export function ProfileCard({
 
         <Field label="Должность">
           {editing ? (
-            <Input
+            <ConfigOptionSelect
+              category="position"
               value={position}
-              onChange={(e) => setPosition(e.target.value)}
-              placeholder="SMM-специалист"
-              aria-label="Должность"
+              onChange={setPosition}
+              ariaLabel="Должность"
             />
           ) : (
             account.position || DASH
@@ -245,10 +247,13 @@ export function ProfileCard({
             </Button>
           </>
         ) : (
-          <Button size="sm" variant="outline" onClick={startEdit}>
-            <Pencil />
-            Редактировать
-          </Button>
+          <>
+            <ChangePasswordButton />
+            <Button size="sm" variant="outline" onClick={startEdit}>
+              <Pencil />
+              Редактировать
+            </Button>
+          </>
         )}
       </div>
     </>

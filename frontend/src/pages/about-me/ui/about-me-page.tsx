@@ -63,8 +63,13 @@ export function AboutMePage() {
             )}
             <div className="flex flex-col items-center gap-1.5 sm:items-start">
               <h2 className="text-xl font-semibold tracking-tight">
-                {profile.username}
+                {accountQuery.data?.fullName || profile.username}
               </h2>
+              {accountQuery.data?.fullName ? (
+                <p className="text-sm text-muted-foreground">
+                  {profile.username}
+                </p>
+              ) : null}
               <Badge
                 variant={profile.role === 'admin' ? 'secondary' : 'outline'}
                 className="font-normal"

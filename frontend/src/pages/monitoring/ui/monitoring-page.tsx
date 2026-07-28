@@ -1,17 +1,14 @@
-import { AtSign, FileText, Inbox, Loader2, Users } from 'lucide-react'
-import { Badge, PageContainer } from '@/shared/ui'
+import { AtSign, FileText, Loader2, Users } from 'lucide-react'
+import { Badge, DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
 import {
   useInstagramStatus,
   type InstagramStatusKind,
 } from '@/entities/instagram'
 import { useMonitoredPosts } from '@/entities/monitoring'
-import { useSubmissions } from '@/entities/submission'
 import { InstagramConnectionBody } from '@/features/instagram-connection'
 import { SubscriptionCheck } from '@/widgets/subscription-check'
-import { SubmissionsReview } from '@/widgets/submissions-review'
 import { MonitoredPosts } from '@/widgets/monitored-posts'
-import { DashboardTile, TileMetric } from './dashboard-tile'
 
 const INSTAGRAM_STATUS: Record<
   InstagramStatusKind,
@@ -50,30 +47,6 @@ function InstagramTile() {
       }
     >
       <InstagramConnectionBody />
-    </DashboardTile>
-  )
-}
-
-function SubmissionsTile() {
-  const submissions = useSubmissions()
-  const pending = (submissions.data ?? []).filter(
-    (item) => item.status === 'pending',
-  ).length
-
-  return (
-    <DashboardTile
-      icon={Inbox}
-      title="Заявки"
-      summary={
-        submissions.isPending ? (
-          <TileLoader />
-        ) : (
-          <TileMetric value={pending} label="на модерации" />
-        )
-      }
-      modalDescription="Заявки на добавление пользователей. Подтверди или отклони."
-    >
-      <SubmissionsReview />
     </DashboardTile>
   )
 }
@@ -129,11 +102,10 @@ export function MonitoringPage() {
   return (
     <PageContainer
       title="Мониторинг"
-      description="Подключение к Instagram, заявки, проверка подписок и отслеживаемые посты."
+      description="Подключение к Instagram, проверка подписок и отслеживаемые посты."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <InstagramTile />
-        <SubmissionsTile />
         <SubscriptionsTile />
         <PostsTile />
       </div>

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Check, Loader2, Save, TriangleAlert } from 'lucide-react'
-import { Button, Input, Label } from '@/shared/ui'
+import { Button, Input, Label, PasswordInput } from '@/shared/ui'
 import {
   useInstagramCredentials,
   useUpdateInstagramCredentials,
@@ -54,9 +54,8 @@ function SecretRow({
       <Label htmlFor={id}>{label}</Label>
       {state.mode === 'editing' ? (
         <div className="space-y-1.5">
-          <Input
+          <PasswordInput
             id={id}
-            type="password"
             autoComplete="new-password"
             spellCheck={false}
             value={state.value}

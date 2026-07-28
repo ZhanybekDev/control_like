@@ -14,7 +14,6 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
-import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
 import {
@@ -32,6 +31,13 @@ const REISSUE_COOLDOWN_MS = 30 * 1000;
 // 24 random bytes → 48 hex chars, well within Telegram's 64-char start-payload
 // limit and its allowed charset.
 const DEEP_LINK_TOKEN_BYTES = 24;
+
+// Telegram's shared contact number may arrive without a leading "+"; canonicalise
+// it to the "+996XXXXXXXXX" form the rest of the app stores.
+function normalizeTelegramPhone(raw: string): string {
+  const cleaned = raw.replace(/[\s()-]/g, '');
+  return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
+}
 
 // @nestjs/common has no TooManyRequestsException in this version.
 const tooManyRequests = (message: string): HttpException =>
@@ -152,7 +158,7 @@ export class SubmissionsService {
   async linkTelegram(
     token: string,
     chatId: number,
-    username?: string,
+    phone: string,
   ): Promise<AccountSubmission | null> {
     const submission = await this.repo.findOne({
       where: {
@@ -164,9 +170,11 @@ export class SubmissionsService {
       return null;
     }
     submission.telegramChatId = String(chatId);
-    submission.telegramUsername = username
-      ? normalizeTelegramUsername(username)
-      : null;
+    // The applicant confirms by sharing their real Telegram phone number, which
+    // becomes the account's contact. The Telegram @username is deliberately NOT
+    // captured — a username is optional in Telegram, the phone always is not.
+    submission.whatsapp = normalizeTelegramPhone(phone);
+    submission.telegramUsername = null;
     submission.status = 'pending';
     // Token is deliberately kept (not nulled): the frontend polls status by it,
     // and the `status = awaiting_telegram` filter above already blocks replay.

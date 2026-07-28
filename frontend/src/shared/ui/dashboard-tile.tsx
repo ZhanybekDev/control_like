@@ -8,10 +8,11 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from '@/shared/ui'
+} from './dialog'
 
-// A compact clickable tile for the monitoring dashboard: icon + title + a short
-// summary (count or status). Clicking opens a large modal with the full block.
+// A compact clickable tile: icon + title + a short summary (count or status).
+// Clicking opens a large modal with the full block. Used by the monitoring
+// dashboard and the configuration page.
 export function DashboardTile({
   icon: Icon,
   title,
@@ -88,7 +89,7 @@ export function DashboardTile({
   )
 }
 
-// The big-number summary used by count-based tiles (заявки, подписки, посты).
+// The big-number summary used by count-based tiles.
 export function TileMetric({
   value,
   label,

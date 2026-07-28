@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/shared/lib/test-utils'
 import { CreateTaskDialog } from './create-task-dialog'
 
 const ME = { id: 1, username: 'anna', role: 'user', mustChangePassword: false }
-const IVAN = { id: 2, username: 'ivan' }
+const IVAN = { id: 2, username: 'ivan', fullName: 'Иван Иванов' }
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -78,6 +78,28 @@ describe('CreateTaskDialog', () => {
 
     const select = await screen.findByLabelText('Исполнитель')
     expect(select).not.toHaveTextContent('anna')
+    // Shows the person's full name, never their Instagram login.
+    expect(select).toHaveTextContent('Иван Иванов')
+    expect(select).not.toHaveTextContent('ivan')
+  })
+
+  it('should_fall_back_to_the_login_when_a_person_has_no_full_name', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/auth/me')) return json(ME)
+        if (url.includes('/users/assignable'))
+          return json([{ id: 2, username: 'ivan', fullName: null }, ME])
+        return json([], 200)
+      }),
+    )
+    renderWithProviders(<CreateTaskDialog mode="given" />)
+    await userEvent.click(
+      screen.getByRole('button', { name: /Создать задание/ }),
+    )
+
+    const select = await screen.findByLabelText('Исполнитель')
     expect(select).toHaveTextContent('ivan')
   })
 

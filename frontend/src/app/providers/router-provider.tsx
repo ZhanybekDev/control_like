@@ -11,6 +11,7 @@ import {
 import { AppSidebar, SidebarMobileHeader } from '@/widgets/app-sidebar'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
 import { ChangePasswordDialog } from '@/features/change-password'
+import { LeaveProposalButton } from '@/features/leave-proposal'
 import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
@@ -19,6 +20,7 @@ import { TasksPage } from '@/pages/tasks'
 import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
+import { ConfigurationPage } from '@/pages/configuration'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { useCurrentUser } from '@/entities/session'
@@ -65,6 +67,8 @@ function AppLayout() {
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
       <ChangePasswordDialog />
+      {/* App-wide «Оставить предложение» button, available on every page. */}
+      <LeaveProposalButton />
     </div>
   )
 }
@@ -92,6 +96,7 @@ export function RouterProvider() {
           <Route path="/scraper" element={<ScraperPage />} />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/tasks/:id" element={<TaskPage />} />
+          <Route path="/configuration" element={<ConfigurationPage />} />
           <Route path="/about" element={<AboutPage />} />
         </Route>
       </Routes>

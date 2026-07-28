@@ -189,6 +189,12 @@ export class MonitoringService {
         where: { shortcode: item.shortcode },
       });
       if (existing) {
+        // Backfill the publish time for rows imported before it was captured,
+        // so they take their correct place in the newest-first order.
+        if (existing.takenAt === null && item.takenAt != null) {
+          existing.takenAt = new Date(item.takenAt * 1000);
+          await this.repo.save(existing);
+        }
         skipped++;
         continue;
       }
@@ -199,6 +205,7 @@ export class MonitoringService {
         postUrl: buildPostUrl(item.shortcode, item.mediaType),
         mediaType: item.mediaType,
         caption: item.caption,
+        takenAt: item.takenAt != null ? new Date(item.takenAt * 1000) : null,
       });
       if (item.thumbnailUrl) {
         const image = await this.instagram.downloadImage(item.thumbnailUrl);
@@ -249,7 +256,14 @@ export class MonitoringService {
 
   async findAll(): Promise<MonitoredPostSummary[]> {
     const [posts, accounts] = await Promise.all([
-      this.repo.find({ order: { lastCheckedAt: 'DESC' } }),
+      // Newest-first by Instagram publish time (like Instagram); rows without a
+      // captured `takenAt` sort last, then most-recently-added first.
+      this.repo.find({
+        order: {
+          takenAt: { direction: 'DESC', nulls: 'LAST' },
+          createdAt: 'DESC',
+        },
+      }),
       this.accounts.findAll(),
     ]);
     return posts.map((post) => this.toSummary(post, accounts));
@@ -389,6 +403,9 @@ export class MonitoringService {
     const meta = await this.instagram.getMediaMetadata(mediaId);
     post.caption = meta.caption;
     post.commentCount = meta.commentCount;
+    if (meta.takenAt != null) {
+      post.takenAt = new Date(meta.takenAt * 1000);
+    }
     if (meta.thumbnailUrl) {
       const image = await this.instagram.downloadImage(meta.thumbnailUrl);
       if (image) {

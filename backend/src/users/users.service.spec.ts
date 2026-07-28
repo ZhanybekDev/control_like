@@ -1,7 +1,12 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
+import { Account } from '../accounts/entities/account.entity';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
 
@@ -14,7 +19,9 @@ describe('UsersService', () => {
     save: jest.Mock;
     delete: jest.Mock;
     update: jest.Mock;
+    createQueryBuilder: jest.Mock;
   };
+  let accountRepo: { find: jest.Mock };
 
   beforeEach(async () => {
     repo = {
@@ -26,12 +33,15 @@ describe('UsersService', () => {
       ),
       delete: jest.fn(),
       update: jest.fn(),
+      createQueryBuilder: jest.fn(),
     };
+    accountRepo = { find: jest.fn().mockResolvedValue([]) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
         { provide: getRepositoryToken(User), useValue: repo },
+        { provide: getRepositoryToken(Account), useValue: accountRepo },
       ],
     }).compile();
 
@@ -39,21 +49,54 @@ describe('UsersService', () => {
   });
 
   describe('findAssignable', () => {
-    it('should_select_only_id_and_username_ordered_by_username', async () => {
-      repo.find.mockResolvedValue([]);
-      await service.findAssignable();
-      // The narrow select is the only thing keeping role, passwordHash and
-      // mustChangePassword out of a response every authenticated user can read.
+    it('should_decorate_logins_with_the_account_full_name', async () => {
+      repo.find.mockResolvedValue([
+        { id: 1, username: 'ivan_tg' },
+        { id: 2, username: 'petrov' },
+        { id: 3, username: 'admin' },
+      ]);
+      accountRepo.find.mockResolvedValue([
+        // Matched to its login by the Telegram handle.
+        {
+          username: 'ivanov_ig',
+          telegramUsername: 'ivan_tg',
+          fullName: 'Иван Иванов',
+        },
+        // Matched by the Instagram username (no Telegram).
+        { username: 'petrov', telegramUsername: null, fullName: 'Пётр Петров' },
+      ]);
+
+      const result = await service.findAssignable();
+
+      // The narrow user select keeps role/passwordHash/mustChangePassword out of
+      // a response every authenticated user can read.
       expect(repo.find).toHaveBeenCalledWith({
         select: { id: true, username: true },
-        order: { username: 'ASC' },
       });
+
+      const nameById = new Map(result.map((r) => [r.id, r.fullName]));
+      expect(nameById.get(1)).toBe('Иван Иванов');
+      expect(nameById.get(2)).toBe('Пётр Петров');
+      // 'admin' has no account → null, so the UI falls back to the login.
+      expect(nameById.get(3)).toBeNull();
     });
 
-    it('should_return_what_the_repository_gives_back', async () => {
-      const rows = [{ id: 2, username: 'anna' }] as User[];
-      repo.find.mockResolvedValue(rows);
-      await expect(service.findAssignable()).resolves.toEqual(rows);
+    it('should_order_by_the_shown_name', async () => {
+      repo.find.mockResolvedValue([
+        { id: 1, username: 'zzz' },
+        { id: 2, username: 'aaa' },
+      ]);
+      accountRepo.find.mockResolvedValue([
+        { username: 'zzz', telegramUsername: null, fullName: 'Яков' },
+        { username: 'aaa', telegramUsername: null, fullName: 'Артур' },
+      ]);
+
+      const result = await service.findAssignable();
+
+      const shown = result.map((r) => r.fullName ?? r.username);
+      expect(shown).toEqual(
+        [...shown].sort((a, b) => a.localeCompare(b, 'ru')),
+      );
     });
   });
 
@@ -121,7 +164,7 @@ describe('UsersService', () => {
     });
   });
 
-  describe('ensureForTelegramUsername', () => {
+  describe('ensureLoginUser', () => {
     it('should_create_a_default_login_when_none_exists', async () => {
       repo.findOne.mockResolvedValue(null);
       let saved: Partial<User> | undefined;
@@ -130,7 +173,7 @@ describe('UsersService', () => {
         return Promise.resolve(data);
       });
 
-      await service.ensureForTelegramUsername('  Ivan_TG  ');
+      await service.ensureLoginUser('  Ivan_TG  ');
 
       expect(repo.findOne).toHaveBeenCalledWith({
         where: { username: 'ivan_tg' },
@@ -146,13 +189,13 @@ describe('UsersService', () => {
     it('should_do_nothing_when_a_login_already_exists', async () => {
       repo.findOne.mockResolvedValue({ id: 5, username: 'ivan_tg' });
 
-      await service.ensureForTelegramUsername('ivan_tg');
+      await service.ensureLoginUser('ivan_tg');
 
       expect(repo.save).not.toHaveBeenCalled();
     });
 
     it('should_do_nothing_for_an_empty_username', async () => {
-      await service.ensureForTelegramUsername('   ');
+      await service.ensureLoginUser('   ');
 
       expect(repo.findOne).not.toHaveBeenCalled();
       expect(repo.save).not.toHaveBeenCalled();
@@ -192,20 +235,39 @@ describe('UsersService', () => {
   });
 
   describe('changeOwnPassword', () => {
-    it('should_hash_the_new_password_and_clear_the_flag', async () => {
+    const stubUserWithPassword = async (plain: string) => {
+      const passwordHash = await bcrypt.hash(plain, 10);
+      repo.createQueryBuilder.mockReturnValue({
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue({ id: 7, passwordHash }),
+      });
+    };
+
+    it('should_hash_the_new_password_and_clear_the_flag_when_current_is_correct', async () => {
+      await stubUserWithPassword('oldsecret');
       let args: [number, Partial<User>] | undefined;
       repo.update.mockImplementation((id: number, patch: Partial<User>) => {
         args = [id, patch];
         return Promise.resolve({});
       });
 
-      await service.changeOwnPassword(7, 'newsecret');
+      await service.changeOwnPassword(7, 'oldsecret', 'newsecret');
 
       expect(args?.[0]).toBe(7);
       expect(args?.[1].mustChangePassword).toBe(false);
       await expect(
         bcrypt.compare('newsecret', args?.[1].passwordHash ?? ''),
       ).resolves.toBe(true);
+    });
+
+    it('should_reject_a_wrong_current_password', async () => {
+      await stubUserWithPassword('oldsecret');
+
+      await expect(
+        service.changeOwnPassword(7, 'WRONG', 'newsecret'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repo.update).not.toHaveBeenCalled();
     });
   });
 

@@ -11,6 +11,7 @@ import { useAccounts } from '@/entities/account'
 import { useIsAdmin } from '@/entities/session'
 import { AddAccountDialog } from '@/features/add-account'
 import { AccountsTable } from '@/widgets/accounts-table'
+import { SubmissionsDialog } from '@/widgets/submissions-review'
 
 export function AccountsPage() {
   const { data: accounts } = useAccounts()
@@ -30,6 +31,7 @@ export function AccountsPage() {
             </Badge>
           </CardTitle>
           <CardAction className="flex flex-wrap items-center gap-2">
+            {isAdmin ? <SubmissionsDialog /> : null}
             {isAdmin ? <AddAccountDialog /> : null}
           </CardAction>
         </CardHeader>

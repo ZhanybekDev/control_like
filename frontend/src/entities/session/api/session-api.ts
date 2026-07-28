@@ -8,6 +8,9 @@ export const sessionApi = {
     apiPost<SessionUser>('/auth/login', payload),
   logout: (): Promise<{ success: boolean }> =>
     apiPost<{ success: boolean }>('/auth/logout', {}),
-  changePassword: (newPassword: string): Promise<void> =>
-    apiPost<void>('/users/me/password', { newPassword }),
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> =>
+    apiPost<void>('/users/me/password', { currentPassword, newPassword }),
 }
