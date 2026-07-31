@@ -1,20 +1,26 @@
-import { Briefcase, Building2, Lightbulb } from 'lucide-react'
+import { Banknote, Briefcase, Building2, Lightbulb } from 'lucide-react'
 import { DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useIsAdmin } from '@/entities/session'
 import { useConfigOptions } from '@/entities/config-option'
 import { useProposals } from '@/entities/proposal'
 import { ConfigCategoryEditor } from '@/features/manage-config-options'
 import { ProposalsReview } from '@/features/manage-proposals'
+import { FundSettingsEditor } from '@/features/manage-fund-settings'
+import { useFundSettings } from '@/entities/fund'
 
 function ConfigurationTiles() {
   const { data } = useConfigOptions()
   const proposals = useProposals()
+  const fundSettings = useFundSettings()
   const options = data ?? []
   const subdivisionCount = options.filter(
     (option) => option.category === 'subdivision',
   ).length
   const positionCount = options.filter(
     (option) => option.category === 'position',
+  ).length
+  const configuredFunds = (fundSettings.data ?? []).filter(
+    (setting) => setting.hasQr,
   ).length
   const pendingProposals = (proposals.data ?? []).filter(
     (proposal) => proposal.status === 'in_progress',
@@ -46,6 +52,17 @@ function ConfigurationTiles() {
           title="Должности"
           addPlaceholder="Новая должность"
         />
+      </DashboardTile>
+
+      <DashboardTile
+        icon={Banknote}
+        title="Сбор на дни рождения"
+        summary={<TileMetric value={configuredFunds} label="ПССИ настроено" />}
+        modalTitle="Сбор на дни рождения"
+        modalDescription="Сумма взноса и QR для оплаты — отдельно по каждому подразделению."
+        wide
+      >
+        <FundSettingsEditor />
       </DashboardTile>
 
       <DashboardTile

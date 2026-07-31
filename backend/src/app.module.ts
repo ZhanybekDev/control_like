@@ -11,6 +11,7 @@ import { AuthModule } from './auth/auth.module';
 import { BirthdaysModule } from './birthdays/birthdays.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { ConfigOptionsModule } from './config-options/config-options.module';
+import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
@@ -41,6 +42,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     AccountsModule,
     BirthdaysModule,
     ConfigOptionsModule,
+    FundModule,
     ProposalsModule,
     LikesModule,
     MonitoringModule,
