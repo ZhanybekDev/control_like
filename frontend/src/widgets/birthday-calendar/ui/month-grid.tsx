@@ -133,23 +133,32 @@ export function MonthGrid({
 
         {days.map((day) => {
           const events = eventsByDay.get(`${pad2(month)}-${pad2(day)}`)
+          const hasEvents = events !== undefined
           const isToday =
             today.year === year && today.month === month && today.day === day
 
           return (
             <div
               key={day}
+              data-event-day={hasEvents ? 'true' : undefined}
               className={cn(
-                'min-h-24 space-y-1 bg-background p-1.5',
+                'min-h-24 space-y-1 p-1.5',
+                // Слабая заливка связывает число с чипами под ним в один блок;
+                // сильный акцент несёт само число, иначе месяц с пятью
+                // событиями превращается в набор кричащих плашек.
+                hasEvents ? 'bg-primary/5' : 'bg-background',
                 isToday && 'ring-2 ring-inset ring-primary',
               )}
             >
+              {/* Число в круге — как отмеченная дата в настенном календаре.
+                  Обводка ячейки означает «сегодня», заливка числа — «есть
+                  событие»; вместе они читаются и не спорят друг с другом. */}
               <div
                 className={cn(
-                  'text-xs',
-                  isToday
-                    ? 'font-semibold text-primary'
-                    : 'text-muted-foreground',
+                  'flex size-6 items-center justify-center rounded-full text-xs',
+                  hasEvents && 'bg-primary font-semibold text-primary-foreground',
+                  !hasEvents && isToday && 'font-semibold text-primary',
+                  !hasEvents && !isToday && 'text-muted-foreground',
                 )}
               >
                 {day}

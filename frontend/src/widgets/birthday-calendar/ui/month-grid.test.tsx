@@ -125,6 +125,30 @@ describe('MonthGrid', () => {
     )
   })
 
+  // День с событием должен читаться как отмеченный ещё до того, как читаешь
+  // имена: иначе он ничем не отличается от пустой ячейки.
+  it('should_mark_only_the_days_that_have_events', () => {
+    const eventsByDay = new Map<string, BirthdayEvent[]>([
+      [
+        '07-09',
+        [
+          {
+            account: account(1, 'Иванов Иван'),
+            monthDay: '07-09',
+            birthDate: '1990-07-09',
+            turningAge: 36,
+          },
+        ],
+      ],
+    ])
+    const { container } = renderGrid({ eventsByDay })
+
+    const marked = container.querySelectorAll('[data-event-day="true"]')
+
+    expect(marked).toHaveLength(1)
+    expect(within(marked[0] as HTMLElement).getByText('9')).toBeInTheDocument()
+  })
+
   it('should_highlight_today', () => {
     const { container } = renderGrid()
     const todayCell = container.querySelector('.ring-primary')
