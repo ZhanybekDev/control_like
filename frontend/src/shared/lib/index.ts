@@ -25,3 +25,4 @@ export {
   isValidBirthDate,
   formatBirthDate,
 } from './birth-date'
+export { pluralDays } from './plural'

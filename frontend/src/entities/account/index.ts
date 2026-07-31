@@ -17,3 +17,17 @@ export {
   useRefreshAccountSubscription,
 } from './model/mutations'
 export { AccountAvatar } from './ui/account-avatar'
+export type {
+  BirthdayEvent,
+  CalendarDate,
+  UpcomingBirthday,
+} from './lib/birthdays'
+export {
+  accountsMissingBirthDate,
+  birthdayCountsByMonth,
+  birthdayDaysByMonth,
+  birthdaysByDay,
+  todayInAppZone,
+  turningAge,
+  upcomingBirthdays,
+} from './lib/birthdays'

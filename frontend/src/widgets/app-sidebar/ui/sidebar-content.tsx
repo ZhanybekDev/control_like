@@ -1,5 +1,6 @@
 import {
   Activity,
+  CalendarDays,
   ClipboardList,
   Home,
   Info,
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
     adminOnly: true,
   },
   { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
+  { to: '/calendar', label: 'Календарь', icon: CalendarDays, end: false },
   {
     to: '/configuration',
     label: 'Конфигурация',
