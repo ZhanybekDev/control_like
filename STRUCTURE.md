@@ -55,6 +55,10 @@ control_like/
 │   # (app → pages → widgets → features → entities → shared)
 ├── backend/                    # NestJS 11 + TypeORM 1.0 + pg
 │   ├── src/
+│   │   ├── birthdays/         # Ежедневная Telegram-рассылка поздравлений (@nestjs/schedule, ScheduleModule.forRoot() в app.module)
+│   │   │   ├── birthday-date.util.ts             # APP_TIME_ZONE='Asia/Bishkek', todayInZone (день считается по Бишкеку, не по UTC), birthdayFallsOn (29 февраля → 28-е в невисокосный год), разбор ISO только через split
+│   │   │   ├── birthday-notifications.service.ts # @Cron('0 9 * * *', {timeZone}); отбор в памяти: активные → у кого сегодня ДР → коллеги ТОГО ЖЕ ПССИ, кроме самого именинника, только с telegramChatId. Отметка «за какой день разослано» в app_setting (birthday_notifications_last_sent_on) — защита от повторной отправки после рестарта; ставится и в дни без именинников. notifyForToday(now) принимает момент аргументом → тестируется без подмены таймеров
+│   │   │   └── birthdays.module.ts               # Account repo + SettingsModule + TelegramSenderModule
 │   │   ├── auth/              # JWT-аутентификация (httpOnly cookie), без регистрации
 │   │   │   ├── dto/login.dto.ts          # username (несёт 14-значный ПИН) + password
 │   │   │   ├── decorators/               # @Public(), @CurrentUser()

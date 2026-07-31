@@ -1,0 +1,139 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Account } from '../accounts/entities/account.entity';
+import { SettingsService } from '../settings/settings.service';
+import { BIRTH_DATE_REGEX } from '../common/birth-date.constants';
+import {
+  APP_TIME_ZONE,
+  type CalendarDate,
+  todayInZone,
+  birthdayFallsOn,
+} from './birthday-date.util';
+import {
+  TELEGRAM_SENDER,
+  type TelegramSender,
+} from '../telegram/telegram-sender';
+
+// Утреннее время: поздравления имеют смысл в начале рабочего дня, а не ночью.
+const SEND_AT_CRON = '0 9 * * *';
+
+// Дата последней успешной рассылки, 'YYYY-MM-DD' в зоне приложения. Защищает от
+// повторной отправки после рестарта контейнера — иначе каждый деплой в 09:0x
+// слал бы поздравления заново.
+export const LAST_SENT_SETTING_KEY = 'birthday_notifications_last_sent_on';
+
+@Injectable()
+export class BirthdayNotificationsService {
+  private readonly logger = new Logger(BirthdayNotificationsService.name);
+
+  constructor(
+    @InjectRepository(Account)
+    private readonly accounts: Repository<Account>,
+    private readonly settings: SettingsService,
+    @Inject(TELEGRAM_SENDER)
+    private readonly telegram: TelegramSender,
+  ) {}
+
+  @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
+  async runDaily(): Promise<void> {
+    await this.notifyForToday(new Date());
+  }
+
+  /**
+   * Рассылает поздравления за указанный момент времени. Момент приходит
+   * аргументом, а не читается из системных часов, — так поведение проверяемо
+   * тестом без подмены таймеров.
+   */
+  async notifyForToday(now: Date): Promise<{ sent: number; failed: number }> {
+    const today = todayInZone(now, APP_TIME_ZONE);
+    const stamp = formatStamp(today);
+
+    if (this.settings.get(LAST_SENT_SETTING_KEY) === stamp) {
+      this.logger.log(`Birthday notifications already sent on ${stamp}`);
+      return { sent: 0, failed: 0 };
+    }
+
+    if (!this.telegram.isConfigured()) {
+      this.logger.warn(
+        'TELEGRAM_BOT_TOKEN is not set — birthday notifications are skipped.',
+      );
+      return { sent: 0, failed: 0 };
+    }
+
+    // Отбор целиком в памяти, а не в SQL: правил несколько (активность, ПССИ,
+    // 29 февраля), и держать их в одном читаемом месте важнее, чем экономить на
+    // выборке — сотрудников сотни, не миллионы.
+    const all = await this.accounts.find();
+    const active = all.filter((account) => account.isActive);
+    const celebrants = active.filter((account) =>
+      hasBirthdayOn(account, today),
+    );
+
+    if (celebrants.length === 0) {
+      // Отметка ставится и в «пустой» день: иначе после рестарта сервис снова
+      // пошёл бы искать именинников и писать в лог каждую минуту крона.
+      await this.settings.set(LAST_SENT_SETTING_KEY, stamp);
+      return { sent: 0, failed: 0 };
+    }
+
+    const recipients = celebrants.flatMap((celebrant) =>
+      this.recipientsFor(celebrant, active, today),
+    );
+
+    const result = await this.telegram.sendReminders(recipients);
+    await this.settings.set(LAST_SENT_SETTING_KEY, stamp);
+    this.logger.log(
+      `Birthday notifications for ${stamp}: ${celebrants.length} celebrant(s), ` +
+        `sent ${result.sent}, failed ${result.failed}`,
+    );
+    return result;
+  }
+
+  // Получатели — коллеги именинника по его ПССИ: только активные, только те,
+  // кто нажал /start у бота (иначе слать некуда), и без самого именинника.
+  private recipientsFor(
+    celebrant: Account,
+    active: Account[],
+    today: CalendarDate,
+  ): { chatId: string; text: string }[] {
+    const text = congratulationText(celebrant, today.year);
+
+    return active
+      .filter(
+        (colleague) =>
+          colleague.pssiName === celebrant.pssiName &&
+          colleague.id !== celebrant.id &&
+          colleague.telegramChatId !== null,
+      )
+      .map((colleague) => ({
+        chatId: String(colleague.telegramChatId),
+        text,
+      }));
+  }
+}
+
+function formatStamp(date: CalendarDate): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.year}-${pad(date.month)}-${pad(date.day)}`;
+}
+
+function hasBirthdayOn(account: Account, today: CalendarDate): boolean {
+  if (account.birthDate === null || !BIRTH_DATE_REGEX.test(account.birthDate)) {
+    return false;
+  }
+  return birthdayFallsOn(account.birthDate, today);
+}
+
+function congratulationText(celebrant: Account, year: number): string {
+  const name = celebrant.fullName ?? celebrant.username;
+  const birthYear = Number(celebrant.birthDate?.slice(0, 4));
+  const age = year - birthYear;
+  const position = celebrant.position ? `, ${celebrant.position}` : '';
+
+  return (
+    `🎂 Сегодня день рождения у коллеги: ${name}${position}.\n` +
+    `Исполняется ${age}. Не забудьте поздравить!`
+  );
+}
