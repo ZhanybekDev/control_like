@@ -5,9 +5,9 @@ import {
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
+  monthBirthdays,
   todayInAppZone,
   turningAge,
-  upcomingBirthdays,
 } from './birthdays'
 
 function account(overrides: Partial<Account> & { id: number }): Account {
@@ -175,55 +175,68 @@ describe('birthdaysByDay', () => {
   })
 })
 
-describe('upcomingBirthdays', () => {
-  it('should_sort_by_days_until_and_respect_the_limit', () => {
-    const result = upcomingBirthdays(
+describe('monthBirthdays', () => {
+  it('should_return_only_the_requested_month_sorted_by_day', () => {
+    const result = monthBirthdays(
       [
-        account({ id: 1, birthDate: '1990-08-01' }),
-        account({ id: 2, birthDate: '1990-07-20' }),
+        account({ id: 1, birthDate: '1990-07-24' }),
+        account({ id: 2, birthDate: '1990-07-08' }),
         account({ id: 3, birthDate: '1990-09-10' }),
       ],
+      2026,
+      7,
       JULY_16,
-      2,
     )
 
     expect(result.map((event) => event.account.id)).toEqual([2, 1])
-    expect(result[0].daysUntil).toBe(4)
+    expect(result.map((event) => event.day)).toEqual([8, 24])
   })
 
-  it('should_report_zero_days_for_a_birthday_today', () => {
-    const result = upcomingBirthdays(
-      [account({ id: 1, birthDate: '1990-07-16' })],
+  it('should_sign_days_until_so_past_dates_are_negative', () => {
+    const result = monthBirthdays(
+      [
+        account({ id: 1, birthDate: '1990-07-08' }),
+        account({ id: 2, birthDate: '1990-07-16' }),
+        account({ id: 3, birthDate: '1990-07-24' }),
+      ],
+      2026,
+      7,
       JULY_16,
-      5,
     )
 
-    expect(result[0].daysUntil).toBe(0)
+    expect(result.map((event) => event.daysUntil)).toEqual([-8, 0, 8])
   })
 
-  // Главный тихий баг: в конце декабря январские дни рождения принадлежат уже
-  // следующему году, и возраст должен считаться от него.
-  it('should_wrap_into_next_year_and_age_from_that_year', () => {
-    const result = upcomingBirthdays(
-      [account({ id: 1, birthDate: '1990-01-05' })],
-      { year: 2026, month: 12, day: 30 },
-      5,
+  // Возраст берётся от года листаемого месяца, а не от сегодняшнего.
+  it('should_age_people_from_the_browsed_year', () => {
+    const accounts = [account({ id: 1, birthDate: '1990-03-10' })]
+
+    expect(monthBirthdays(accounts, 2026, 3, JULY_16)[0].turningAge).toBe(36)
+    expect(monthBirthdays(accounts, 2030, 3, JULY_16)[0].turningAge).toBe(40)
+  })
+
+  it('should_return_nothing_for_a_month_without_birthdays', () => {
+    const result = monthBirthdays(
+      [account({ id: 1, birthDate: '1990-07-08' })],
+      2026,
+      10,
+      JULY_16,
     )
 
-    expect(result[0].daysUntil).toBe(6)
-    expect(result[0].turningAge).toBe(37)
+    expect(result).toEqual([])
   })
 
   it('should_exclude_other_units_deactivated_and_unusable_dates', () => {
-    const result = upcomingBirthdays(
+    const result = monthBirthdays(
       [
-        account({ id: 1, birthDate: '1990-08-01', isActive: false }),
+        account({ id: 1, birthDate: '1990-07-20', isActive: false }),
         account({ id: 2, birthDate: null }),
-        account({ id: 3, birthDate: '2050-08-01' }),
-        account({ id: 4, birthDate: '1990-08-02', pssiName: 'ПССИ Ош' }),
+        account({ id: 3, birthDate: '2050-07-20' }),
+        account({ id: 4, birthDate: '1990-07-21', pssiName: 'ПССИ Ош' }),
       ],
+      2026,
+      7,
       JULY_16,
-      5,
     )
 
     expect(result).toEqual([])

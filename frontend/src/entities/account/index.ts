@@ -20,13 +20,13 @@ export { AccountAvatar } from './ui/account-avatar'
 export type {
   BirthdayEvent,
   CalendarDate,
-  UpcomingBirthday,
+  MonthBirthday,
 } from './lib/birthdays'
 export {
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
+  monthBirthdays,
   todayInAppZone,
   turningAge,
-  upcomingBirthdays,
 } from './lib/birthdays'

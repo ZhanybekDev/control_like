@@ -81,7 +81,9 @@ describe('CalendarPage', () => {
       screen.queryByText(/не указана дата рождения/),
     ).not.toBeInTheDocument()
     expect(screen.queryByText('Иванов')).not.toBeInTheDocument()
-    expect(screen.getByText('Ближайших дней рождения нет.')).toBeInTheDocument()
+    expect(
+      screen.getAllByText('В этом месяце дней рождения нет.').length,
+    ).toBeGreaterThan(0)
   })
 
   it('should_show_only_people_who_have_a_birth_date', async () => {
@@ -134,14 +136,33 @@ describe('CalendarPage', () => {
     expect(screen.getByText(/^Март \d{4}$/)).toBeInTheDocument()
   })
 
-  it('should_keep_the_upcoming_panel_visible_in_both_views', async () => {
+  it('should_keep_the_month_panel_visible_in_both_views', async () => {
     stubAccounts([account({ id: 1 })])
     renderWithProviders(<CalendarPage />)
 
-    expect(await screen.findByText('Ближайшие')).toBeInTheDocument()
+    expect(await screen.findByText('В этом месяце')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Год' }))
 
-    expect(screen.getByText('Ближайшие')).toBeInTheDocument()
+    expect(screen.getByText('В этом месяце')).toBeInTheDocument()
+  })
+
+  // Панель следует за сеткой: пролистал месяц — список перестроился.
+  it('should_follow_the_browsed_month', async () => {
+    stubAccounts([
+      account({ id: 1, fullName: 'Июльский Иван', birthDate: '1990-07-20' }),
+      account({ id: 2, fullName: 'Августов Артём', birthDate: '1990-08-05' }),
+    ])
+    renderWithProviders(<CalendarPage />)
+
+    expect(await screen.findByText('Июльский Иван')).toBeInTheDocument()
+    expect(screen.queryByText('Августов Артём')).not.toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Следующий месяц' }),
+    )
+
+    expect(await screen.findByText('Августов Артём')).toBeInTheDocument()
+    expect(screen.queryByText('Июльский Иван')).not.toBeInTheDocument()
   })
 })

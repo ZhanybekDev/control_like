@@ -28,7 +28,11 @@ export interface BirthdayEvent {
   turningAge: number
 }
 
-export interface UpcomingBirthday extends BirthdayEvent {
+export interface MonthBirthday extends BirthdayEvent {
+  // День месяца показа (для 29 февраля в невисокосный год — 28).
+  day: number
+  // Знаковая разница с сегодняшним днём: отрицательная — дата уже прошла,
+  // 0 — сегодня. Панель решает, показывать ли относительную подпись.
   daysUntil: number
 }
 
@@ -177,49 +181,33 @@ export function birthdaysByDay(
   return byDay
 }
 
-// Ближайшие дни рождения, начиная с сегодняшнего. Список продолжается в
-// следующий год, поэтому в конце декабря показываются январские.
-export function upcomingBirthdays(
+// Дни рождения одного месяца, по возрастанию числа — список рядом с сеткой.
+// Возраст считается от года этого месяца, поэтому при листании назад и вперёд
+// показывается возраст, который человеку исполняется именно в том году.
+export function monthBirthdays(
   accounts: Account[],
+  year: number,
+  month: number,
   today: CalendarDate,
-  limit: number,
-): UpcomingBirthday[] {
+): MonthBirthday[] {
   const todayDays = toUtcDays(today)
-  const events: UpcomingBirthday[] = []
+  const result: MonthBirthday[] = []
 
-  for (const account of accounts) {
-    const birth = usableBirthDate(account, today)
-    if (birth === null) continue
+  for (const [key, events] of birthdaysByDay(accounts, year, today)) {
+    if (Number(key.slice(0, 2)) !== month) continue
 
-    let year = today.year
-    let occurrence: CalendarDate = {
-      year,
-      month: birth.month,
-      day: displayDay(birth, year),
+    const day = Number(key.slice(3))
+    const daysUntil = toUtcDays({ year, month, day }) - todayDays
+    for (const event of events) {
+      result.push({ ...event, day, daysUntil })
     }
-    if (toUtcDays(occurrence) < todayDays) {
-      year += 1
-      occurrence = { year, month: birth.month, day: displayDay(birth, year) }
-    }
-
-    events.push({
-      account,
-      monthDay: monthDayKey(occurrence.month, occurrence.day),
-      birthDate: birth.iso,
-      // Возраст — от года наступления, а не от текущего: 30 декабря январские
-      // дни рождения принадлежат уже следующему году.
-      turningAge: year - birth.year,
-      daysUntil: toUtcDays(occurrence) - todayDays,
-    })
   }
 
-  events.sort((a, b) =>
-    a.daysUntil !== b.daysUntil
-      ? a.daysUntil - b.daysUntil
-      : compareAccounts(a.account, b.account),
+  result.sort((a, b) =>
+    a.day !== b.day ? a.day - b.day : compareAccounts(a.account, b.account),
   )
 
-  return events.slice(0, limit)
+  return result
 }
 
 // Для вида «Год»: количество дней рождения в каждом месяце, индекс 0 = январь.

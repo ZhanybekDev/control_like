@@ -3,7 +3,7 @@ import { Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer, Tabs, TabsContent } from '@/shared/ui'
 import {
   MonthGrid,
-  UpcomingPanel,
+  MonthPanel,
   ViewSwitch,
   YearGrid,
   type CalendarView,
@@ -13,13 +13,12 @@ import {
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
+  monthBirthdays,
   todayInAppZone,
-  upcomingBirthdays,
   useAccounts,
   type Account,
 } from '@/entities/account'
 
-const UPCOMING_LIMIT = 5
 const MONTHS_IN_YEAR = 12
 
 // Пустой список — вход для расчётов, пока данные не пришли. Сама сетка в этот
@@ -59,9 +58,9 @@ export function CalendarPage() {
     () => birthdaysByDay(accounts, cursor.year, today),
     [accounts, cursor.year, today],
   )
-  const upcoming = useMemo(
-    () => upcomingBirthdays(accounts, today, UPCOMING_LIMIT),
-    [accounts, today],
+  const monthEvents = useMemo(
+    () => monthBirthdays(accounts, cursor.year, cursor.month, today),
+    [accounts, cursor.year, cursor.month, today],
   )
   const counts = useMemo(
     () => birthdayCountsByMonth(accounts, cursor.year, today),
@@ -146,8 +145,13 @@ export function CalendarPage() {
             </TabsContent>
           </div>
 
-          {/* Вне TabsContent — панель одинакова в обоих режимах. */}
-          <UpcomingPanel events={upcoming} onSelectAccount={setViewing} />
+          {/* Вне TabsContent — панель показывает выбранный месяц в обоих
+              режимах и обновляется при клике по месяцу в виде «Год». */}
+          <MonthPanel
+            month={cursor.month}
+            events={monthEvents}
+            onSelectAccount={setViewing}
+          />
         </div>
       </Tabs>
 
