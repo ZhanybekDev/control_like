@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CENTRAL_OFFICE_PSSI_NAME } from '@/shared/lib'
 import type { Account } from '../model/types'
 import {
   birthdayCountsByMonth,
@@ -13,7 +14,7 @@ function account(overrides: Partial<Account> & { id: number }): Account {
   return {
     username: `user${overrides.id}`,
     fullName: null,
-    pssiName: 'ПССИ',
+    pssiName: CENTRAL_OFFICE_PSSI_NAME,
     position: null,
     pin: null,
     birthDate: null,
@@ -91,6 +92,34 @@ describe('birthdaysByDay', () => {
 
     expect(birthdaysByDay(accounts, 2026, JULY_16).has('02-28')).toBe(true)
     expect(birthdaysByDay(accounts, 2028, JULY_16).has('02-29')).toBe(true)
+  })
+
+  // Календарь ведётся только по центральному аппарату — региональные ПССИ
+  // в него не попадают.
+  it('should_exclude_accounts_from_other_units', () => {
+    const result = birthdaysByDay(
+      [
+        account({ id: 1, birthDate: '1990-06-15', pssiName: 'ПССИ Ош' }),
+        account({ id: 2, birthDate: '1991-06-15', pssiName: 'ПССИ Нарын' }),
+      ],
+      2026,
+      JULY_16,
+    )
+
+    expect(result.size).toBe(0)
+  })
+
+  it('should_keep_only_central_office_people_when_units_are_mixed', () => {
+    const result = birthdaysByDay(
+      [
+        account({ id: 1, birthDate: '1990-06-15', pssiName: 'ПССИ Ош' }),
+        account({ id: 2, birthDate: '1991-06-15' }),
+      ],
+      2026,
+      JULY_16,
+    )
+
+    expect(result.get('06-15')?.map((event) => event.account.id)).toEqual([2])
   })
 
   it('should_exclude_deactivated_accounts', () => {
@@ -185,12 +214,13 @@ describe('upcomingBirthdays', () => {
     expect(result[0].turningAge).toBe(37)
   })
 
-  it('should_exclude_deactivated_and_unusable_dates', () => {
+  it('should_exclude_other_units_deactivated_and_unusable_dates', () => {
     const result = upcomingBirthdays(
       [
         account({ id: 1, birthDate: '1990-08-01', isActive: false }),
         account({ id: 2, birthDate: null }),
         account({ id: 3, birthDate: '2050-08-01' }),
+        account({ id: 4, birthDate: '1990-08-02', pssiName: 'ПССИ Ош' }),
       ],
       JULY_16,
       5,

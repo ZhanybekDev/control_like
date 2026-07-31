@@ -14,11 +14,12 @@ import {
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
+  CENTRAL_OFFICE_PSSI_NAME,
 } from '@/shared/lib'
 import { useAccounts, useCreateAccount } from '@/entities/account'
 
 // Prefilled unit for new accounts — the central office; editable per account.
-const DEFAULT_PSSI_NAME = 'Центральный аппарат'
+const DEFAULT_PSSI_NAME = CENTRAL_OFFICE_PSSI_NAME
 
 export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const create = useCreateAccount()

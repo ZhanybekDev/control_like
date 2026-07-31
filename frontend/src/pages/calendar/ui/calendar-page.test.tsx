@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+import { CENTRAL_OFFICE_PSSI_NAME } from '@/shared/lib'
 import type { Account } from '@/entities/account'
 import { CalendarPage } from './calendar-page'
 
@@ -9,7 +10,7 @@ function account(overrides: Partial<Account> & { id: number }): Account {
   return {
     username: `user${overrides.id}`,
     fullName: `Иванов ${overrides.id}`,
-    pssiName: 'ПССИ',
+    pssiName: CENTRAL_OFFICE_PSSI_NAME,
     position: null,
     pin: null,
     birthDate: null,
@@ -92,6 +93,27 @@ describe('CalendarPage', () => {
 
     expect(await screen.findByText('Сдатой Сергей')).toBeInTheDocument()
     expect(screen.queryByText('Бездаты Борис')).not.toBeInTheDocument()
+  })
+
+  // В проде есть региональные ПССИ — календарь ведётся только по ЦА.
+  it('should_show_central_office_people_only', async () => {
+    stubAccounts([
+      account({
+        id: 1,
+        fullName: 'Центральный Центр',
+        birthDate: '1990-07-20',
+      }),
+      account({
+        id: 2,
+        fullName: 'Ошский Октябрь',
+        birthDate: '1991-07-21',
+        pssiName: 'ПССИ Ош',
+      }),
+    ])
+    renderWithProviders(<CalendarPage />)
+
+    expect(await screen.findByText('Центральный')).toBeInTheDocument()
+    expect(screen.queryByText('Ошский')).not.toBeInTheDocument()
   })
 
   it('should_switch_to_the_year_view_and_drill_back_into_a_month', async () => {

@@ -26,3 +26,4 @@ export {
   formatBirthDate,
 } from './birth-date'
 export { pluralDays } from './plural'
+export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'

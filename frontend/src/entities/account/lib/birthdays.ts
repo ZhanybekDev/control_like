@@ -1,4 +1,8 @@
-import { APP_TIME_ZONE, BIRTH_DATE_REGEX } from '@/shared/lib'
+import {
+  APP_TIME_ZONE,
+  BIRTH_DATE_REGEX,
+  CENTRAL_OFFICE_PSSI_NAME,
+} from '@/shared/lib'
 import type { Account } from '../model/types'
 
 const MS_PER_DAY = 86_400_000
@@ -67,13 +71,16 @@ function parseBirthDate(iso: string): UsableBirthDate | null {
   return { iso, year, month, day }
 }
 
-// Аккаунт попадает в календарь, только если он активен и дата пригодна.
-// Непригодна — битая строка либо год из будущего: поле заполняется через
+// Аккаунт попадает в календарь, только если он из центрального аппарата,
+// активен и дата пригодна. Календарь ведётся только по ЦА: в проде есть и
+// региональные ПССИ, их дни рождения сюда не относятся.
+// Непригодная дата — битая строка либо год из будущего: поле заполняется через
 // <input type="date">, где опечатка в годе даёт «исполняется −24».
 function usableBirthDate(
   account: Account,
   today: CalendarDate,
 ): UsableBirthDate | null {
+  if (account.pssiName !== CENTRAL_OFFICE_PSSI_NAME) return null
   if (!account.isActive || account.birthDate === null) return null
 
   const parsed = parseBirthDate(account.birthDate)

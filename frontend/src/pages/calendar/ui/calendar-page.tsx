@@ -93,7 +93,10 @@ export function CalendarPage() {
   }
 
   return (
-    <PageContainer title="Календарь" description="Дни рождения сотрудников.">
+    <PageContainer
+      title="Календарь"
+      description="Дни рождения сотрудников центрального аппарата."
+    >
       <Tabs
         value={view}
         onValueChange={(value) => setView(value as CalendarView)}
