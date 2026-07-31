@@ -23,7 +23,6 @@ export type {
   UpcomingBirthday,
 } from './lib/birthdays'
 export {
-  accountsMissingBirthDate,
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,

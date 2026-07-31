@@ -215,17 +215,6 @@ export function upcomingBirthdays(
   return events.slice(0, limit)
 }
 
-// Сколько активных сотрудников не имеют пригодной даты рождения — пустой или
-// испорченной. Битые значения попадают сюда, а не пропадают бесследно.
-export function accountsMissingBirthDate(
-  accounts: Account[],
-  today: CalendarDate,
-): number {
-  return accounts.filter(
-    (account) => account.isActive && usableBirthDate(account, today) === null,
-  ).length
-}
-
 // Для вида «Год»: количество дней рождения в каждом месяце, индекс 0 = январь.
 export function birthdayCountsByMonth(
   accounts: Account[],

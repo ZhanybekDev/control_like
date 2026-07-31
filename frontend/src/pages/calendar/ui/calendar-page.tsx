@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer, Tabs, TabsContent } from '@/shared/ui'
 import {
@@ -10,16 +9,13 @@ import {
   type CalendarView,
 } from '@/widgets/birthday-calendar'
 import { AccountDetailsDialog } from '@/features/account-details'
-import { useIsAdmin } from '@/entities/session'
 import {
-  accountsMissingBirthDate,
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
   todayInAppZone,
   upcomingBirthdays,
   useAccounts,
-  useMyAccount,
   type Account,
 } from '@/entities/account'
 
@@ -44,25 +40,6 @@ function shiftMonth(cursor: Cursor, delta: number): Cursor {
   }
 }
 
-function Notice({
-  children,
-  to,
-  action,
-}: {
-  children: string
-  to: string
-  action: string
-}) {
-  return (
-    <p className="text-sm text-muted-foreground">
-      {children}{' '}
-      <Link to={to} className="font-medium text-primary hover:underline">
-        {action}
-      </Link>
-    </p>
-  )
-}
-
 export function CalendarPage() {
   // Момент запуска страницы фиксируется один раз: иначе «сегодня» поехало бы
   // при каждой перерисовке.
@@ -75,8 +52,6 @@ export function CalendarPage() {
   const [viewing, setViewing] = useState<Account | null>(null)
 
   const accountsQuery = useAccounts()
-  const { data: myAccount } = useMyAccount()
-  const isAdmin = useIsAdmin()
 
   const accounts = accountsQuery.data ?? NO_ACCOUNTS
 
@@ -96,15 +71,6 @@ export function CalendarPage() {
     () => birthdayDaysByMonth(accounts, cursor.year, today),
     [accounts, cursor.year, today],
   )
-  const missing = useMemo(
-    () => accountsMissingBirthDate(accounts, today),
-    [accounts, today],
-  )
-  const activeCount = useMemo(
-    () => accounts.filter((account) => account.isActive).length,
-    [accounts],
-  )
-
   if (accountsQuery.isPending) {
     return (
       <PageContainer title="Календарь">
@@ -127,24 +93,7 @@ export function CalendarPage() {
   }
 
   return (
-    <PageContainer
-      title="Календарь"
-      description="Дни рождения сотрудников."
-      actions={null}
-    >
-      <div className="space-y-3">
-        {myAccount !== null && myAccount !== undefined && myAccount.birthDate === null ? (
-          <Notice to="/" action="Указать">
-            У вас не указана дата рождения.
-          </Notice>
-        ) : null}
-        {isAdmin && missing > 0 ? (
-          <Notice to="/accounts" action="Заполнить">
-            {`У ${missing} из ${activeCount} человек не указана дата рождения.`}
-          </Notice>
-        ) : null}
-      </div>
-
+    <PageContainer title="Календарь" description="Дни рождения сотрудников.">
       <Tabs
         value={view}
         onValueChange={(value) => setView(value as CalendarView)}

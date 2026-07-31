@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Account } from '../model/types'
 import {
-  accountsMissingBirthDate,
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
@@ -198,23 +197,6 @@ describe('upcomingBirthdays', () => {
     )
 
     expect(result).toEqual([])
-  })
-})
-
-describe('accountsMissingBirthDate', () => {
-  it('should_count_empty_and_broken_dates_but_ignore_deactivated', () => {
-    const count = accountsMissingBirthDate(
-      [
-        account({ id: 1, birthDate: '1990-06-15' }),
-        account({ id: 2, birthDate: null }),
-        account({ id: 3, birthDate: 'garbage' }),
-        account({ id: 4, birthDate: '2050-01-01' }),
-        account({ id: 5, birthDate: null, isActive: false }),
-      ],
-      JULY_16,
-    )
-
-    expect(count).toBe(3)
   })
 })
 

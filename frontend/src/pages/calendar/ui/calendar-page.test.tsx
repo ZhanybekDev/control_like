@@ -31,38 +31,15 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-// Один общий стаб на три эндпоинта, которые дёргает страница.
-function stubApi({
-  accounts,
-  me,
-  role = 'user',
-  accountsStatus = 200,
-}: {
-  accounts: Account[]
-  me: Account | null
-  role?: 'admin' | 'user'
-  accountsStatus?: number
-}) {
+// Страница ходит ровно в один эндпоинт — список аккаунтов.
+function stubAccounts(accounts: Account[], status = 200) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.includes('/accounts/me')) return jsonResponse(me)
-      if (url.includes('/accounts')) {
-        return accountsStatus === 200
-          ? jsonResponse(accounts)
-          : jsonResponse({ message: 'boom' }, accountsStatus)
-      }
-      if (url.includes('/auth/me')) {
-        return jsonResponse({
-          id: 1,
-          username: 'u',
-          role,
-          mustChangePassword: false,
-        })
-      }
-      return jsonResponse(null)
-    }),
+    vi.fn(async () =>
+      status === 200
+        ? jsonResponse(accounts)
+        : jsonResponse({ message: 'boom' }, status),
+    ),
   )
 }
 
@@ -70,7 +47,7 @@ describe('CalendarPage', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('should_show_an_explicit_error_instead_of_an_empty_grid', async () => {
-    stubApi({ accounts: [], me: null, accountsStatus: 500 })
+    stubAccounts([], 500)
     renderWithProviders(<CalendarPage />)
 
     expect(
@@ -79,7 +56,7 @@ describe('CalendarPage', () => {
   })
 
   it('should_render_the_month_view_by_default', async () => {
-    stubApi({ accounts: [account({ id: 1 })], me: null })
+    stubAccounts([account({ id: 1 })])
     renderWithProviders(<CalendarPage />)
 
     expect(await screen.findByRole('tab', { name: 'Месяц' })).toHaveAttribute(
@@ -88,51 +65,13 @@ describe('CalendarPage', () => {
     )
   })
 
-  it('should_prompt_a_user_whose_own_birth_date_is_missing', async () => {
-    stubApi({
-      accounts: [account({ id: 1 })],
-      me: account({ id: 1, birthDate: null }),
-    })
-    renderWithProviders(<CalendarPage />)
-
-    expect(
-      await screen.findByText(/У вас не указана дата рождения/),
-    ).toBeInTheDocument()
-  })
-
-  it('should_not_prompt_when_the_birth_date_is_set', async () => {
-    stubApi({
-      accounts: [account({ id: 1, birthDate: '1990-06-15' })],
-      me: account({ id: 1, birthDate: '1990-06-15' }),
-    })
-    renderWithProviders(<CalendarPage />)
-
-    await screen.findByRole('tab', { name: 'Месяц' })
-
-    expect(
-      screen.queryByText(/У вас не указана дата рождения/),
-    ).not.toBeInTheDocument()
-  })
-
-  it('should_show_the_aggregate_counter_only_to_admins', async () => {
-    stubApi({
-      accounts: [account({ id: 1 }), account({ id: 2 })],
-      me: account({ id: 1, birthDate: '1990-06-15' }),
-      role: 'admin',
-    })
-    renderWithProviders(<CalendarPage />)
-
-    expect(
-      await screen.findByText(/У 2 из 2 человек не указана дата рождения/),
-    ).toBeInTheDocument()
-  })
-
-  it('should_hide_the_aggregate_counter_from_regular_users', async () => {
-    stubApi({
-      accounts: [account({ id: 1 }), account({ id: 2 })],
-      me: account({ id: 1, birthDate: '1990-06-15' }),
-      role: 'user',
-    })
+  // Люди без даты рождения просто не показываются — ни в сетке, ни отдельным
+  // напоминанием. Упоминаний незаполненных дат на странице быть не должно.
+  it('should_stay_silent_about_people_without_a_birth_date', async () => {
+    stubAccounts([
+      account({ id: 1, fullName: 'Иванов Иван', birthDate: null }),
+      account({ id: 2, fullName: 'Петров Пётр', birthDate: null }),
+    ])
     renderWithProviders(<CalendarPage />)
 
     await screen.findByRole('tab', { name: 'Месяц' })
@@ -140,16 +79,28 @@ describe('CalendarPage', () => {
     expect(
       screen.queryByText(/не указана дата рождения/),
     ).not.toBeInTheDocument()
+    expect(screen.queryByText('Иванов')).not.toBeInTheDocument()
+    expect(screen.getByText('Ближайших дней рождения нет.')).toBeInTheDocument()
+  })
+
+  it('should_show_only_people_who_have_a_birth_date', async () => {
+    stubAccounts([
+      account({ id: 1, fullName: 'Сдатой Сергей', birthDate: '1990-07-20' }),
+      account({ id: 2, fullName: 'Бездаты Борис', birthDate: null }),
+    ])
+    renderWithProviders(<CalendarPage />)
+
+    expect(await screen.findByText('Сдатой Сергей')).toBeInTheDocument()
+    expect(screen.queryByText('Бездаты Борис')).not.toBeInTheDocument()
   })
 
   it('should_switch_to_the_year_view_and_drill_back_into_a_month', async () => {
-    stubApi({ accounts: [account({ id: 1 })], me: null })
+    stubAccounts([account({ id: 1 })])
     renderWithProviders(<CalendarPage />)
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Год' }))
 
-    const march = await screen.findByRole('button', { name: /^Март/ })
-    await userEvent.click(march)
+    await userEvent.click(await screen.findByRole('button', { name: /^Март/ }))
 
     // Клик по мини-месяцу возвращает в режим «Месяц» именно на этот месяц.
     await waitFor(() => {
@@ -162,7 +113,7 @@ describe('CalendarPage', () => {
   })
 
   it('should_keep_the_upcoming_panel_visible_in_both_views', async () => {
-    stubApi({ accounts: [account({ id: 1 })], me: null })
+    stubAccounts([account({ id: 1 })])
     renderWithProviders(<CalendarPage />)
 
     expect(await screen.findByText('Ближайшие')).toBeInTheDocument()
