@@ -1,122 +1,151 @@
-# Plan: Календарь дней рождения
+# Plan: Сбор на дни рождения
 
-> Ревью пройдено шесть раз, все — `APPROVE_WITH_CHANGES`:
-> `.claude/reviews/2026-07-31_15-18-44_birthday-calendar.md` (pass 1, 6 правок),
-> `.claude/reviews/2026-07-31_15-23-57_birthday-calendar.md` (pass 2, 4 правки),
-> `.claude/reviews/2026-07-31_15-27-35_birthday-calendar.md` (pass 3, 3 правки),
-> `.claude/reviews/2026-07-31_15-30-56_birthday-calendar.md` (pass 4, 3 правки),
-> `.claude/reviews/2026-07-31_15-33-53_birthday-calendar.md` (pass 5, 2 правки),
-> `.claude/reviews/2026-07-31_15-36-18_birthday-calendar.md` (pass 6, 1 правка — только эта строка).
-> **Цикл ревью исчерпан** (pass 7 подтвердил): содержательных дефектов нет,
-> последние проходы находили только регрессии от собственных правок.
-> **Все открытые вопросы закрыты** — решения по [C5], [C9], [C13] в конце файла.
-> План готов к `/ship-it`.
-> Предыдущий план (PIN-логин) сохранён в `.claude/plans/2026-07-24_pin-login.md`.
+> Пройденные ревью (все — `APPROVE_WITH_CHANGES`; счётчик намеренно убран —
+> число в тексте рядом с перечислимым списком трижды подряд расходилось с ним):
+> `.claude/reviews/2026-07-31_18-17-02_birthday-fund-collection.md` (pass 1, 5 правок),
+> `.claude/reviews/2026-07-31_18-20-58_birthday-fund-collection.md` (pass 2, 4 правки),
+> `.claude/reviews/2026-07-31_18-46-13_birthday-fund-collection.md` (pass 3, 2 правки),
+> `.claude/reviews/2026-07-31_18-48-34_birthday-fund-collection.md` (pass 4, 3 правки),
+> `.claude/reviews/2026-07-31_18-51-10_birthday-fund-collection.md` (pass 5, 1 правка),
+> `.claude/reviews/2026-07-31_18-54-24_birthday-fund-collection.md` (pass 6, 2 правки),
+> `.claude/reviews/2026-07-31_18-57-49_birthday-fund-collection.md` (pass 7, 2 правки),
+> `.claude/reviews/2026-07-31_19-01-45_birthday-fund-collection.md` (pass 8, 2 правки),
+> `.claude/reviews/2026-07-31_19-05-19_birthday-fund-collection.md` (pass 9, 1 правка),
+> `.claude/reviews/2026-07-31_19-07-07_birthday-fund-collection.md` (pass 10, 1 правка),
+> `.claude/reviews/2026-07-31_19-09-33_birthday-fund-collection.md` (pass 11, 1 правка).
+> **Цикл ревью исчерпан и самореферентен.** Содержательные dimensions чисты с pass 8.
+> Pass 9 нашёл расхождение Goal с дизайном крона; pass 10 — устаревший счётчик в этой
+> шапке; pass 11 — что правка pass 10 обновила слово, но не список, и счётчик стал
+> завышен. Каждый следующий проход правит предыдущий. **Не запускать ревью снова** —
+> исполнение блокируют два решения в конце файла, которых ревью принять не может.
+> Открытые вопросы — в конце файла.
+> Предыдущий план (календарь, выполнен) — `.claude/plans/2026-07-31_birthday-calendar.md`.
 
-**Goal:** Страница `/calendar`, доступная любому авторизованному пользователю, с двумя масштабами просмотра — месяц (подробно) и год (обзор с переходом в детали) — показывающая дни рождения сотрудников на основе уже существующего поля `Account.birthDate`.
+**Goal:** Каждый месяц — 1-го числа, а если приложение в этот момент лежало, то в первый день, когда оно поднято (см. критерий про ежедневный крон в Phase 2), — сотрудники своего ПССИ получают в Telegram сумму сбора и QR своего подразделения, отправляют боту скриншот чека, а в UI видно, кто скинулся, а кто нет.
 
-**Context:** Спека утверждена (`docs/superpowers/specs/2026-07-31-birthday-calendar-design.md`). Research (`.claude/research/birthday-calendar.md`) подтвердил: готовые календарные библиотеки решают соседние задачи (выбор даты / расписание со временем), новых зависимостей не добавляем. Backend, БД и API не меняются — `GET /api/accounts` уже отдаёт `birthDate` любому авторизованному (доказано реализацией `RolesGuard`: маршруты без `@Roles()` открыты всем).
+**Context:** Календарь и поздравления уже замкнуты на ПССИ — сбор строится по тому же правилу. Research (`.claude/research/birthday-fund-collection.md`) показал: новых зависимостей не нужно — планировщик, рассылка ЛС, загрузка/отдача картинок и отметки периодов уже есть в коде; приём фото делается штатным `bot.on('message:photo')` (`ctx.getFile()` подтверждён в установленной grammY 1.43).
 
-**Total estimate:** 2.5–3 часа (одна сессия Claude Code)
+**Total estimate:** 5–7 часов (1–2 сессии Claude Code) — рост относительно исходных 4.5–6 ч даёт объём правок ревью (новый `findByTelegramChatId` с тестами, проверки метаданных `@Roles`, клиентская сборка списка подразделений, формы ответов с флагами, guard группового чата, логика наверстывания), а не расширение задачи
 
 ---
 
-## Phase 1: Календарь по месяцам с панелью «Ближайшие»
+## Phase 1: Настройки сбора по ПССИ (сумма + QR)
 
 **Estimate:** 1.5–2 часа
 
 **What changes:**
-- `frontend/src/entities/account/lib/birthdays.ts` — чистый модуль: `BirthdayEvent`, `birthdaysByDay`, `upcomingBirthdays`, `turningAge`, `todayInAppZone(now: Date)`, `accountsMissingBirthDate`
-- `frontend/src/entities/account/lib/birthdays.test.ts` — unit-тесты чистой логики
-- `frontend/src/entities/account/index.ts` — публичный экспорт модуля
-- `frontend/src/shared/lib/plural.ts` — `pluralDays(n)` на `Intl.PluralRules('ru')`, возвращает **только** форму существительного (в проекте плюрализации нет вообще — проверено grep'ом)
-- `frontend/src/shared/lib/plural.test.ts`
-- `frontend/src/shared/lib/index.ts` — экспорт `pluralDays`
-- `frontend/src/widgets/birthday-calendar/ui/month-grid.tsx` — сетка месяца с чипами людей
-- `frontend/src/widgets/birthday-calendar/ui/month-grid.test.tsx`
-- `frontend/src/widgets/birthday-calendar/ui/upcoming-panel.tsx` — ближайшие 5 дней рождения
-- `frontend/src/widgets/birthday-calendar/ui/upcoming-panel.test.tsx`
-- `frontend/src/widgets/birthday-calendar/index.ts`
-- `frontend/src/pages/calendar/ui/calendar-page.tsx` — `PageContainer`, состояние года/месяца, раскладка, nudge, состояния загрузки/ошибки
-- `frontend/src/pages/calendar/ui/calendar-page.test.tsx`
-- `frontend/src/pages/calendar/index.ts`
-- `frontend/src/app/providers/router-provider.tsx` — маршрут `/calendar` внутри `RequireAuth`, без `RequireAdmin`
-- `frontend/src/widgets/app-sidebar/ui/sidebar-content.tsx` — пункт «Календарь» (`CalendarDays`) после «Задания», без `adminOnly`
-- `frontend/src/widgets/app-sidebar/ui/sidebar-content.test.tsx` — добавить «Календарь» в `NAV_LABELS`
+- `backend/src/fund/entities/pssi-fund-setting.entity.ts` — `pssiName` (PK, varchar), `amount` (int, сом), `qr` (bytea, `select:false`), `qrMime` (varchar, он же флаг «QR загружен»)
+- `backend/src/migrations/1784200000000-CreatePssiFundSetting.ts`
+- `backend/src/fund/fund-settings.service.ts` + `fund.controller.ts` — `GET /api/fund/settings`, `PUT /api/fund/settings/:pssiName` (`@Roles('admin')`), `POST|DELETE|GET /api/fund/settings/:pssiName/qr` (по образцу аватаров: `FileInterceptor` + `ParseFilePipe` + `MaxFileSizeValidator` + `FileTypeValidator`)
+- `backend/src/fund/fund.module.ts` — импортирует `TypeOrmModule.forFeature`, `AccountsModule`, `SettingsModule`, **`TelegramSenderModule`**; регистрация в `app.module.ts`
+- `backend/src/fund/fund-settings.service.spec.ts`
+- `frontend/src/entities/fund/` — типы, `useFundSettings`, мутации
+- `frontend/src/features/manage-fund-settings/` — редактор суммы + загрузка/замена/удаление QR
+- `frontend/src/pages/configuration/ui/configuration-page.tsx` — плитка «Сбор на дни рождения» рядом с «Подразделения»/«Должности»
 - `STRUCTURE.md`, `MEMORY.md`
 
 **Acceptance criteria:**
-- [ ] `/calendar` открывается у пользователя с ролью `user` и у админа; неавторизованного редиректит на `/login`
-- [ ] Сетка месяца: недели с понедельника, корректный сдвиг первой недели, навигация `‹ ›` с переходом через границу года, кнопка «Сегодня» возвращает к текущим году и месяцу
-- [ ] Сегодняшний день определяется в `APP_TIME_ZONE`, а не в зоне браузера; `todayInAppZone(now: Date)` **принимает момент времени аргументом** — иначе конверсию зоны невозможно протестировать (`TZ` задаётся до старта Node и из теста не меняется)
-- [ ] **Страница обёрнута в `PageContainer`** — как все восемь существующих страниц
-- [ ] `birthDate` разбирается только через `split('-')`; конструктор `new Date(iso)` для date-only строк не используется нигде
-- [ ] **Аккаунты с `isActive === false` исключены из сетки и из панели «Ближайшие»** — у уволенного сотрудника день рождения не показывается
-- [ ] **Некорректное значение `birthDate` не попадает в события, но учитывается в админском счётчике незаполненных дат** — битые данные видны, а не проглочены молча (`.claude/rules/no-fallbacks.md`). Некорректной считается строка, не прошедшая `BIRTH_DATE_REGEX`, **и формально валидная дата с годом больше текущего** (`2050-01-01` регексп проходит; поле заполняется через `<input type="date">`, где опечатка в годе обычна) — иначе в панели появится «исполняется −24»
-- [ ] Клик по человеку открывает существующий `AccountDetailsDialog`
-- [ ] Панель «Ближайшие» показывает 5 событий, продолжаясь в следующий год
-- [ ] **Относительная подпись собирается так:** `0 → «сегодня»`, `1 → «завтра»`, `n ≥ 2 → «через N {pluralDays(n)}»`. Склонение при `n ≥ 2`: «через 2 дня», «через 5 дней», «через 22 дня», «через 25 дней». Захардкоженное «дней» недопустимо — нужен `Intl.PluralRules('ru')`
-- [ ] **`pluralDays(n)` возвращает только форму существительного** («день» / «дня» / «дней») и ничего больше. Слова «сегодня» и «завтра» собирает `upcoming-panel.tsx` — функция с именем «pluralDays», возвращающая «сегодня», нарушает «Одна функция — одна задача» и «Имена читаемые» (`.claude/rules/code-quality.md`)
-- [ ] **«исполняется N» считается от года, которому принадлежит событие**, а не от года `today` — иначе в конце декабря все январские дни рождения покажут возраст на единицу меньше
-- [ ] Nudge: своя незаполненная дата → ссылка на `/`; дополнительно у админа — счётчик «N из M» со ссылкой на `/accounts`
-- [ ] Состояния обработаны **по конвенции страниц проекта**: загрузка — `Loader2` со спиннером и «Загрузка…»; ошибка — блок с `TriangleAlert` по образцу `tasks-page.tsx:49-52` (не пустая сетка); отдельно — пустой месяц. `Skeleton` не используем: он применяется только в виджетах-таблицах, где повторяет строки
-- [ ] Тесты написаны и проходят; `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test` зелёные
+- [ ] **Список подразделений строится из фактических `pssiName` активных аккаунтов (`SELECT DISTINCT`), объединённых со значениями `config_option` категории `subdivision`** — брать только справочник нельзя: проверка базы показала, что у **20 из 40** активных аккаунтов `pssiName` в справочнике отсутствует (ПССИ Нарын, Ош, Джалал-Абад). Эти сотрудники не появились бы в редакторе, для них никогда не завели бы сбор, и рассылка молча не дошла бы. **Список собирается на фронте** из уже существующих `useAccounts()` и `useConfigOptions()` (`entities/config-option/model/queries.ts:8`) — страница «Конфигурация» и сейчас так считает количество подразделений. Эндпоинт `GET /api/fund/units` **не создавать**: бэкенду список не нужен, крон обходит аккаунты и группирует их по `pssiName` сам
+- [ ] Админ задаёт сумму и загружает QR для каждого подразделения из этого списка
+- [ ] **Не-админ видит настройки и QR только своего ПССИ; чужие — `403`.** Админ видит все. Иначе сотрудник одного подразделения может забрать QR другого и заплатить не туда — это ломает изоляцию по ПССИ, на которой построены календарь и поздравления
+- [ ] QR отдаётся с правильным `Content-Type`; байты не попадают в списочные запросы (`select:false`)
+- [ ] **`GET /api/fund/settings` отдаёт `{ pssiName, amount, hasQr }`** — булев флаг, а не `qrMime`, по образцу `AccountWithAvatarFlag = Account & { hasAvatar: boolean }` (`accounts.service.ts:30`): байты остаются в БД, UI по флагу решает, показывать ли превью и ссылку
+- [ ] Валидация: сумма > 0; файл ≤ 3 МБ и только `image/(jpeg|png|webp)`
+- [ ] ПССИ **без** настроек виден как «не настроено» — без подстановки нулевой суммы
+- [ ] Тесты написаны и проходят; backend lint + build, frontend lint + typecheck + build зелёные
 
 **Implementation outline:**
-0. **Ветка.** **Закоммитить** 26 текущих незакоммиченных файлов (scraper → monitoring, viral-videos, `vite.config.ts`) — именно закоммитить, **не** застэшить: решение [C13] выбрало базой `feature/pin-login` ровно потому, что календарь опирается на эти правки; стэш убрал бы их из ветки. Затем создать `feature/birthday-calendar`. Без этого календарь ляжет в `feature/pin-login` поверх чужой темы — нарушение «Один PR = одна тема» (`.claude/rules/git-branch.md`), и откатить его отдельно будет нельзя. **База — текущая `feature/pin-login`** (решение [C13]).
-1. `birthdays.ts` — чистые функции. `todayInAppZone(now: Date)` берёт календарную дату переданного инстанта через `Intl.DateTimeFormat` с `timeZone: APP_TIME_ZONE` (момент времени — аргумент, системные часы внутри не читаются). Разбор `birthDate` через `split('-')`; некорректные даты (не прошедшие `BIRTH_DATE_REGEX` **или** с годом больше текущего) и аккаунты с `isActive === false` в события не попадают. `turningAge` считается **от года события**, а не от года `today`. Внутри — единообразно UTC-геттеры. 29 февраля в невисокосный год → 28 февраля. Порядок в дне: `fullName` через `localeCompare('ru')`, `null` в конец, при равенстве — по `id`. Отдельная `accountsMissingBirthDate(accounts)` считает активные аккаунты без корректной даты (пустые **и** битые) — источник числа для админского nudge.
-2. Тесты на `birthdays.ts` — до компонентов, логика фиксируется первой.
-3. `month-grid.tsx` — сетка на арифметике `Date.UTC`, ячейки с `AccountAvatar` + фамилия.
-4. `pluralDays` в `shared/lib` (только существительное) + тест; `upcoming-panel.tsx` собирает подписи: «сегодня» / «завтра» / «через N {pluralDays(n)}».
-5. `calendar-page.tsx` — `PageContainer`, `useAccounts()` + `useMyAccount()` + `useIsAdmin()`, состояние `{year, month}`, раскладка, nudge, состояния загрузки/ошибки по конвенции `tasks-page.tsx`.
-6. Роут + пункт сайдбара + правка существующего теста сайдбара.
-7. Self-review по `.claude/rules/self-review.md`, прогон всех гейтов, обновление `STRUCTURE.md` / `MEMORY.md`.
+1. Сущность + миграция. `pssiName` — строковый PK: `config_option` это picklist, не FK (прямо сказано в комментарии сущности), поэтому связь только по названию.
+2. Сервис + контроллер; загрузка/отдача QR по шаблону аватаров (`accounts.controller.ts:113-152`), проверка «своё ПССИ или админ» в контроллере.
+3. Frontend-слайс `entities/fund` + фича редактора, плитка на «Конфигурации».
+4. Self-review, гейты, документация.
 
 **Test strategy:**
-- Unit (Vitest, `plural.test.ts`): `pluralDays` на 1 («день»), 2 («дня»), 5 («дней»), 21 («день»), 22 («дня»), 25 («дней») — все три русские формы, включая переход через 20. Только существительное; «сегодня»/«завтра» здесь не проверяются — это ответственность панели.
-- Unit (Vitest, `birthdays.test.ts`): переход через границу года; **`turningAge` для события, перешедшего в следующий год (30 декабря → 5 января: возраст от следующего года)**; 29 февраля в високосный и невисокосный год; `turningAge`; **дата с будущим годом (`2050-01-01`) исключена из событий и попала в счётчик**; `birthDate: null` и невалидная строка не попадают в события; **`isActive === false` исключён**; **`accountsMissingBirthDate` считает и пустые, и битые значения**; несколько людей в один день и стабильность порядка; **`todayInAppZone` на фиксированном инстанте `2026-07-31T20:00:00Z` → в `Asia/Bishkek` это уже 1 августа** (проверяем саму конверсию зоны, а не `TZ` процесса — подменить её из теста нельзя).
-- Component (RTL, `*.test.tsx`, **через `renderWithProviders` из `@/shared/lib/test-utils`** — он даёт QueryClient, `MemoryRouter` и `TooltipProvider`, без которых компоненты не смонтируются): число ячеек и сдвиг для месяца, начинающегося в воскресенье; подсветка сегодняшнего дня; клик по чипу открывает диалог; **подписи панели: «сегодня» при n = 0, «завтра» при n = 1, «через N …» при n ≥ 2**; пустое состояние панели; появление/отсутствие обоих вариантов nudge; состояния загрузки и ошибки.
-- Manual: `/calendar` под админом и под `qa_nonadmin`; проверить, что пункт сайдбара виден обеим ролям.
+- Unit (Jest): создание и обновление настроек; отказ при сумме ≤ 0; чтение несуществующего ПССИ возвращает `null`, а не пустую настройку; **подразделение, которого нет в `config_option`, но есть у живых аккаунтов, присутствует в списке для настройки**.
+- Права: **проверять метаданными, а не «интеграционно»**. Контроллерные спеки в проекте создают контроллер напрямую с моками (`instagram.controller.spec.ts`) — guard'ы там не запускаются, и `403` не появится никогда; единственная обвязка, где guard работает, поднимает весь `AppModule` (`test/app.e2e-spec.ts`) и для auth никогда не использовалась. Поэтому: (1) `Reflector.get(ROLES_KEY, FundController.prototype.updateSettings)` возвращает `['admin']` — это ловит настоящую ошибку, забытый декоратор; (2) правило «не-админ видит только своё ПССИ» — **unit-тест на уровне сервиса**, где оно и живёт. Поведение самого `RolesGuard` уже покрыто `src/auth/guards/roles.guard.spec.ts`, дублировать не нужно.
+- Integration: файл неверного типа → `422` (валидация `ParseFilePipe`, guard не участвует).
+- Manual: задать сумму и QR для «Центральный аппарат» и «ПССИ Ош», проверить отдачу картинки.
 
 ---
 
-## Phase 2: Обзор года с переходом в месяц
+## Phase 2: Ежемесячная рассылка и приём чеков ботом
 
-**Estimate:** 45–60 минут
+**Estimate:** 2–2.5 часа
 
 **What changes:**
-- `frontend/src/entities/account/lib/birthdays.ts` — `birthdayCountsByMonth`, `birthdayDaysByMonth` (считаются из того же `birthdaysByDay`)
-- `frontend/src/entities/account/lib/birthdays.test.ts` — тесты новых функций
-- `frontend/src/widgets/birthday-calendar/ui/year-grid.tsx` — 12 мини-месяцев, навигация `‹ 2026 ›`
-- `frontend/src/widgets/birthday-calendar/ui/year-grid.test.tsx`
-- `frontend/src/widgets/birthday-calendar/ui/view-switch.tsx` — переключатель «Месяц │ Год» на существующих `Tabs` из `shared/ui`
-- `frontend/src/widgets/birthday-calendar/index.ts` — экспорты
-- `frontend/src/pages/calendar/ui/calendar-page.tsx` — режим `'month' | 'year'`, общий год на оба вида
-- `frontend/src/pages/calendar/ui/calendar-page.test.tsx` — тесты переключения и drill-down
-- `STRUCTURE.md`
+- `backend/src/fund/entities/fund-contribution.entity.ts` — `period` ('YYYY-MM'), связь с аккаунтом через `@ManyToOne(() => Account, { onDelete: 'CASCADE' })` + `@JoinColumn({ name: 'accountId' })` (конвенция проекта — см. `task-comment.entity.ts:23-32`; без каскада удаление сотрудника оставит висячие взносы), `paidAt`, `receipt` (bytea, `select:false`), `receiptMime`, `@Unique(['period','accountId'])`
+- `backend/src/migrations/1784300000000-CreateFundContribution.ts`
+- `backend/src/fund/fund-collection.service.ts` — `@Cron('30 9 * * *', { timeZone: APP_TIME_ZONE })`, `notifyForPeriod(now)` принимает момент аргументом. **09:30, а не 09:00 — намеренно:** поздравления уже стоят на `'0 9 * * *'` (`birthday-notifications.service.ts:20`), троттлинг в проекте пер-сервисный (`SEND_DELAY_MS = 50` внутри `sendReminders`, то есть ~20 msg/s **на сервис**, общего ограничителя нет). В одну минуту потоки складываются до ~40 msg/s против лимита Telegram ~30 — а сбор ещё и шлёт по два сообщения на человека (текст + QR). Отказ был бы тихим: `sendReminders` считает 429 в `failed` и идёт дальше, часть сообщений просто теряется. Не «выравнивать» время обратно
+- `backend/src/telegram/telegram-sender.service.ts` + `telegram-sender.ts` — метод `sendPhoto(chatId, bytes, mime, caption)`, внутри **оборачивает байты в `new InputFile(buffer)`**: сигнатура grammY — `sendPhoto(chat_id, photo: InputFile | string, …)` (`api.d.ts:215`), Buffer напрямую не принимается. Тот же троттлинг 50 мс
+- `backend/src/telegram/telegram-bot.service.ts` — `bot.on('message:photo')`; **скачивает файл сам** (`ctx.getFile()` + токен уже здесь) и передаёт готовые байты дальше; **`TelegramModule` добавляет в импорты `FundModule`**
+- `backend/src/accounts/accounts.service.ts` — **новый `findByTelegramChatId(chatId: string)`**: обратного поиска chat id → аккаунт в проекте **нет** (весь текущий код поле только пишет либо читает у уже найденного аккаунта). Реализовать по образцу `findLoginUsernameByPin` (`accounts.service.ts:190-196`): 0 или ≥2 совпадений → `null`, «fail-closed defence in depth»
+- `backend/src/fund/fund-receipts.service.ts` — сопоставление чата с аккаунтом и запись взноса из **полученных байтов**. Скачивание сюда не переносить: ссылка на файл требует `TELEGRAM_BOT_TOKEN`, и доменный модуль пришлось бы посвящать в телеграм-секреты
+- Спеки: `fund-collection.service.spec.ts`, `fund-receipts.service.spec.ts`
 
 **Acceptance criteria:**
-- [ ] Переключатель «Месяц │ Год»; по умолчанию открывается «Месяц»
-- [ ] **Сетки месяца и года рендерятся внутри `TabsContent`** — Radix даёт связанные `tablist`/`tabpanel`, а не триггеры с `aria-controls` в никуда
-- [ ] Вид «Год»: ровно 12 мини-месяцев со счётчиками и точками на днях с событиями; месяцы без событий приглушены; текущий месяц обведён
-- [ ] Клик по мини-месяцу переводит страницу в режим «Месяц» именно на этот месяц того же года
-- [ ] Год общий для обоих видов: переключение «Месяц → Год» показывает год выбранного месяца, а не обязательно текущий календарный
-- [ ] В виде «Год» аватары не грузятся (только точки и счётчики) — 40 авторизованных `fetch` за аватарами не происходит
-- [ ] Панель «Ближайшие» присутствует в обоих режимах
-- [ ] Сетка года адаптивна: 4×3 desktop, 2×6 планшет, 1 колонка мобильный
+- [ ] Каждый активный сотрудник ПССИ **с настроенными** суммой и QR получает текст с суммой и отдельным сообщением QR своего подразделения
+- [ ] **Крон ежедневный, а не «1-го числа».** Рассылка уходит, если за текущий период (`YYYY-MM`) отметка ещё не стоит. Крон вида `0 9 1 * *` означал бы: контейнер перезапустился в эту минуту — сбор за месяц не объявлен вообще и повторится только через месяц. Ежедневная проверка догоняет пропуск на следующий день, идемпотентность держит та же отметка
+- [ ] Повторный запуск в тот же период ничего не шлёт; отметка ставится и когда получателей не нашлось. **Ключ — `fund_collection_last_notified_period`**, не пересекается с `birthday_notifications_last_sent_on` в той же таблице `app_setting`
+- [ ] ПССИ без настроек не рассылает ничего и пишет об этом в лог — молча не пропускается
+- [ ] Фото от известного чата создаёт взнос за **текущий** период и получает подтверждение; повторное фото за тот же период **заменяет** чек, а не плодит записи
+- [ ] **Период (`YYYY-MM`) вычисляется через `todayInZone(now, APP_TIME_ZONE)`** (`backend/src/birthdays/birthday-date.util.ts` — функция уже написана и покрыта тестами), **а не из UTC**. Бишкек это UTC+6, поэтому каждые сутки с 00:00 до 06:00 по местному месяц в UTC другой: `2026-08-01 05:20 +06` — это `2026-07-31 23:20 UTC`. Наивный `new Date().toISOString().slice(0,7)` в эти часы 1-го числа запишет платёж в **предыдущий** месяц: человек заплатил, но в текущем месяце числится не скинувшимся, а чек лёг задним числом в прошлый. Отказ полностью тихий
+- [ ] **Фото от сотрудника из ПССИ без настроенного сбора получает объяснение, взнос не создаётся** — иначе оплата записывается по несуществующим реквизитам
+- [ ] **Хендлер начинается с `if (ctx.chat?.type !== 'private') return;`** — так открываются все шесть существующих DM-хендлеров (`telegram-bot.service.ts` строки 103, 112, 126, 196, 231, 298), и бот реально сидит в группах (`TELEGRAM_ALLOWED_GROUP_IDS`, команда `/comments`). Без guard'а фото из рабочей группы уйдёт в приём чеков, `ctx.chat.id` группы не совпадёт ни с одним аккаунтом, и бот ответит «неизвестный отправитель» **в саму группу** — на каждую картинку
+- [ ] Фото от чата без привязанного аккаунта получает понятный ответ и не создаёт записей
+- [ ] **Поиск аккаунта идёт по `String(ctx.chat.id)`** — колонка `bigint`, но в TS это `string | null` («Stored as string (bigint)» в сущности), а `ctx.chat.id` приходит числом; проект уже приводит так же (`submissions.service.ts:199`)
+- [ ] **При 0 или ≥2 совпадениях по chat id отправитель считается неизвестным** — уникального индекса на `telegramChatId` нет, и наивный `findOne` записал бы чек случайному человеку
+- [ ] Берётся самый крупный элемент `photo[]`; файл > 20 МБ (лимит Telegram для ботов) отклоняется с внятным текстом
+- [ ] Тесты написаны и проходят; lint + build зелёные
+
+**Implementation outline:**
+1. Сущность взноса + миграция.
+2. `fund-collection.service.ts` по образцу `birthday-notifications.service.ts`: отбор в памяти, отметка периода, момент времени аргументом.
+3. `sendPhoto` в отправителе (обёртка в `InputFile`).
+4. Фото-хендлер в телеграм-слое: `ctx.getFile()` → скачивание по `file_path` → передача байтов в `FundReceiptsService` → upsert взноса по `(period, accountId)`.
+5. **Проверить направление зависимостей:** `TelegramModule → FundModule`, а `FundModule → TelegramSenderModule` (модуль-лист, созданный ровно для этого — см. комментарий в `telegram-sender.module.ts`). Импортировать `TelegramModule` из `FundModule` **нельзя**: Nest упадёт на старте циклом.
+6. Self-review, гейты.
+
+**Test strategy:**
+- Unit: рассылка идёт только по своему ПССИ; ПССИ без настроек пропускается; повторный запуск в периоде молчит; отметка ставится в «пустой» период; **период не отмечен и сегодня не 1-е → рассылка всё равно уходит (наверстывание)**.
+- Unit: фото от известного чата пишет взнос за текущий период; повторное фото обновляет запись; неизвестный чат не создаёт записей; **ПССИ без настроек не создаёт записей**; превышение размера отклоняется.
+- Unit (граница месяца): чек, полученный в момент `2026-07-31T23:20:00Z` (это уже **1 августа 05:20 в Бишкеке**), попадает в период `2026-08`, а не `2026-07`.
+- Unit (`findByTelegramChatId`): найден один — возвращается он; не найден — `null`; **два аккаунта с одним chat id — `null`, а не произвольный из двух**.
+- Unit: **фото из группы игнорируется полностью** — ни записи, ни ответа в чат.
+- Manual: отправить боту фото с аккаунта, у которого есть `telegramChatId`, и убедиться, что взнос появился.
+
+---
+
+## Phase 3: UI «кто скинулся, кто нет»
+
+**Estimate:** 1–1.5 часа
+
+**What changes:**
+- `backend/src/fund/fund.controller.ts` — `GET /api/fund/contributions?period=YYYY-MM` (взносы своего ПССИ), `GET /api/fund/contributions/:id/receipt`
+- `frontend/src/entities/fund/` — `useFundContributions`
+- `frontend/src/widgets/fund-status/` — два списка: «Скинулись» и «Не скинулись», с суммой и счётчиком
+- Размещение экрана — открытый вопрос [C5] в конце файла
+- Тесты виджета и экрана
+
+**Acceptance criteria:**
+- [ ] Сотрудник видит статус **только своего** ПССИ — тем же правилом, что и календарь
+- [ ] Показаны обе группы: кто отправил чек (с датой) и кто ещё нет. **«Не скинулись» = аккаунты своего ПССИ из существующего `useAccounts()` минус те, у кого есть взнос за период** — отдельный эндпоинт ростера не нужен, календарь уже фильтрует тот же список по подразделению
+- [ ] **`GET /api/fund/contributions` отдаёт `{ accountId, paidAt, hasReceipt }`** — той же конвенцией флага, что и `hasQr`; сами байты только через отдельный эндпоинт чека
+- [ ] Клик по отправившему открывает скриншот чека; чужой чек по id → `403`
+- [ ] Логин без привязанного профиля видит объяснение, а не чужой сбор
+- [ ] ПССИ без настроенного сбора видит «сбор не настроен», а не пустые списки
+- [ ] Состояния загрузки и ошибки по конвенции страниц (`Loader2`, `TriangleAlert`)
 - [ ] Тесты написаны и проходят; все гейты зелёные
 
 **Implementation outline:**
-1. Дописать `birthdayCountsByMonth` / `birthdayDaysByMonth` поверх `birthdaysByDay` (фильтр `isActive` наследуется автоматически) + тесты.
-2. `view-switch.tsx` на существующих `Tabs`; содержимое каждого режима — в своём `TabsContent`. Свой переключатель не пишем.
-3. `year-grid.tsx` — мини-сетки без аватаров, колбэк `onSelectMonth(monthIndex)`.
-4. Поднять режим в `calendar-page.tsx`, связать drill-down.
-5. Self-review, гейты, `STRUCTURE.md`.
+1. Эндпоинты списка и отдачи чека, фильтрация по ПССИ вызывающего **на сервере**.
+2. `entities/fund` — хук списка.
+3. Виджет двух списков + размещение по решению [C5].
+4. Self-review, гейты, `STRUCTURE.md` / `MEMORY.md`.
 
 **Test strategy:**
-- Unit: `birthdayCountsByMonth` длины 12, сумма равна числу **активных** аккаунтов с валидной датой, месяц без событий даёт `0`; `birthdayDaysByMonth` кладёт 29 февраля невисокосного года в день 28.
-- Component (через `renderWithProviders`): рендер 12 месяцев с верными счётчиками; клик вызывает колбэк с нужным индексом; навигация `‹ ›` меняет год; переключение режимов и drill-down на уровне страницы; отсутствие `AccountAvatar` в виде «Год».
-- Manual: пройти год ‹ › и клик по месяцу; проверить раскладку на узком экране.
+- Unit (Jest): сервис отдаёт только своё ПССИ; запрос чужого чека по id отклоняется (проверяется на уровне сервиса, а не через HTTP — см. пояснение в Phase 1).
+- Component (RTL, через `renderWithProviders`): обе группы; пустой сбор; нет профиля; загрузка и ошибка.
+- Manual: проверить под аккаунтом «Центральный аппарат» и под «ПССИ Ош».
 
 ---
 
@@ -124,92 +153,69 @@
 
 | # | Assumption | Проверка | Статус |
 |---|---|---|---|
-| 1 | `Account.birthDate` существует, `YYYY-MM-DD`, nullable | `Read backend/src/accounts/entities/account.entity.ts` | ✅ |
-| 2 | `GET /api/accounts` реально доступен не-админу | `Read backend/src/auth/guards/roles.guard.ts` — «Routes without @Roles() stay open»; `findAll` без `@Roles` | ✅ |
-| 3 | Frontend-тип `Account` содержит `birthDate`, `fullName`, `hasAvatar`, `isActive`, `updatedAt` | `Read frontend/src/entities/account/model/types.ts` | ✅ |
-| 4 | `useAccounts()` / `useMyAccount()` / `useIsAdmin()` есть | `Read frontend/src/entities/account/model/queries.ts`, `sidebar-content.tsx` | ✅ |
-| 5 | `AccountDetailsDialog` готов к переиспользованию | `Read frontend/src/features/account-details/` | ✅ `{account, open, onOpenChange}` |
-| 6 | `Tabs` есть в `shared/ui`, Radix-based | `Read frontend/src/shared/ui/tabs.tsx` | ✅ |
-| 7 | `APP_TIME_ZONE = 'Asia/Bishkek'` | `Read frontend/src/shared/lib/datetime.ts` | ✅ |
-| 8 | Безопасный разбор date-only уже принят в проекте | `Read frontend/src/shared/lib/birth-date.ts` | ✅ `formatBirthDate` через `split` |
-| 9 | Календарного компонента в `shared/ui` нет | `ls frontend/src/shared/ui/` | ✅ не найден |
-| 10 | Пользователь редактирует свою дату на `/` | `Read frontend/src/pages/about-me/ui/profile-card.tsx:174` | ✅ |
-| 11 | Заполнена 1 дата из 40 — nudge оправдан | `psql … SELECT count(*), count("birthDate") FROM account` | ✅ |
-| 12 | `AccountAvatar` грузит фото отдельным авторизованным `fetch` | `Read frontend/src/entities/account/ui/account-avatar.tsx:49` | ✅ принимает полный `Account` |
-| 13 | Vitest настроен: jsdom, globals, `include: src/**/*.{test,spec}.{ts,tsx}` | `Read frontend/vitest.config.ts` | ✅ |
-| 14 | Есть общий тест-хелпер с провайдерами | `Read frontend/src/shared/lib/test-utils.tsx` | ✅ `renderWithProviders` |
-| 15 | Тест сайдбара перечисляет пункты через `NAV_LABELS` | `Read frontend/src/widgets/app-sidebar/ui/sidebar-content.test.tsx` | ✅ |
-| 16 | `entities/account/lib/` ещё не создан | `ls -R frontend/src/entities/account/` | ✅ |
+| 1 | `account.pssiName` — строка, `config_option` не FK | `Read backend/src/config-options/entities/config-option.entity.ts` | ✅ «picklist, not a foreign key» |
+| 2 | Фото-хендлера у бота нет | `Grep "bot.on" src/telegram/telegram-bot.service.ts` | ✅ только `message:contact`, `message:text` |
+| 3 | Загрузка/отдача картинок реализована | `Read backend/src/accounts/accounts.controller.ts:113-152` | ✅ `bytea` + `FileInterceptor` |
+| 4 | `ScheduleModule.forRoot()` подключён | `Read backend/src/app.module.ts` | ✅ |
+| 5 | Отметка периода в `app_setting` — рабочий паттерн | `Read backend/src/birthdays/birthday-notifications.service.ts` | ✅ |
+| 6 | `sendReminders` шлёт только текст | `Read backend/src/telegram/telegram-sender.service.ts` | ✅ нужен `sendPhoto` |
+| 7 | Страница «Конфигурация» на `DashboardTile` | `Read frontend/src/pages/configuration/ui/configuration-page.tsx` | ✅ |
+| 8 | `ctx.getFile()` есть в установленной grammY | `grammy ^1.43.0`, `node_modules/grammy/out/context.d.ts:866` | ✅ лимит 20 МБ подтверждён там же |
+| 9 | Таймстемпы миграций свободны | `ls backend/src/migrations` → последняя `1784100000000` | ✅ |
+| 10 | `TelegramSenderModule` — лист без зависимостей | `Read backend/src/telegram/telegram-sender.module.ts` | ✅ создан ровно против циклов |
+| 11 | `TelegramModule` импортирует Accounts/Likes/Monitoring/Submissions | `Read backend/src/telegram/telegram.module.ts` | ✅ добавление `FundModule` цикла не создаёт |
+| 12 | ЛС достижимы только при `telegramChatId` | `psql` | ⚠️ 1 из 40 активных |
+| 13 | `sendPhoto` принимает байты | `grep sendPhoto node_modules/grammy/out/core/api.d.ts:215` | ❌ нужен `InputFile` — учтено |
+| 14 | `AccountsModule` экспортирует `AccountsService` | `Read backend/src/accounts/accounts.module.ts` | ✅ |
+| 15 | Связи оформляются через `@ManyToOne` + `@JoinColumn` | `Read backend/src/tasks/task-comment.entity.ts:23-32` | ✅ конвенция проекта |
+| 16 | Справочник `config_option` покрывает все ПССИ сотрудников | `psql`: аккаунты вне picklist | ❌ **20 из 40** вне справочника — учтено |
+| 17 | Есть поиск аккаунта по `telegramChatId` | `grep -rn telegramChatId backend/src/` | ❌ **не существует** — добавляем в Phase 2 |
+| 18 | `telegramChatId` в TS — строка, в БД `bigint` | `Read backend/src/accounts/entities/account.entity.ts:63-67` | ⚠️ нужен `String(chatId)` при поиске |
+| 19 | `telegramChatId` уникален | там же | ❌ индекса нет → fail-closed при ≥2 совпадениях |
+| 20 | Есть образец fail-closed поиска | `Read backend/src/accounts/accounts.service.ts:190-196` | ✅ `findLoginUsernameByPin` |
+| 21 | Все DM-хендлеры бота проверяют приватный чат | `grep "chat?.type" telegram-bot.service.ts` → 103, 112, 126, 196, 231, 298 | ✅ конвенция сплошная |
+| 22 | Бот присутствует в группах | `telegram-bot.service.ts:53,62` + команда `/comments` | ✅ групповой сценарий реальный |
+| 23 | Крон поздравлений не занимает то же время | `birthday-notifications.service.ts:20` → `'0 9 * * *'` | ❌ занимал — сбор разведён на 09:30 |
+| 24 | Троттлинг Telegram — пер-сервисный, не глобальный | `telegram-sender.service.ts:10-12` | ⚠️ ~20 msg/s на сервис, общего ограничителя нет |
+| 25 | `bytea` в миграциях — сырым SQL | `grep bytea src/migrations/` | ✅ `ALTER TABLE "account" ADD "avatar" bytea` |
 
 ---
 
 ## Out of scope (явно не делаем)
 
-- Уведомления о днях рождения в Telegram.
-- Другие типы событий, кроме дней рождения.
-- Любые изменения backend, миграции, новые эндпоинты.
-- Импорт/бэкфилл дат рождения — данные наполняются пользователями через профиль.
-- Синхронизация режима и месяца с URL (`?view=year&month=8`) — решение зафиксировано в спеке.
+- Подтверждение/отклонение чека админом — по решению пользователя «прислал скриншот = скинулся».
+- Напоминания тем, кто не скинулся, и повторные рассылки внутри месяца.
+- История сборов за прошлые месяцы в UI — данные по периодам пишутся, экран показывает текущий.
+- Учёт сумм, частичных платежей, возвратов, сверка с банком.
+- Распознавание чека (OCR) — скриншот хранится как есть.
 
 ---
 
 ## Risks / Unknowns
 
-- **Рабочее дерево не чистое.** На ветке `feature/pin-login` уже лежат незакоммиченные правки (scraper → monitoring, `viral-videos`, `vite.config.ts`). → Перед стартом **закоммитить** их (не стэшить — см. шаг 0 и решение [C13]), чтобы диф календаря читался отдельно; `sidebar-content.test.tsx` уже изменён — правку пункта меню вносить поверх текущего состояния файла, а не по памяти.
-- **Off-by-one при разборе дат.** Главный баг-класс из research'а. → Митигация в acceptance criteria Phase 1 (запрет `new Date(iso)`, единообразные UTC-геттеры) + unit-тест на **фиксированном инстанте** (`2026-07-31T20:00:00Z` → 1 августа в `Asia/Bishkek`). Подменять зону процесса из теста нельзя — `TZ` задаётся до старта Node.
-- **`.claude/rules/git-branch.md` устарел — не следовать буквально.** Правило предписывает ветвиться от `dev` и открывать MR в GitLab. Фактически: ветки `dev` **не существует** (ни локально, ни на origin), а remote — **GitHub** (`github.com/ZhanybekDev/control_like.git`). → **Решено [C13]:** ветвимся от текущей `feature/pin-login`. Само правило стоит обновить отдельной задачей (`dev` → `main`, GitLab → GitHub).
-- **Почти пустые данные (1 из 40).** Тесты не должны опираться на прод-данные. → Все тесты на фикстурах; визуальную проверку делать, временно заполнив пару дат через профиль.
-- **Ручная верификация: credentials восстанавливаются локально.** Вход `admin`/`admin` на локальной БД возвращает `401` (пароль сменился в ходе работ по PIN-логину). → **Решено [C9]:** перед manual-шагами сбросить хеш админа в **локальной** БД на `admin`/`admin` и выполнить проверку. Прод не трогаем. Ручная верификация из-за этого **не пропускается**.
-- **Известное ограничение (принято осознанно):** `AccountAvatar` не кэширует загрузку между инстансами — человек, попавший одновременно в сетку и в панель «Ближайшие», грузится дважды. При ≤ ~13 аватарах на экране слой кэширования не оправдан.
+- **Переименование ПССИ осиротит настройки.** `config_option` — picklist, аккаунты хранят строку. → Настройки ищутся по строке; ПССИ без совпадения показывается как «не настроено» (явно, без подстановки суммы). Массовое переименование остаётся ручной операцией.
+- **Рассылка почти ни до кого не дойдёт.** ЛС требует `telegramChatId` — локально 1 из 40 активных. → Код отрабатывает штатно и логирует число найденных получателей; наполнение поля — отдельная задача, которую логично сделать **до** этой.
+- **Чеки копятся бесконечно.** В отличие от аватаров (один на человека, перезаписывается) взнос создаётся каждый месяц: ~40 сотрудников × сжатые Telegram-фото (~150–300 КБ) ≈ 100–150 МБ в год в Postgres. Рост линейный; чистка/архивация в скоуп не входит, но о характеристике надо помнить.
+- **Досылка чека задним числом.** Фото не несёт периода. → Правило зафиксировано: чек относится к периоду на момент получения **в зоне приложения** (`todayInZone(now, APP_TIME_ZONE)`, не UTC); кто платит 2-го августа за июль, попадёт в август.
+- **Деньги без подтверждения.** «Скриншот = оплачено» принимает на веру любую картинку. → Осознанное решение пользователя; скриншот сохраняется и виден коллегам, что и служит контролем.
+- **`npm run test:e2e` поднимает приложение целиком.** `test/app.e2e-spec.ts` импортирует `AppModule`, а там уже `ScheduleModule.forRoot()` и `BirthdaysModule`; эта фаза добавляет ещё один крон. Значит e2e-прогон стартует планировщик, а при выставленном `TELEGRAM_BOT_TOKEN` — и поллящего бота, в тестовом процессе. Учитывать до запуска, чтобы тесты не разослали реальные сообщения.
+- **Ручная верификация упирается в вход.** Локальный вход только по ПИН. → Визуальная проверка делается Playwright-спекой с подменой API на сетевом уровне, как в задаче календаря.
 
 ---
 
-## Решения по открытым вопросам (приняты 2026-07-31, до `/ship-it`)
+## Открытый вопрос — требует решения до `/ship-it`
 
-- **[C5] → вариант (а): оставить как есть.** Эндпоинт и так открыт не-админам;
-  календарь ничего не меняет на сервере. Задача остаётся frontend-only.
-  Сужение payload'а — отдельная задача, не эта.
-- **[C9] → сбросить локальный хеш админа** на `admin`/`admin` и выполнить ручную
-  верификацию. **Только локальная БД**, прод не трогаем.
-- **[C13] → ветвиться от текущей `feature/pin-login`.** Календарь опирается на
-  работы по PIN-логину и на 26 незакоммиченных правок scraper/monitoring, которые
-  есть только здесь. Перед созданием ветки — закоммитить текущие изменения.
+**[C5] Где живёт экран сбора.**
+- **(а)** Раздел под календарём — меньше навигации, но страница начинает нести две доменные темы (даты и деньги), а `calendar-page.tsx` только что разделён на `CalendarPage`/`CalendarBoard` ради читаемости.
+- **(б)** Отдельная страница `/fund` с пунктом сайдбара «Сбор» — чище по ответственности, повторяет сложившийся паттерн страниц, но добавляет пункт меню.
 
-Исходные формулировки вопросов сохранены ниже для контекста.
-
----
-
-## Открытые вопросы (закрыты — см. решения выше)
-
-**[C5] Приватность payload'а `GET /api/accounts`.** Эндпоинт отдаёт **полные** сущности,
-включая `pin` (14-значный национальный идентификатор) и `phone` всех сотрудников.
-Он открыт не-админам и сейчас, но до сих пор ни одна страница для рядового пользователя
-его не вызывала — «Пользователи» админ-only. Календарь станет первым местом, где браузер
-обычного сотрудника выкачивает ПИНы всех коллег. Календарь их не отображает, но данные
-лежат в памяти вкладки и видны в devtools.
-
-- **(а) Оставить как есть** — на сервере ничего не меняется, план остаётся frontend-only.
-- **(б) Добавить узкий `GET /api/accounts/birthdays`** (`id`, `fullName`, `birthDate`, `hasAvatar`) — выводит задачу за рамки «только frontend», +фаза на backend, ~40–60 минут.
-
-*(Исторический контекст. Решение принято — вариант (а), см. блок «Решения» выше.)*
-
-**[C13] База для feature-ветки.** `.claude/rules/git-branch.md` требует ветвиться от
-`dev` — **такой ветки в репозитории нет** (проверено `git branch -a`), а remote не
-GitLab, а GitHub. Варианты: **(а)** от `main` — чистая ветка, но без незакоммиченных
-работ по scraper/monitoring; **(б)** от текущей `feature/pin-login` — календарь ляжет
-поверх незамёрдженной темы. Отдельно стоит решить, обновлять ли само правило
-(`dev` → `main`, GitLab → GitHub).
-
-**[C9] Credentials для ручной верификации.** `admin`/`admin` больше не подходит
-(`401` на локальной БД), пароль `qa_nonadmin` неизвестен. Нужно либо сообщить пароли,
-либо разрешить сбросить локальный хеш админа. Без этого manual-шаги обеих фаз
-невыполнимы, и закрытие verification-гейта опирается только на автотесты.
+Правка не применена: это выбор навигации, а не дефект.
 
 ---
 
 ## Golden Rule compliance
 
-- ✅ Каждая фаза production-ready и выкатывается независимо: Phase 1 — рабочий календарь по месяцам, Phase 2 — добавляет масштаб года
+- ✅ Каждая фаза production-ready: настройки полезны сами по себе, рассылка работает без UI, UI закрывает картину
 - ✅ Нет stub / MVP / placeholder паттернов
 - ✅ Vertical slices по пользовательскому сценарию, не по слоям
 - ✅ Тесты внутри каждой фазы, отдельной фазы «тесты» нет
