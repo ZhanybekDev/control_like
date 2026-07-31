@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
-import { AccountAvatar, type Account, type BirthdayEvent, type CalendarDate } from '@/entities/account'
+import type { Account, BirthdayEvent, CalendarDate } from '@/entities/account'
 
 // Неделя начинается с понедельника — русская календарная норма.
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const
@@ -44,6 +44,9 @@ function shortName(account: Account): string {
   return account.fullName.split(' ')[0]
 }
 
+// Без аватара: в ячейке шириной с колонку он съедал место под имя, и фамилия
+// обрезалась до «Мавла…». Заодно это снимает по одной авторизованной загрузке
+// фото на каждого человека в месяце — в панели справа аватары остались.
 function DayChip({
   event,
   onSelect,
@@ -56,10 +59,9 @@ function DayChip({
       type="button"
       onClick={() => onSelect(event.account)}
       title={`${event.account.fullName ?? event.account.username} — исполняется ${event.turningAge}`}
-      className="flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="block w-full truncate rounded-md px-1 py-0.5 text-left text-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <AccountAvatar account={event.account} className="size-5 shrink-0" />
-      <span className="truncate">{shortName(event.account)}</span>
+      {shortName(event.account)}
     </button>
   )
 }
@@ -128,7 +130,11 @@ export function MonthGrid({
         ))}
 
         {Array.from({ length: blanks }, (_, index) => (
-          <div key={`blank-${index}`} className="min-h-24 bg-background" />
+          <div
+            key={`blank-${index}`}
+            data-day-cell=""
+            className="min-h-16 bg-background sm:min-h-24"
+          />
         ))}
 
         {days.map((day) => {
@@ -140,9 +146,10 @@ export function MonthGrid({
           return (
             <div
               key={day}
+              data-day-cell=""
               data-event-day={hasEvents ? 'true' : undefined}
               className={cn(
-                'min-h-24 space-y-1 p-1.5',
+                'min-h-16 space-y-1 p-1.5 sm:min-h-24',
                 // Слабая заливка связывает число с чипами под ним в один блок;
                 // сильный акцент несёт само число, иначе месяц с пятью
                 // событиями превращается в набор кричащих плашек.
@@ -163,13 +170,18 @@ export function MonthGrid({
               >
                 {day}
               </div>
-              {events?.map((event) => (
-                <DayChip
-                  key={event.account.id}
-                  event={event}
-                  onSelect={onSelectAccount}
-                />
-              ))}
+              {/* На узком экране в ячейку не влезает даже фамилия — там роль
+                  сетки сводится к «в какие дни», а имена берутся из панели
+                  ниже, которая на мобильном встаёт под календарём. */}
+              <div className="hidden sm:block sm:space-y-1">
+                {events?.map((event) => (
+                  <DayChip
+                    key={event.account.id}
+                    event={event}
+                    onSelect={onSelectAccount}
+                  />
+                ))}
+              </div>
             </div>
           )
         })}

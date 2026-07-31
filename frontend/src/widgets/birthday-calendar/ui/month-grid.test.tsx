@@ -67,8 +67,8 @@ describe('MonthGrid', () => {
   it('should_offset_a_month_that_starts_on_sunday', () => {
     const { container } = renderGrid({ year: 2026, month: 2 })
 
-    // 7 заголовков дней недели + 6 пустых ячеек + 28 дней февраля.
-    expect(container.querySelectorAll('.min-h-24')).toHaveLength(6 + 28)
+    // 6 пустых ячеек до первого числа + 28 дней февраля.
+    expect(container.querySelectorAll('[data-day-cell]')).toHaveLength(6 + 28)
   })
 
   it('should_show_an_empty_month_message_without_events', () => {
