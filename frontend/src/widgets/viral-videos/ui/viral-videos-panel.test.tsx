@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
-import { ScraperPage } from './scraper-page'
+import { ViralVideosPanel } from './viral-videos-panel'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -45,12 +45,10 @@ const video = (over: Record<string, unknown>) => ({
   ...over,
 })
 
-function stubFetch(role: 'admin' | 'user', tasks: unknown[]) {
+function stubFetch(tasks: unknown[]) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
-      if (url.endsWith('/auth/me'))
-        return jsonResponse({ id: 9, username: 'u', role })
       if (url.endsWith('/scraper/tasks')) return jsonResponse(tasks)
       if (/\/scraper\/tasks\/\d+$/.test(url)) return jsonResponse(completedTask)
       if (url.includes('/scraper/videos'))
@@ -63,29 +61,40 @@ function stubFetch(role: 'admin' | 'user', tasks: unknown[]) {
   )
 }
 
-describe('ScraperPage', () => {
+describe('ViralVideosPanel', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the create form and the completed task videos for an admin', async () => {
-    stubFetch('admin', [completedTask])
-    renderWithProviders(<ScraperPage />)
+  it('should_render_the_create_form_and_the_videos_of_a_completed_task', async () => {
+    stubFetch([completedTask])
+    renderWithProviders(<ViralVideosPanel />)
 
     expect(
       await screen.findByRole('button', { name: /Найти виральные видео/ }),
     ).toBeInTheDocument()
+    expect(await screen.findByText('#bishkek')).toBeInTheDocument()
     expect(await screen.findByText('@topcreator')).toBeInTheDocument()
     expect(screen.getByText('@second')).toBeInTheDocument()
   })
 
-  it('hides the create form for a non-admin and prompts when there are no tasks', async () => {
-    stubFetch('user', [])
-    renderWithProviders(<ScraperPage />)
+  it('should_prompt_to_start_a_collection_when_there_are_no_tasks', async () => {
+    stubFetch([])
+    renderWithProviders(<ViralVideosPanel />)
 
     expect(
       await screen.findByText(/Запустите сбор по хештегу/),
     ).toBeInTheDocument()
+  })
+
+  it('should_show_the_error_when_the_task_list_fails_to_load', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ message: 'Сервис недоступен' }, 500)),
+    )
+    renderWithProviders(<ViralVideosPanel />)
+
+    expect(await screen.findByText(/Сервис недоступен/)).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /Найти виральные видео/ }),
+      screen.queryByText(/Запустите сбор по хештегу/),
     ).not.toBeInTheDocument()
   })
 })

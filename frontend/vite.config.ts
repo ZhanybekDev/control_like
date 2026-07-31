@@ -20,6 +20,13 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss()],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     server: {
+      // Off Vite's default 5173 on purpose: another local project publishes
+      // 5173 from Docker on 0.0.0.0/[::], and since macOS resolves `localhost`
+      // to ::1 first, `localhost:5173` served that app instead of this one.
+      // strictPort makes a taken port an error instead of a silent hop to the
+      // next free one, so the URL never changes under you.
+      port: 5175,
+      strictPort: true,
       ...(allowedHosts?.length ? { allowedHosts } : {}),
       proxy: {
         '/api': { target: proxyTarget, changeOrigin: true },

@@ -1,4 +1,4 @@
-import { AtSign, FileText, Loader2, Users } from 'lucide-react'
+import { AtSign, FileText, Flame, Loader2, Users } from 'lucide-react'
 import { Badge, DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
 import {
@@ -6,9 +6,11 @@ import {
   type InstagramStatusKind,
 } from '@/entities/instagram'
 import { useMonitoredPosts } from '@/entities/monitoring'
+import { isScrapeTaskActive, useScrapeTasks } from '@/entities/scraper'
 import { InstagramConnectionBody } from '@/features/instagram-connection'
 import { SubscriptionCheck } from '@/widgets/subscription-check'
 import { MonitoredPosts } from '@/widgets/monitored-posts'
+import { ViralVideosPanel } from '@/widgets/viral-videos'
 
 const INSTAGRAM_STATUS: Record<
   InstagramStatusKind,
@@ -98,16 +100,58 @@ function PostsTile() {
   )
 }
 
+function ViralVideosTile() {
+  const tasksQuery = useScrapeTasks()
+  const tasks = tasksQuery.data ?? []
+  const active = tasks.filter(isScrapeTaskActive)
+
+  // With several scrapes in flight a single percentage would be a lie, so show
+  // how many are running instead of one task's progress.
+  const runningLabel =
+    active.length === 1
+      ? `идёт сбор · ${active[0].progress}%`
+      : `идёт сбор · ${active.length}`
+
+  return (
+    <DashboardTile
+      icon={Flame}
+      title="Виральные видео"
+      summary={
+        tasksQuery.isPending ? (
+          <TileLoader />
+        ) : tasksQuery.isError ? (
+          // Without this the failed query would fall through to "0 сборов" and
+          // read as "no collections yet". Open the tile for the real message.
+          <Badge variant="destructive" className="w-fit font-normal">
+            Ошибка
+          </Badge>
+        ) : active.length > 0 ? (
+          <Badge variant="secondary" className="w-fit font-normal">
+            {runningLabel}
+          </Badge>
+        ) : (
+          <TileMetric value={tasks.length} label="сборов" />
+        )
+      }
+      modalDescription="Поиск виральных Reels в Instagram по хештегу."
+      wide
+    >
+      <ViralVideosPanel />
+    </DashboardTile>
+  )
+}
+
 export function MonitoringPage() {
   return (
     <PageContainer
       title="Мониторинг"
-      description="Подключение к Instagram, проверка подписок и отслеживаемые посты."
+      description="Подключение к Instagram, проверка подписок, отслеживаемые посты и виральные видео."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <InstagramTile />
         <SubscriptionsTile />
         <PostsTile />
+        <ViralVideosTile />
       </div>
     </PageContainer>
   )

@@ -15,7 +15,6 @@ import { LeaveProposalButton } from '@/features/leave-proposal'
 import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
-import { ScraperPage } from '@/pages/scraper'
 import { TasksPage } from '@/pages/tasks'
 import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
@@ -46,8 +45,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-// Admin-only pages (users, monitoring, scraper, configuration): a regular user
-// who reaches one directly by URL is sent back to their home page.
+// Admin-only pages (users, monitoring, configuration): a regular user who
+// reaches one directly by URL is sent back to their home page.
 function RequireAdmin({ children }: { children: ReactNode }) {
   const { data: user, isPending } = useCurrentUser()
 
@@ -122,14 +121,6 @@ export function RouterProvider() {
             element={
               <RequireAdmin>
                 <MonitoringPostPage />
-              </RequireAdmin>
-            }
-          />
-          <Route
-            path="/scraper"
-            element={
-              <RequireAdmin>
-                <ScraperPage />
               </RequireAdmin>
             }
           />

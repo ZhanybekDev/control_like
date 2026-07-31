@@ -1,7 +1,6 @@
 import {
   Activity,
   ClipboardList,
-  Flame,
   Home,
   Info,
   LogOut,
@@ -31,13 +30,6 @@ const NAV_ITEMS = [
     to: '/monitoring',
     label: 'Мониторинг',
     icon: Activity,
-    end: false,
-    adminOnly: true,
-  },
-  {
-    to: '/scraper',
-    label: 'Виральные видео',
-    icon: Flame,
     end: false,
     adminOnly: true,
   },

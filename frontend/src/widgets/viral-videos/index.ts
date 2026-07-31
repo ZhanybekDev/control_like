@@ -1,1 +1,1 @@
-export { ViralVideos } from './ui/viral-videos'
+export { ViralVideosPanel } from './ui/viral-videos-panel'

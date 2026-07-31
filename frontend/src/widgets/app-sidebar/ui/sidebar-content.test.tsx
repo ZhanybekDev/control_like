@@ -6,12 +6,7 @@ import { SidebarContent } from './sidebar-content'
 // Links shown to every authenticated user.
 const NAV_LABELS = ['Главная', 'Задания', 'О программе']
 // Links only admins see.
-const ADMIN_LABELS = [
-  'Пользователи',
-  'Мониторинг',
-  'Виральные видео',
-  'Конфигурация',
-]
+const ADMIN_LABELS = ['Пользователи', 'Мониторинг', 'Конфигурация']
 
 function stubSession(role: 'admin' | 'user') {
   vi.stubGlobal(
