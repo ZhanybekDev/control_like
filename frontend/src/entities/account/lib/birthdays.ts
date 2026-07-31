@@ -1,8 +1,4 @@
-import {
-  APP_TIME_ZONE,
-  BIRTH_DATE_REGEX,
-  CENTRAL_OFFICE_PSSI_NAME,
-} from '@/shared/lib'
+import { APP_TIME_ZONE, BIRTH_DATE_REGEX } from '@/shared/lib'
 import type { Account } from '../model/types'
 
 const MS_PER_DAY = 86_400_000
@@ -17,6 +13,15 @@ export interface CalendarDate {
   year: number
   month: number
   day: number
+}
+
+// Чей это календарь: сегодняшняя дата и ПССИ смотрящего. Пара всегда ходит
+// вместе, поэтому передаётся одним объектом, а не двумя параметрами подряд.
+export interface CalendarScope {
+  today: CalendarDate
+  // Календарь замкнут на своё подразделение: сотрудник видит дни рождения
+  // только коллег по своему ПССИ.
+  pssiName: string
 }
 
 export interface BirthdayEvent {
@@ -75,20 +80,19 @@ function parseBirthDate(iso: string): UsableBirthDate | null {
   return { iso, year, month, day }
 }
 
-// Аккаунт попадает в календарь, только если он из центрального аппарата,
-// активен и дата пригодна. Календарь ведётся только по ЦА: в проде есть и
-// региональные ПССИ, их дни рождения сюда не относятся.
+// Аккаунт попадает в календарь, только если он из того же ПССИ, что и
+// смотрящий, активен и дата пригодна.
 // Непригодная дата — битая строка либо год из будущего: поле заполняется через
 // <input type="date">, где опечатка в годе даёт «исполняется −24».
 function usableBirthDate(
   account: Account,
-  today: CalendarDate,
+  scope: CalendarScope,
 ): UsableBirthDate | null {
-  if (account.pssiName !== CENTRAL_OFFICE_PSSI_NAME) return null
+  if (account.pssiName !== scope.pssiName) return null
   if (!account.isActive || account.birthDate === null) return null
 
   const parsed = parseBirthDate(account.birthDate)
-  if (!parsed || parsed.year > today.year) return null
+  if (!parsed || parsed.year > scope.today.year) return null
 
   return parsed
 }
@@ -153,12 +157,12 @@ export function turningAge(birthDate: string, year: number): number {
 export function birthdaysByDay(
   accounts: Account[],
   year: number,
-  today: CalendarDate,
+  scope: CalendarScope,
 ): Map<string, BirthdayEvent[]> {
   const byDay = new Map<string, BirthdayEvent[]>()
 
   for (const account of accounts) {
-    const birth = usableBirthDate(account, today)
+    const birth = usableBirthDate(account, scope)
     if (birth === null) continue
 
     const key = monthDayKey(birth.month, displayDay(birth, year))
@@ -188,12 +192,12 @@ export function monthBirthdays(
   accounts: Account[],
   year: number,
   month: number,
-  today: CalendarDate,
+  scope: CalendarScope,
 ): MonthBirthday[] {
-  const todayDays = toUtcDays(today)
+  const todayDays = toUtcDays(scope.today)
   const result: MonthBirthday[] = []
 
-  for (const [key, events] of birthdaysByDay(accounts, year, today)) {
+  for (const [key, events] of birthdaysByDay(accounts, year, scope)) {
     if (Number(key.slice(0, 2)) !== month) continue
 
     const day = Number(key.slice(3))
@@ -214,11 +218,11 @@ export function monthBirthdays(
 export function birthdayCountsByMonth(
   accounts: Account[],
   year: number,
-  today: CalendarDate,
+  scope: CalendarScope,
 ): number[] {
   const counts = new Array<number>(MONTHS_IN_YEAR).fill(0)
 
-  for (const [key, events] of birthdaysByDay(accounts, year, today)) {
+  for (const [key, events] of birthdaysByDay(accounts, year, scope)) {
     counts[Number(key.slice(0, 2)) - 1] += events.length
   }
 
@@ -229,11 +233,11 @@ export function birthdayCountsByMonth(
 export function birthdayDaysByMonth(
   accounts: Account[],
   year: number,
-  today: CalendarDate,
+  scope: CalendarScope,
 ): Set<number>[] {
   const days = Array.from({ length: MONTHS_IN_YEAR }, () => new Set<number>())
 
-  for (const key of birthdaysByDay(accounts, year, today).keys()) {
+  for (const key of birthdaysByDay(accounts, year, scope).keys()) {
     days[Number(key.slice(0, 2)) - 1].add(Number(key.slice(3)))
   }
 

@@ -20,6 +20,7 @@ export { AccountAvatar } from './ui/account-avatar'
 export type {
   BirthdayEvent,
   CalendarDate,
+  CalendarScope,
   MonthBirthday,
 } from './lib/birthdays'
 export {

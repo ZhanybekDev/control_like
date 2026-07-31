@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer, Tabs, TabsContent } from '@/shared/ui'
 import {
@@ -16,14 +17,12 @@ import {
   monthBirthdays,
   todayInAppZone,
   useAccounts,
+  useMyAccount,
   type Account,
+  type CalendarScope,
 } from '@/entities/account'
 
 const MONTHS_IN_YEAR = 12
-
-// Пустой список — вход для расчётов, пока данные не пришли. Сама сетка в этот
-// момент не рендерится: ниже стоят явные ветки загрузки и ошибки.
-const NO_ACCOUNTS: Account[] = []
 
 interface Cursor {
   year: number
@@ -39,63 +38,41 @@ function shiftMonth(cursor: Cursor, delta: number): Cursor {
   }
 }
 
-export function CalendarPage() {
-  // Момент запуска страницы фиксируется один раз: иначе «сегодня» поехало бы
-  // при каждой перерисовке.
-  const today = useMemo(() => todayInAppZone(new Date()), [])
+// Сам календарь. Отделён от загрузки, чтобы получать уже известный scope —
+// иначе пришлось бы протаскивать «ПССИ ещё не знаем» через все расчёты.
+function CalendarBoard({
+  accounts,
+  scope,
+}: {
+  accounts: Account[]
+  scope: CalendarScope
+}) {
   const [view, setView] = useState<CalendarView>('month')
   const [cursor, setCursor] = useState<Cursor>({
-    year: today.year,
-    month: today.month,
+    year: scope.today.year,
+    month: scope.today.month,
   })
   const [viewing, setViewing] = useState<Account | null>(null)
 
-  const accountsQuery = useAccounts()
-
-  const accounts = accountsQuery.data ?? NO_ACCOUNTS
-
   const eventsByDay = useMemo(
-    () => birthdaysByDay(accounts, cursor.year, today),
-    [accounts, cursor.year, today],
+    () => birthdaysByDay(accounts, cursor.year, scope),
+    [accounts, cursor.year, scope],
   )
   const monthEvents = useMemo(
-    () => monthBirthdays(accounts, cursor.year, cursor.month, today),
-    [accounts, cursor.year, cursor.month, today],
+    () => monthBirthdays(accounts, cursor.year, cursor.month, scope),
+    [accounts, cursor.year, cursor.month, scope],
   )
   const counts = useMemo(
-    () => birthdayCountsByMonth(accounts, cursor.year, today),
-    [accounts, cursor.year, today],
+    () => birthdayCountsByMonth(accounts, cursor.year, scope),
+    [accounts, cursor.year, scope],
   )
   const daysWithEvents = useMemo(
-    () => birthdayDaysByMonth(accounts, cursor.year, today),
-    [accounts, cursor.year, today],
+    () => birthdayDaysByMonth(accounts, cursor.year, scope),
+    [accounts, cursor.year, scope],
   )
-  if (accountsQuery.isPending) {
-    return (
-      <PageContainer title="Календарь">
-        <div className="flex items-center gap-2 py-8 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
-        </div>
-      </PageContainer>
-    )
-  }
-
-  if (accountsQuery.isError) {
-    return (
-      <PageContainer title="Календарь">
-        <div className="flex items-center gap-2 py-8 text-destructive">
-          <TriangleAlert className="size-4 shrink-0" />
-          Не удалось загрузить список сотрудников.
-        </div>
-      </PageContainer>
-    )
-  }
 
   return (
-    <PageContainer
-      title="Календарь"
-      description="Дни рождения сотрудников центрального аппарата."
-    >
+    <>
       <Tabs
         value={view}
         onValueChange={(value) => setView(value as CalendarView)}
@@ -108,12 +85,15 @@ export function CalendarPage() {
               <MonthGrid
                 year={cursor.year}
                 month={cursor.month}
-                today={today}
+                today={scope.today}
                 eventsByDay={eventsByDay}
                 onPrev={() => setCursor((current) => shiftMonth(current, -1))}
                 onNext={() => setCursor((current) => shiftMonth(current, 1))}
                 onToday={() =>
-                  setCursor({ year: today.year, month: today.month })
+                  setCursor({
+                    year: scope.today.year,
+                    month: scope.today.month,
+                  })
                 }
                 onSelectAccount={setViewing}
               />
@@ -122,7 +102,7 @@ export function CalendarPage() {
             <TabsContent value="year">
               <YearGrid
                 year={cursor.year}
-                today={today}
+                today={scope.today}
                 counts={counts}
                 daysWithEvents={daysWithEvents}
                 onPrevYear={() =>
@@ -162,6 +142,71 @@ export function CalendarPage() {
           if (!open) setViewing(null)
         }}
       />
+    </>
+  )
+}
+
+export function CalendarPage() {
+  // Момент запуска страницы фиксируется один раз: иначе «сегодня» поехало бы
+  // при каждой перерисовке.
+  const today = useMemo(() => todayInAppZone(new Date()), [])
+
+  const accountsQuery = useAccounts()
+  const myAccountQuery = useMyAccount()
+
+  // ПССИ смотрящего задаёт, чей это календарь. Пока профиль не загружен или
+  // логин не привязан к сотруднику — подразделение неизвестно.
+  const pssiName = myAccountQuery.data?.pssiName ?? null
+  const scope = useMemo<CalendarScope | null>(
+    () => (pssiName === null ? null : { today, pssiName }),
+    [today, pssiName],
+  )
+
+  if (accountsQuery.isPending || myAccountQuery.isPending) {
+    return (
+      <PageContainer title="Календарь">
+        <div className="flex items-center gap-2 py-8 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Загрузка…
+        </div>
+      </PageContainer>
+    )
+  }
+
+  if (accountsQuery.isError || myAccountQuery.isError) {
+    return (
+      <PageContainer title="Календарь">
+        <div className="flex items-center gap-2 py-8 text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          Не удалось загрузить список сотрудников.
+        </div>
+      </PageContainer>
+    )
+  }
+
+  // Логин без привязанного аккаунта (например, служебный admin) не относится
+  // ни к одному ПССИ — показывать ему чужой календарь неправильно, а угадывать
+  // подразделение нечем.
+  if (scope === null) {
+    return (
+      <PageContainer title="Календарь">
+        <p className="py-8 text-muted-foreground">
+          Ваш логин не привязан к профилю сотрудника, поэтому ПССИ неизвестно.
+          Календарь показывает дни рождения коллег по вашему подразделению —{' '}
+          <Link to="/" className="font-medium text-primary hover:underline">
+            откройте профиль
+          </Link>
+          , чтобы проверить данные.
+        </p>
+      </PageContainer>
+    )
+  }
+
+  return (
+    <PageContainer
+      title="Календарь"
+      description={`Дни рождения коллег по ПССИ «${scope.pssiName}».`}
+    >
+      <CalendarBoard accounts={accountsQuery.data} scope={scope} />
     </PageContainer>
   )
 }

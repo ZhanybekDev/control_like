@@ -30,6 +30,8 @@ function account(overrides: Partial<Account> & { id: number }): Account {
 }
 
 const JULY_16 = { year: 2026, month: 7, day: 16 }
+// Смотрящий из центрального аппарата — как и фикстуры аккаунтов выше.
+const SCOPE = { today: JULY_16, pssiName: CENTRAL_OFFICE_PSSI_NAME }
 
 describe('todayInAppZone', () => {
   // 20:00 UTC — это уже 02:00 следующих суток в Бишкеке (UTC+6). Проверяем саму
@@ -70,7 +72,7 @@ describe('birthdaysByDay', () => {
         account({ id: 3, birthDate: '2000-01-02' }),
       ],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.get('06-15')).toHaveLength(2)
@@ -81,7 +83,7 @@ describe('birthdaysByDay', () => {
     const result = birthdaysByDay(
       [account({ id: 1, birthDate: '1990-06-15' })],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.get('06-15')?.[0].turningAge).toBe(36)
@@ -90,12 +92,12 @@ describe('birthdaysByDay', () => {
   it('should_show_february_29_on_the_28th_in_a_common_year', () => {
     const accounts = [account({ id: 1, birthDate: '2000-02-29' })]
 
-    expect(birthdaysByDay(accounts, 2026, JULY_16).has('02-28')).toBe(true)
-    expect(birthdaysByDay(accounts, 2028, JULY_16).has('02-29')).toBe(true)
+    expect(birthdaysByDay(accounts, 2026, SCOPE).has('02-28')).toBe(true)
+    expect(birthdaysByDay(accounts, 2028, SCOPE).has('02-29')).toBe(true)
   })
 
-  // Календарь ведётся только по центральному аппарату — региональные ПССИ
-  // в него не попадают.
+  // Календарь замкнут на подразделение смотрящего: чужие ПССИ в него не
+  // попадают ни в какую сторону.
   it('should_exclude_accounts_from_other_units', () => {
     const result = birthdaysByDay(
       [
@@ -103,21 +105,38 @@ describe('birthdaysByDay', () => {
         account({ id: 2, birthDate: '1991-06-15', pssiName: 'ПССИ Нарын' }),
       ],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.size).toBe(0)
   })
 
-  it('should_keep_only_central_office_people_when_units_are_mixed', () => {
+  it('should_keep_only_the_viewers_unit_when_units_are_mixed', () => {
     const result = birthdaysByDay(
       [
         account({ id: 1, birthDate: '1990-06-15', pssiName: 'ПССИ Ош' }),
         account({ id: 2, birthDate: '1991-06-15' }),
       ],
       2026,
-      JULY_16,
+      SCOPE,
     )
+
+    expect(result.get('06-15')?.map((event) => event.account.id)).toEqual([2])
+  })
+
+  // Симметрия: региональный сотрудник видит своих, а центральный аппарат для
+  // него так же скрыт, как регионы скрыты от центрального.
+  it('should_show_a_regional_viewer_their_own_unit_and_hide_the_others', () => {
+    const accounts = [
+      account({ id: 1, birthDate: '1990-06-15' }),
+      account({ id: 2, birthDate: '1991-06-15', pssiName: 'ПССИ Ош' }),
+      account({ id: 3, birthDate: '1992-06-15', pssiName: 'ПССИ Нарын' }),
+    ]
+
+    const result = birthdaysByDay(accounts, 2026, {
+      today: JULY_16,
+      pssiName: 'ПССИ Ош',
+    })
 
     expect(result.get('06-15')?.map((event) => event.account.id)).toEqual([2])
   })
@@ -126,7 +145,7 @@ describe('birthdaysByDay', () => {
     const result = birthdaysByDay(
       [account({ id: 1, birthDate: '1990-06-15', isActive: false })],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.size).toBe(0)
@@ -140,7 +159,7 @@ describe('birthdaysByDay', () => {
         account({ id: 3, birthDate: '1990-02-30' }),
       ],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.size).toBe(0)
@@ -152,7 +171,7 @@ describe('birthdaysByDay', () => {
     const result = birthdaysByDay(
       [account({ id: 1, birthDate: '2050-01-01' })],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.size).toBe(0)
@@ -166,7 +185,7 @@ describe('birthdaysByDay', () => {
         account({ id: 3, fullName: 'Абдиев А.', birthDate: '1992-06-15' }),
       ],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.get('06-15')?.map((event) => event.account.id)).toEqual([
@@ -185,7 +204,7 @@ describe('monthBirthdays', () => {
       ],
       2026,
       7,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.map((event) => event.account.id)).toEqual([2, 1])
@@ -201,7 +220,7 @@ describe('monthBirthdays', () => {
       ],
       2026,
       7,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result.map((event) => event.daysUntil)).toEqual([-8, 0, 8])
@@ -211,8 +230,8 @@ describe('monthBirthdays', () => {
   it('should_age_people_from_the_browsed_year', () => {
     const accounts = [account({ id: 1, birthDate: '1990-03-10' })]
 
-    expect(monthBirthdays(accounts, 2026, 3, JULY_16)[0].turningAge).toBe(36)
-    expect(monthBirthdays(accounts, 2030, 3, JULY_16)[0].turningAge).toBe(40)
+    expect(monthBirthdays(accounts, 2026, 3, SCOPE)[0].turningAge).toBe(36)
+    expect(monthBirthdays(accounts, 2030, 3, SCOPE)[0].turningAge).toBe(40)
   })
 
   it('should_return_nothing_for_a_month_without_birthdays', () => {
@@ -220,7 +239,7 @@ describe('monthBirthdays', () => {
       [account({ id: 1, birthDate: '1990-07-08' })],
       2026,
       10,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result).toEqual([])
@@ -236,7 +255,7 @@ describe('monthBirthdays', () => {
       ],
       2026,
       7,
-      JULY_16,
+      SCOPE,
     )
 
     expect(result).toEqual([])
@@ -252,7 +271,7 @@ describe('birthdayCountsByMonth', () => {
         account({ id: 3, birthDate: '1992-03-05' }),
       ],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(counts).toHaveLength(12)
@@ -268,7 +287,7 @@ describe('birthdayDaysByMonth', () => {
     const days = birthdayDaysByMonth(
       [account({ id: 1, birthDate: '1990-03-05' })],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(days).toHaveLength(12)
@@ -280,7 +299,7 @@ describe('birthdayDaysByMonth', () => {
     const days = birthdayDaysByMonth(
       [account({ id: 1, birthDate: '2000-02-29' })],
       2026,
-      JULY_16,
+      SCOPE,
     )
 
     expect(days[1].has(28)).toBe(true)
