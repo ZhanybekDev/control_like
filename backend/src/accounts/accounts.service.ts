@@ -196,6 +196,23 @@ export class AccountsService {
     return this.loginUsernameFor(matches[0]);
   }
 
+  // Resolves an incoming Telegram DM back to the employee who sent it.
+  //
+  // `telegramChatId` is a bigint column typed as string here ("Stored as string
+  // (bigint)"), while grammY hands us `ctx.chat.id` as a number — so callers pass
+  // String(chatId) and this compares like with like.
+  //
+  // There is no unique index on the column, so 0 or ≥2 matches resolve to null
+  // rather than picking one arbitrarily: filing somebody's payment against a
+  // random colleague is worse than refusing. Same fail-closed shape as
+  // `findLoginUsernameByPin`.
+  async findByTelegramChatId(chatId: string): Promise<Account | null> {
+    const matches = await this.accountsRepository.find({
+      where: { telegramChatId: chatId },
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   // The caller's own account for the about-me page, enriched with `hasAvatar`
   // (the raw entity has no such flag, and the avatar component gates on it).
   // Null when the login has no linked account (e.g. a bare admin login).

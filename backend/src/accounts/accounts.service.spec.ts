@@ -637,4 +637,29 @@ describe('AccountsService', () => {
       expect(repository.save).not.toHaveBeenCalled();
     });
   });
+  describe('findByTelegramChatId', () => {
+    it('should_return_the_single_matching_account', async () => {
+      const account = buildAccount({ id: 7, telegramChatId: '100' });
+      repository.find.mockResolvedValue([account]);
+
+      await expect(service.findByTelegramChatId('100')).resolves.toBe(account);
+    });
+
+    it('should_return_null_when_nobody_matches', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await expect(service.findByTelegramChatId('100')).resolves.toBeNull();
+    });
+
+    // Уникального индекса на telegramChatId нет: взять произвольного из двух
+    // значило бы записать чужой платёж на случайного человека.
+    it('should_refuse_an_ambiguous_chat_id_rather_than_pick_one', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 7, telegramChatId: '100' }),
+        buildAccount({ id: 8, telegramChatId: '100' }),
+      ]);
+
+      await expect(service.findByTelegramChatId('100')).resolves.toBeNull();
+    });
+  });
 });
