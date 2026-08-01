@@ -61,7 +61,15 @@ function stubApi({
             : jsonResponse({ message: 'boom' }, contributionsStatus),
         )
       }
-      if (url.includes('/fund/settings')) return Promise.resolve(jsonResponse(settings))
+      // Сервер для логина без привязанного профиля отвечает 403 и на
+      // настройки, и на взносы (callerPssiName бросает ForbiddenException).
+      // Стаб обязан это повторять, иначе тест подтверждает несуществующее
+      // поведение — ровно этим C1 и был пропущен.
+      if (me === null && url.includes('/fund/')) {
+        return Promise.resolve(jsonResponse({ message: 'forbidden' }, 403))
+      }
+      if (url.includes('/fund/settings'))
+        return Promise.resolve(jsonResponse(settings))
       if (url.includes('/accounts/me')) return Promise.resolve(jsonResponse(me))
       return Promise.resolve(jsonResponse(accounts))
     }),
@@ -95,11 +103,27 @@ describe('FundPage', () => {
     ).toBeInTheDocument()
   })
 
+  // Ключевой кейс: сервер отвечает 403 на взносы и настройки, потому что у
+  // логина нет подразделения. Это не сбой загрузки, и пользователь должен
+  // получить объяснение, а не «не удалось загрузить».
   it('should explain itself when the login has no linked profile', async () => {
     stubApi({ me: null, settings: SETTINGS })
     renderWithProviders(<FundPage />)
 
     expect(await screen.findByText(/ПССИ неизвестно/)).toBeInTheDocument()
+    expect(
+      screen.queryByText('Не удалось загрузить данные сбора.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('should report a real data failure separately from a missing profile', async () => {
+    stubApi({ me: ME, settings: SETTINGS, contributionsStatus: 500 })
+    renderWithProviders(<FundPage />)
+
+    expect(
+      await screen.findByText('Не удалось загрузить данные сбора.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/ПССИ неизвестно/)).not.toBeInTheDocument()
   })
 
   it('should say so when the unit has no configured collection', async () => {

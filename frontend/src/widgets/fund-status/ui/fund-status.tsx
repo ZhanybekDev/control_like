@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Check, Clock } from 'lucide-react'
 import { Badge, Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/ui'
 import { ENV } from '@/shared/config'
@@ -22,7 +22,7 @@ function PersonRow({
   onClick,
 }: {
   account: Account
-  children?: React.ReactNode
+  children?: ReactNode
   onClick?: () => void
 }) {
   const content = (
@@ -63,7 +63,7 @@ export function FundStatus({
   // отдельный эндпоинт ростера не нужен.
   members: Account[]
   contributions: FundContribution[]
-  amount: number | null
+  amount: number
 }) {
   const [receiptOf, setReceiptOf] = useState<FundContribution | null>(null)
 
@@ -103,7 +103,7 @@ export function FundStatus({
               >
                 <span className="block text-xs text-muted-foreground">
                   {paidAtLabel(contribution.paidAt)}
-                  {amount === null ? '' : ` · ${amount} сом`}
+                  {` · ${amount} сом`}
                 </span>
               </PersonRow>
             ))}

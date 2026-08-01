@@ -309,26 +309,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // выложенное там фото попадало бы в приём чеков, а id группы не совпал бы
     // ни с одним аккаунтом — бот отвечал бы «неизвестный отправитель» в саму
     // группу на каждую картинку.
-    bot.on('message:photo', async (ctx) => {
-      if (ctx.chat?.type !== 'private') return;
-
-      const photo = await this.downloadPhoto(ctx);
-      if (!photo) {
-        await ctx.reply(
-          'Не удалось скачать изображение. Попробуйте отправить его ещё раз.',
-        );
-        return;
-      }
-
-      const outcome = await this.fundReceipts.record(
-        String(ctx.chat.id),
-        photo.buffer,
-        photo.mime,
-        new Date(),
-      );
-
-      await ctx.reply(receiptReplyText(outcome));
-    });
+    bot.on('message:photo', (ctx) => this.handleReceiptPhoto(ctx));
 
     bot.on('message:text', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
@@ -346,6 +327,32 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       }
       await ctx.reply(result.message);
     });
+  }
+
+  /**
+   * Приём скриншота чека за сбор. Вынесен из регистрации хендлеров отдельным
+   * методом, чтобы guard приватного чата можно было покрыть тестом: именно он
+   * не даёт боту принять фото из рабочей группы за чек и ответить туда же.
+   */
+  async handleReceiptPhoto(ctx: Context): Promise<void> {
+    if (ctx.chat?.type !== 'private') return;
+
+    const photo = await this.downloadPhoto(ctx);
+    if (!photo) {
+      await ctx.reply(
+        'Не удалось скачать изображение. Попробуйте отправить его ещё раз.',
+      );
+      return;
+    }
+
+    const outcome = await this.fundReceipts.record(
+      String(ctx.chat.id),
+      photo.buffer,
+      photo.mime,
+      new Date(),
+    );
+
+    await ctx.reply(receiptReplyText(outcome));
   }
 
   // Берём самый крупный вариант из photo[] — в мелкие чек не вчитаться.

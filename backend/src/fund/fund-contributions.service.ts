@@ -34,9 +34,10 @@ export class FundContributionsService {
     period: string,
     pssiName?: string,
   ): Promise<ContributionView[]> {
-    const unit = isAdmin && pssiName
-      ? pssiName
-      : await this.fundSettings.callerPssiName(login);
+    const unit =
+      isAdmin && pssiName
+        ? pssiName
+        : await this.fundSettings.callerPssiName(login);
 
     const rows = await this.contributions
       .createQueryBuilder('contribution')

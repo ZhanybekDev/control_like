@@ -71,9 +71,13 @@ export function FundPage() {
     settingsQuery.isPending ||
     contributionsQuery.isPending
 
-  const failed =
+  // Профиль проверяется раньше остальных запросов и отдельно от них: для логина
+  // без привязанного аккаунта сервер отвечает 403 и на список взносов, и на
+  // настройки (см. callerPssiName), поэтому общая проверка «что-то упало»
+  // перехватила бы этот случай и выдала невнятную ошибку вместо объяснения.
+  const profileFailed = myAccountQuery.isError
+  const dataFailed =
     accountsQuery.isError ||
-    myAccountQuery.isError ||
     settingsQuery.isError ||
     contributionsQuery.isError
 
@@ -87,19 +91,21 @@ export function FundPage() {
     )
   }
 
-  if (failed) {
+  if (profileFailed) {
     return (
       <PageContainer title="Сбор">
         <div className="flex items-center gap-2 py-8 text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
-          Не удалось загрузить данные сбора.
+          Не удалось загрузить ваш профиль.
         </div>
       </PageContainer>
     )
   }
 
   // Логин без привязанного профиля не относится ни к одному ПССИ — показывать
-  // ему чужой сбор неправильно, а угадывать подразделение нечем.
+  // ему чужой сбор неправильно, а угадывать подразделение нечем. Проверка
+  // стоит ДО dataFailed: остальные запросы для такого логина закономерно
+  // отвечают 403, и это не сбой, а следствие отсутствия подразделения.
   if (pssiName === null) {
     return (
       <PageContainer title="Сбор">
@@ -110,6 +116,17 @@ export function FundPage() {
           </Link>
           , чтобы проверить данные.
         </p>
+      </PageContainer>
+    )
+  }
+
+  if (dataFailed) {
+    return (
+      <PageContainer title="Сбор">
+        <div className="flex items-center gap-2 py-8 text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          Не удалось загрузить данные сбора.
+        </div>
       </PageContainer>
     )
   }
