@@ -10,6 +10,8 @@ import {
   MaxFileSizeValidator,
   Param,
   ParseFilePipe,
+  ParseIntPipe,
+  Query,
   Post,
   Patch,
   Res,
@@ -28,6 +30,10 @@ import {
   FundSettingsService,
   type FundSettingView,
 } from './fund-settings.service';
+import {
+  FundContributionsService,
+  type ContributionView,
+} from './fund-contributions.service';
 
 // Тот же лимит и тот же набор форматов, что у аватаров — QR это такая же
 // пользовательская картинка.
@@ -45,7 +51,10 @@ interface UploadedImage {
 @UseGuards(RolesGuard)
 @Controller('fund')
 export class FundController {
-  constructor(private readonly settings: FundSettingsService) {}
+  constructor(
+    private readonly settings: FundSettingsService,
+    private readonly contributions: FundContributionsService,
+  ) {}
 
   @Get('settings')
   listSettings(
@@ -105,6 +114,42 @@ export class FundController {
     res.setHeader('Content-Type', qr.mime);
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.send(qr.buffer);
+  }
+
+  // Взносы своего подразделения за период. Период приходит параметром, но
+  // подразделение — нет: его определяет сервер по вызывающему.
+  @Get('contributions')
+  listContributions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('period') period: string,
+    @Query('pssiName') pssiName?: string,
+  ): Promise<ContributionView[]> {
+    return this.contributions.listForCaller(
+      user.username,
+      user.role === 'admin',
+      period,
+      pssiName,
+    );
+  }
+
+  @Get('contributions/:id/receipt')
+  async receipt(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const receipt = await this.contributions.receiptForCaller(
+      user.username,
+      user.role === 'admin',
+      id,
+    );
+    if (!receipt) {
+      res.status(HttpStatus.NOT_FOUND).end();
+      return;
+    }
+    res.setHeader('Content-Type', receipt.mime);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(receipt.buffer);
   }
 
   // Чужой QR читать нельзя: заплатив по нему, человек отправит деньги другому

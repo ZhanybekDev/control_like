@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
@@ -58,7 +58,18 @@ function stubApi({
 const ME = account({ id: 99, fullName: 'Смотрящий Сергей' })
 
 describe('CalendarPage', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  // Время заморожено: страница берёт «сегодня» из системных часов, и без этого
+  // тесты про июльские фикстуры начинают падать первого августа — что и
+  // случилось. shouldAdvanceTime оставляет userEvent работоспособным.
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-07-16T09:00:00Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('should_show_an_explicit_error_instead_of_an_empty_grid', async () => {
     stubApi({ accounts: [], me: ME, accountsStatus: 500 })

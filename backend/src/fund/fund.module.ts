@@ -10,6 +10,7 @@ import { FundController } from './fund.controller';
 import { FundSettingsService } from './fund-settings.service';
 import { FundCollectionService } from './fund-collection.service';
 import { FundReceiptsService } from './fund-receipts.service';
+import { FundContributionsService } from './fund-contributions.service';
 
 // Импортируется TelegramSenderModule (модуль-лист), а НЕ TelegramModule:
 // поллящий бот сам зависит от FundModule ради приёма чеков, и обратный импорт
@@ -22,7 +23,12 @@ import { FundReceiptsService } from './fund-receipts.service';
     TelegramSenderModule,
   ],
   controllers: [FundController],
-  providers: [FundSettingsService, FundCollectionService, FundReceiptsService],
+  providers: [
+    FundSettingsService,
+    FundCollectionService,
+    FundReceiptsService,
+    FundContributionsService,
+  ],
   exports: [FundSettingsService, FundCollectionService, FundReceiptsService],
 })
 export class FundModule {}

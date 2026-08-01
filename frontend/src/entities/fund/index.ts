@@ -1,5 +1,13 @@
-export type { FundSetting, UpdateFundSettingPayload } from './model/types'
-export { fundKeys, useFundSettings } from './model/queries'
+export type {
+  FundContribution,
+  FundSetting,
+  UpdateFundSettingPayload,
+} from './model/types'
+export {
+  fundKeys,
+  useFundSettings,
+  useFundContributions,
+} from './model/queries'
 export {
   useUpdateFundSetting,
   useUploadFundQr,

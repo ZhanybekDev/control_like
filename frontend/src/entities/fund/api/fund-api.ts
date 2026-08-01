@@ -1,5 +1,5 @@
 import { apiDelete, apiGet, apiPatch, apiUpload } from '@/shared/api'
-import type { FundSetting } from '../model/types'
+import type { FundContribution, FundSetting } from '../model/types'
 
 export const fundApi = {
   // Админу приходят все подразделения, остальным — только своё.
@@ -19,4 +19,13 @@ export const fundApi = {
   },
   removeQr: (pssiName: string): Promise<void> =>
     apiDelete(`/fund/settings/${encodeURIComponent(pssiName)}/qr`),
+  // Подразделение определяет сервер по вызывающему — клиент его не выбирает.
+  listContributions: (
+    period: string,
+    signal?: AbortSignal,
+  ): Promise<FundContribution[]> =>
+    apiGet<FundContribution[]>(
+      `/fund/contributions?period=${encodeURIComponent(period)}`,
+      { signal },
+    ),
 }

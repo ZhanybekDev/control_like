@@ -16,6 +16,7 @@ import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
 import { CalendarPage } from '@/pages/calendar'
+import { FundPage } from '@/pages/fund'
 import { TasksPage } from '@/pages/tasks'
 import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
@@ -129,6 +130,8 @@ export function RouterProvider() {
           <Route path="/tasks/:id" element={<TaskPage />} />
           {/* Дни рождения видит любой авторизованный — не admin-only. */}
           <Route path="/calendar" element={<CalendarPage />} />
+          {/* Сбор виден любому авторизованному, но только по своему ПССИ. */}
+          <Route path="/fund" element={<FundPage />} />
           <Route
             path="/configuration"
             element={

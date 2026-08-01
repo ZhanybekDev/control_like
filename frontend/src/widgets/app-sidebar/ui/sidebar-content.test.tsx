@@ -4,7 +4,7 @@ import { renderWithProviders } from '@/shared/lib/test-utils'
 import { SidebarContent } from './sidebar-content'
 
 // Links shown to every authenticated user.
-const NAV_LABELS = ['Главная', 'Задания', 'Календарь', 'О программе']
+const NAV_LABELS = ['Главная', 'Задания', 'Календарь', 'Сбор', 'О программе']
 // Links only admins see.
 const ADMIN_LABELS = ['Пользователи', 'Мониторинг', 'Конфигурация']
 

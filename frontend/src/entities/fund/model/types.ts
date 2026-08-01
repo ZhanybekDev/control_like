@@ -11,3 +11,11 @@ export interface UpdateFundSettingPayload {
   pssiName: string
   amount: number
 }
+
+// Взнос за период. `hasReceipt` — тот же флаг-вместо-байтов, что и `hasQr`.
+export interface FundContribution {
+  id: number
+  accountId: number
+  paidAt: string
+  hasReceipt: boolean
+}
