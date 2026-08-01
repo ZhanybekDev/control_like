@@ -41,7 +41,9 @@ describe('FundSettingsService', () => {
               row = saved;
               return Promise.resolve(saved);
             },
-            update: jest.fn(() => Promise.resolve()),
+            // affected отражает, нашлась ли строка настроек, — сервис на него
+            // опирается, чтобы не подтверждать несостоявшуюся запись.
+            update: jest.fn(() => Promise.resolve({ affected: row ? 1 : 0 })),
             createQueryBuilder: () => queryBuilder,
           },
         },
@@ -86,6 +88,22 @@ describe('FundSettingsService', () => {
     row = setting(500, false);
 
     await expect(service.configured()).resolves.toBeNull();
+  });
+
+  // Тихий no-op здесь опаснее ошибки: вызывающий получил бы подтверждение
+  // загрузки, а рассылка молчала бы до конца месяца.
+  it('should refuse a QR while the amount is not set', async () => {
+    await expect(
+      service.setQr(Buffer.from('qr'), 'image/png'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('should accept a QR once the amount exists', async () => {
+    row = setting(500);
+
+    await expect(
+      service.setQr(Buffer.from('qr'), 'image/png'),
+    ).resolves.toBeUndefined();
   });
 
   it('should return amount and QR bytes once both are set', async () => {

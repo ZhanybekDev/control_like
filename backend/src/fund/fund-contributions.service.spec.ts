@@ -1,5 +1,8 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import { ListContributionsQuery } from './dto/list-contributions.query';
 import { FundContribution } from './entities/fund-contribution.entity';
 import { FundContributionsService } from './fund-contributions.service';
 
@@ -101,5 +104,29 @@ describe('FundContributionsService', () => {
     rows = [];
 
     await expect(service.receipt(999)).resolves.toBeNull();
+  });
+});
+
+// Период приходит query-параметром и валидируется глобальным ValidationPipe.
+// Без этого запрос без ?period= уходил бы в TypeORM с undefined и падал
+// пятисоткой вместо внятного 400.
+describe('ListContributionsQuery', () => {
+  async function errorsFor(period: unknown): Promise<string[]> {
+    const query = plainToInstance(ListContributionsQuery, { period });
+    const errors = await validate(query);
+    return errors.flatMap((error) => Object.values(error.constraints ?? {}));
+  }
+
+  it('should accept a period in the YYYY-MM form', async () => {
+    await expect(errorsFor('2026-08')).resolves.toEqual([]);
+  });
+
+  it('should reject a missing period', async () => {
+    await expect(errorsFor(undefined)).resolves.not.toEqual([]);
+  });
+
+  it('should reject a malformed period', async () => {
+    await expect(errorsFor('2026-13')).resolves.not.toEqual([]);
+    await expect(errorsFor('август')).resolves.not.toEqual([]);
   });
 });

@@ -22,6 +22,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { ListContributionsQuery } from './dto/list-contributions.query';
 import { UpdateFundSettingDto } from './dto/update-fund-setting.dto';
 import {
   FundSettingsService,
@@ -97,15 +98,18 @@ export class FundController {
       return;
     }
     res.setHeader('Content-Type', qr.mime);
-    res.setHeader('Cache-Control', 'private, max-age=300');
+    // no-cache, а не max-age: URL у QR постоянный, и закэшированная картинка
+    // после замены показывала бы старые реквизиты — администратор решил бы, что
+    // загрузка не сработала. Чеки такого не требуют: их байты не меняются.
+    res.setHeader('Cache-Control', 'private, no-cache');
     res.send(qr.buffer);
   }
 
   @Get('contributions')
   listContributions(
-    @Query('period') period: string,
+    @Query() query: ListContributionsQuery,
   ): Promise<ContributionView[]> {
-    return this.contributions.listForPeriod(period);
+    return this.contributions.listForPeriod(query.period);
   }
 
   @Get('contributions/:id/receipt')

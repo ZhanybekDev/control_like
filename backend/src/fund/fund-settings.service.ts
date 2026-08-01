@@ -64,11 +64,16 @@ export class FundSettingsService {
 
   async setQr(buffer: Buffer, mime: string): Promise<void> {
     // Строка создаётся вместе с суммой; upsert здесь позволил бы завести QR без
-    // суммы, то есть «сбор настроен наполовину».
-    await this.settings.update(
+    // суммы, то есть «сбор настроен наполовину». Отсутствие строки — это отказ,
+    // а не тихий no-op: update без совпадений вернул бы affected: 0, и вызов
+    // получил бы подтверждение записи, которой не было.
+    const result = await this.settings.update(
       { id: FUND_SETTING_ID },
       { qr: buffer, qrMime: mime },
     );
+    if (result.affected === 0) {
+      throw new BadRequestException('Сначала задайте сумму сбора');
+    }
   }
 
   async removeQr(): Promise<void> {

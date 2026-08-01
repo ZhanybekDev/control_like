@@ -108,7 +108,7 @@ describe('FundCollectionService', () => {
     service = module.get(FundCollectionService);
   });
 
-  it('should send the amount and the QR to everyone in a configured unit', async () => {
+  it('should send the amount and the QR to everyone with a bot chat', async () => {
     accounts = [
       account({ id: 1, telegramChatId: '100' }),
       account({ id: 2, telegramChatId: '200' }),
