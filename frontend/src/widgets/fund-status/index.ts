@@ -1,1 +1,1 @@
-export { FundStatus } from './ui/fund-status'
+export { FundPanel } from './ui/fund-panel'

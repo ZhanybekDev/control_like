@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   FileTypeValidator,
-  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -11,9 +10,9 @@ import {
   Param,
   ParseFilePipe,
   ParseIntPipe,
-  Query,
-  Post,
   Patch,
+  Post,
+  Query,
   Res,
   UploadedFile,
   UseGuards,
@@ -21,10 +20,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
-import type { AuthenticatedUser } from '../auth/auth.types';
 import { UpdateFundSettingDto } from './dto/update-fund-setting.dto';
 import {
   FundSettingsService,
@@ -46,9 +43,11 @@ interface UploadedImage {
   size: number;
 }
 
-// Читать настройки может любой авторизованный, но только своего подразделения;
-// менять — только админ.
+// Весь сбор администрируется с дашборда мониторинга, который сам admin-only, —
+// поэтому и чтение, и изменение здесь под @Roles('admin'). Рядовому сотруднику
+// эти данные не нужны: сумму и QR он получает от бота в личке.
 @UseGuards(RolesGuard)
+@Roles('admin')
 @Controller('fund')
 export class FundController {
   constructor(
@@ -56,28 +55,21 @@ export class FundController {
     private readonly contributions: FundContributionsService,
   ) {}
 
+  // null, пока администратор не задал сумму.
   @Get('settings')
-  listSettings(
-    @CurrentUser() user: AuthenticatedUser,
-  ): Promise<FundSettingView[]> {
-    return this.settings.listVisible(user.username, user.role === 'admin');
+  getSettings(): Promise<FundSettingView | null> {
+    return this.settings.get();
   }
 
-  @Roles('admin')
-  @Patch('settings/:pssiName')
-  updateSetting(
-    @Param('pssiName') pssiName: string,
-    @Body() dto: UpdateFundSettingDto,
-  ): Promise<FundSettingView> {
-    return this.settings.upsert(pssiName, dto.amount);
+  @Patch('settings')
+  updateSettings(@Body() dto: UpdateFundSettingDto): Promise<FundSettingView> {
+    return this.settings.setAmount(dto.amount);
   }
 
-  @Roles('admin')
-  @Post('settings/:pssiName/qr')
+  @Post('settings/qr')
   @UseInterceptors(FileInterceptor('file'))
   @HttpCode(HttpStatus.NO_CONTENT)
   async uploadQr(
-    @Param('pssiName') pssiName: string,
     @UploadedFile(
       new ParseFilePipe({
         validators: [
@@ -88,25 +80,18 @@ export class FundController {
     )
     file: UploadedImage,
   ): Promise<void> {
-    await this.settings.setQr(pssiName, file.buffer, file.mimetype);
+    await this.settings.setQr(file.buffer, file.mimetype);
   }
 
-  @Roles('admin')
-  @Delete('settings/:pssiName/qr')
+  @Delete('settings/qr')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async removeQr(@Param('pssiName') pssiName: string): Promise<void> {
-    await this.settings.removeQr(pssiName);
+  async removeQr(): Promise<void> {
+    await this.settings.removeQr();
   }
 
-  @Get('settings/:pssiName/qr')
-  async qr(
-    @Param('pssiName') pssiName: string,
-    @CurrentUser() user: AuthenticatedUser,
-    @Res() res: Response,
-  ): Promise<void> {
-    await this.assertMayRead(user, pssiName);
-
-    const qr = await this.settings.getQr(pssiName);
+  @Get('settings/qr')
+  async qr(@Res() res: Response): Promise<void> {
+    const qr = await this.settings.getQr();
     if (!qr) {
       res.status(HttpStatus.NOT_FOUND).end();
       return;
@@ -116,33 +101,19 @@ export class FundController {
     res.send(qr.buffer);
   }
 
-  // Взносы своего подразделения за период. Период приходит параметром, но
-  // подразделение — нет: его определяет сервер по вызывающему.
   @Get('contributions')
   listContributions(
-    @CurrentUser() user: AuthenticatedUser,
     @Query('period') period: string,
-    @Query('pssiName') pssiName?: string,
   ): Promise<ContributionView[]> {
-    return this.contributions.listForCaller(
-      user.username,
-      user.role === 'admin',
-      period,
-      pssiName,
-    );
+    return this.contributions.listForPeriod(period);
   }
 
   @Get('contributions/:id/receipt')
   async receipt(
     @Param('id', ParseIntPipe) id: number,
-    @CurrentUser() user: AuthenticatedUser,
     @Res() res: Response,
   ): Promise<void> {
-    const receipt = await this.contributions.receiptForCaller(
-      user.username,
-      user.role === 'admin',
-      id,
-    );
+    const receipt = await this.contributions.receipt(id);
     if (!receipt) {
       res.status(HttpStatus.NOT_FOUND).end();
       return;
@@ -150,19 +121,5 @@ export class FundController {
     res.setHeader('Content-Type', receipt.mime);
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.send(receipt.buffer);
-  }
-
-  // Чужой QR читать нельзя: заплатив по нему, человек отправит деньги другому
-  // подразделению. Админу видно всё.
-  private async assertMayRead(
-    user: AuthenticatedUser,
-    pssiName: string,
-  ): Promise<void> {
-    if (user.role === 'admin') return;
-
-    const own = await this.settings.callerPssiName(user.username);
-    if (own !== pssiName) {
-      throw new ForbiddenException('Доступен только сбор своего подразделения');
-    }
   }
 }

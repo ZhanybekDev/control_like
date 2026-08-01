@@ -1,29 +1,28 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { fundApi } from '../api/fund-api'
 import { fundKeys } from './queries'
-import type { FundSetting, UpdateFundSettingPayload } from './types'
+import type { FundSetting } from './types'
 
 export function useUpdateFundSetting() {
   const qc = useQueryClient()
-  return useMutation<FundSetting, Error, UpdateFundSettingPayload>({
-    mutationFn: ({ pssiName, amount }) =>
-      fundApi.updateSetting(pssiName, amount),
+  return useMutation<FundSetting, Error, number>({
+    mutationFn: (amount) => fundApi.updateSettings(amount),
     onSuccess: () => qc.invalidateQueries({ queryKey: fundKeys.settings() }),
   })
 }
 
 export function useUploadFundQr() {
   const qc = useQueryClient()
-  return useMutation<void, Error, { pssiName: string; file: File }>({
-    mutationFn: ({ pssiName, file }) => fundApi.uploadQr(pssiName, file),
+  return useMutation<void, Error, File>({
+    mutationFn: (file) => fundApi.uploadQr(file),
     onSuccess: () => qc.invalidateQueries({ queryKey: fundKeys.settings() }),
   })
 }
 
 export function useRemoveFundQr() {
   const qc = useQueryClient()
-  return useMutation<void, Error, string>({
-    mutationFn: (pssiName) => fundApi.removeQr(pssiName),
+  return useMutation<void, Error, void>({
+    mutationFn: () => fundApi.removeQr(),
     onSuccess: () => qc.invalidateQueries({ queryKey: fundKeys.settings() }),
   })
 }

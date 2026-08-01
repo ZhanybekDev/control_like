@@ -58,19 +58,14 @@ describe('FundCollectionService', () => {
   let stored: Record<string, string>;
   let texts: TelegramReminderRecipient[];
   let photos: TelegramPhotoRecipient[];
-  let configured: Record<
-    string,
-    { amount: number; qr: Buffer; qrMime: string } | null
-  >;
+  let configured: { amount: number; qr: Buffer; qrMime: string } | null;
 
   beforeEach(async () => {
     accounts = [];
     stored = {};
     texts = [];
     photos = [];
-    configured = {
-      [CENTRAL]: { amount: 500, qr: Buffer.from('qr'), qrMime: 'image/png' },
-    };
+    configured = { amount: 500, qr: Buffer.from('qr'), qrMime: 'image/png' };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -91,10 +86,7 @@ describe('FundCollectionService', () => {
         },
         {
           provide: FundSettingsService,
-          useValue: {
-            configuredFor: (pssiName: string) =>
-              Promise.resolve(configured[pssiName] ?? null),
-          },
+          useValue: { configured: () => Promise.resolve(configured) },
         },
         {
           provide: TELEGRAM_SENDER,
@@ -129,9 +121,8 @@ describe('FundCollectionService', () => {
     expect(photos.map((p) => p.chatId).sort()).toEqual(['100', '200']);
   });
 
-  // Сбор замкнут на ПССИ: у чужого подразделения свои сумма и QR.
-  it('should skip a unit that has no amount or QR', async () => {
-    configured['ПССИ Ош'] = null;
+  // Сбор общий, поэтому подразделение получателя роли не играет.
+  it('should notify every unit from the one shared setting', async () => {
     accounts = [
       account({ id: 1, telegramChatId: '100' }),
       account({ id: 2, telegramChatId: '999', pssiName: 'ПССИ Ош' }),
@@ -139,7 +130,16 @@ describe('FundCollectionService', () => {
 
     await service.notifyForPeriod(AUGUST_1);
 
-    expect(texts.map((t) => t.chatId)).toEqual(['100']);
+    expect(texts.map((t) => t.chatId).sort()).toEqual(['100', '999']);
+  });
+
+  it('should send nothing when the amount or QR is not set', async () => {
+    configured = null;
+    accounts = [account({ id: 1, telegramChatId: '100' })];
+
+    await service.notifyForPeriod(AUGUST_1);
+
+    expect(texts).toEqual([]);
   });
 
   it('should skip people who never started the bot', async () => {

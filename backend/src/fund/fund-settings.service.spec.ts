@@ -1,55 +1,49 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ROLES_KEY } from '../auth/auth.constants';
-import { AccountsService } from '../accounts/accounts.service';
-import { PssiFundSetting } from './entities/pssi-fund-setting.entity';
+import { FundSetting, FUND_SETTING_ID } from './entities/fund-setting.entity';
 import { FundSettingsService } from './fund-settings.service';
 import { FundController } from './fund.controller';
 
-const CENTRAL = 'Центральный аппарат';
-
-function setting(pssiName: string, amount: number, hasQr = false) {
+function setting(amount: number, hasQr = false): FundSetting {
   return {
-    pssiName,
+    id: FUND_SETTING_ID,
     amount,
     qr: hasQr ? Buffer.from('qr') : null,
     qrMime: hasQr ? 'image/png' : null,
     updatedAt: new Date(),
-  } as PssiFundSetting;
+  };
 }
 
 describe('FundSettingsService', () => {
   let service: FundSettingsService;
-  let rows: PssiFundSetting[];
-  let account: { pssiName: string } | null;
+  let row: FundSetting | null;
 
   beforeEach(async () => {
-    rows = [];
-    account = { pssiName: CENTRAL };
+    row = null;
+
+    const queryBuilder = {
+      addSelect: () => queryBuilder,
+      where: () => queryBuilder,
+      getOne: () => Promise.resolve(row),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         FundSettingsService,
         {
-          provide: getRepositoryToken(PssiFundSetting),
+          provide: getRepositoryToken(FundSetting),
           useValue: {
-            find: () => Promise.resolve(rows),
-            findOne: ({ where }: { where: { pssiName: string } }) =>
-              Promise.resolve(
-                rows.find((row) => row.pssiName === where.pssiName) ?? null,
-              ),
-            create: (data: PssiFundSetting) => data,
-            save: (row: PssiFundSetting) => {
-              rows = [...rows.filter((r) => r.pssiName !== row.pssiName), row];
-              return Promise.resolve(row);
+            findOne: () => Promise.resolve(row),
+            create: (data: FundSetting) => data,
+            save: (saved: FundSetting) => {
+              row = saved;
+              return Promise.resolve(saved);
             },
             update: jest.fn(() => Promise.resolve()),
+            createQueryBuilder: () => queryBuilder,
           },
-        },
-        {
-          provide: AccountsService,
-          useValue: { findByLoginUsername: () => Promise.resolve(account) },
         },
       ],
     }).compile();
@@ -57,89 +51,61 @@ describe('FundSettingsService', () => {
     service = module.get(FundSettingsService);
   });
 
+  it('should report no settings until an amount is set', async () => {
+    await expect(service.get()).resolves.toBeNull();
+  });
+
   it('should reject a non-positive amount instead of storing it', async () => {
-    await expect(service.upsert(CENTRAL, 0)).rejects.toBeInstanceOf(
+    await expect(service.setAmount(0)).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    await expect(service.upsert(CENTRAL, -100)).rejects.toBeInstanceOf(
+    await expect(service.setAmount(-100)).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
 
-  it('should report hasQr as a flag rather than leaking the mime', async () => {
-    rows = [setting(CENTRAL, 500, true)];
+  it('should store a single global amount', async () => {
+    const view = await service.setAmount(500);
 
-    const [view] = await service.listVisible('someone', true);
-
-    expect(view).toEqual({ pssiName: CENTRAL, amount: 500, hasQr: true });
-    expect('qrMime' in view).toBe(false);
+    expect(view).toEqual({ amount: 500, hasQr: false });
+    expect(row?.id).toBe(FUND_SETTING_ID);
   });
 
-  // Иначе сотрудник одного ПССИ увидит QR другого и заплатит не туда.
-  it('should show a non-admin only their own unit', async () => {
-    rows = [setting(CENTRAL, 500), setting('ПССИ Ош', 300)];
+  it('should expose hasQr as a flag rather than leaking the mime', async () => {
+    row = setting(500, true);
 
-    const visible = await service.listVisible('someone', false);
+    const view = await service.get();
 
-    expect(visible.map((row) => row.pssiName)).toEqual([CENTRAL]);
+    expect(view).toEqual({ amount: 500, hasQr: true });
+    expect(view && 'qrMime' in view).toBe(false);
   });
 
-  it('should show an admin every unit', async () => {
-    rows = [setting(CENTRAL, 500), setting('ПССИ Ош', 300)];
+  // Сбор считается настроенным только когда есть и сумма, и QR: иначе рассылать
+  // нечего, и подставлять умолчания нельзя.
+  it('should treat a missing QR as not configured', async () => {
+    row = setting(500, false);
 
-    const visible = await service.listVisible('admin', true);
-
-    expect(visible.map((row) => row.pssiName)).toEqual([CENTRAL, 'ПССИ Ош']);
+    await expect(service.configured()).resolves.toBeNull();
   });
 
-  // Логин без привязанного профиля не относится ни к одному подразделению —
-  // подставлять ему чужой сбор нельзя.
-  it('should refuse when the login has no linked account', async () => {
-    account = null;
+  it('should return amount and QR bytes once both are set', async () => {
+    row = setting(500, true);
 
-    await expect(
-      service.listVisible('bare-admin', false),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-  });
+    const fund = await service.configured();
 
-  it('should treat a unit without a QR as not configured for sending', async () => {
-    rows = [setting(CENTRAL, 500, false)];
-
-    // configuredFor использует query builder, которого нет в этом моке, поэтому
-    // проверяем через listVisible: флаг hasQr = false и есть сигналом «нельзя слать».
-    const [view] = await service.listVisible('admin', true);
-
-    expect(view.hasQr).toBe(false);
+    expect(fund?.amount).toBe(500);
+    expect(fund?.qrMime).toBe('image/png');
+    expect(fund?.qr).toBeInstanceOf(Buffer);
   });
 });
 
 // Guard'ы в контроллерных спеках не выполняются (контроллер создаётся напрямую),
 // поэтому проверяем не 403, а то, что декоратор на месте: настоящая ошибка —
 // забыть @Roles('admin'), а поведение самого guard'а покрыто roles.guard.spec.ts.
-//
-// unbound-method отключён осознанно: методы здесь — цель для чтения метаданных,
-// а не вызов, поэтому потеря `this` невозможна по построению.
-/* eslint-disable @typescript-eslint/unbound-method */
 describe('FundController roles metadata', () => {
-  it('should restrict mutations to admins', () => {
-    expect(
-      Reflect.getMetadata(ROLES_KEY, FundController.prototype.updateSetting),
-    ).toEqual(['admin']);
-    expect(
-      Reflect.getMetadata(ROLES_KEY, FundController.prototype.uploadQr),
-    ).toEqual(['admin']);
-    expect(
-      Reflect.getMetadata(ROLES_KEY, FundController.prototype.removeQr),
-    ).toEqual(['admin']);
-  });
-
-  it('should leave reads open to any authenticated user', () => {
-    expect(
-      Reflect.getMetadata(ROLES_KEY, FundController.prototype.listSettings),
-    ).toBeUndefined();
-    expect(
-      Reflect.getMetadata(ROLES_KEY, FundController.prototype.qr),
-    ).toBeUndefined();
+  // Весь сбор администрируется с admin-only дашборда мониторинга, поэтому
+  // ограничение стоит на классе и покрывает все методы разом.
+  it('should restrict the whole controller to admins', () => {
+    expect(Reflect.getMetadata(ROLES_KEY, FundController)).toEqual(['admin']);
   });
 });
-/* eslint-enable @typescript-eslint/unbound-method */

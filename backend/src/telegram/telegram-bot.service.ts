@@ -403,8 +403,8 @@ function receiptReplyText(outcome: ReceiptOutcome): string {
       );
     case 'fund-not-configured':
       return (
-        `Для подразделения «${outcome.pssiName}» сбор ещё не настроен, ` +
-        'поэтому чек не записан. Сообщите администратору.'
+        'Сбор ещё не настроен, поэтому чек не записан. ' +
+        'Сообщите администратору.'
       );
   }
 }

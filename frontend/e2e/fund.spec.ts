@@ -1,10 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 
-// Как и в календаре: сессия и данные подставляются на сетевом уровне, поэтому
-// страницу можно посмотреть без пароля (вход в приложении только по ПИН).
-const CENTRAL = 'Центральный аппарат'
-
-function person(id: number, fullName: string, pssiName = CENTRAL) {
+// Сбор живёт плиткой на admin-only дашборде мониторинга, поэтому сессия
+// подставляется с ролью admin. Данные — на сетевом уровне, как в календаре.
+function person(id: number, fullName: string, pssiName = 'Центральный аппарат') {
   return {
     id,
     username: `user${id}`,
@@ -25,83 +23,91 @@ function person(id: number, fullName: string, pssiName = CENTRAL) {
   }
 }
 
-const ME = person(1, 'Смотрящий Сергей')
 const ACCOUNTS = [
-  ME,
-  person(2, 'Каныбек уулу Жаныбек'),
-  person(3, 'Мавланова Гульсара'),
-  person(4, 'Болотов Актан'),
-  person(5, 'Кундузова Омуркан'),
-  person(6, 'Ошский Октябрь', 'ПССИ Ош'),
+  person(1, 'Каныбек уулу Жаныбек'),
+  person(2, 'Мавланова Гульсара'),
+  person(3, 'Болотов Актан'),
+  person(4, 'Ошский Октябрь', 'ПССИ Ош'),
 ]
 
 async function stubApi(page: Page, { configured = true } = {}) {
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({
-      json: { id: 1, username: 'viewer', role: 'user', mustChangePassword: false },
+      json: { id: 1, username: 'admin', role: 'admin', mustChangePassword: false },
     }),
   )
-  await page.route('**/api/accounts/me', (route) => route.fulfill({ json: ME }))
+  await page.route('**/api/accounts/me', (route) =>
+    route.fulfill({ json: ACCOUNTS[0] }),
+  )
   await page.route('**/api/accounts', (route) =>
     route.fulfill({ json: ACCOUNTS }),
   )
   await page.route('**/api/fund/settings', (route) =>
-    route.fulfill({
-      json: configured ? [{ pssiName: CENTRAL, amount: 500, hasQr: true }] : [],
-    }),
+    route.fulfill({ json: configured ? { amount: 500, hasQr: true } : null }),
   )
   await page.route('**/api/fund/contributions**', (route) =>
     route.fulfill({
       json: [
-        { id: 10, accountId: 2, paidAt: '2026-08-03T09:12:00Z', hasReceipt: true },
-        { id: 11, accountId: 3, paidAt: '2026-08-04T14:40:00Z', hasReceipt: true },
+        { id: 10, accountId: 1, paidAt: '2026-08-03T09:12:00Z', hasReceipt: true },
       ],
     }),
   )
+  // Остальные плитки дашборда — пустые ответы, они не предмет этого теста.
+  await page.route('**/api/instagram/status', (route) =>
+    route.fulfill({ json: { status: 'ok' } }),
+  )
+  await page.route('**/api/monitoring/posts', (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route('**/api/scraper/tasks', (route) => route.fulfill({ json: [] }))
 }
 
-test.describe('fund collection', () => {
-  test('shows who paid and who has not, scoped to the own unit', async ({
+test.describe('fund collection tile', () => {
+  test('shows the shared amount on the monitoring dashboard', async ({
     page,
   }) => {
     await stubApi(page)
-    await page.goto('/fund')
+    await page.goto('/monitoring')
 
-    await expect(page.getByRole('heading', { name: 'Сбор' })).toBeVisible()
-    await expect(page.getByText(/500 сом с человека/)).toBeVisible()
+    const tile = page.getByText('Сбор на дни рождения').first()
+    await expect(tile).toBeVisible()
+    await expect(page.getByText('сом с человека')).toBeVisible()
 
-    await expect(page.getByText('Каныбек уулу Жаныбек')).toBeVisible()
-    await expect(page.getByText('Болотов Актан')).toBeVisible()
-    // Соседнее подразделение в сбор не попадает.
-    await expect(page.getByText('Ошский Октябрь')).toHaveCount(0)
-
-    await page.screenshot({ path: 'e2e/screenshots/fund.png', fullPage: true })
+    await page.screenshot({
+      path: 'e2e/screenshots/fund-tile.png',
+      fullPage: true,
+    })
   })
 
-  test('explains an unconfigured unit instead of showing empty lists', async ({
+  test('opens the panel with both lists', async ({ page }) => {
+    await stubApi(page)
+    await page.goto('/monitoring')
+
+    await page.getByRole('button', { name: /Сбор на дни рождения/ }).click()
+
+    await expect(
+      page.getByRole('heading', { name: /^Скинулись/ }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: /^Не скинулись/ }),
+    ).toBeVisible()
+    // Сбор общий — в списке есть и сотрудник другого подразделения.
+    await expect(page.getByText('Ошский Октябрь')).toBeVisible()
+
+    // Модалка открывается с анимацией — иначе скриншот ловит её на полпути.
+    await page.waitForTimeout(400)
+    await page.screenshot({
+      path: 'e2e/screenshots/fund-panel.png',
+      fullPage: true,
+    })
+  })
+
+  test('marks the collection as not configured when no amount is set', async ({
     page,
   }) => {
     await stubApi(page, { configured: false })
-    await page.goto('/fund')
+    await page.goto('/monitoring')
 
-    await expect(page.getByText(/ещё не настроен/)).toBeVisible()
-  })
-
-  test('layout holds on a narrow viewport', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await stubApi(page)
-    await page.goto('/fund')
-
-    await expect(page.getByRole('heading', { name: 'Сбор' })).toBeVisible()
-
-    const overflows = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1,
-    )
-    expect(overflows).toBe(false)
-
-    await page.screenshot({
-      path: 'e2e/screenshots/fund-mobile.png',
-      fullPage: true,
-    })
+    await expect(page.getByText('не настроен')).toBeVisible()
   })
 })

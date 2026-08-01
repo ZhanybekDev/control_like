@@ -58,7 +58,7 @@ describe('FundReceiptsService', () => {
         },
         {
           provide: FundSettingsService,
-          useValue: { configuredFor: () => Promise.resolve(configured) },
+          useValue: { configured: () => Promise.resolve(configured) },
         },
       ],
     }).compile();
@@ -97,7 +97,7 @@ describe('FundReceiptsService', () => {
   });
 
   // Записать платёж по несуществующим реквизитам нельзя.
-  it('should refuse when the unit has no configured collection', async () => {
+  it('should refuse when the collection is not configured', async () => {
     configured = null;
 
     const outcome = await service.record(
@@ -107,10 +107,7 @@ describe('FundReceiptsService', () => {
       new Date('2026-08-01T03:30:00Z'),
     );
 
-    expect(outcome).toEqual({
-      status: 'fund-not-configured',
-      pssiName: CENTRAL,
-    });
+    expect(outcome).toEqual({ status: 'fund-not-configured' });
     expect(rows).toEqual([]);
   });
 

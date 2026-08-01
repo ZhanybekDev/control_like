@@ -11,7 +11,7 @@ import { periodOf } from './fund-collection.service';
 export type ReceiptOutcome =
   | { status: 'recorded'; period: string }
   | { status: 'unknown-sender' }
-  | { status: 'fund-not-configured'; pssiName: string };
+  | { status: 'fund-not-configured' };
 
 @Injectable()
 export class FundReceiptsService {
@@ -39,11 +39,11 @@ export class FundReceiptsService {
       return { status: 'unknown-sender' };
     }
 
-    const configured = await this.fundSettings.configuredFor(account.pssiName);
-    if (!configured) {
+    const fund = await this.fundSettings.configured();
+    if (!fund) {
       // Записать платёж по несуществующим реквизитам нельзя — иначе человек
       // будет считаться скинувшимся неизвестно куда.
-      return { status: 'fund-not-configured', pssiName: account.pssiName };
+      return { status: 'fund-not-configured' };
     }
 
     const period = periodOf(now);

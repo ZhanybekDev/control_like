@@ -5,7 +5,7 @@ import { Account } from '../accounts/entities/account.entity';
 import { SettingsModule } from '../settings/settings.module';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { FundContribution } from './entities/fund-contribution.entity';
-import { PssiFundSetting } from './entities/pssi-fund-setting.entity';
+import { FundSetting } from './entities/fund-setting.entity';
 import { FundController } from './fund.controller';
 import { FundSettingsService } from './fund-settings.service';
 import { FundCollectionService } from './fund-collection.service';
@@ -17,7 +17,7 @@ import { FundContributionsService } from './fund-contributions.service';
 // уронил бы приложение циклом на старте.
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PssiFundSetting, FundContribution, Account]),
+    TypeOrmModule.forFeature([FundSetting, FundContribution, Account]),
     AccountsModule,
     SettingsModule,
     TelegramSenderModule,

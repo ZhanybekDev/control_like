@@ -61,42 +61,39 @@ export class FundCollectionService {
       return { sent: 0, failed: 0 };
     }
 
-    const active = (await this.accounts.find()).filter(
-      (account) => account.isActive,
+    const fund = await this.fundSettings.configured();
+    if (!fund) {
+      // Молча не пропускаем: без суммы или QR рассылать нечем.
+      this.logger.log(
+        `Fund collection for ${period}: amount or QR is not set — nothing sent`,
+      );
+      return { sent: 0, failed: 0 };
+    }
+
+    // Сбор общий, поэтому получатели — все активные сотрудники, у кого есть
+    // чат с ботом; деления по подразделениям больше нет.
+    const recipients = (await this.accounts.find()).filter(
+      (account) => account.isActive && account.telegramChatId !== null,
     );
-    const byUnit = groupByUnit(active);
 
     const texts: TelegramReminderRecipient[] = [];
     const photos: TelegramPhotoRecipient[] = [];
 
-    for (const [pssiName, members] of byUnit) {
-      const configured = await this.fundSettings.configuredFor(pssiName);
-      if (!configured) {
-        // Молча не пропускаем: подразделение без суммы или QR рассылать нечем.
-        this.logger.log(
-          `Fund collection for ${period}: "${pssiName}" has no amount or QR — skipped`,
-        );
-        continue;
-      }
-
-      for (const member of members) {
-        if (member.telegramChatId === null) continue;
-
-        const chatId = String(member.telegramChatId);
-        texts.push({
-          chatId,
-          text:
-            `💰 Сбор на дни рождения за ${humanPeriod(period)}.\n` +
-            `Сумма: ${configured.amount} сом.\n` +
-            `Оплатите по QR ниже и пришлите сюда скриншот чека.`,
-        });
-        photos.push({
-          chatId,
-          photo: configured.qr,
-          filename: qrFilename(configured.qrMime),
-          caption: `QR для оплаты — ${pssiName}`,
-        });
-      }
+    for (const account of recipients) {
+      const chatId = String(account.telegramChatId);
+      texts.push({
+        chatId,
+        text:
+          `💰 Сбор на дни рождения за ${humanPeriod(period)}.\n` +
+          `Сумма: ${fund.amount} сом.\n` +
+          `Оплатите по QR ниже и пришлите сюда скриншот чека.`,
+      });
+      photos.push({
+        chatId,
+        photo: fund.qr,
+        filename: qrFilename(fund.qrMime),
+        caption: 'QR для оплаты',
+      });
     }
 
     const textResult = await this.telegram.sendReminders(texts);
@@ -126,17 +123,7 @@ export function periodOf(now: Date): string {
   return `${today.year}-${String(today.month).padStart(2, '0')}`;
 }
 
-function groupByUnit(accounts: Account[]): Map<string, Account[]> {
-  const byUnit = new Map<string, Account[]>();
-  for (const account of accounts) {
-    const bucket = byUnit.get(account.pssiName);
-    if (bucket) bucket.push(account);
-    else byUnit.set(account.pssiName, [account]);
-  }
-  return byUnit;
-}
-
-const MONTHS_PREPOSITIONAL = [
+const MONTHS_NOMINATIVE = [
   'январь',
   'февраль',
   'март',
@@ -153,7 +140,7 @@ const MONTHS_PREPOSITIONAL = [
 
 function humanPeriod(period: string): string {
   const [year, month] = period.split('-').map(Number);
-  return `${MONTHS_PREPOSITIONAL[month - 1]} ${year}`;
+  return `${MONTHS_NOMINATIVE[month - 1]} ${year}`;
 }
 
 function qrFilename(mime: string): string {

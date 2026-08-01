@@ -1,4 +1,4 @@
-import { AtSign, FileText, Flame, Loader2, Users } from 'lucide-react'
+import { AtSign, Banknote, FileText, Flame, Loader2, Users } from 'lucide-react'
 import { Badge, DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
 import {
@@ -11,6 +11,8 @@ import { InstagramConnectionBody } from '@/features/instagram-connection'
 import { SubscriptionCheck } from '@/widgets/subscription-check'
 import { MonitoredPosts } from '@/widgets/monitored-posts'
 import { ViralVideosPanel } from '@/widgets/viral-videos'
+import { FundPanel } from '@/widgets/fund-status'
+import { useFundSettings } from '@/entities/fund'
 
 const INSTAGRAM_STATUS: Record<
   InstagramStatusKind,
@@ -141,6 +143,40 @@ function ViralVideosTile() {
   )
 }
 
+function FundTile() {
+  const settings = useFundSettings()
+  const amount = settings.data?.amount ?? null
+
+  return (
+    <DashboardTile
+      icon={Banknote}
+      title="Сбор на дни рождения"
+      summary={
+        settings.isPending ? (
+          <TileLoader />
+        ) : settings.isError ? (
+          // Как и у виральных видео: упавший запрос не должен читаться как
+          // «сбор не настроен» — открой плитку и увидишь настоящую ошибку.
+          <Badge variant="destructive" className="w-fit font-normal">
+            Ошибка
+          </Badge>
+        ) : amount === null ? (
+          <Badge variant="secondary" className="w-fit font-normal">
+            не настроен
+          </Badge>
+        ) : (
+          <TileMetric value={amount} label="сом с человека" />
+        )
+      }
+      modalTitle="Сбор на дни рождения"
+      modalDescription="Сумма, QR для оплаты и кто скинулся в этом месяце."
+      wide
+    >
+      <FundPanel />
+    </DashboardTile>
+  )
+}
+
 export function MonitoringPage() {
   return (
     <PageContainer
@@ -152,6 +188,7 @@ export function MonitoringPage() {
         <SubscriptionsTile />
         <PostsTile />
         <ViralVideosTile />
+        <FundTile />
       </div>
     </PageContainer>
   )

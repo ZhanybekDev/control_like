@@ -1,6 +1,5 @@
 import {
   Activity,
-  Banknote,
   CalendarDays,
   ClipboardList,
   Home,
@@ -37,7 +36,6 @@ const NAV_ITEMS = [
   },
   { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
   { to: '/calendar', label: 'Календарь', icon: CalendarDays, end: false },
-  { to: '/fund', label: 'Сбор', icon: Banknote, end: false },
   {
     to: '/configuration',
     label: 'Конфигурация',

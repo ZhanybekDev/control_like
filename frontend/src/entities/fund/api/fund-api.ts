@@ -1,25 +1,20 @@
 import { apiDelete, apiGet, apiPatch, apiUpload } from '@/shared/api'
 import type { FundContribution, FundSetting } from '../model/types'
 
+// Весь сбор администрируется с admin-only дашборда мониторинга, поэтому и
+// чтение, и изменение здесь доступны только администраторам.
 export const fundApi = {
-  // Админу приходят все подразделения, остальным — только своё.
-  listSettings: (signal?: AbortSignal): Promise<FundSetting[]> =>
-    apiGet<FundSetting[]>('/fund/settings', { signal }),
-  updateSetting: (pssiName: string, amount: number): Promise<FundSetting> =>
-    apiPatch<FundSetting>(`/fund/settings/${encodeURIComponent(pssiName)}`, {
-      amount,
-    }),
-  uploadQr: (pssiName: string, file: File): Promise<void> => {
+  // null, пока администратор не задал сумму.
+  getSettings: (signal?: AbortSignal): Promise<FundSetting | null> =>
+    apiGet<FundSetting | null>('/fund/settings', { signal }),
+  updateSettings: (amount: number): Promise<FundSetting> =>
+    apiPatch<FundSetting>('/fund/settings', { amount }),
+  uploadQr: (file: File): Promise<void> => {
     const form = new FormData()
     form.append('file', file)
-    return apiUpload<void>(
-      `/fund/settings/${encodeURIComponent(pssiName)}/qr`,
-      form,
-    )
+    return apiUpload<void>('/fund/settings/qr', form)
   },
-  removeQr: (pssiName: string): Promise<void> =>
-    apiDelete(`/fund/settings/${encodeURIComponent(pssiName)}/qr`),
-  // Подразделение определяет сервер по вызывающему — клиент его не выбирает.
+  removeQr: (): Promise<void> => apiDelete('/fund/settings/qr'),
   listContributions: (
     period: string,
     signal?: AbortSignal,

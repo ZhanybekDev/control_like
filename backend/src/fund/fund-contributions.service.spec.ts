@@ -1,23 +1,13 @@
-import { ForbiddenException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { FundContribution } from './entities/fund-contribution.entity';
-import { FundSettingsService } from './fund-settings.service';
 import { FundContributionsService } from './fund-contributions.service';
 
-const CENTRAL = 'Центральный аппарат';
-const OSH = 'ПССИ Ош';
-
-function contribution(
-  id: number,
-  accountId: number,
-  pssiName: string,
-): FundContribution {
+function contribution(id: number, accountId: number): FundContribution {
   return {
     id,
     period: '2026-08',
     accountId,
-    account: { id: accountId, pssiName },
     receipt: Buffer.from(`receipt-${id}`),
     receiptMime: 'image/jpeg',
     paidAt: new Date('2026-08-03T09:12:00Z'),
@@ -28,39 +18,22 @@ function contribution(
 describe('FundContributionsService', () => {
   let service: FundContributionsService;
   let rows: FundContribution[];
-  let callerUnit: string;
-  let lastUnitFilter: string | undefined;
+  let requestedPeriod: string | undefined;
+  let wantedId: number | undefined;
 
   beforeEach(async () => {
     rows = [];
-    callerUnit = CENTRAL;
-    lastUnitFilter = undefined;
+    requestedPeriod = undefined;
+    wantedId = undefined;
 
-    // Мини-подделка query builder'а: запоминает, по какому ПССИ фильтровали,
-    // и отдаёт подходящие строки.
     const queryBuilder = {
       addSelect: () => queryBuilder,
-      innerJoin: () => queryBuilder,
-      innerJoinAndSelect: () => queryBuilder,
       where: (_clause: string, params: Record<string, unknown>) => {
-        if (typeof params.id === 'number') {
-          queryBuilder.wantedId = params.id;
-        }
+        if (typeof params.id === 'number') wantedId = params.id;
         return queryBuilder;
       },
-      andWhere: (_clause: string, params: Record<string, unknown>) => {
-        if (typeof params.unit === 'string') lastUnitFilter = params.unit;
-        return queryBuilder;
-      },
-      getMany: () =>
-        Promise.resolve(
-          rows.filter((row) => row.account.pssiName === lastUnitFilter),
-        ),
       getOne: () =>
-        Promise.resolve(
-          rows.find((row) => row.id === queryBuilder.wantedId) ?? null,
-        ),
-      wantedId: undefined as number | undefined,
+        Promise.resolve(rows.find((row) => row.id === wantedId) ?? null),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -68,11 +41,15 @@ describe('FundContributionsService', () => {
         FundContributionsService,
         {
           provide: getRepositoryToken(FundContribution),
-          useValue: { createQueryBuilder: () => queryBuilder },
-        },
-        {
-          provide: FundSettingsService,
-          useValue: { callerPssiName: () => Promise.resolve(callerUnit) },
+          useValue: {
+            find: ({ where }: { where: { period: string } }) => {
+              requestedPeriod = where.period;
+              return Promise.resolve(
+                rows.filter((row) => row.period === where.period),
+              );
+            },
+            createQueryBuilder: () => queryBuilder,
+          },
         },
       ],
     }).compile();
@@ -80,78 +57,49 @@ describe('FundContributionsService', () => {
     service = module.get(FundContributionsService);
   });
 
-  describe('listForCaller', () => {
-    it('should filter by the caller own unit, not by anything the client sent', async () => {
-      rows = [contribution(1, 10, CENTRAL), contribution(2, 20, OSH)];
+  it('should list every contribution of the requested period', async () => {
+    rows = [contribution(1, 10), contribution(2, 20)];
 
-      // Не-админ пытается запросить чужое подразделение — параметр игнорируется.
-      const result = await service.listForCaller(
-        'someone',
-        false,
-        '2026-08',
-        OSH,
-      );
+    const result = await service.listForPeriod('2026-08');
 
-      expect(lastUnitFilter).toBe(CENTRAL);
-      expect(result.map((row) => row.accountId)).toEqual([10]);
-    });
-
-    it('should let an admin inspect a named unit', async () => {
-      rows = [contribution(1, 10, CENTRAL), contribution(2, 20, OSH)];
-
-      const result = await service.listForCaller('admin', true, '2026-08', OSH);
-
-      expect(lastUnitFilter).toBe(OSH);
-      expect(result.map((row) => row.accountId)).toEqual([20]);
-    });
-
-    it('should expose a hasReceipt flag rather than the bytes', async () => {
-      rows = [contribution(1, 10, CENTRAL)];
-
-      const [view] = await service.listForCaller('someone', false, '2026-08');
-
-      expect(view).toEqual({
-        id: 1,
-        accountId: 10,
-        paidAt: '2026-08-03T09:12:00.000Z',
-        hasReceipt: true,
-      });
-      expect('receipt' in view).toBe(false);
-    });
+    expect(requestedPeriod).toBe('2026-08');
+    expect(result.map((row) => row.accountId)).toEqual([10, 20]);
   });
 
-  describe('receiptForCaller', () => {
-    it('should return the receipt of a colleague from the same unit', async () => {
-      rows = [contribution(1, 10, CENTRAL)];
+  it('should not leak contributions of another period', async () => {
+    rows = [contribution(1, 10), { ...contribution(2, 20), period: '2026-07' }];
 
-      const receipt = await service.receiptForCaller('someone', false, 1);
+    const result = await service.listForPeriod('2026-08');
 
-      expect(receipt?.mime).toBe('image/jpeg');
+    expect(result.map((row) => row.accountId)).toEqual([10]);
+  });
+
+  it('should expose a hasReceipt flag rather than the bytes', async () => {
+    rows = [contribution(1, 10)];
+
+    const [view] = await service.listForPeriod('2026-08');
+
+    expect(view).toEqual({
+      id: 1,
+      accountId: 10,
+      paidAt: '2026-08-03T09:12:00.000Z',
+      hasReceipt: true,
     });
+    expect('receipt' in view).toBe(false);
+  });
 
-    // Главное: чек чужого подразделения — это чужие деньги и чужой документ.
-    it('should refuse a receipt belonging to another unit', async () => {
-      rows = [contribution(1, 20, OSH)];
+  it('should return the receipt bytes with their mime', async () => {
+    rows = [contribution(1, 10)];
 
-      await expect(
-        service.receiptForCaller('someone', false, 1),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-    });
+    const receipt = await service.receipt(1);
 
-    it('should let an admin read any receipt', async () => {
-      rows = [contribution(1, 20, OSH)];
+    expect(receipt?.mime).toBe('image/jpeg');
+    expect(receipt?.buffer).toBeInstanceOf(Buffer);
+  });
 
-      const receipt = await service.receiptForCaller('admin', true, 1);
+  it('should return null for a receipt that does not exist', async () => {
+    rows = [];
 
-      expect(receipt?.mime).toBe('image/jpeg');
-    });
-
-    it('should return null for a receipt that does not exist', async () => {
-      rows = [];
-
-      await expect(
-        service.receiptForCaller('someone', false, 999),
-      ).resolves.toBeNull();
-    });
+    await expect(service.receipt(999)).resolves.toBeNull();
   });
 });

@@ -1,48 +1,24 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Loader2, QrCode, TriangleAlert, Upload, X } from 'lucide-react'
 import { Button, Input, Label } from '@/shared/ui'
 import { ENV } from '@/shared/config'
-import { useAccounts } from '@/entities/account'
-import { useConfigOptions } from '@/entities/config-option'
 import {
   useFundSettings,
   useRemoveFundQr,
   useUpdateFundSetting,
   useUploadFundQr,
-  type FundSetting,
 } from '@/entities/fund'
 
 const MAX_QR_BYTES = 3 * 1024 * 1024
 
-// Подразделения берутся из ФАКТИЧЕСКИХ значений у активных сотрудников,
-// объединённых со справочником. Только справочник брать нельзя: `config_option`
-// это picklist, а не foreign key, и аккаунты переживают любые правки списка —
-// на реальных данных половина сотрудников оказывалась вне справочника, и их
-// подразделения не появились бы здесь вовсе.
-function useUnitNames(): string[] {
-  const { data: accounts } = useAccounts()
-  const { data: options } = useConfigOptions()
+export function FundSettingsEditor() {
+  const settingsQuery = useFundSettings()
+  const setting = settingsQuery.data ?? null
 
-  return useMemo(() => {
-    const names = new Set<string>()
-    for (const account of accounts ?? []) {
-      if (account.isActive) names.add(account.pssiName)
-    }
-    for (const option of options ?? []) {
-      if (option.category === 'subdivision') names.add(option.value)
-    }
-    return [...names].sort((a, b) => a.localeCompare(b, 'ru'))
-  }, [accounts, options])
-}
-
-function UnitRow({
-  pssiName,
-  setting,
-}: {
-  pssiName: string
-  setting: FundSetting | undefined
-}) {
-  const [amount, setAmount] = useState(String(setting?.amount ?? ''))
+  // Пока пользователь не притронулся к полю, оно показывает серверное
+  // значение; после первой правки владельцем становится черновик. Так поле
+  // заполняется без useEffect с setState — тот дал бы каскадный рендер.
+  const [draft, setDraft] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -50,9 +26,11 @@ function UnitRow({
   const upload = useUploadFundQr()
   const remove = useRemoveFundQr()
 
+  const amount = draft ?? (setting ? String(setting.amount) : '')
   const parsed = Number(amount)
   const amountValid = Number.isInteger(parsed) && parsed > 0
   const busy = save.isPending || upload.isPending || remove.isPending
+  const error = save.error ?? upload.error ?? remove.error
 
   function onPickFile(file: File | undefined) {
     setFileError(null)
@@ -61,28 +39,48 @@ function UnitRow({
       setFileError('Файл больше 3 МБ')
       return
     }
-    upload.mutate({ pssiName, file })
+    upload.mutate(file)
   }
 
-  const error = save.error ?? upload.error ?? remove.error
+  if (settingsQuery.isPending) {
+    return (
+      <div className="flex items-center gap-2 py-6 text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Загрузка…
+      </div>
+    )
+  }
+
+  if (settingsQuery.isError) {
+    return (
+      <div className="flex items-center gap-2 py-6 text-destructive">
+        <TriangleAlert className="size-4 shrink-0" />
+        Не удалось загрузить настройки сбора.
+      </div>
+    )
+  }
 
   return (
-    <div className="space-y-2 rounded-lg border p-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-0 flex-1">
-          <Label htmlFor={`amount-${pssiName}`}>{pssiName}</Label>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Одна сумма и один QR на всех. Рассылка уходит, только когда заданы обе
+        величины.
+      </p>
+
+      <div className="flex flex-wrap items-end gap-4">
+        <div>
+          <Label htmlFor="fund-amount">Сумма взноса</Label>
           <div className="mt-1 flex items-center gap-2">
             <Input
-              id={`amount-${pssiName}`}
+              id="fund-amount"
               inputMode="numeric"
               value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              placeholder="Сумма, сом"
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Сом"
               aria-invalid={amount.length > 0 && !amountValid}
               className="max-w-40"
             />
             <Button
-              onClick={() => save.mutate({ pssiName, amount: parsed })}
+              onClick={() => save.mutate(parsed)}
               disabled={!amountValid || busy}
             >
               {save.isPending ? (
@@ -98,15 +96,15 @@ function UnitRow({
           {setting?.hasQr ? (
             <>
               <img
-                src={`${ENV.apiBaseUrl}/fund/settings/${encodeURIComponent(pssiName)}/qr`}
-                alt={`QR для ${pssiName}`}
-                className="size-12 rounded border object-contain"
+                src={`${ENV.apiBaseUrl}/fund/settings/qr`}
+                alt="QR для оплаты"
+                className="size-16 rounded border object-contain"
               />
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={`Удалить QR для ${pssiName}`}
-                onClick={() => remove.mutate(pssiName)}
+                aria-label="Удалить QR"
+                onClick={() => remove.mutate()}
                 disabled={busy}
               >
                 <X className="size-4" />
@@ -128,9 +126,9 @@ function UnitRow({
           <Button
             variant="outline"
             onClick={() => fileInput.current?.click()}
-            disabled={setting === undefined || busy}
+            disabled={setting === null || busy}
             title={
-              setting === undefined
+              setting === null
                 ? 'Сначала задайте сумму'
                 : 'Загрузить QR для оплаты'
             }
@@ -141,67 +139,19 @@ function UnitRow({
         </div>
       </div>
 
-      {setting === undefined ? (
+      {setting === null ? (
         <p className="text-xs text-muted-foreground">
           Сбор не настроен — задайте сумму, затем загрузите QR.
         </p>
       ) : null}
 
-      {fileError ? (
-        <p className="text-xs text-destructive">{fileError}</p>
-      ) : null}
+      {fileError ? <p className="text-xs text-destructive">{fileError}</p> : null}
       {error ? (
         <p className="flex items-center gap-1.5 text-xs text-destructive">
           <TriangleAlert className="size-3.5 shrink-0" />
           {error.message}
         </p>
       ) : null}
-    </div>
-  )
-}
-
-export function FundSettingsEditor() {
-  const units = useUnitNames()
-  const settingsQuery = useFundSettings()
-
-  if (settingsQuery.isPending) {
-    return (
-      <div className="flex items-center gap-2 py-6 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Загрузка…
-      </div>
-    )
-  }
-
-  if (settingsQuery.isError) {
-    return (
-      <div className="flex items-center gap-2 py-6 text-destructive">
-        <TriangleAlert className="size-4 shrink-0" />
-        Не удалось загрузить настройки сбора.
-      </div>
-    )
-  }
-
-  const byUnit = new Map(
-    settingsQuery.data.map((setting) => [setting.pssiName, setting]),
-  )
-
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        Сумма и QR задаются отдельно для каждого подразделения. Рассылка уходит
-        только тем ПССИ, у которых заданы обе величины.
-      </p>
-      {units.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Подразделений пока нет.</p>
-      ) : (
-        units.map((pssiName) => (
-          <UnitRow
-            key={pssiName}
-            pssiName={pssiName}
-            setting={byUnit.get(pssiName)}
-          />
-        ))
-      )}
     </div>
   )
 }

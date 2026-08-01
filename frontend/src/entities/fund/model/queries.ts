@@ -11,7 +11,7 @@ export const fundKeys = {
 export function useFundSettings() {
   return useQuery({
     queryKey: fundKeys.settings(),
-    queryFn: ({ signal }) => fundApi.listSettings(signal),
+    queryFn: ({ signal }) => fundApi.getSettings(signal),
   })
 }
 
