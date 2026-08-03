@@ -3,6 +3,7 @@ import type {
   MonitoredPostDetail,
   MonitoredPostHistoryItem,
   MonitoredPostSummary,
+  RemindCommentsOutcome,
   RemindResult,
   SyncResult,
 } from '../model/types'
@@ -25,5 +26,7 @@ export const monitoringApi = {
     apiPost<MonitoredPostDetail>(`/monitoring/${id}/refresh`, {}),
   remind: (id: number): Promise<RemindResult> =>
     apiPost<RemindResult>(`/monitoring/${id}/remind`, {}),
+  remindComments: (id: number): Promise<RemindCommentsOutcome> =>
+    apiPost<RemindCommentsOutcome>(`/monitoring/${id}/remind-comments`, {}),
   remove: (id: number): Promise<void> => apiDelete(`/monitoring/${id}`),
 }

@@ -110,9 +110,9 @@ control_like/
 │   │   │   ├── dto/add-post.dto.ts      # postUrl (IG url regex)
 │   │   │   ├── entities/monitored-post.entity.ts  # shortcode unique, thumbnail bytea, likers jsonb, comments jsonb (снимок комментов наших аккаунтов), totalLikes/commentCount int
 │   │   │   ├── entities/monitored-post-snapshot.entity.ts  # история лайков: monitoredPostId FK CASCADE, totalLikes/commentCount, capturedAt
-│   │   │   ├── monitoring.service.ts    # create/refresh/list/detail/remove/thumbnail/history/remind (напоминание в Telegram-ЛС зарегистрированным) + getNonCommenters (для /comments)
+│   │   │   ├── monitoring.service.ts    # create/refresh/list/detail/remove/thumbnail/history/remind (напоминание в Telegram-ЛС зарегистрированным) + getNonCommenters (для /comments) + remindNonCommenters (напоминание ТОЛЬКО не прокомментировавшим; непроверенный пост (lastCheckedAt === null) = отказ never-checked; признак именно lastCheckedAt, а НЕ пустой снимок — снимок хранит комментарии только наших активных аккаунтов, поэтому у проверенного поста, под которым написали одни посторонние, он тоже пуст, и это как раз повод напомнить всем). Определение «не оставил комментарий» одно на всех — private nonCommenterAccounts(), им пользуются и /comments, и кнопка
 │   │   │   ├── monitoring.service.spec.ts
-│   │   │   ├── monitoring.controller.ts # /api/monitoring (+ POST /sync — импорт последних 10 постов/reels из @ssi.gp.kg (subscription.target_username) без like-чека; /:id/thumbnail binary, /:id/history таймлайн, /:id/remind Telegram-рассылка). monitored_post.mediaType 'post'|'reel'
+│   │   │   ├── monitoring.controller.ts # /api/monitoring (+ POST /sync — импорт последних 10 постов/reels из @ssi.gp.kg (subscription.target_username) без like-чека; /:id/thumbnail binary, /:id/history таймлайн, /:id/remind Telegram-рассылка всем зарегистрированным; /:id/remind-comments — только не прокомментировавшим, исход разобран на RemindCommentsOutcome (sent{recipients,failed,unreachable}/everyone-commented/never-checked/nobody-reachable), считается по сохранённому снимку БЕЗ похода в Instagram). monitored_post.mediaType 'post'|'reel'
 │   │   │   └── monitoring.module.ts     # imports TelegramSenderModule (для remind) + exports MonitoringService (для TelegramModule)
 │   │   ├── submissions/      # публичная саморегистрация → подтверждение через Telegram-бот (deep-link) → модерация (bio-code flow dormant)
 │   │   │   ├── dto/create-submission.dto.ts       # fullName/whatsapp(+996)/pssiName/position/pin(14 цифр)/birthDate(ISO)/instagramUsername (Telegram НЕ вводится — ловится ботом)
@@ -135,7 +135,7 @@ control_like/
 │   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start: с payload-токеном → deep-link handshake заявки, иначе регистрация сотрудников, runNotify (/notify в ЛС)
 │   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments + completeRegistration/completeTelegramHandshake(deep-link заявки, reuse SubmissionsService)/buildPostNotification (/notify) (reuse Accounts/Likes/Monitoring/Submissions)
 │   │   │   ├── telegram.formatter.ts         # форматирование ответов (список аккаунтов, результат лайков, не оставившие комментарий)
-│   │   │   ├── telegram-reminder.util.ts     # buildTelegramReminder (текст напоминания о посте, общий для /notify и веб-кнопки)
+│   │   │   ├── telegram-reminder.util.ts     # buildTelegramReminder (текст напоминания о посте, общий для /notify и веб-кнопки) + buildCommentReminder (отдельный текст про комментарий: лайк человек мог уже поставить)
 │   │   │   ├── telegram-sender.ts            # интерфейс TelegramSender + токен TELEGRAM_SENDER (для DI без цикла)
 │   │   │   ├── telegram-sender.service.ts    # отправка ЛС через grammY Api (без поллинга); used by MonitoringService.remind
 │   │   │   ├── telegram-sender.module.ts     # bind TELEGRAM_SENDER, exports (imported by MonitoringModule)

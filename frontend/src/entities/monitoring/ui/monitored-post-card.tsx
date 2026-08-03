@@ -1,8 +1,17 @@
 import { Link } from 'react-router-dom'
 import { Heart, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react'
 import { Button, Card } from '@/shared/ui'
-import { formatCheckedAt, formatCount } from '../lib/format'
-import { useRemindMonitoredPost } from '../model/mutations'
+import {
+  formatCheckedAt,
+  formatCommentsOutcome,
+  formatCount,
+  formatRemindResult,
+  isCommentsOutcomeProblem,
+} from '../lib/format'
+import {
+  useRemindMonitoredPost,
+  useRemindPostComments,
+} from '../model/mutations'
 import { MonitoredThumbnail } from './monitored-thumbnail'
 import type { MonitoredPostSummary } from '../model/types'
 
@@ -16,15 +25,28 @@ export function MonitoredPostCard({
   readOnly?: boolean
 }) {
   const remind = useRemindMonitoredPost()
+  const remindComments = useRemindPostComments()
+  const busy = remind.isPending || remindComments.isPending
 
   function onRemind() {
-    if (remind.isPending) return
+    if (busy) return
     if (
       window.confirm(
         'Отправить напоминание о посте в Telegram всем, кто зарегистрирован в боте?',
       )
     ) {
       remind.mutate(post.id)
+    }
+  }
+
+  function onRemindComments() {
+    if (busy) return
+    if (
+      window.confirm(
+        'Отправить напоминание тем, кто не оставил комментарий? Список считается по последней проверке поста.',
+      )
+    ) {
+      remindComments.mutate(post.id)
     }
   }
 
@@ -78,13 +100,13 @@ export function MonitoredPostCard({
       )}
 
       {readOnly ? null : (
-      <div className="border-t p-3">
+      <div className="space-y-2 border-t p-3">
         <Button
           variant="outline"
           size="sm"
           className="w-full"
           onClick={onRemind}
-          disabled={remind.isPending}
+          disabled={busy}
         >
           {remind.isPending ? (
             <Loader2 className="animate-spin" />
@@ -94,12 +116,51 @@ export function MonitoredPostCard({
           {remind.isPending ? 'Отправляю…' : 'Отправить напоминание'}
         </Button>
         {remind.isSuccess ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {`Отправлено: ${remind.data.recipients}`}
+          <p
+            className={
+              remind.data.failed > 0
+                ? 'text-xs text-destructive'
+                : 'text-xs text-muted-foreground'
+            }
+          >
+            {formatRemindResult(remind.data)}
           </p>
         ) : null}
         {remind.isError ? (
-          <p className="mt-2 text-xs text-destructive">{remind.error.message}</p>
+          <p className="text-xs text-destructive">{remind.error.message}</p>
+        ) : null}
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={onRemindComments}
+          disabled={busy}
+        >
+          {remindComments.isPending ? (
+            <Loader2 className="animate-spin" />
+          ) : (
+            <MessageCircle />
+          )}
+          {remindComments.isPending
+            ? 'Отправляю…'
+            : 'Напомнить о комментарии'}
+        </Button>
+        {remindComments.isSuccess ? (
+          <p
+            className={
+              isCommentsOutcomeProblem(remindComments.data)
+                ? 'text-xs text-destructive'
+                : 'text-xs text-muted-foreground'
+            }
+          >
+            {formatCommentsOutcome(remindComments.data)}
+          </p>
+        ) : null}
+        {remindComments.isError ? (
+          <p className="text-xs text-destructive">
+            {remindComments.error.message}
+          </p>
         ) : null}
       </div>
       )}

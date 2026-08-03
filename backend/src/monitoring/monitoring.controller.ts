@@ -19,6 +19,7 @@ import {
   type MonitoredPostDetail,
   type MonitoredPostHistoryItem,
   type MonitoredPostSummary,
+  type RemindCommentsOutcome,
   type RemindResult,
   type SyncResult,
 } from './monitoring.service';
@@ -72,6 +73,17 @@ export class MonitoringController {
   @HttpCode(200)
   remind(@Param('id', ParseIntPipe) id: number): Promise<RemindResult> {
     return this.service.remind(id);
+  }
+
+  // Напоминание только тем, кто не оставил комментарий. Считается по последнему
+  // снимку — в Instagram запрос не ходит, свежесть даёт «Обновить».
+  @Roles('admin')
+  @Post(':id/remind-comments')
+  @HttpCode(200)
+  remindComments(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<RemindCommentsOutcome> {
+    return this.service.remindNonCommenters(id);
   }
 
   @Roles('admin')

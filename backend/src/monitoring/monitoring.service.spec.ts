@@ -505,13 +505,29 @@ describe('MonitoringService', () => {
 
     const result = await service.remind(5);
 
-    expect(result).toEqual({ recipients: 2 });
+    expect(result).toEqual({ recipients: 2, failed: 0 });
     const calls = telegram.sendReminders.mock
       .calls as TelegramReminderRecipient[][][];
     const recipients = calls[0][0];
     expect(recipients.map((r) => r.chatId)).toEqual(['111', '222']);
     expect(recipients[0].text).toContain('Alice');
     expect(recipients[0].text).toContain(POST_URL);
+  });
+
+  // 429 от Telegram троттлер считает в failed и идёт дальше — молчать об этом
+  // нельзя, иначе частичная доставка читается как полный успех.
+  it('should_report_undelivered_reminders', async () => {
+    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
+    telegram.isConfigured.mockReturnValue(true);
+    telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 1 });
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'alice', telegramChatId: '111' }),
+      account({ id: 2, username: 'bob', telegramChatId: '222' }),
+    ]);
+
+    const result = await service.remind(5);
+
+    expect(result).toEqual({ recipients: 1, failed: 1 });
   });
 
   it('should_throw_503_when_bot_not_configured', async () => {
@@ -589,6 +605,218 @@ describe('MonitoringService', () => {
       const res = await service.getNonCommenters(POST_URL);
       expect(res.everyoneCommented).toBe(true);
       expect(res.nonCommenters).toEqual([]);
+    });
+  });
+
+  describe('remindNonCommenters', () => {
+    const COMMENTED = { username: 'john', text: 'hi', commentedAt: 1 };
+    const CHECKED_AT = new Date('2026-08-03T10:00:00Z');
+
+    // Общие моки между тестами не сбрасываются: предыдущий тест оставляет бота
+    // «ненастроенным», а sendReminders без явного значения возвращает undefined.
+    beforeEach(() => {
+      telegram.isConfigured.mockReturnValue(true);
+      telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
+    });
+
+    it('should_message_only_accounts_missing_from_comments', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'john', telegramChatId: '111' }),
+        account({
+          id: 2,
+          username: 'jane',
+          fullName: 'Jane',
+          telegramChatId: '222',
+        }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({
+        status: 'sent',
+        recipients: 1,
+        failed: 0,
+        unreachable: 0,
+      });
+      const calls = telegram.sendReminders.mock
+        .calls as TelegramReminderRecipient[][][];
+      const recipients = calls[0][0];
+      expect(recipients.map((r) => r.chatId)).toEqual(['222']);
+      expect(recipients[0].text).toContain('комментария');
+      expect(recipients[0].text).toContain(POST_URL);
+    });
+
+    // Пока проверки не было, «не комментировал» истинно для всех — рассылка
+    // ушла бы всей организации, включая уже написавших.
+    it('should_refuse_while_the_post_has_never_been_checked', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: null,
+        comments: [],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'jane', telegramChatId: '222' }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({ status: 'never-checked' });
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
+    });
+
+    // Снимок хранит комментарии только наших активных аккаунтов, поэтому у
+    // проверенного поста, под которым написали одни посторонние, он пуст. Это
+    // не «нет данных», а ровно тот случай, ради которого кнопка и нужна.
+    it('should_remind_everyone_when_a_checked_post_has_no_colleague_comments', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 2, username: 'jane', telegramChatId: '222' }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({
+        status: 'sent',
+        recipients: 1,
+        failed: 0,
+        unreachable: 0,
+      });
+    });
+
+    // 429 троттлер считает в failed и идёт дальше — молчать об этом нельзя.
+    it('should_report_undelivered_messages', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 2, username: 'jane', telegramChatId: '222' }),
+        account({ id: 3, username: 'dave', telegramChatId: '333' }),
+      ]);
+      telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 1 });
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({
+        status: 'sent',
+        recipients: 1,
+        failed: 1,
+        unreachable: 0,
+      });
+    });
+
+    it('should_report_that_everyone_commented', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'john', telegramChatId: '111' }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({ status: 'everyone-commented' });
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
+    });
+
+    // Молчать об этом нельзя: администратор решил бы, что напомнили всем.
+    it('should_report_when_no_non_commenter_has_a_bot_chat', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 2, username: 'jane', telegramChatId: null }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({ status: 'nobody-reachable', nonCommenters: 1 });
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
+    });
+
+    it('should_count_non_commenters_that_cannot_be_reached', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 2, username: 'jane', telegramChatId: '222' }),
+        account({ id: 3, username: 'dave', telegramChatId: null }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({
+        status: 'sent',
+        recipients: 1,
+        failed: 0,
+        unreachable: 1,
+      });
+    });
+
+    it('should_ignore_deactivated_accounts', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({
+          id: 4,
+          username: 'carol',
+          isActive: false,
+          telegramChatId: '444',
+        }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toEqual({ status: 'everyone-commented' });
+    });
+
+    it('should_throw_503_when_bot_not_configured', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      telegram.isConfigured.mockReturnValue(false);
+
+      await expect(service.remindNonCommenters(5)).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
+    });
+
+    it('should_throw_when_the_post_does_not_exist', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await expect(service.remindNonCommenters(99)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 
