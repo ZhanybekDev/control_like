@@ -272,6 +272,20 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         reply_markup: { remove_keyboard: true },
       });
     });
+    // Привязать/сменить Telegram. Доступна всем в личке, в отличие от /start:
+    // тот для «своих» (whitelist) отвечает справкой и до привязки не доводит, а
+    // полей для ручного ввода в интерфейсе больше нет — без /link у админов не
+    // осталось бы способа задать Telegram вообще.
+    bot.command('link', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      const keyboard = new Keyboard()
+        .requestContact('📱 Поделиться номером')
+        .resized()
+        .oneTime();
+      await ctx.reply(this.commands.linkPromptText(), {
+        reply_markup: keyboard,
+      });
+    });
     bot.command('help', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
       await ctx.reply(this.commands.helpText());

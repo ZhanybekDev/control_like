@@ -212,18 +212,23 @@ export function ProfileCard({
         </Field>
 
         <Field label="Telegram">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <span>
               {account.telegramUsername ? `@${account.telegramUsername}` : DASH}
             </span>
-            {/* Единственный способ задать или сменить Telegram самому: поле
-                здесь read-only (UpdateMyProfileDto его не принимает), а хэндл и
-                чат бот записывает сам после «Старт». */}
+            {/* Единственный способ задать или сменить Telegram: поле здесь
+                read-only, а хэндл и чат записывает сам бот. Команда /link, а не
+                «Старт»: у администраторов /start отвечает справкой и до
+                привязки не доводит. */}
             <ConnectTelegramButton
               label={
                 account.telegramUsername ? 'Изменить через бота' : 'Подключить'
               }
             />
+            <p className="w-full text-sm font-normal text-muted-foreground">
+              В боте отправьте команду <code>/link</code> — он спросит номер и
+              логин Instagram и привяжет этот Telegram к вашему профилю.
+            </p>
           </div>
         </Field>
 

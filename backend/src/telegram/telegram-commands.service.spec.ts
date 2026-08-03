@@ -277,6 +277,19 @@ describe('TelegramCommandsService', () => {
     });
   });
 
+  describe('link prompts', () => {
+    // Полей для ручного ввода Telegram в интерфейсе больше нет, поэтому /link —
+    // единственный способ привязать или сменить аккаунт. Он обязан быть в
+    // справке: у админов /start отвечает справкой и до привязки не доводит.
+    it('should_advertise_link_in_the_help_text', () => {
+      expect(service.helpText()).toContain('/link');
+    });
+
+    it('should_ask_for_the_phone_first', () => {
+      expect(service.linkPromptText()).toMatch(/номер/i);
+    });
+  });
+
   describe('completeRegistration', () => {
     it('should_confirm_when_login_matches_an_account', async () => {
       accountsService.linkTelegramChatByUsername.mockResolvedValue(
@@ -290,6 +303,23 @@ describe('TelegramCommandsService', () => {
       );
       expect(result.ok).toBe(true);
       expect(result.message).toMatch(/готово/i);
+    });
+
+    // Смена Telegram-аккаунта = повторная привязка: перезаписываем chatId и
+    // хэндл, а не отказываем «уже зарегистрирован».
+    it('should_rebind_an_account_that_is_already_linked', async () => {
+      accountsService.linkTelegramChatByUsername.mockResolvedValue(
+        account({ username: 'jane', telegramChatId: '99' }),
+      );
+
+      const result = await service.completeRegistration('jane', 99, 'new_tg');
+
+      expect(accountsService.linkTelegramChatByUsername).toHaveBeenCalledWith(
+        'jane',
+        '99',
+        'new_tg',
+      );
+      expect(result.ok).toBe(true);
     });
 
     it('should_report_error_when_login_not_found', async () => {

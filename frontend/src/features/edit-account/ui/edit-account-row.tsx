@@ -361,7 +361,7 @@ export function EditAccountRow({
         <p className="text-sm text-muted-foreground">
           {account.telegramUsername
             ? `@${account.telegramUsername} — записан ботом`
-            : 'Заполнится, когда сотрудник нажмет «Старт» у бота.'}
+            : 'Заполнится, когда сотрудник отправит боту /link.'}
         </p>
         <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>

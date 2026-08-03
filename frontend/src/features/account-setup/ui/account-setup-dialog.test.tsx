@@ -114,7 +114,7 @@ describe('AccountSetupDialog', () => {
     })
     renderWithProviders(<AccountSetupDialog />)
 
-    expect(await screen.findByText(/Откройте бота и нажмите/)).toBeInTheDocument()
+    expect(await screen.findByText(/отправьте команду \/link/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Telegram')).not.toBeInTheDocument()
   })
 
