@@ -8,9 +8,6 @@ import {
   formatKgPhoneInput,
   isValidKgPhone,
   normalizeKgPhone,
-  isValidTelegramUsername,
-  normalizeTelegramUsername,
-  filterTelegramInput,
   filterInstagramInput,
   isValidPin,
   normalizePin,
@@ -180,13 +177,10 @@ export function EditAccountRow({
   const [position, setPosition] = useState(account.position ?? '')
   const [pin, setPin] = useState(account.pin ?? '')
   const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
-  const [telegram, setTelegram] = useState(account.telegramUsername ?? '')
   const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
 
   const usernameValid = username.trim().length > 0
   const phoneValid = isValidKgPhone(phone)
-  const telegramValid =
-    telegram.trim().length === 0 || isValidTelegramUsername(telegram)
   const pssiValid = pssiName.trim().length > 0
   // ПИН и дата рождения необязательны при редактировании: у старых аккаунтов их
   // может не быть, и это не должно блокировать правку других полей (напр. логина).
@@ -197,7 +191,6 @@ export function EditAccountRow({
   const canSave =
     usernameValid &&
     phoneValid &&
-    telegramValid &&
     pssiValid &&
     pinValid &&
     birthDateValid
@@ -215,10 +208,6 @@ export function EditAccountRow({
           // Пустое поле → не отправляем (оставляем как было); непустое → нормализуем.
           pin: pin.trim() ? normalizePin(pin) : undefined,
           birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
-          // Пустое поле → null (явно стираем ник); непустое → нормализованный.
-          telegramUsername: telegram.trim()
-            ? normalizeTelegramUsername(telegram)
-            : null,
           phone: normalizeKgPhone(phone),
         },
       },
@@ -365,24 +354,15 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`telegram-${account.id}`}>Telegram</Label>
-        <PrefixedInput
-          id={`telegram-${account.id}`}
-          prefix="@"
-          value={telegram}
-          onChange={(e) => setTelegram(filterTelegramInput(e.target.value))}
-          placeholder="username"
-          aria-label="Telegram"
-          aria-invalid={telegram.trim().length > 0 && !telegramValid}
-        />
-        {telegram.trim().length > 0 && !telegramValid ? (
-          <p className="text-sm text-destructive">
-            Логин: латинские буквы, цифры, «_», 5–32 символа.
-          </p>
-        ) : null}
-        {/* Хэндл можно вписать руками, но чат с ботом (без него не уходят
-            напоминания) появляется только после «Старт» — ссылку удобно
-            переслать сотруднику. */}
+        <Label>Telegram</Label>
+        {/* Ручного ввода нет: хэндл и чат записывает сам бот по «Старт».
+            Введённый руками ник расходился бы с настоящим, а чат — то, что
+            нужно для напоминаний, — всё равно не появился бы. */}
+        <p className="text-sm text-muted-foreground">
+          {account.telegramUsername
+            ? `@${account.telegramUsername} — записан ботом`
+            : 'Заполнится, когда сотрудник нажмет «Старт» у бота.'}
+        </p>
         <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>
 

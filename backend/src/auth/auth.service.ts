@@ -111,8 +111,7 @@ export class AuthService {
     const hasProfile = Object.values(profile).some(
       (value) => value !== undefined,
     );
-    const touchesAccount =
-      hasProfile || Boolean(dto.pin || dto.telegramUsername);
+    const touchesAccount = hasProfile || Boolean(dto.pin);
 
     if (!touchesAccount && !dto.newPassword) {
       throw new BadRequestException('Заполнять нечего — все поля пусты');
@@ -133,14 +132,6 @@ export class AuthService {
       }
       if (dto.pin) {
         await this.accounts.setPin(account.id, dto.pin);
-      }
-      // Строго последним: проставленный Telegram переименовывает логин, и
-      // поиск по прежнему ключу (updateMyProfile) его уже не найдёт.
-      if (dto.telegramUsername) {
-        await this.accounts.setTelegramUsername(
-          account.id,
-          dto.telegramUsername,
-        );
       }
     }
 

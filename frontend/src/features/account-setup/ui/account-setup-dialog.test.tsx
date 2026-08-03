@@ -104,7 +104,9 @@ describe('AccountSetupDialog', () => {
 
   // Единственное, чего у сотрудников реально нет в базе, — Telegram (39 из 40),
   // и без него напоминания бота до человека не доходят.
-  it('should_ask_for_a_telegram_handle_when_the_account_has_none', async () => {
+  // Поля для ввода больше нет: хэндл записывает бот. Мастер лишь объясняет это
+  // и даёт ссылку.
+  it('should_point_at_the_bot_instead_of_asking_to_type_the_handle', async () => {
     stubSession({
       mustSetPin: false,
       mustChangePassword: false,
@@ -112,25 +114,10 @@ describe('AccountSetupDialog', () => {
     })
     renderWithProviders(<AccountSetupDialog />)
 
-    expect(await screen.findByLabelText('Telegram')).toBeInTheDocument()
+    expect(await screen.findByText(/Откройте бота и нажмите/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Telegram')).not.toBeInTheDocument()
   })
 
-  it('should_send_the_telegram_handle_without_the_at_sign', async () => {
-    const posted = stubSession({
-      mustSetPin: false,
-      mustChangePassword: false,
-      missingProfile: ['telegramUsername'],
-    })
-    renderWithProviders(<AccountSetupDialog />)
-
-    await userEvent.type(await screen.findByLabelText('Telegram'), '@Ivan_KG')
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
-
-    await waitFor(() => {
-      const setup = posted.find((call) => call.url.includes('/auth/setup'))
-      expect(setup?.body).toEqual({ telegramUsername: 'Ivan_KG' })
-    })
-  })
 
   // Диалог закрыть нельзя, поэтому обязательный Telegram запер бы в приложении
   // того, у кого его нет: ни заполнить, ни выйти.
@@ -173,8 +160,8 @@ describe('AccountSetupDialog', () => {
     })
   })
 
-  // Если сохранение упало, поле Telegram не должно исчезнуть на второй попытке.
-  it('should_keep_the_telegram_field_when_saving_fails', async () => {
+  // Если сохранение упало, форма не должна схлопнуться на второй попытке.
+  it('should_keep_the_form_when_saving_fails', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
@@ -200,7 +187,7 @@ describe('AccountSetupDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
     expect(await screen.findByText(/уже занят/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Telegram')).toBeInTheDocument()
+    expect(screen.getByLabelText('ПИН (14 цифр)')).toBeInTheDocument()
   })
 
   // Спрашиваются ровно пустые поля — ни больше, ни меньше.
@@ -235,18 +222,6 @@ describe('AccountSetupDialog', () => {
     })
   })
 
-  it('should_refuse_a_telegram_handle_shorter_than_five_characters', async () => {
-    stubSession({
-      mustSetPin: false,
-      mustChangePassword: false,
-      missingProfile: ['telegramUsername'],
-    })
-    renderWithProviders(<AccountSetupDialog />)
-
-    await userEvent.type(await screen.findByLabelText('Telegram'), 'ivan')
-
-    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
-  })
 
   it('should_refuse_mismatched_passwords', async () => {
     stubSession({ mustSetPin: false, mustChangePassword: true })

@@ -68,19 +68,6 @@ export class AccountsService {
     await this.users.renameLogin(previousLogin, current);
   }
 
-  // Проставляет Telegram-хэндл при первом входе: без него бот не может ни
-  // упомянуть человека в группе, ни (после /start) написать ему в личку.
-  async setTelegramUsername(
-    accountId: number,
-    telegramUsername: string,
-  ): Promise<void> {
-    const account = await this.findOne(accountId);
-    const previousLogin = this.loginUsernameFor(account);
-    account.telegramUsername = normalizeTelegramUsername(telegramUsername);
-    const saved = await this.accountsRepository.save(account);
-    await this.syncLogin(saved, previousLogin);
-  }
-
   // The login username a person's role is keyed by: their Telegram username when
   // present, otherwise their Instagram login (so people without Telegram can
   // still be assigned a role — a login is provisioned under that name).
@@ -379,9 +366,6 @@ export class AccountsService {
     }
     if (dto.birthDate !== undefined) {
       account.birthDate = dto.birthDate;
-    }
-    if (dto.telegramUsername !== undefined) {
-      account.telegramUsername = dto.telegramUsername;
     }
     if (dto.phone !== undefined) {
       account.phone = dto.phone;

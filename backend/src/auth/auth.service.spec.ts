@@ -30,7 +30,6 @@ describe('AuthService', () => {
     findLoginUsernameByPhone: jest.Mock;
     findByLoginUsername: jest.Mock;
     setPin: jest.Mock;
-    setTelegramUsername: jest.Mock;
     updateMyProfile: jest.Mock;
   };
   let jwt: { sign: jest.Mock };
@@ -46,7 +45,6 @@ describe('AuthService', () => {
       findLoginUsernameByPhone: jest.fn(),
       findByLoginUsername: jest.fn(),
       setPin: jest.fn(),
-      setTelegramUsername: jest.fn(),
       updateMyProfile: jest.fn(),
     };
     jwt = { sign: jest.fn() };
@@ -354,38 +352,6 @@ describe('AuthService', () => {
       await expect(service.completeSetup(current, {})).rejects.toBeInstanceOf(
         BadRequestException,
       );
-    });
-
-    // Telegram переименовывает логин (loginUsernameFor = tg ?? instagram),
-    // поэтому ПИН должен проставиться раньше — по прежнему ключу.
-    it('should_set_the_telegram_handle_after_the_pin', async () => {
-      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
-      const order: string[] = [];
-      accounts.setPin.mockImplementation(() => {
-        order.push('pin');
-        return Promise.resolve();
-      });
-      accounts.setTelegramUsername.mockImplementation(() => {
-        order.push('telegram');
-        return Promise.resolve();
-      });
-
-      await service.completeSetup(current, {
-        pin: '12345678901234',
-        telegramUsername: 'ivan_tg',
-      });
-
-      expect(accounts.setTelegramUsername).toHaveBeenCalledWith(3, 'ivan_tg');
-      expect(order).toEqual(['pin', 'telegram']);
-    });
-
-    it('should_accept_a_telegram_handle_on_its_own', async () => {
-      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
-
-      await service.completeSetup(current, { telegramUsername: 'ivan_tg' });
-
-      expect(accounts.setPin).not.toHaveBeenCalled();
-      expect(accounts.setTelegramUsername).toHaveBeenCalledWith(3, 'ivan_tg');
     });
 
     it('should_refuse_a_pin_when_no_employee_profile_is_linked', async () => {

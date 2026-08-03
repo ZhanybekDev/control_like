@@ -10,14 +10,8 @@ import {
   Input,
   Label,
   PasswordInput,
-  PrefixedInput,
 } from '@/shared/ui'
-import {
-  filterTelegramInput,
-  isValidPin,
-  isValidTelegramUsername,
-  normalizePin,
-} from '@/shared/lib'
+import { isValidPin, normalizePin } from '@/shared/lib'
 import {
   useCompleteSetup,
   useCurrentUser,
@@ -66,7 +60,6 @@ export function AccountSetupDialog() {
   const profileOk = missing.every((field) => {
     const value = profile[field]
     if (value.length === 0) return true
-    if (field === 'telegramUsername') return isValidTelegramUsername(value)
     if (field === 'birthDate') return BIRTH_DATE_REGEX.test(value)
     return true
   })
@@ -76,8 +69,10 @@ export function AccountSetupDialog() {
     event.preventDefault()
     if (!canSubmit) return
 
+    // Telegram сюда не попадает: его нельзя ввести, его записывает бот.
     const filled: Partial<Record<ProfileField, string>> = {}
     for (const field of missing) {
+      if (field === 'telegramUsername') continue
       if (profile[field].length > 0) filled[field] = profile[field]
     }
 
@@ -180,24 +175,13 @@ export function AccountSetupDialog() {
 
           {missing.includes('telegramUsername') ? (
             <div className="space-y-1.5">
-              <Label htmlFor="setup-telegram">Telegram</Label>
-              <PrefixedInput
-                id="setup-telegram"
-                prefix="@"
-                autoComplete="off"
-                placeholder="ivan_kg"
-                value={profile.telegramUsername}
-                onChange={(event) =>
-                  set('telegramUsername', filterTelegramInput(event.target.value))
-                }
-                aria-invalid={
-                  profile.telegramUsername.length > 0 &&
-                  !isValidTelegramUsername(profile.telegramUsername)
-                }
-              />
+              <Label>Telegram</Label>
+              {/* Поля для ввода нет: хэндл и чат записывает сам бот по «Старт».
+                  Введённый руками ник расходился бы с настоящим, а чат — то,
+                  без чего напоминания не доходят, — всё равно не появился бы. */}
               <p className="text-xs text-muted-foreground">
-                Нужен, чтобы бот присылал напоминания. После сохранения откройте
-                бота и нажмите «Старт».
+                Нужен, чтобы бот присылал напоминания. Откройте бота и нажмите
+                «Старт» — хэндл запишется сам.
               </p>
               <ConnectTelegramButton className="w-fit" />
             </div>
