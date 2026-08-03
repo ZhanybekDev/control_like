@@ -17,6 +17,7 @@ import {
   CENTRAL_OFFICE_PSSI_NAME,
 } from '@/shared/lib'
 import { useAccounts, useCreateAccount } from '@/entities/account'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 
 // Prefilled unit for new accounts — the central office; editable per account.
 const DEFAULT_PSSI_NAME = CENTRAL_OFFICE_PSSI_NAME
@@ -187,6 +188,10 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
             Логин: латинские буквы, цифры, «_», 5–32 символа.
           </p>
         ) : null}
+        {/* Хэндл можно вписать руками, но чат с ботом (без него не уходят
+            напоминания) появляется только после «Старт» — ссылку удобно
+            переслать сотруднику. */}
+        <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="phone">Телефон</Label>

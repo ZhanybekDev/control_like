@@ -3,6 +3,7 @@ import { Check, ImageUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PrefixedInput, UserAvatar } from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
@@ -379,6 +380,10 @@ export function EditAccountRow({
             Логин: латинские буквы, цифры, «_», 5–32 символа.
           </p>
         ) : null}
+        {/* Хэндл можно вписать руками, но чат с ботом (без него не уходят
+            напоминания) появляется только после «Старт» — ссылку удобно
+            переслать сотруднику. */}
+        <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>
 
       <div className="space-y-1.5">

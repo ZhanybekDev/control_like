@@ -18,12 +18,12 @@ import {
   isValidTelegramUsername,
   normalizePin,
 } from '@/shared/lib'
-import { ENV } from '@/shared/config'
 import {
   useCompleteSetup,
   useCurrentUser,
   type ProfileField,
 } from '@/entities/session'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 
 const MIN_PASSWORD_LENGTH = 6
 const BIRTH_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
@@ -196,24 +196,10 @@ export function AccountSetupDialog() {
                 }
               />
               <p className="text-xs text-muted-foreground">
-                Нужен, чтобы бот присылал напоминания.{' '}
-                {ENV.telegramBotUsername ? (
-                  <>
-                    После сохранения откройте{' '}
-                    <a
-                      className="underline underline-offset-4"
-                      href={`https://t.me/${ENV.telegramBotUsername}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      бота
-                    </a>{' '}
-                    и нажмите «Старт».
-                  </>
-                ) : (
-                  'После сохранения откройте бота в Telegram и нажмите «Старт».'
-                )}
+                Нужен, чтобы бот присылал напоминания. После сохранения откройте
+                бота и нажмите «Старт».
               </p>
+              <ConnectTelegramButton className="w-fit" />
             </div>
           ) : null}
 

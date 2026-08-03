@@ -15,6 +15,7 @@ import {
   formatBirthDate,
 } from '@/shared/lib'
 import { useUpdateMyAccount, type Account } from '@/entities/account'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 
 const DASH = '—'
 
@@ -211,7 +212,19 @@ export function ProfileCard({
         </Field>
 
         <Field label="Telegram">
-          {account.telegramUsername ? `@${account.telegramUsername}` : DASH}
+          <div className="flex flex-wrap items-center gap-3">
+            <span>
+              {account.telegramUsername ? `@${account.telegramUsername}` : DASH}
+            </span>
+            {/* Единственный способ задать или сменить Telegram самому: поле
+                здесь read-only (UpdateMyProfileDto его не принимает), а хэндл и
+                чат бот записывает сам после «Старт». */}
+            <ConnectTelegramButton
+              label={
+                account.telegramUsername ? 'Изменить через бота' : 'Подключить'
+              }
+            />
+          </div>
         </Field>
 
         <Field label="Роль">{roleLabel}</Field>
