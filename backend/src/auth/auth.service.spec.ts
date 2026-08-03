@@ -31,6 +31,7 @@ describe('AuthService', () => {
     findByLoginUsername: jest.Mock;
     setPin: jest.Mock;
     setTelegramUsername: jest.Mock;
+    updateMyProfile: jest.Mock;
   };
   let jwt: { sign: jest.Mock };
 
@@ -46,6 +47,7 @@ describe('AuthService', () => {
       findByLoginUsername: jest.fn(),
       setPin: jest.fn(),
       setTelegramUsername: jest.fn(),
+      updateMyProfile: jest.fn(),
     };
     jwt = { sign: jest.fn() };
 
@@ -275,13 +277,16 @@ describe('AuthService', () => {
       accounts.findByLoginUsername.mockResolvedValue({
         id: 3,
         pin: null,
+        fullName: 'Иван',
+        birthDate: '1990-01-01',
+        position: 'Специалист',
         telegramUsername: null,
       });
 
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: true,
-        mustSetTelegram: true,
+        missingProfile: ['telegramUsername'],
       });
     });
 
@@ -289,13 +294,16 @@ describe('AuthService', () => {
       accounts.findByLoginUsername.mockResolvedValue({
         id: 3,
         pin: '12345678901234',
+        fullName: 'Иван',
+        birthDate: '1990-01-01',
+        position: 'Специалист',
         telegramUsername: 'ivan_tg',
       });
 
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: false,
-        mustSetTelegram: false,
+        missingProfile: [],
       });
     });
 
@@ -306,7 +314,7 @@ describe('AuthService', () => {
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: false,
-        mustSetTelegram: false,
+        missingProfile: [],
       });
     });
   });
@@ -322,12 +330,10 @@ describe('AuthService', () => {
     it('should_set_the_pin_on_the_linked_account_and_change_the_password', async () => {
       accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
 
-      await service.completeSetup(
-        current,
-        '12345678901234',
-        'newpass',
-        undefined,
-      );
+      await service.completeSetup(current, {
+        pin: '12345678901234',
+        newPassword: 'newpass',
+      });
 
       expect(accounts.setPin).toHaveBeenCalledWith(3, '12345678901234');
       expect(users.changeOwnPassword).toHaveBeenCalledWith(
@@ -338,16 +344,16 @@ describe('AuthService', () => {
     });
 
     it('should_change_only_the_password_when_no_pin_is_given', async () => {
-      await service.completeSetup(current, undefined, 'newpass', undefined);
+      await service.completeSetup(current, { newPassword: 'newpass' });
 
       expect(accounts.setPin).not.toHaveBeenCalled();
       expect(users.changeOwnPassword).toHaveBeenCalled();
     });
 
     it('should_reject_an_empty_request', async () => {
-      await expect(
-        service.completeSetup(current, undefined, undefined, undefined),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.completeSetup(current, {})).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
 
     // Telegram переименовывает логин (loginUsernameFor = tg ?? instagram),
@@ -364,12 +370,10 @@ describe('AuthService', () => {
         return Promise.resolve();
       });
 
-      await service.completeSetup(
-        current,
-        '12345678901234',
-        undefined,
-        'ivan_tg',
-      );
+      await service.completeSetup(current, {
+        pin: '12345678901234',
+        telegramUsername: 'ivan_tg',
+      });
 
       expect(accounts.setTelegramUsername).toHaveBeenCalledWith(3, 'ivan_tg');
       expect(order).toEqual(['pin', 'telegram']);
@@ -378,7 +382,7 @@ describe('AuthService', () => {
     it('should_accept_a_telegram_handle_on_its_own', async () => {
       accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
 
-      await service.completeSetup(current, undefined, undefined, 'ivan_tg');
+      await service.completeSetup(current, { telegramUsername: 'ivan_tg' });
 
       expect(accounts.setPin).not.toHaveBeenCalled();
       expect(accounts.setTelegramUsername).toHaveBeenCalledWith(3, 'ivan_tg');
@@ -388,7 +392,7 @@ describe('AuthService', () => {
       accounts.findByLoginUsername.mockResolvedValue(null);
 
       await expect(
-        service.completeSetup(current, '12345678901234', undefined, undefined),
+        service.completeSetup(current, { pin: '12345678901234' }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(accounts.setPin).not.toHaveBeenCalled();
     });

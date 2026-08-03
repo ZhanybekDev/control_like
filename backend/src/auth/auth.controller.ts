@@ -48,12 +48,7 @@ export class AuthController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CompleteSetupDto,
   ): Promise<void> {
-    await this.authService.completeSetup(
-      user,
-      dto.pin,
-      dto.newPassword,
-      dto.telegramUsername,
-    );
+    await this.authService.completeSetup(user, dto);
   }
 
   @Public()

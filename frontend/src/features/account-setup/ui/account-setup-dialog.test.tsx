@@ -15,7 +15,7 @@ function json(body: unknown, status = 200): Response {
 function stubSession(me: {
   mustSetPin: boolean
   mustChangePassword: boolean
-  mustSetTelegram?: boolean
+  missingProfile?: string[]
 }) {
   const posted: { url: string; body: unknown }[] = []
   vi.stubGlobal(
@@ -29,7 +29,7 @@ function stubSession(me: {
         id: 1,
         username: 'ivan',
         role: 'user',
-        mustSetTelegram: false,
+        missingProfile: [],
         ...me,
       })
     }),
@@ -108,7 +108,7 @@ describe('AccountSetupDialog', () => {
     stubSession({
       mustSetPin: false,
       mustChangePassword: false,
-      mustSetTelegram: true,
+      missingProfile: ['telegramUsername'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -119,7 +119,7 @@ describe('AccountSetupDialog', () => {
     const posted = stubSession({
       mustSetPin: false,
       mustChangePassword: false,
-      mustSetTelegram: true,
+      missingProfile: ['telegramUsername'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -138,7 +138,7 @@ describe('AccountSetupDialog', () => {
     const posted = stubSession({
       mustSetPin: false,
       mustChangePassword: false,
-      mustSetTelegram: true,
+      missingProfile: ['telegramUsername'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -157,7 +157,7 @@ describe('AccountSetupDialog', () => {
     const posted = stubSession({
       mustSetPin: true,
       mustChangePassword: false,
-      mustSetTelegram: true,
+      missingProfile: ['telegramUsername'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -187,7 +187,7 @@ describe('AccountSetupDialog', () => {
           role: 'user',
           mustSetPin: true,
           mustChangePassword: false,
-          mustSetTelegram: true,
+          missingProfile: ['telegramUsername'],
         })
       }),
     )
@@ -203,11 +203,43 @@ describe('AccountSetupDialog', () => {
     expect(screen.getByLabelText('Telegram')).toBeInTheDocument()
   })
 
+  // Спрашиваются ровно пустые поля — ни больше, ни меньше.
+  it('should_ask_for_every_empty_profile_field_and_nothing_else', async () => {
+    stubSession({
+      mustSetPin: false,
+      mustChangePassword: false,
+      missingProfile: ['fullName', 'birthDate'],
+    })
+    renderWithProviders(<AccountSetupDialog />)
+
+    expect(await screen.findByLabelText('ФИО')).toBeInTheDocument()
+    expect(screen.getByLabelText('Дата рождения')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Должность')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Telegram')).not.toBeInTheDocument()
+  })
+
+  it('should_send_only_the_fields_the_user_actually_filled', async () => {
+    const posted = stubSession({
+      mustSetPin: false,
+      mustChangePassword: false,
+      missingProfile: ['fullName', 'position'],
+    })
+    renderWithProviders(<AccountSetupDialog />)
+
+    await userEvent.type(await screen.findByLabelText('ФИО'), 'Иванов Иван')
+    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => {
+      const setup = posted.find((call) => call.url.includes('/auth/setup'))
+      expect(setup?.body).toEqual({ fullName: 'Иванов Иван' })
+    })
+  })
+
   it('should_refuse_a_telegram_handle_shorter_than_five_characters', async () => {
     stubSession({
       mustSetPin: false,
       mustChangePassword: false,
-      mustSetTelegram: true,
+      missingProfile: ['telegramUsername'],
     })
     renderWithProviders(<AccountSetupDialog />)
 

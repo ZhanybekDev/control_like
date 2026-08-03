@@ -1,5 +1,15 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import {
+  BIRTH_DATE_FORMAT_MESSAGE,
+  BIRTH_DATE_REGEX,
+} from '../../common/birth-date.constants';
 import {
   PIN_FORMAT_MESSAGE,
   PIN_REGEX,
@@ -13,6 +23,12 @@ import {
 
 // Минимальная длина пароля — та же, что проверяет форма смены пароля.
 const MIN_PASSWORD_LENGTH = 6;
+
+// Тот же предел, что у полей профиля в UpdateMyProfileDto.
+const MAX_TEXT_LENGTH = 255;
+
+const trim = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' ? value.trim() : value;
 
 // Тот же приём, что в create/update аккаунта: '@' срезается, пустое — null.
 const normalizeTg = ({ value }: { value: unknown }): unknown => {
@@ -42,4 +58,22 @@ export class CompleteSetupDto {
   @IsString()
   @Matches(TELEGRAM_USERNAME_REGEX, { message: TELEGRAM_FORMAT_MESSAGE })
   telegramUsername?: string;
+
+  // Обычные поля профиля: мастер спрашивает только те, что пусты. Правила те же,
+  // что на странице «Обо мне», — их же путём они и сохраняются.
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  fullName?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  position?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
+  birthDate?: string;
 }

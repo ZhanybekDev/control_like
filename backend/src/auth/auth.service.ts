@@ -9,7 +9,13 @@ import { AccountsService } from '../accounts/accounts.service';
 import { KYRGYZSTAN_PHONE_REGEX } from '../common/phone.constants';
 import { PIN_REGEX } from '../common/pin.constants';
 import { UsersService } from '../users/users.service';
-import { AuthenticatedUser, JwtPayload, SessionUser } from './auth.types';
+import { CompleteSetupDto } from './dto/complete-setup.dto';
+import {
+  AuthenticatedUser,
+  JwtPayload,
+  PROFILE_FIELDS,
+  SessionUser,
+} from './auth.types';
 
 @Injectable()
 export class AuthService {
@@ -80,7 +86,13 @@ export class AuthService {
     return {
       ...user,
       mustSetPin: account !== null && account.pin === null,
-      mustSetTelegram: account !== null && account.telegramUsername === null,
+      missingProfile:
+        account === null
+          ? []
+          : PROFILE_FIELDS.filter((field) => {
+              const value = account[field];
+              return value === null || value.trim().length === 0;
+            }),
     };
   }
 
@@ -89,33 +101,51 @@ export class AuthService {
   // (нет ПИНа / временный пароль), но пустой вызов бессмыслен — это 400.
   async completeSetup(
     user: AuthenticatedUser,
-    pin: string | undefined,
-    newPassword: string | undefined,
-    telegramUsername: string | undefined,
+    dto: CompleteSetupDto,
   ): Promise<void> {
-    if (!pin && !newPassword && !telegramUsername) {
-      throw new BadRequestException('Укажите ПИН, Telegram или новый пароль');
+    const profile = {
+      fullName: dto.fullName,
+      birthDate: dto.birthDate,
+      position: dto.position,
+    };
+    const hasProfile = Object.values(profile).some(
+      (value) => value !== undefined,
+    );
+    const touchesAccount =
+      hasProfile || Boolean(dto.pin || dto.telegramUsername);
+
+    if (!touchesAccount && !dto.newPassword) {
+      throw new BadRequestException('Заполнять нечего — все поля пусты');
     }
 
-    if (pin || telegramUsername) {
+    if (touchesAccount) {
       const account = await this.accounts.findByLoginUsername(user.username);
       if (!account) {
         throw new BadRequestException(
           'К этому логину не привязан профиль сотрудника — заполнять нечего',
         );
       }
-      if (pin) {
-        await this.accounts.setPin(account.id, pin);
+
+      // Обычные поля профиля идут через тот же путь, что и страница «Обо мне»,
+      // — второй ветки для тех же полей заводить незачем.
+      if (hasProfile) {
+        await this.accounts.updateMyProfile(user.username, profile);
       }
-      // Строго после ПИНа: проставленный Telegram переименовывает логин, и
-      // дальнейшие операции по прежнему ключу его уже не найдут.
-      if (telegramUsername) {
-        await this.accounts.setTelegramUsername(account.id, telegramUsername);
+      if (dto.pin) {
+        await this.accounts.setPin(account.id, dto.pin);
+      }
+      // Строго последним: проставленный Telegram переименовывает логин, и
+      // поиск по прежнему ключу (updateMyProfile) его уже не найдёт.
+      if (dto.telegramUsername) {
+        await this.accounts.setTelegramUsername(
+          account.id,
+          dto.telegramUsername,
+        );
       }
     }
 
-    if (newPassword) {
-      await this.users.changeOwnPassword(user.id, undefined, newPassword);
+    if (dto.newPassword) {
+      await this.users.changeOwnPassword(user.id, undefined, dto.newPassword);
     }
   }
 

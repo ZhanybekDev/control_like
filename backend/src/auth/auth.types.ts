@@ -27,7 +27,22 @@ export interface SessionUser extends AuthenticatedUser {
   // «ПИН + пароль». false для логина без привязанного аккаунта (служебный admin):
   // проставлять ПИН некому.
   mustSetPin: boolean;
-  // Не задан Telegram-хэндл: без него бот не упомянет человека в группе и не
-  // напишет в личку — то есть напоминания до него физически не доходят.
-  mustSetTelegram: boolean;
+  // Какие поля профиля у сотрудника пустые — мастер спрашивает ровно их.
+  // `pssiName` и `phone` сюда не попадают: у первого есть значение по умолчанию,
+  // второй NOT NULL, пустыми они не бывают.
+  missingProfile: ProfileField[];
 }
+
+// Поля профиля, которые мастер первого входа может добрать.
+export type ProfileField =
+  | 'fullName'
+  | 'birthDate'
+  | 'position'
+  | 'telegramUsername';
+
+export const PROFILE_FIELDS: readonly ProfileField[] = [
+  'fullName',
+  'birthDate',
+  'position',
+  'telegramUsername',
+];
