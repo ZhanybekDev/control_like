@@ -4,7 +4,15 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { LoginForm } from './login-form'
 
-const SESSION = { id: 1, username: 'ivan', role: 'user', mustChangePassword: true }
+const SESSION = {
+  id: 1,
+  username: 'ivan',
+  role: 'user',
+  mustChangePassword: true,
+  mustSetPin: true,
+}
+
+const BY_PHONE = /У меня нет ПИН/
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -46,5 +54,75 @@ describe('LoginForm', () => {
         password: '123456',
       }),
     )
+  })
+
+  it('should_swap_the_field_to_a_whatsapp_number', async () => {
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+
+    expect(screen.getByLabelText('Номер WhatsApp')).toBeInTheDocument()
+    expect(screen.queryByLabelText('ПИН')).not.toBeInTheDocument()
+  })
+
+  // Маска работает при вводе, а не только на отправке: люди набирают и
+  // «0509311322», и «996509311322».
+  it('should_format_the_number_as_it_is_typed', async () => {
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+    const field = screen.getByLabelText('Номер WhatsApp')
+    await userEvent.type(field, '0509311322')
+
+    expect(field).toHaveValue('+996 509 311 322')
+  })
+
+  it('should_submit_the_number_as_the_username', async () => {
+    const posted: unknown[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)))
+        }
+        return json(SESSION)
+      }),
+    )
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+    await userEvent.type(screen.getByLabelText('Номер WhatsApp'), '509311322')
+    await userEvent.type(screen.getByLabelText('Пароль'), '123456')
+    await userEvent.click(screen.getByRole('button', { name: /Войти/ }))
+
+    await waitFor(() =>
+      expect(posted[0]).toEqual({
+        username: '+996 509 311 322',
+        password: '123456',
+      }),
+    )
+  })
+
+  // Неполный номер — гарантированный 401, который ничего не объясняет.
+  it('should_not_submit_an_incomplete_number', async () => {
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+    await userEvent.type(screen.getByLabelText('Номер WhatsApp'), '509')
+    await userEvent.type(screen.getByLabelText('Пароль'), '123456')
+
+    expect(screen.getByRole('button', { name: /Войти/ })).toBeDisabled()
+  })
+
+  // Переключение галочки не должно переносить набранное между полями.
+  it('should_keep_the_pin_and_the_number_apart', async () => {
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.type(screen.getByLabelText('ПИН'), '12345678901234')
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+    expect(screen.getByLabelText('Номер WhatsApp')).toHaveValue('')
+
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+    expect(screen.getByLabelText('ПИН')).toHaveValue('12345678901234')
   })
 })

@@ -46,6 +46,7 @@ describe('AccountsService', () => {
   const settings = { get: jest.fn() };
   const users = {
     ensureLoginUser: jest.fn(),
+    renameLogin: jest.fn(),
     findAll: jest.fn(),
     findByUsername: jest.fn(),
     setRoleByUsername: jest.fn(),

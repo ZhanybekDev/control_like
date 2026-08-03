@@ -1,10 +1,15 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AccountsService } from '../accounts/accounts.service';
+import { KYRGYZSTAN_PHONE_REGEX } from '../common/phone.constants';
 import { PIN_REGEX } from '../common/pin.constants';
 import { UsersService } from '../users/users.service';
-import { AuthenticatedUser, JwtPayload } from './auth.types';
+import { AuthenticatedUser, JwtPayload, SessionUser } from './auth.types';
 
 @Injectable()
 export class AuthService {
@@ -14,11 +19,11 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
-  // Verifies credentials. `identifier` is the employee's 14-digit PIN, resolved
-  // to the login it belongs to (fail-closed). There is no username login —
-  // authentication is by PIN only. Throws the SAME UnauthorizedException on
-  // every failure — non-PIN input, unknown/ambiguous PIN, or wrong password —
-  // so nothing leaks which part was wrong.
+  // Verifies credentials. `identifier` is either the employee's 14-digit PIN or
+  // their WhatsApp number, resolved to the login it belongs to (fail-closed).
+  // There is no username login. Throws the SAME UnauthorizedException on every
+  // failure — unrecognised input, unknown/ambiguous identifier, or wrong
+  // password — so nothing leaks which part was wrong.
   async validateCredentials(
     identifier: string,
     password: string,
@@ -27,6 +32,12 @@ export class AuthService {
     if (login === null) {
       throw new UnauthorizedException('Invalid username or password');
     }
+
+    // Большинство сотрудников заведены без ПИНа и без Telegram, поэтому логина у
+    // них ещё нет — он создаётся здесь, при первом входе по номеру, с временным
+    // паролем и флагом mustChangePassword. Аккаунт при этом уже разрешён по
+    // номеру, так что произвольного пользователя этим не создать.
+    await this.users.ensureLoginUser(login);
 
     const user = await this.users.findByUsernameWithPassword(login);
     if (!user) {
@@ -46,17 +57,66 @@ export class AuthService {
     };
   }
 
-  // Resolves the typed PIN to the login it belongs to. Whitespace is stripped
-  // first so the spaced form the app teaches ("1234 5678 9012 34") is accepted —
-  // the login DTO only trims the ends. Anything that is not a 14-digit PIN, or a
-  // PIN matching 0 or ≥2 accounts, resolves to null → generic 401. There is no
-  // username login path.
+  // Resolves the typed identifier to the login it belongs to. Whitespace is
+  // stripped first so both spaced forms the app teaches — "1234 5678 9012 34"
+  // and "+996 XXX XXX XXX" — are accepted; the login DTO only trims the ends.
+  // Anything that is neither a 14-digit PIN nor a KG number, or that matches 0
+  // or ≥2 accounts, resolves to null → generic 401. There is no username login.
   private async resolveLogin(identifier: string): Promise<string | null> {
     const cleaned = identifier.replace(/\s/g, '');
-    if (!PIN_REGEX.test(cleaned)) {
-      return null;
+    if (PIN_REGEX.test(cleaned)) {
+      return this.accounts.findLoginUsernameByPin(cleaned);
     }
-    return this.accounts.findLoginUsernameByPin(cleaned);
+    if (KYRGYZSTAN_PHONE_REGEX.test(cleaned)) {
+      return this.accounts.findLoginUsernameByPhone(cleaned);
+    }
+    return null;
+  }
+
+  // Дополняет пользователя признаком «ПИН ещё не задан» для ответов /login и
+  // /me. Отдельным запросом и только здесь — см. комментарий к SessionUser.
+  async toSessionUser(user: AuthenticatedUser): Promise<SessionUser> {
+    const account = await this.accounts.findByLoginUsername(user.username);
+    return {
+      ...user,
+      mustSetPin: account !== null && account.pin === null,
+      mustSetTelegram: account !== null && account.telegramUsername === null,
+    };
+  }
+
+  // Мастер первого входа: сотрудник задаёт свой ПИН и пароль. Оба поля
+  // необязательны по отдельности, потому что показываются по разным условиям
+  // (нет ПИНа / временный пароль), но пустой вызов бессмыслен — это 400.
+  async completeSetup(
+    user: AuthenticatedUser,
+    pin: string | undefined,
+    newPassword: string | undefined,
+    telegramUsername: string | undefined,
+  ): Promise<void> {
+    if (!pin && !newPassword && !telegramUsername) {
+      throw new BadRequestException('Укажите ПИН, Telegram или новый пароль');
+    }
+
+    if (pin || telegramUsername) {
+      const account = await this.accounts.findByLoginUsername(user.username);
+      if (!account) {
+        throw new BadRequestException(
+          'К этому логину не привязан профиль сотрудника — заполнять нечего',
+        );
+      }
+      if (pin) {
+        await this.accounts.setPin(account.id, pin);
+      }
+      // Строго после ПИНа: проставленный Telegram переименовывает логин, и
+      // дальнейшие операции по прежнему ключу его уже не найдут.
+      if (telegramUsername) {
+        await this.accounts.setTelegramUsername(account.id, telegramUsername);
+      }
+    }
+
+    if (newPassword) {
+      await this.users.changeOwnPassword(user.id, undefined, newPassword);
+    }
   }
 
   signAccessToken(user: AuthenticatedUser): string {

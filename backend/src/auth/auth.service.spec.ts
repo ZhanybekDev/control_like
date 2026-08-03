@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as bcrypt from 'bcrypt';
@@ -20,13 +20,33 @@ const buildUser = (overrides: Partial<User> = {}): User => ({
 
 describe('AuthService', () => {
   let service: AuthService;
-  let users: { findByUsernameWithPassword: jest.Mock };
-  let accounts: { findLoginUsernameByPin: jest.Mock };
+  let users: {
+    findByUsernameWithPassword: jest.Mock;
+    ensureLoginUser: jest.Mock;
+    changeOwnPassword: jest.Mock;
+  };
+  let accounts: {
+    findLoginUsernameByPin: jest.Mock;
+    findLoginUsernameByPhone: jest.Mock;
+    findByLoginUsername: jest.Mock;
+    setPin: jest.Mock;
+    setTelegramUsername: jest.Mock;
+  };
   let jwt: { sign: jest.Mock };
 
   beforeEach(async () => {
-    users = { findByUsernameWithPassword: jest.fn() };
-    accounts = { findLoginUsernameByPin: jest.fn() };
+    users = {
+      findByUsernameWithPassword: jest.fn(),
+      ensureLoginUser: jest.fn(),
+      changeOwnPassword: jest.fn(),
+    };
+    accounts = {
+      findLoginUsernameByPin: jest.fn(),
+      findLoginUsernameByPhone: jest.fn(),
+      findByLoginUsername: jest.fn(),
+      setPin: jest.fn(),
+      setTelegramUsername: jest.fn(),
+    };
     jwt = { sign: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -150,6 +170,227 @@ describe('AuthService', () => {
       await expect(
         service.validateCredentials('12345678901234', 'wrong'),
       ).rejects.toThrow(message);
+    });
+  });
+
+  describe('sign-in by WhatsApp number', () => {
+    it('should_resolve_a_phone_to_its_login_and_sign_in', async () => {
+      const passwordHash = await bcrypt.hash('123456', 10);
+      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
+      users.findByUsernameWithPassword.mockResolvedValue(
+        buildUser({ id: 7, username: 'ivan', role: 'user', passwordHash }),
+      );
+
+      const result = await service.validateCredentials(
+        '+996509311322',
+        '123456',
+      );
+
+      expect(accounts.findLoginUsernameByPhone).toHaveBeenCalledWith(
+        '+996509311322',
+      );
+      expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
+      expect(result.username).toBe('ivan');
+    });
+
+    // Поле показывает «+996 XXX XXX XXX», а DTO обрезает только края строки.
+    it('should_strip_inner_spaces_before_detecting_a_phone', async () => {
+      const passwordHash = await bcrypt.hash('123456', 10);
+      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
+      users.findByUsernameWithPassword.mockResolvedValue(
+        buildUser({ username: 'ivan', passwordHash }),
+      );
+
+      await service.validateCredentials('+996 509 311 322', '123456');
+
+      expect(accounts.findLoginUsernameByPhone).toHaveBeenCalledWith(
+        '+996509311322',
+      );
+    });
+
+    // 39 из 40 сотрудников заведены без ПИНа и Telegram, поэтому логина у них
+    // ещё нет — он создаётся при первом входе по номеру.
+    it('should_provision_a_login_on_the_first_sign_in', async () => {
+      const passwordHash = await bcrypt.hash('123456', 10);
+      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
+      users.findByUsernameWithPassword.mockResolvedValue(
+        buildUser({ username: 'ivan', passwordHash, mustChangePassword: true }),
+      );
+
+      const result = await service.validateCredentials(
+        '+996509311322',
+        '123456',
+      );
+
+      expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan');
+      expect(result.mustChangePassword).toBe(true);
+    });
+
+    // Логин заводится ДО проверки пароля, поэтому неудачная попытка всё равно
+    // оставляет запись с паролем по умолчанию. Это осознанный компромисс схемы
+    // «первый вход по номеру», и он должен быть зафиксирован тестом, а не
+    // всплыть однажды сюрпризом.
+    it('should_provision_the_login_even_when_the_password_is_wrong', async () => {
+      const passwordHash = await bcrypt.hash('123456', 10);
+      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
+      users.findByUsernameWithPassword.mockResolvedValue(
+        buildUser({ username: 'ivan', passwordHash }),
+      );
+
+      await expect(
+        service.validateCredentials('+996509311322', 'wrong'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan');
+    });
+
+    // Номер не уникален в схеме: два совпадения — это «неизвестно кто», и
+    // пускать в чужой профиль нельзя. Логин при этом создаваться не должен.
+    it('should_refuse_an_ambiguous_or_unknown_phone', async () => {
+      accounts.findLoginUsernameByPhone.mockResolvedValue(null);
+
+      await expect(
+        service.validateCredentials('+996509311322', '123456'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(users.ensureLoginUser).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_input_that_is_neither_a_pin_nor_a_phone', async () => {
+      await expect(
+        service.validateCredentials('+7999123456', '123456'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(accounts.findLoginUsernameByPhone).not.toHaveBeenCalled();
+      expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('toSessionUser', () => {
+    const base = {
+      id: 7,
+      username: 'ivan',
+      role: 'user' as const,
+      mustChangePassword: false,
+    };
+
+    it('should_ask_for_a_pin_while_the_account_has_none', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({
+        id: 3,
+        pin: null,
+        telegramUsername: null,
+      });
+
+      await expect(service.toSessionUser(base)).resolves.toEqual({
+        ...base,
+        mustSetPin: true,
+        mustSetTelegram: true,
+      });
+    });
+
+    it('should_not_ask_once_the_pin_is_set', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({
+        id: 3,
+        pin: '12345678901234',
+        telegramUsername: 'ivan_tg',
+      });
+
+      await expect(service.toSessionUser(base)).resolves.toEqual({
+        ...base,
+        mustSetPin: false,
+        mustSetTelegram: false,
+      });
+    });
+
+    // Служебный `admin` не привязан к сотруднику — проставлять ПИН некуда.
+    it('should_not_ask_a_login_without_a_linked_account', async () => {
+      accounts.findByLoginUsername.mockResolvedValue(null);
+
+      await expect(service.toSessionUser(base)).resolves.toEqual({
+        ...base,
+        mustSetPin: false,
+        mustSetTelegram: false,
+      });
+    });
+  });
+
+  describe('completeSetup', () => {
+    const current = {
+      id: 7,
+      username: 'ivan',
+      role: 'user' as const,
+      mustChangePassword: true,
+    };
+
+    it('should_set_the_pin_on_the_linked_account_and_change_the_password', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
+
+      await service.completeSetup(
+        current,
+        '12345678901234',
+        'newpass',
+        undefined,
+      );
+
+      expect(accounts.setPin).toHaveBeenCalledWith(3, '12345678901234');
+      expect(users.changeOwnPassword).toHaveBeenCalledWith(
+        7,
+        undefined,
+        'newpass',
+      );
+    });
+
+    it('should_change_only_the_password_when_no_pin_is_given', async () => {
+      await service.completeSetup(current, undefined, 'newpass', undefined);
+
+      expect(accounts.setPin).not.toHaveBeenCalled();
+      expect(users.changeOwnPassword).toHaveBeenCalled();
+    });
+
+    it('should_reject_an_empty_request', async () => {
+      await expect(
+        service.completeSetup(current, undefined, undefined, undefined),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    // Telegram переименовывает логин (loginUsernameFor = tg ?? instagram),
+    // поэтому ПИН должен проставиться раньше — по прежнему ключу.
+    it('should_set_the_telegram_handle_after_the_pin', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
+      const order: string[] = [];
+      accounts.setPin.mockImplementation(() => {
+        order.push('pin');
+        return Promise.resolve();
+      });
+      accounts.setTelegramUsername.mockImplementation(() => {
+        order.push('telegram');
+        return Promise.resolve();
+      });
+
+      await service.completeSetup(
+        current,
+        '12345678901234',
+        undefined,
+        'ivan_tg',
+      );
+
+      expect(accounts.setTelegramUsername).toHaveBeenCalledWith(3, 'ivan_tg');
+      expect(order).toEqual(['pin', 'telegram']);
+    });
+
+    it('should_accept_a_telegram_handle_on_its_own', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
+
+      await service.completeSetup(current, undefined, undefined, 'ivan_tg');
+
+      expect(accounts.setPin).not.toHaveBeenCalled();
+      expect(accounts.setTelegramUsername).toHaveBeenCalledWith(3, 'ivan_tg');
+    });
+
+    it('should_refuse_a_pin_when_no_employee_profile_is_linked', async () => {
+      accounts.findByLoginUsername.mockResolvedValue(null);
+
+      await expect(
+        service.completeSetup(current, '12345678901234', undefined, undefined),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(accounts.setPin).not.toHaveBeenCalled();
     });
   });
 

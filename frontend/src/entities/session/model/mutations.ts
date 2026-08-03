@@ -1,7 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { sessionApi } from '../api/session-api'
 import { sessionKeys } from './queries'
-import type { LoginPayload, SessionUser } from './types'
+import type {
+  CompleteSetupPayload,
+  LoginPayload,
+  SessionUser,
+} from './types'
 
 export function useLogin() {
   const qc = useQueryClient()
@@ -15,6 +19,16 @@ export function useLogin() {
 
 // Sets the user's own password after verifying the current one. On success the
 // session is refetched so `mustChangePassword` flips to false.
+// Мастер первого входа. Инвалидирует сессию: после успеха mustSetPin и
+// mustChangePassword гаснут, и диалог закрывается сам.
+export function useCompleteSetup() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, CompleteSetupPayload>({
+    mutationFn: (payload) => sessionApi.completeSetup(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: sessionKeys.me() }),
+  })
+}
+
 export function useChangePassword() {
   const qc = useQueryClient()
   return useMutation<

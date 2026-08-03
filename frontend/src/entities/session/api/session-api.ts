@@ -1,5 +1,9 @@
 import { apiGet, apiPost } from '@/shared/api'
-import type { LoginPayload, SessionUser } from '../model/types'
+import type {
+  CompleteSetupPayload,
+  LoginPayload,
+  SessionUser,
+} from '../model/types'
 
 export const sessionApi = {
   me: (signal?: AbortSignal): Promise<SessionUser> =>
@@ -13,4 +17,7 @@ export const sessionApi = {
     newPassword: string,
   ): Promise<void> =>
     apiPost<void>('/users/me/password', { currentPassword, newPassword }),
+  // Мастер первого входа: ПИН и постоянный пароль одним запросом.
+  completeSetup: (payload: CompleteSetupPayload): Promise<void> =>
+    apiPost<void>('/auth/setup', payload),
 }

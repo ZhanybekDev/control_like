@@ -66,12 +66,13 @@ control_like/
 │   │   │   ├── birthday-notifications.service.ts # @Cron('0 9 * * *', {timeZone}); отбор в памяти: активные → у кого сегодня ДР → коллеги ТОГО ЖЕ ПССИ, кроме самого именинника, только с telegramChatId. Отметка «за какой день разослано» в app_setting (birthday_notifications_last_sent_on) — защита от повторной отправки после рестарта; ставится и в дни без именинников. notifyForToday(now) принимает момент аргументом → тестируется без подмены таймеров
 │   │   │   └── birthdays.module.ts               # Account repo + SettingsModule + TelegramSenderModule
 │   │   ├── auth/              # JWT-аутентификация (httpOnly cookie), без регистрации
-│   │   │   ├── dto/login.dto.ts          # username (несёт 14-значный ПИН) + password
+│   │   │   ├── dto/login.dto.ts          # username (несёт 14-значный ПИН ЛИБО номер +996XXXXXXXXX) + password
+│   │   │   ├── dto/complete-setup.dto.ts # мастер первого входа: pin? + newPassword? (оба optional — показываются по разным условиям)
 │   │   │   ├── decorators/               # @Public(), @CurrentUser()
 │   │   │   ├── guards/jwt-auth.guard.ts  # глобальный APP_GUARD (всё защищено)
 │   │   │   ├── strategies/jwt.strategy.ts # токен из cookie access_token
-│   │   │   ├── auth.controller.ts        # POST /api/auth/login|logout, GET /api/auth/me
-│   │   │   ├── auth.service.ts           # ТОЛЬКО ПИН: 14-значный ПИН → логин (fail-closed), не-ПИН → 401; bcrypt.compare + JWT sign
+│   │   │   ├── auth.controller.ts        # POST /api/auth/login|logout|setup, GET /api/auth/me. login и me отдают SessionUser (= AuthenticatedUser + mustSetPin)
+│   │   │   ├── auth.service.ts           # Вход по ПИНу ИЛИ по номеру WhatsApp: 14 цифр → findLoginUsernameByPin, +996XXXXXXXXX → findLoginUsernameByPhone (обе fail-closed на 0/≥2), остальное → 401. Пробелы срезаются, поэтому «1234 5678 9012 34» и «+996 509 311 322» проходят. ensureLoginUser вызывается ПЕРЕД проверкой пароля: 39 из 40 сотрудников заведены без ПИНа и Telegram, логина у них нет — он создаётся при первом входе по номеру (пароль 123456 + mustChangePassword). Создать произвольного пользователя этим нельзя: аккаунт уже разрешён по номеру. toSessionUser() добавляет mustSetPin отдельным запросом — НЕ в AuthenticatedUser, иначе SELECT висел бы на каждом авторизованном запросе. completeSetup() ставит ПИН + меняет пароль
 │   │   │   ├── auth.service.spec.ts
 │   │   │   └── auth.module.ts            # JwtModule + PassportModule + AccountsModule (для резолва ПИН)
 │   │   ├── users/             # User entity + UsersService (lookup для auth + CRUD) + UsersController (/users/me любому; /users list/create/delete — @Roles('admin'))

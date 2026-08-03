@@ -17,3 +17,17 @@ export interface AuthenticatedUser {
   // True until the user has set their own password (forces the change dialog).
   mustChangePassword: boolean;
 }
+
+// То, что отдаётся на /auth/login и /auth/me. `mustSetPin` считается отдельным
+// запросом к аккаунту, поэтому он НЕ в `AuthenticatedUser`: тот собирается в
+// JwtStrategy на каждый авторизованный запрос, и лишний SELECT висел бы на
+// каждом опросе списков. Здесь же он нужен ровно дважды за сессию.
+export interface SessionUser extends AuthenticatedUser {
+  // Сотрудник вошёл по номеру и ещё не задал свой ПИН — показать мастер
+  // «ПИН + пароль». false для логина без привязанного аккаунта (служебный admin):
+  // проставлять ПИН некому.
+  mustSetPin: boolean;
+  // Не задан Telegram-хэндл: без него бот не упомянет человека в группе и не
+  // напишет в личку — то есть напоминания до него физически не доходят.
+  mustSetTelegram: boolean;
+}

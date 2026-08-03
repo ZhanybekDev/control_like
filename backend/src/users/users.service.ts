@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Account } from '../accounts/entities/account.entity';
+import { isUniqueViolation } from '../common/db.constants';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User, UserRole } from './entities/user.entity';
 
@@ -26,15 +27,6 @@ const BCRYPT_ROUNDS = 10;
 // Shared starting password for auto-provisioned logins; they must change it on
 // first login.
 const DEFAULT_PASSWORD = '123456';
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: string }).code === '23505'
-  );
-}
 
 @Injectable()
 export class UsersService {
@@ -167,6 +159,45 @@ export class UsersService {
       // A concurrent provision won the race — the login now exists, which is
       // exactly the desired end state.
       if (!isUniqueViolation(error)) throw error;
+    }
+  }
+
+  // Переносит логин на новый ключ, сохраняя пароль, роль и mustChangePassword.
+  //
+  // Логин человека называется его Telegram-хэндлом, а если его нет — Instagram-
+  // логином (`loginUsernameFor`). Значит, проставленный Telegram МЕНЯЕТ ключ. Без
+  // переноса `ensureLogin` просто создавал бы второй логин с паролем по
+  // умолчанию, а прежний — с выбранным человеком паролем и его ролью — оставался
+  // бы сиротой: сотрудник переставал заходить своим паролем, админ терял роль.
+  async renameLogin(from: string, to: string): Promise<void> {
+    const oldName = from.trim().toLowerCase();
+    const newName = to.trim().toLowerCase();
+    if (!oldName || !newName || oldName === newName) return;
+
+    const existing = await this.users.findOne({ where: { username: oldName } });
+    if (!existing) {
+      // Логина под прежним ключом не было — переносить нечего, просто заводим.
+      await this.ensureLoginUser(newName);
+      return;
+    }
+
+    const conflict = new ConflictException(
+      `Логин "${newName}" уже занят другим пользователем`,
+    );
+
+    const taken = await this.users.findOne({ where: { username: newName } });
+    if (taken) {
+      throw conflict;
+    }
+
+    try {
+      await this.users.update({ id: existing.id }, { username: newName });
+    } catch (error) {
+      // Проверка и запись не в одной транзакции: два человека, одновременно
+      // взявшие один хэндл, оба проходят findOne. Проигравший должен получить
+      // тот же 409, а не сырое нарушение уникальности пятисоткой.
+      if (isUniqueViolation(error)) throw conflict;
+      throw error;
     }
   }
 

@@ -234,6 +234,70 @@ describe('UsersService', () => {
     });
   });
 
+  // Логин зовётся Telegram-хэндлом, а без него — Instagram-логином. Значит
+  // проставленный Telegram МЕНЯЕТ ключ, и логин надо переносить, а не заводить
+  // второй: иначе выбранный человеком пароль и его роль остаются на сироте.
+  describe('renameLogin', () => {
+    it('should_move_the_login_keeping_its_password_and_role', async () => {
+      repo.findOne
+        .mockResolvedValueOnce({ id: 3, username: 'ivan.kg', role: 'admin' })
+        .mockResolvedValueOnce(null);
+
+      await service.renameLogin('ivan.kg', 'Ivan_TG');
+
+      expect(repo.update).toHaveBeenCalledWith(
+        { id: 3 },
+        { username: 'ivan_tg' },
+      );
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('should_provision_a_login_when_the_old_key_had_none', async () => {
+      repo.findOne.mockResolvedValue(null);
+      let saved: Partial<User> | undefined;
+      repo.save.mockImplementation((data: Partial<User>) => {
+        saved = data;
+        return Promise.resolve(data);
+      });
+
+      await service.renameLogin('ivan.kg', 'ivan_tg');
+
+      expect(saved?.username).toBe('ivan_tg');
+      expect(saved?.mustChangePassword).toBe(true);
+    });
+
+    it('should_refuse_when_the_new_key_is_already_taken', async () => {
+      repo.findOne
+        .mockResolvedValueOnce({ id: 3, username: 'ivan.kg' })
+        .mockResolvedValueOnce({ id: 9, username: 'ivan_tg' });
+
+      await expect(
+        service.renameLogin('ivan.kg', 'ivan_tg'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    // Проверка и запись не в одной транзакции: гонка обязана дать тот же 409,
+    // что и обычная проверка, а не сырое нарушение индекса пятисоткой.
+    it('should_turn_a_racing_unique_violation_into_the_same_conflict', async () => {
+      repo.findOne
+        .mockResolvedValueOnce({ id: 3, username: 'ivan.kg' })
+        .mockResolvedValueOnce(null);
+      repo.update.mockRejectedValue({ code: '23505' });
+
+      await expect(
+        service.renameLogin('ivan.kg', 'ivan_tg'),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('should_do_nothing_when_the_key_is_unchanged', async () => {
+      await service.renameLogin('ivan_tg', 'Ivan_TG');
+
+      expect(repo.findOne).not.toHaveBeenCalled();
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('changeOwnPassword', () => {
     const stubUser = async (plain: string, mustChangePassword = false) => {
       const passwordHash = await bcrypt.hash(plain, 10);

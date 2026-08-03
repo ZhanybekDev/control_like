@@ -10,7 +10,7 @@ import {
 } from 'react-router-dom'
 import { AppSidebar, SidebarMobileHeader } from '@/widgets/app-sidebar'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
-import { ChangePasswordDialog } from '@/features/change-password'
+import { AccountSetupDialog } from '@/features/account-setup'
 import { LeaveProposalButton } from '@/features/leave-proposal'
 import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
@@ -77,7 +77,7 @@ function AppLayout() {
           home card or auto-triggered by a failed like check on any page. */}
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
-      <ChangePasswordDialog />
+      <AccountSetupDialog />
       {/* App-wide «Оставить предложение» button, available on every page. */}
       <LeaveProposalButton />
     </div>
