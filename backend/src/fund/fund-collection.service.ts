@@ -11,6 +11,7 @@ import {
   type TelegramReminderRecipient,
   type TelegramSender,
 } from '../telegram/telegram-sender';
+import { FundContributionsService } from './fund-contributions.service';
 import { FundSettingsService } from './fund-settings.service';
 
 // 09:30, а не 09:00 — поздравления уже занимают 09:00, а троттлинг в проекте
@@ -24,6 +25,16 @@ const SEND_AT_CRON = '30 9 * * *';
 // периода делает повторные запуски безвредными, а пропуск 1-го догоняется 2-го.
 export const LAST_NOTIFIED_SETTING_KEY = 'fund_collection_last_notified_period';
 
+// Исход рассылки. Раньше метод возвращал {sent, failed}, и три разных причины
+// «ничего не ушло» выглядели одинаковыми нулями. Крону это было безразлично —
+// он только пишет в лог, — но кнопке в интерфейсе нужно сказать администратору,
+// что именно произошло, поэтому исход разобран по вариантам.
+export type NotifyOutcome =
+  | { status: 'sent'; recipients: number; sent: number; failed: number }
+  | { status: 'nobody-to-notify' }
+  | { status: 'not-configured' }
+  | { status: 'telegram-disabled' };
+
 @Injectable()
 export class FundCollectionService {
   private readonly logger = new Logger(FundCollectionService.name);
@@ -33,13 +44,22 @@ export class FundCollectionService {
     private readonly accounts: Repository<Account>,
     private readonly settings: SettingsService,
     private readonly fundSettings: FundSettingsService,
+    private readonly contributions: FundContributionsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
   ) {}
 
+  // Крон объявляет сбор один раз за период: отметка не даёт ему повторить
+  // рассылку на каждом суточном тике. Ручная отправка кнопкой такой проверки не
+  // делает — администратор жмёт её осознанно, а должникам напоминание нужно
+  // чаще одного раза в месяц.
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
   async runDaily(): Promise<void> {
-    await this.notifyForPeriod(new Date());
+    const now = new Date();
+    if (this.settings.get(LAST_NOTIFIED_SETTING_KEY) === periodOf(now)) {
+      return;
+    }
+    await this.notifyForPeriod(now);
   }
 
   /**
@@ -47,18 +67,14 @@ export class FundCollectionService {
    * Момент времени приходит аргументом, а не читается из часов, — так поведение
    * проверяемо тестом без подмены таймеров.
    */
-  async notifyForPeriod(now: Date): Promise<{ sent: number; failed: number }> {
+  async notifyForPeriod(now: Date): Promise<NotifyOutcome> {
     const period = periodOf(now);
-
-    if (this.settings.get(LAST_NOTIFIED_SETTING_KEY) === period) {
-      return { sent: 0, failed: 0 };
-    }
 
     if (!this.telegram.isConfigured()) {
       this.logger.warn(
         'TELEGRAM_BOT_TOKEN is not set — fund notifications are skipped.',
       );
-      return { sent: 0, failed: 0 };
+      return { status: 'telegram-disabled' };
     }
 
     const fund = await this.fundSettings.configured();
@@ -67,14 +83,19 @@ export class FundCollectionService {
       this.logger.log(
         `Fund collection for ${period}: amount or QR is not set — nothing sent`,
       );
-      return { sent: 0, failed: 0 };
+      return { status: 'not-configured' };
     }
 
-    // Сбор общий, поэтому получатели — все активные сотрудники, у кого есть
-    // чат с ботом; деления по подразделениям больше нет.
-    const recipients = (await this.accounts.find()).filter(
-      (account) => account.isActive && account.telegramChatId !== null,
-    );
+    const recipients = await this.unpaidRecipients(period);
+    if (recipients.length === 0) {
+      // Отметка ставится и когда получателей не нашлось: иначе сервис сканировал
+      // бы базу каждый тик крона до конца месяца.
+      await this.settings.set(LAST_NOTIFIED_SETTING_KEY, period);
+      this.logger.log(
+        `Fund collection for ${period}: nobody left to notify — nothing sent`,
+      );
+      return { status: 'nobody-to-notify' };
+    }
 
     const texts: TelegramReminderRecipient[] = [];
     const photos: TelegramPhotoRecipient[] = [];
@@ -99,19 +120,36 @@ export class FundCollectionService {
     const textResult = await this.telegram.sendReminders(texts);
     const photoResult = await this.telegram.sendPhotos(photos);
 
-    // Отметка ставится и когда получателей не нашлось: иначе сервис сканировал
-    // бы базу каждый тик крона до конца месяца.
     await this.settings.set(LAST_NOTIFIED_SETTING_KEY, period);
 
-    const result = {
+    const outcome: NotifyOutcome = {
+      status: 'sent',
+      recipients: recipients.length,
       sent: textResult.sent + photoResult.sent,
       failed: textResult.failed + photoResult.failed,
     };
     this.logger.log(
-      `Fund collection for ${period}: ${texts.length} recipient(s), ` +
-        `sent ${result.sent}, failed ${result.failed}`,
+      `Fund collection for ${period}: ${outcome.recipients} recipient(s), ` +
+        `sent ${outcome.sent}, failed ${outcome.failed}`,
     );
-    return result;
+    return outcome;
+  }
+
+  // Кому ещё имеет смысл писать: активные сотрудники с чатом у бота, за вычетом
+  // тех, чей взнос за период уже записан. Просить денег у того, кто прислал чек,
+  // — худший вид напоминания, поэтому фильтр общий и для крона, и для кнопки.
+  private async unpaidRecipients(period: string): Promise<Account[]> {
+    const paid = new Set(
+      (await this.contributions.listForPeriod(period)).map(
+        (contribution) => contribution.accountId,
+      ),
+    );
+    return (await this.accounts.find()).filter(
+      (account) =>
+        account.isActive &&
+        account.telegramChatId !== null &&
+        !paid.has(account.id),
+    );
   }
 }
 

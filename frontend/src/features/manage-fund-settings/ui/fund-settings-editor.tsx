@@ -1,15 +1,43 @@
 import { useRef, useState } from 'react'
-import { Loader2, QrCode, TriangleAlert, Upload, X } from 'lucide-react'
+import { Loader2, QrCode, Send, TriangleAlert, Upload, X } from 'lucide-react'
 import { Button, Input, Label } from '@/shared/ui'
 import { ENV } from '@/shared/config'
 import {
   useFundSettings,
   useRemoveFundQr,
+  useSendFundNotification,
   useUpdateFundSetting,
   useUploadFundQr,
+  type FundNotifyOutcome,
 } from '@/entities/fund'
 
 const MAX_QR_BYTES = 3 * 1024 * 1024
+
+// Текст итога рассылки. `not-configured` и `telegram-disabled` кнопка не должна
+// вызывать — она недоступна без суммы и QR, — но сервер их различает, и молча
+// показать «отправлено» вместо настоящей причины было бы обманом.
+function outcomeText(outcome: FundNotifyOutcome): string {
+  switch (outcome.status) {
+    case 'sent':
+      return outcome.failed > 0
+        ? `Получателей: ${outcome.recipients}. Не доставлено сообщений: ${outcome.failed}.`
+        : `Отправлено. Получателей: ${outcome.recipients}.`
+    case 'nobody-to-notify':
+      return 'Все уже скинулись — отправлять некому.'
+    case 'not-configured':
+      return 'Сначала задайте сумму и загрузите QR.'
+    case 'telegram-disabled':
+      return 'Telegram-бот отключён — рассылка невозможна.'
+  }
+}
+
+// «Никому не ушло» бывает и нормальным исходом: если все скинулись, отправлять
+// действительно некому. Красным подсвечиваются только настоящие неполадки.
+function outcomeIsProblem(outcome: FundNotifyOutcome): boolean {
+  return outcome.status === 'sent'
+    ? outcome.failed > 0
+    : outcome.status !== 'nobody-to-notify'
+}
 
 export function FundSettingsEditor() {
   const settingsQuery = useFundSettings()
@@ -25,21 +53,45 @@ export function FundSettingsEditor() {
   const save = useUpdateFundSetting()
   const upload = useUploadFundQr()
   const remove = useRemoveFundQr()
+  const notify = useSendFundNotification()
 
   const amount = draft ?? (setting ? String(setting.amount) : '')
   const parsed = Number(amount)
   const amountValid = Number.isInteger(parsed) && parsed > 0
-  const busy = save.isPending || upload.isPending || remove.isPending
-  const error = save.error ?? upload.error ?? remove.error
+  const busy =
+    save.isPending || upload.isPending || remove.isPending || notify.isPending
+  const error = save.error ?? upload.error ?? remove.error ?? notify.error
+
+  // Рассылка берёт сумму с сервера, а поле показывает черновик, — поэтому
+  // несохранённая правка блокирует отправку. Иначе набранные 500 остались бы на
+  // экране, а сотрудникам ушли бы сохранённые 300, и заметить это было бы уже
+  // не по чему: сообщения доставлены.
+  // Сравнение числом, а не строкой: набранное «0500» это та же сохранённая
+  // сумма, и строковое сравнение заблокировало бы кнопку навсегда.
+  const amountDirty =
+    draft !== null && setting !== null && parsed !== setting.amount
+  const canNotify = setting !== null && setting.hasQr && !amountDirty
 
   function onPickFile(file: File | undefined) {
     setFileError(null)
+    notify.reset()
     if (!file) return
     if (file.size > MAX_QR_BYTES) {
       setFileError('Файл больше 3 МБ')
       return
     }
     upload.mutate(file)
+  }
+
+  function onNotify() {
+    // Сообщение уходит живым людям, поэтому нажатие подтверждается. Тот же
+    // window.confirm, что и у удаления аккаунта, — своего диалога в дизайн-
+    // системе нет, а заводить его ради одной кнопки незачем.
+    const confirmed = window.confirm(
+      'Отправить объявление о сборе всем, кто ещё не скинулся? Каждый получит сумму и QR в Telegram.',
+    )
+    if (!confirmed) return
+    notify.mutate()
   }
 
   if (settingsQuery.isPending) {
@@ -80,7 +132,10 @@ export function FundSettingsEditor() {
               className="max-w-40"
             />
             <Button
-              onClick={() => save.mutate(parsed)}
+              onClick={() => {
+                notify.reset()
+                save.mutate(parsed)
+              }}
               disabled={!amountValid || busy}
             >
               {save.isPending ? (
@@ -104,7 +159,10 @@ export function FundSettingsEditor() {
                 variant="ghost"
                 size="icon"
                 aria-label="Удалить QR"
-                onClick={() => remove.mutate()}
+                onClick={() => {
+                  notify.reset()
+                  remove.mutate()
+                }}
                 disabled={busy}
               >
                 <X className="size-4" />
@@ -137,6 +195,40 @@ export function FundSettingsEditor() {
             {setting?.hasQr ? 'Заменить QR' : 'Загрузить QR'}
           </Button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="secondary"
+          onClick={onNotify}
+          disabled={!canNotify || busy}
+          title={
+            amountDirty
+              ? 'Сначала сохраните изменённую сумму'
+              : canNotify
+                ? 'Отправить объявление тем, кто ещё не скинулся'
+                : 'Сначала задайте сумму и загрузите QR'
+          }
+        >
+          {notify.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Send className="size-4" />
+          )}
+          Отправить рассылку
+        </Button>
+
+        {notify.data ? (
+          <span
+            className={
+              outcomeIsProblem(notify.data)
+                ? 'text-sm text-destructive'
+                : 'text-sm text-muted-foreground'
+            }
+          >
+            {outcomeText(notify.data)}
+          </span>
+        ) : null}
       </div>
 
       {setting === null ? (

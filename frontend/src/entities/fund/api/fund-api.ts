@@ -1,5 +1,9 @@
-import { apiDelete, apiGet, apiPatch, apiUpload } from '@/shared/api'
-import type { FundContribution, FundSetting } from '../model/types'
+import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from '@/shared/api'
+import type {
+  FundContribution,
+  FundNotifyOutcome,
+  FundSetting,
+} from '../model/types'
 
 // Весь сбор администрируется с admin-only дашборда мониторинга, поэтому и
 // чтение, и изменение здесь доступны только администраторам.
@@ -15,6 +19,9 @@ export const fundApi = {
     return apiUpload<void>('/fund/settings/qr', form)
   },
   removeQr: (): Promise<void> => apiDelete('/fund/settings/qr'),
+  // Рассылает объявление тем, кто ещё не скинулся за текущий период.
+  notify: (): Promise<FundNotifyOutcome> =>
+    apiPost<FundNotifyOutcome>('/fund/notify', {}),
   listContributions: (
     period: string,
     signal?: AbortSignal,

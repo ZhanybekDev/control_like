@@ -25,6 +25,10 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { ListContributionsQuery } from './dto/list-contributions.query';
 import { UpdateFundSettingDto } from './dto/update-fund-setting.dto';
 import {
+  FundCollectionService,
+  type NotifyOutcome,
+} from './fund-collection.service';
+import {
   FundSettingsService,
   type FundSettingView,
 } from './fund-settings.service';
@@ -54,7 +58,17 @@ export class FundController {
   constructor(
     private readonly settings: FundSettingsService,
     private readonly contributions: FundContributionsService,
+    private readonly collection: FundCollectionService,
   ) {}
+
+  // Ручная рассылка. Отметку периода, в отличие от крона, не проверяет: письмо
+  // уходит только тем, кто ещё не скинулся, поэтому повторное нажатие никого не
+  // потревожит дважды за один взнос.
+  @Post('notify')
+  @HttpCode(HttpStatus.OK)
+  notify(): Promise<NotifyOutcome> {
+    return this.collection.notifyForPeriod(new Date());
+  }
 
   // null, пока администратор не задал сумму.
   @Get('settings')

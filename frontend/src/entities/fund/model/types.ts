@@ -6,6 +6,14 @@ export interface FundSetting {
   hasQr: boolean
 }
 
+// Исход ручной рассылки. Сервер разбирает «ничего не ушло» на причины: для
+// администратора «все уже скинулись» и «бот отключён» — разные новости.
+export type FundNotifyOutcome =
+  | { status: 'sent'; recipients: number; sent: number; failed: number }
+  | { status: 'nobody-to-notify' }
+  | { status: 'not-configured' }
+  | { status: 'telegram-disabled' }
+
 // Взнос за период. `hasReceipt` — тот же флаг-вместо-байтов, что и `hasQr`.
 export interface FundContribution {
   id: number

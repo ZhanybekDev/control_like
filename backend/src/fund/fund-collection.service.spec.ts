@@ -9,6 +9,10 @@ import {
 } from '../telegram/telegram-sender';
 import { FundSettingsService } from './fund-settings.service';
 import {
+  FundContributionsService,
+  type ContributionView,
+} from './fund-contributions.service';
+import {
   FundCollectionService,
   LAST_NOTIFIED_SETTING_KEY,
   periodOf,
@@ -17,6 +21,7 @@ import {
 const CENTRAL = 'Центральный аппарат';
 // 09:30 бишкекского времени 1 августа 2026 (UTC+6 → 03:30 UTC).
 const AUGUST_1 = new Date('2026-08-01T03:30:00Z');
+const AUGUST_5 = new Date('2026-08-05T03:30:00Z');
 
 function account(overrides: Partial<Account> & { id: number }): Account {
   return {
@@ -40,6 +45,15 @@ function account(overrides: Partial<Account> & { id: number }): Account {
   };
 }
 
+function contribution(accountId: number): ContributionView {
+  return {
+    id: accountId,
+    accountId,
+    paidAt: AUGUST_1.toISOString(),
+    hasReceipt: true,
+  };
+}
+
 describe('periodOf', () => {
   // Бишкек это UTC+6, поэтому шесть часов каждые сутки месяц в UTC другой.
   // Платёж 1 августа в 05:20 по местному — это 31 июля 23:20 UTC.
@@ -55,17 +69,21 @@ describe('periodOf', () => {
 describe('FundCollectionService', () => {
   let service: FundCollectionService;
   let accounts: Account[];
+  let paid: ContributionView[];
   let stored: Record<string, string>;
   let texts: TelegramReminderRecipient[];
   let photos: TelegramPhotoRecipient[];
   let configured: { amount: number; qr: Buffer; qrMime: string } | null;
+  let telegramConfigured: boolean;
 
   beforeEach(async () => {
     accounts = [];
+    paid = [];
     stored = {};
     texts = [];
     photos = [];
     configured = { amount: 500, qr: Buffer.from('qr'), qrMime: 'image/png' };
+    telegramConfigured = true;
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -89,9 +107,13 @@ describe('FundCollectionService', () => {
           useValue: { configured: () => Promise.resolve(configured) },
         },
         {
+          provide: FundContributionsService,
+          useValue: { listForPeriod: () => Promise.resolve(paid) },
+        },
+        {
           provide: TELEGRAM_SENDER,
           useValue: {
-            isConfigured: () => true,
+            isConfigured: () => telegramConfigured,
             sendReminders: (list: TelegramReminderRecipient[]) => {
               texts.push(...list);
               return Promise.resolve({ sent: list.length, failed: 0 });
@@ -108,82 +130,170 @@ describe('FundCollectionService', () => {
     service = module.get(FundCollectionService);
   });
 
-  it('should send the amount and the QR to everyone with a bot chat', async () => {
-    accounts = [
-      account({ id: 1, telegramChatId: '100' }),
-      account({ id: 2, telegramChatId: '200' }),
-    ];
+  describe('notifyForPeriod', () => {
+    it('should send the amount and the QR to everyone with a bot chat', async () => {
+      accounts = [
+        account({ id: 1, telegramChatId: '100' }),
+        account({ id: 2, telegramChatId: '200' }),
+      ];
 
-    await service.notifyForPeriod(AUGUST_1);
+      const outcome = await service.notifyForPeriod(AUGUST_1);
 
-    expect(texts.map((t) => t.chatId).sort()).toEqual(['100', '200']);
-    expect(texts[0].text).toContain('500');
-    expect(photos.map((p) => p.chatId).sort()).toEqual(['100', '200']);
+      expect(texts.map((t) => t.chatId).sort()).toEqual(['100', '200']);
+      expect(texts[0].text).toContain('500');
+      expect(photos.map((p) => p.chatId).sort()).toEqual(['100', '200']);
+      expect(outcome).toEqual({
+        status: 'sent',
+        recipients: 2,
+        sent: 4,
+        failed: 0,
+      });
+    });
+
+    // Сбор общий, поэтому подразделение получателя роли не играет.
+    it('should notify every unit from the one shared setting', async () => {
+      accounts = [
+        account({ id: 1, telegramChatId: '100' }),
+        account({ id: 2, telegramChatId: '999', pssiName: 'ПССИ Ош' }),
+      ];
+
+      await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts.map((t) => t.chatId).sort()).toEqual(['100', '999']);
+    });
+
+    // Просить денег у того, кто уже прислал чек, — худший вид напоминания.
+    it('should skip employees whose contribution is already recorded', async () => {
+      accounts = [
+        account({ id: 1, telegramChatId: '100' }),
+        account({ id: 2, telegramChatId: '200' }),
+      ];
+      paid = [contribution(1)];
+
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts.map((t) => t.chatId)).toEqual(['200']);
+      expect(photos.map((p) => p.chatId)).toEqual(['200']);
+      expect(outcome).toEqual({
+        status: 'sent',
+        recipients: 1,
+        sent: 2,
+        failed: 0,
+      });
+    });
+
+    it('should report nobody-to-notify once everyone has paid', async () => {
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+      paid = [contribution(1)];
+
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toEqual([]);
+      expect(outcome).toEqual({ status: 'nobody-to-notify' });
+    });
+
+    it('should report not-configured when the amount or QR is not set', async () => {
+      configured = null;
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toEqual([]);
+      expect(outcome).toEqual({ status: 'not-configured' });
+    });
+
+    it('should report telegram-disabled when the bot token is missing', async () => {
+      telegramConfigured = false;
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toEqual([]);
+      expect(outcome).toEqual({ status: 'telegram-disabled' });
+    });
+
+    it('should skip people who never started the bot', async () => {
+      accounts = [account({ id: 1, telegramChatId: null })];
+
+      await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toEqual([]);
+    });
+
+    it('should ignore deactivated employees', async () => {
+      accounts = [account({ id: 1, telegramChatId: '100', isActive: false })];
+
+      await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toEqual([]);
+    });
+
+    // Ручная отправка — инструмент напоминания должникам, поэтому отметка
+    // периода её не блокирует. Повторно потревожить одного человека за один
+    // взнос всё равно нельзя: заплатившие отсеиваются фильтром.
+    it('should stay repeatable within an already announced period', async () => {
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+
+      await service.notifyForPeriod(AUGUST_1);
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toHaveLength(2);
+      expect(outcome).toEqual({
+        status: 'sent',
+        recipients: 1,
+        sent: 2,
+        failed: 0,
+      });
+    });
+
+    it('should mark quiet periods so the base is not rescanned all month', async () => {
+      accounts = [];
+
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
+      expect(outcome).toEqual({ status: 'nobody-to-notify' });
+    });
   });
 
-  // Сбор общий, поэтому подразделение получателя роли не играет.
-  it('should notify every unit from the one shared setting', async () => {
-    accounts = [
-      account({ id: 1, telegramChatId: '100' }),
-      account({ id: 2, telegramChatId: '999', pssiName: 'ПССИ Ош' }),
-    ];
+  describe('runDaily', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
 
-    await service.notifyForPeriod(AUGUST_1);
+    // Иначе суточный тик рассылал бы объявление каждый день до конца месяца.
+    it('should not announce the same period twice', async () => {
+      jest.useFakeTimers({ now: AUGUST_1 });
+      accounts = [account({ id: 1, telegramChatId: '100' })];
 
-    expect(texts.map((t) => t.chatId).sort()).toEqual(['100', '999']);
-  });
+      await service.runDaily();
+      await service.runDaily();
 
-  it('should send nothing when the amount or QR is not set', async () => {
-    configured = null;
-    accounts = [account({ id: 1, telegramChatId: '100' })];
+      expect(texts).toHaveLength(1);
+      expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
+    });
 
-    await service.notifyForPeriod(AUGUST_1);
+    // Крон ежедневный именно ради этого: пропуск 1-го числа не отменяет сбор.
+    it('should catch up on a later day when the 1st was missed', async () => {
+      jest.useFakeTimers({ now: AUGUST_5 });
+      accounts = [account({ id: 1, telegramChatId: '100' })];
 
-    expect(texts).toEqual([]);
-  });
+      await service.runDaily();
 
-  it('should skip people who never started the bot', async () => {
-    accounts = [account({ id: 1, telegramChatId: null })];
+      expect(texts).toHaveLength(1);
+      expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
+    });
 
-    await service.notifyForPeriod(AUGUST_1);
+    it('should announce again once a new period starts', async () => {
+      jest.useFakeTimers({ now: AUGUST_1 });
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+      await service.runDaily();
 
-    expect(texts).toEqual([]);
-  });
+      jest.setSystemTime(new Date('2026-09-01T03:30:00Z'));
+      await service.runDaily();
 
-  it('should ignore deactivated employees', async () => {
-    accounts = [account({ id: 1, telegramChatId: '100', isActive: false })];
-
-    await service.notifyForPeriod(AUGUST_1);
-
-    expect(texts).toEqual([]);
-  });
-
-  // Иначе перезапуск контейнера в районе 09:30 разослал бы объявление повторно.
-  it('should not announce the same period twice', async () => {
-    accounts = [account({ id: 1, telegramChatId: '100' })];
-
-    await service.notifyForPeriod(AUGUST_1);
-    await service.notifyForPeriod(AUGUST_1);
-
-    expect(texts).toHaveLength(1);
-    expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
-  });
-
-  // Крон ежедневный именно ради этого: пропуск 1-го числа не отменяет сбор.
-  it('should catch up on a later day when the 1st was missed', async () => {
-    accounts = [account({ id: 1, telegramChatId: '100' })];
-
-    await service.notifyForPeriod(new Date('2026-08-05T03:30:00Z'));
-
-    expect(texts).toHaveLength(1);
-    expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
-  });
-
-  it('should mark quiet periods so the base is not rescanned all month', async () => {
-    accounts = [];
-
-    await service.notifyForPeriod(AUGUST_1);
-
-    expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
+      expect(texts).toHaveLength(2);
+      expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-09');
+    });
   });
 });
