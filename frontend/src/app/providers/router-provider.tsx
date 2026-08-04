@@ -22,6 +22,7 @@ import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
 import { ConfigurationPage } from '@/pages/configuration'
 import { CvPage } from '@/pages/cv'
+import { CvPrintPage } from '@/pages/cv-print'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { ApplyPage } from '@/pages/apply'
@@ -95,6 +96,15 @@ export function RouterProvider() {
         <Route path="/register" element={<RegisterPage />} />
         {/* Public candidate questionnaire — open to anyone with the link. */}
         <Route path="/apply" element={<ApplyPage />} />
+        {/* Printable CV, outside the app shell so the sidebar never prints. */}
+        <Route
+          path="/cv/:id/print"
+          element={
+            <RequireAdmin>
+              <CvPrintPage />
+            </RequireAdmin>
+          }
+        />
         <Route
           element={
             <RequireAuth>

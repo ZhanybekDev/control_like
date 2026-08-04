@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FileText, Loader2 } from 'lucide-react'
+import { FileDown, FileText, Loader2 } from 'lucide-react'
 import {
   CV_DOCUMENTS,
   CV_RELATIVE_CONVICTION_LABELS,
@@ -7,8 +7,10 @@ import {
   useCvApplication,
   type CvApplication,
 } from '@/entities/cv-application'
+import { Link } from 'react-router-dom'
 import { ENV } from '@/shared/config'
 import { ageFromBirthDate, formatBirthDate } from '@/shared/lib'
+import { Button } from '@/shared/ui'
 import { CvStatusSelect } from './cv-status-select'
 
 const dash = (value: string | number | null | undefined): string =>
@@ -154,7 +156,17 @@ function CvBody({ cv }: { cv: CvApplication }) {
           />
           <Pair label="Вакансия" value={cv.vacancy} />
         </div>
-        <CvStatusSelect id={cv.id} status={cv.status} />
+        <div className="flex flex-col items-end gap-2">
+          <CvStatusSelect id={cv.id} status={cv.status} />
+          {/* A new tab: the printable CV lives outside the app shell, and the
+              admin keeps this dialog open behind it. */}
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/cv/${cv.id}/print`} target="_blank" rel="noreferrer">
+              <FileDown />
+              PDF
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <Block title="Образование">

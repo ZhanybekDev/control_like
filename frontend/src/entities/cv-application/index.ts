@@ -42,3 +42,4 @@ export {
   useUpdateCvStatus,
 } from './model/mutations'
 export { CvPhoto } from './ui/cv-photo'
+export { useCvPhotoDataUrl } from './model/use-cv-photo-data-url'
