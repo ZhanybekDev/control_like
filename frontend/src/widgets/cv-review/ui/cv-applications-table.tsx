@@ -54,27 +54,18 @@ export function CvApplicationsTable() {
   const remove = useDeleteCvApplication()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<CvStatus | typeof ANY>(ANY)
-  const [vacancy, setVacancy] = useState<string>(ANY)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [viewing, setViewing] = useState<CvApplicationSummary | null>(null)
 
-  // Vacancies actually present in the data, so the filter never offers an
-  // option that would return nothing.
-  const vacancies = useMemo(
-    () => [...new Set((applications ?? []).map((cv) => cv.vacancy))].sort(),
-    [applications],
-  )
-
+  // Vacancy is not a filter of its own — the search box already matches it.
   const filtered = useMemo(
     () =>
       (applications ?? []).filter(
         (cv) =>
-          matchesQuery(cv, query) &&
-          (status === ANY || cv.status === status) &&
-          (vacancy === ANY || cv.vacancy === vacancy),
+          matchesQuery(cv, query) && (status === ANY || cv.status === status),
       ),
-    [applications, query, status, vacancy],
+    [applications, query, status],
   )
 
   // Any filter change collapses back to the first page, so the view never lands
@@ -114,19 +105,6 @@ export function CvApplicationsTable() {
           {CV_STATUSES.map((value) => (
             <option key={value} value={value}>
               {CV_STATUS_LABELS[value]}
-            </option>
-          ))}
-        </select>
-        <select
-          className={cn(selectClass, "w-full sm:w-auto")}
-          value={vacancy}
-          aria-label="Фильтр по вакансии"
-          onChange={(event) => resetPage(setVacancy)(event.target.value)}
-        >
-          <option value={ANY}>Все вакансии</option>
-          {vacancies.map((value) => (
-            <option key={value} value={value}>
-              {value}
             </option>
           ))}
         </select>

@@ -156,19 +156,28 @@ describe('CvApplicationsTable', () => {
     expect(screen.getByText('Петров Иван')).toBeInTheDocument()
   })
 
-  it('should_filter_by_vacancy', async () => {
+  it('should_not_offer_a_vacancy_filter', async () => {
+    stubApi()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    expect(screen.queryByLabelText('Фильтр по вакансии')).not.toBeInTheDocument()
+  })
+
+  it('should_still_find_a_candidate_by_vacancy_through_the_search_box', async () => {
     stubApi()
     const user = userEvent.setup()
     renderWithProviders(<CvApplicationsTable />)
 
     await screen.findByText('Иванова Айгерим Бакытовна')
-    await user.selectOptions(
-      screen.getByLabelText('Фильтр по вакансии'),
-      'Оператор',
-    )
+    await user.type(screen.getByLabelText('Поиск по анкетам'), 'Оператор')
 
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Иванова Айгерим Бакытовна'),
+      ).not.toBeInTheDocument(),
+    )
     expect(screen.getByText('Петров Иван')).toBeInTheDocument()
-    expect(screen.queryByText('Иванова Айгерим Бакытовна')).not.toBeInTheDocument()
   })
 
   it('should_search_by_phone', async () => {
