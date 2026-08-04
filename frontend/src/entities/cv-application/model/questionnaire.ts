@@ -5,16 +5,6 @@
 //
 // Values are stored verbatim, so prefer adding an option over renaming one.
 
-export const CV_INTERESTS = [
-  'Консультация клиентов банка',
-  'Обзвон по софт-коллекшн банка (работа с задолженностью)',
-  'Поддержка абонентов интернет-провайдера',
-  'Консультация по тарифам и услугам сотового оператора',
-  'Готов(а) рассмотреть любое направление',
-] as const
-
-export const CV_MAX_INTERESTS = 2
-
 export const CV_FAVOURITE_TASKS = [
   'Организация людей',
   'Анализ информации',
@@ -48,23 +38,56 @@ export const CV_SELF_RATING_TRAITS = [
 export const CV_SELF_RATING_MIN = 1
 export const CV_SELF_RATING_MAX = 5
 
-export const CV_PRIORITY_ITEMS = [
-  'Карьера',
-  'Деньги',
-  'Новый опыт и знания',
-  'Близость к дому / графику учёбы',
-  'Престиж компании',
-  'Стабильность и надёжность',
-  'Самостоятельность',
-  'Интенсивность работы',
-  'Сложность задач',
-  'Психологический климат',
-] as const
-
 export const CV_LANGUAGE_LEVEL_MIN = 1
 export const CV_LANGUAGE_LEVEL_MAX = 5
 
-// The seven sections, in the order the chips and the page render them.
+// «Есть ли судимость у ваших близких родственников?» — a closed question, so
+// answers stay comparable. «Не знаю» is a real answer, not a missing one.
+export const CV_RELATIVE_CONVICTION_ANSWERS = ['no', 'yes', 'unknown'] as const
+export type CvRelativeConvictionAnswer =
+  (typeof CV_RELATIVE_CONVICTION_ANSWERS)[number]
+
+export const CV_RELATIVE_CONVICTION_LABELS: Record<
+  CvRelativeConvictionAnswer,
+  string
+> = {
+  no: 'Нет',
+  yes: 'Да',
+  unknown: 'Не знаю',
+}
+
+export const CV_DOCUMENT_KINDS = [
+  'diploma',
+  'criminalRecord',
+  'narcology',
+] as const
+export type CvDocumentKind = (typeof CV_DOCUMENT_KINDS)[number]
+
+// Label and hint per attachment slot. The Тундук note is on the two справки
+// only — a diploma cannot be pulled from there.
+export const CV_DOCUMENTS: readonly {
+  kind: CvDocumentKind
+  label: string
+  hint: string | null
+}[] = [
+  { kind: 'diploma', label: 'Диплом', hint: null },
+  {
+    kind: 'criminalRecord',
+    label: 'Справка о несудимости',
+    hint: 'Можно получить через Тундук',
+  },
+  {
+    kind: 'narcology',
+    label: 'Справка из наркодиспансера',
+    hint: 'Можно получить через Тундук',
+  },
+]
+
+// PDF or a photographed document.
+export const CV_DOCUMENT_ACCEPT = 'application/pdf,image/*'
+export const MAX_CV_DOCUMENT_BYTES = 10 * 1024 * 1024
+
+// The sections, in the order the chips and the page render them.
 export const CV_SECTIONS = [
   { id: 'data', chip: '1. Данные', title: 'Раздел 1. Анкетные данные' },
   { id: 'experience', chip: '2. Опыт', title: 'Раздел 2. Опыт работы' },
@@ -75,12 +98,9 @@ export const CV_SECTIONS = [
     title: 'Раздел 4. Поведенческие вопросы',
   },
   { id: 'self', chip: '5. Самооценка', title: 'Раздел 5. Самооценка' },
-  {
-    id: 'priorities',
-    chip: '6. Приоритеты',
-    title: 'Раздел 6. Приоритеты при выборе работы',
-  },
-  { id: 'about', chip: '7. О себе', title: 'Раздел 7. О себе' },
+  { id: 'family', chip: '6. Семья', title: 'Раздел 6. Состав семьи' },
+  { id: 'documents', chip: '7. Документы', title: 'Раздел 7. Документы' },
+  { id: 'about', chip: '8. О себе', title: 'Раздел 8. О себе' },
 ] as const
 
 export type CvSectionId = (typeof CV_SECTIONS)[number]['id']

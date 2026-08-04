@@ -1,5 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { cvApplicationsApi } from '../api/cv-applications-api'
+import {
+  cvApplicationsApi,
+  type CvDocumentFiles,
+} from '../api/cv-applications-api'
 import { cvApplicationKeys } from './queries'
 import type {
   CreateCvApplicationPayload,
@@ -13,10 +16,14 @@ export function useSubmitCvApplication() {
   return useMutation<
     CvApplicationSummary,
     Error,
-    { payload: CreateCvApplicationPayload; photo: File }
+    {
+      payload: CreateCvApplicationPayload
+      photo: File
+      documents: CvDocumentFiles
+    }
   >({
-    mutationFn: ({ payload, photo }) =>
-      cvApplicationsApi.submit(payload, photo),
+    mutationFn: ({ payload, photo, documents }) =>
+      cvApplicationsApi.submit(payload, photo, documents),
   })
 }
 

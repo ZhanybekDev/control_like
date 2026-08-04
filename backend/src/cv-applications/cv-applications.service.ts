@@ -1,27 +1,52 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type FindOptionsSelect } from 'typeorm';
+import type { CvDocumentKind } from './cv-questionnaire.constants';
 import { CreateCvApplicationDto } from './dto/create-cv-application.dto';
 import { UpdateCvStatusDto } from './dto/update-cv-status.dto';
 import {
   CvApplication,
   type CvAnswers,
 } from './entities/cv-application.entity';
+import { CvDocument } from './entities/cv-document.entity';
 
 // A row of the admin list: the columns the table shows, without the answers
 // document and without the photo bytes. Sending either to a list of dozens of
 // rows would move megabytes to render a table of names.
-export type CvApplicationSummary = Omit<CvApplication, 'answers' | 'photo'>;
+export type CvApplicationSummary = Omit<
+  CvApplication,
+  'answers' | 'photo' | 'documents'
+>;
 
-// The photo as stored, ready to be streamed back.
-export interface CvPhoto {
-  buffer: Buffer;
+// What the admin detail view needs: the questionnaire plus which attachments
+// exist, without their bytes — those are fetched one at a time when opened.
+export interface CvDocumentInfo {
+  kind: CvDocumentKind;
+  fileName: string;
   mime: string;
 }
 
-// Object form, not the array form: the entity has a `shift` column, and an
-// array literal carries `Array.prototype.shift`, which TypeORM's
-// FindOptionsSelect then reads as a conflicting key.
+export type CvApplicationDetail = Omit<CvApplication, 'photo' | 'documents'> & {
+  documents: CvDocumentInfo[];
+};
+
+// A stored binary, ready to be streamed back.
+export interface CvFile {
+  buffer: Buffer;
+  mime: string;
+  fileName?: string;
+}
+
+// An attachment as it arrives from the upload.
+export interface IncomingDocument {
+  kind: CvDocumentKind;
+  buffer: Buffer;
+  mime: string;
+  fileName: string;
+}
+
+// Object form, not the array form: the entity has a `shift`-like collision risk
+// with array prototype members, and TypeORM reads those as conflicting keys.
 const SUMMARY_SELECT: FindOptionsSelect<CvApplication> = {
   id: true,
   status: true,
@@ -32,12 +57,7 @@ const SUMMARY_SELECT: FindOptionsSelect<CvApplication> = {
   city: true,
   district: true,
   phone: true,
-  email: true,
   vacancy: true,
-  shift: true,
-  minSalary: true,
-  desiredSalary: true,
-  availableFrom: true,
   photoMime: true,
   createdAt: true,
   updatedAt: true,
@@ -54,26 +74,27 @@ export class CvApplicationsService {
   constructor(
     @InjectRepository(CvApplication)
     private readonly applications: Repository<CvApplication>,
+    @InjectRepository(CvDocument)
+    private readonly documents: Repository<CvDocument>,
   ) {}
 
   // Splits the validated payload into the queryable columns and the `answers`
-  // document. The split is the only place that knows which is which.
+  // document, then stores whichever attachments came with it. The split is the
+  // only place that knows which is which.
   async create(
     dto: CreateCvApplicationDto,
-    photo: CvPhoto,
+    photo: CvFile,
+    documents: IncomingDocument[],
   ): Promise<CvApplicationSummary> {
     const answers: CvAnswers = {
-      interests: dto.interests,
-      interestsReason: dto.interestsReason,
       education: dto.education,
       languages: dto.languages,
       experience: dto.experience,
       motivation: dto.motivation,
       behavioural: dto.behavioural,
       selfRatings: dto.selfRatings,
-      priorities: dto.priorities,
-      dislikes: dto.dislikes,
-      dislikesOther: dto.dislikesOther,
+      family: dto.family,
+      relativesConvicted: dto.relativesConvicted,
       aboutMe: dto.aboutMe,
       consent: dto.consent,
     };
@@ -90,15 +111,24 @@ export class CvApplicationsService {
         city: dto.city,
         district: dto.district,
         phone: dto.phone,
-        email: dto.email,
         vacancy: dto.vacancy,
-        shift: dto.shift,
-        minSalary: dto.minSalary,
-        desiredSalary: dto.desiredSalary,
-        availableFrom: dto.availableFrom,
         answers,
       }),
     );
+
+    if (documents.length > 0) {
+      await this.documents.save(
+        documents.map((document) =>
+          this.documents.create({
+            applicationId: saved.id,
+            kind: document.kind,
+            content: document.buffer,
+            mime: document.mime,
+            fileName: document.fileName,
+          }),
+        ),
+      );
+    }
 
     // `save` echoes back what it was given, photo bytes included. Strip them so
     // no caller accidentally serialises the image into a JSON response.
@@ -112,17 +142,24 @@ export class CvApplicationsService {
     });
   }
 
-  async findOne(id: number): Promise<Omit<CvApplication, 'photo'>> {
+  async findOne(id: number): Promise<CvApplicationDetail> {
     const application = await this.applications.findOne({ where: { id } });
     if (!application) {
       throw new NotFoundException(`CV application ${id} not found`);
     }
-    return application;
+    // Listed separately so the bytes stay behind select:false — the detail view
+    // needs to know an attachment exists, not to carry it.
+    const documents = await this.documents.find({
+      where: { applicationId: id },
+      select: { kind: true, fileName: true, mime: true },
+      order: { kind: 'ASC' },
+    });
+    return { ...application, documents };
   }
 
   // Bytes live behind select:false, so they are fetched explicitly and only
   // when the image itself is being served.
-  async getPhoto(id: number): Promise<CvPhoto> {
+  async getPhoto(id: number): Promise<CvFile> {
     const application = await this.applications.findOne({
       where: { id },
       select: PHOTO_SELECT,
@@ -131,6 +168,23 @@ export class CvApplicationsService {
       throw new NotFoundException(`CV application ${id} not found`);
     }
     return { buffer: application.photo, mime: application.photoMime };
+  }
+
+  async getDocument(id: number, kind: CvDocumentKind): Promise<CvFile> {
+    const document = await this.documents.findOne({
+      where: { applicationId: id, kind },
+      select: { id: true, content: true, mime: true, fileName: true },
+    });
+    if (!document) {
+      throw new NotFoundException(
+        `Document ${kind} of application ${id} not found`,
+      );
+    }
+    return {
+      buffer: document.content,
+      mime: document.mime,
+      fileName: document.fileName,
+    };
   }
 
   // Targeted UPDATE rather than load-mutate-save: the loaded entity has no
@@ -154,6 +208,7 @@ export class CvApplicationsService {
     return updated;
   }
 
+  // Attachments go with the row — the FK cascades on delete.
   async remove(id: number): Promise<void> {
     const result = await this.applications.delete(id);
     if (result.affected === 0) {
@@ -165,6 +220,7 @@ export class CvApplicationsService {
     const summary = { ...application } as Partial<CvApplication>;
     delete summary.photo;
     delete summary.answers;
+    delete summary.documents;
     return summary as CvApplicationSummary;
   }
 }

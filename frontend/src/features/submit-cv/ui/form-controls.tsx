@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib'
-import { Card, Input, Label, Textarea } from '@/shared/ui'
+import { Plus, Trash2 } from 'lucide-react'
+import { Button, Card, Input, Label, Textarea } from '@/shared/ui'
 
 // Building blocks shared by the seven questionnaire sections. They are
 // presentation only — every one takes its value and error from the caller, so
@@ -267,30 +268,75 @@ export function ScaleButtons({
   )
 }
 
-// Horizontal scroll wrapper for the three row tables — they are wider than a
-// phone screen and must scroll inside themselves, never scroll the page.
-export function TableScroll({ children }: { children: ReactNode }) {
+// One entry of a repeatable block, as a card rather than a table row: a row of
+// six inputs cannot survive a phone screen without horizontal scrolling, and
+// these blocks are filled far more often on a phone than at a desk.
+export function RowCard({
+  title,
+  onRemove,
+  removeLabel,
+  canRemove,
+  children,
+}: {
+  title: string
+  onRemove: () => void
+  removeLabel: string
+  canRemove: boolean
+  children: ReactNode
+}) {
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
-      <div className="min-w-[720px]">{children}</div>
+    <div className="rounded-lg border border-input p-3">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          {title}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={removeLabel}
+          disabled={!canRemove}
+          onClick={onRemove}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+      {children}
     </div>
   )
 }
 
-export function TableHeaderRow({
-  columns,
+// A whole repeatable block: heading, the cards, the array-level error and the
+// add button. Keeps the six blocks that use it visually identical.
+export function RepeatableBlock({
+  label,
+  required,
+  error,
+  addLabel,
+  onAdd,
+  children,
 }: {
-  columns: readonly { label: string; required?: boolean; width: string }[]
+  label: string
+  required?: boolean
+  error?: string
+  addLabel: string
+  onAdd: () => void
+  children: ReactNode
 }) {
   return (
-    <div className="flex gap-2 border-b border-border pb-2 text-xs text-muted-foreground">
-      {columns.map((column) => (
-        <div key={column.label} className={column.width}>
-          {column.label}
-          {column.required ? <span className="text-destructive">*</span> : null}
-        </div>
-      ))}
-      <div className="w-8 shrink-0" />
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium text-muted-foreground">
+        {label}
+        {required ? <span className="text-destructive">*</span> : null}
+      </span>
+      <div className="flex flex-col gap-2">{children}</div>
+      <FieldError message={error} />
+      <div>
+        <Button type="button" variant="outline" size="sm" onClick={onAdd}>
+          <Plus />
+          {addLabel}
+        </Button>
+      </div>
     </div>
   )
 }

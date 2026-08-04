@@ -17,3 +17,22 @@ export function formatBirthDate(iso: string): string {
   const [year, month, day] = iso.split('-')
   return `${day}.${month}.${year}`
 }
+
+// Full years between a date of birth and today. Parsed by splitting rather than
+// `new Date('YYYY-MM-DD')`, which is UTC midnight and lands a day early west of
+// UTC — the same rule the birthday calendar follows. Returns null for a value
+// that is not a plain ISO date, or an implausible age.
+const MAX_PLAUSIBLE_AGE = 150
+
+export function ageFromBirthDate(
+  birthDate: string,
+  today: Date = new Date(),
+): number | null {
+  if (!BIRTH_DATE_REGEX.test(birthDate)) return null
+  const [year, month, day] = birthDate.split('-').map(Number)
+  const hadBirthdayThisYear =
+    today.getMonth() + 1 > month ||
+    (today.getMonth() + 1 === month && today.getDate() >= day)
+  const age = today.getFullYear() - year - (hadBirthdayThisYear ? 0 : 1)
+  return age >= 0 && age < MAX_PLAUSIBLE_AGE ? age : null
+}

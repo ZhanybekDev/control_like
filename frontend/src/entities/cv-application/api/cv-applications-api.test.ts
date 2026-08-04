@@ -30,7 +30,7 @@ describe('cvApplicationsApi.submit', () => {
     const calls = stubFetch()
     const photo = new File(['bytes'], 'photo.jpg', { type: 'image/jpeg' })
 
-    await cvApplicationsApi.submit(payload, photo)
+    await cvApplicationsApi.submit(payload, photo, {})
 
     const body = calls[0].init.body as FormData
     expect(calls[0].url).toContain('/cv-applications')
@@ -39,11 +39,31 @@ describe('cvApplicationsApi.submit', () => {
     expect(body.get('photo')).toBe(photo)
   })
 
+  it('should_send_each_attached_document_as_its_own_part', async () => {
+    const calls = stubFetch()
+    const diploma = new File(['pdf'], 'diplom.pdf', {
+      type: 'application/pdf',
+    })
+
+    await cvApplicationsApi.submit(
+      payload,
+      new File(['bytes'], 'photo.jpg', { type: 'image/jpeg' }),
+      { diploma },
+    )
+
+    const body = calls[0].init.body as FormData
+    expect(body.get('diploma')).toBe(diploma)
+    // Slots the candidate skipped are absent, not empty.
+    expect(body.get('criminalRecord')).toBeNull()
+    expect(body.get('narcology')).toBeNull()
+  })
+
   it('should_leave_the_content_type_to_the_browser_so_the_boundary_is_set', async () => {
     const calls = stubFetch()
     await cvApplicationsApi.submit(
       payload,
       new File(['bytes'], 'photo.jpg', { type: 'image/jpeg' }),
+      {},
     )
     const headers = calls[0].init.headers as Record<string, string>
     expect(headers['Content-Type']).toBeUndefined()

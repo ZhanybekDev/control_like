@@ -2,11 +2,9 @@ import { z } from 'zod'
 import {
   CV_DISLIKES,
   CV_FAVOURITE_TASKS,
-  CV_INTERESTS,
   CV_LANGUAGE_LEVEL_MAX,
   CV_LANGUAGE_LEVEL_MIN,
-  CV_MAX_INTERESTS,
-  CV_PRIORITY_ITEMS,
+  CV_RELATIVE_CONVICTION_ANSWERS,
   CV_SELF_RATING_MAX,
   CV_SELF_RATING_MIN,
   CV_SELF_RATING_TRAITS,
@@ -22,8 +20,6 @@ const DATE_MESSAGE = 'Укажите дату'
 const requiredText = z.string().trim().min(1, REQUIRED_MESSAGE)
 const optionalText = z.string().trim()
 const isoDate = z.string().regex(BIRTH_DATE_REGEX, DATE_MESSAGE)
-// «Минимальная / Желаемая зарплата» — digits only, and blank is allowed.
-const salary = z.string().regex(/^\d*$/, 'Только цифры')
 
 const educationRow = z
   .object({
@@ -48,7 +44,6 @@ const languageRow = z.object({
     .min(CV_LANGUAGE_LEVEL_MIN, REQUIRED_MESSAGE)
     .max(CV_LANGUAGE_LEVEL_MAX),
 })
-  .extend({ usedWhere: optionalText })
 
 const experienceRow = z.object({
   organization: requiredText,
@@ -57,6 +52,13 @@ const experienceRow = z.object({
   position: optionalText,
   achievements: optionalText,
   leaveReason: optionalText,
+})
+
+const familyRow = z.object({
+  relation: requiredText,
+  fullName: requiredText,
+  birthDate: isoDate,
+  workplace: optionalText,
 })
 
 // «Другое:» lets a group be answered with free text alone, so the group counts
@@ -86,15 +88,7 @@ export const cvFormSchema = z.object({
   district: optionalText,
   // Stored in the display form «+996 XXX XXX XXX»; canonicalised on submit.
   phone: z.string().refine(isValidKgPhone, 'Неверный номер телефона'),
-  email: z.email('Неверный e-mail'),
   vacancy: requiredText,
-  shift: requiredText,
-
-  interests: z
-    .array(z.enum(CV_INTERESTS))
-    .min(1, REQUIRED_MESSAGE)
-    .max(CV_MAX_INTERESTS, `Выберите не больше ${CV_MAX_INTERESTS} вариантов`),
-  interestsReason: optionalText,
 
   education: z.array(educationRow).min(1, AT_LEAST_ONE_ROW),
   languages: z.array(languageRow).min(1, AT_LEAST_ONE_ROW),
@@ -104,6 +98,7 @@ export const cvFormSchema = z.object({
     attraction: optionalText,
     favouriteTasks: checkboxGroupWithOther(CV_FAVOURITE_TASKS),
     plans: optionalText,
+    dislikes: checkboxGroupWithOther(CV_DISLIKES),
   }),
 
   behavioural: z.object({
@@ -127,40 +122,20 @@ export const cvFormSchema = z.object({
     }),
   ),
 
-  // Fixed-length rows rendered from CV_PRIORITY_ITEMS; each rank used once.
-  priorities: z
-    .array(
-      z.object({
-        item: z.enum(CV_PRIORITY_ITEMS),
-        rank: z.number().int().min(1).max(CV_PRIORITY_ITEMS.length).nullable(),
-      }),
-    )
-    .superRefine((rows, ctx) => {
-      const ranked = rows.filter((row) => row.rank !== null)
-      const remaining = rows.length - ranked.length
-      if (remaining > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message: `Расставьте приоритет для всех пунктов (осталось: ${remaining})`,
-        })
-        return
-      }
-      const distinct = new Set(ranked.map((row) => row.rank))
-      if (distinct.size !== ranked.length) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Каждую цифру можно использовать только один раз',
-        })
-      }
-    }),
+  family: z.array(familyRow).min(1, AT_LEAST_ONE_ROW),
+  relativesConvicted: z.enum(CV_RELATIVE_CONVICTION_ANSWERS, {
+    error: REQUIRED_MESSAGE,
+  }),
 
-  dislikes: checkboxGroupWithOther(CV_DISLIKES),
+  // Every attachment is optional; the form only checks type and size when one
+  // is picked, which the picker does before it reaches the form state.
+  documents: z.object({
+    diploma: z.instanceof(File).optional(),
+    criminalRecord: z.instanceof(File).optional(),
+    narcology: z.instanceof(File).optional(),
+  }),
 
   aboutMe: optionalText,
-  minSalary: salary,
-  desiredSalary: salary,
-  availableFrom: z.string(),
-
   consent: z.literal(true, { error: 'Подтвердите согласие' }),
 })
 
@@ -179,7 +154,6 @@ export const emptyEducationRow = (): CvFormValues['education'][number] => ({
 export const emptyLanguageRow = (): CvFormValues['languages'][number] => ({
   language: '',
   level: null as unknown as number,
-  usedWhere: '',
 })
 
 export const emptyExperienceRow = (): CvFormValues['experience'][number] => ({
@@ -191,8 +165,15 @@ export const emptyExperienceRow = (): CvFormValues['experience'][number] => ({
   leaveReason: '',
 })
 
-// An untouched questionnaire. The rated and ranked sections start with one row
-// per trait/item, because those lists are fixed by the questions themselves.
+export const emptyFamilyRow = (): CvFormValues['family'][number] => ({
+  relation: '',
+  fullName: '',
+  birthDate: '',
+  workplace: '',
+})
+
+// An untouched questionnaire. The rated section starts with one row per trait,
+// because that list is fixed by the questions themselves.
 export const emptyCvForm = (): CvFormValues => ({
   photo: undefined as unknown as File,
   lastName: '',
@@ -202,11 +183,7 @@ export const emptyCvForm = (): CvFormValues => ({
   city: '',
   district: '',
   phone: '',
-  email: '',
   vacancy: '',
-  shift: '',
-  interests: [],
-  interestsReason: '',
   education: [emptyEducationRow()],
   languages: [emptyLanguageRow()],
   experience: [emptyExperienceRow()],
@@ -214,6 +191,7 @@ export const emptyCvForm = (): CvFormValues => ({
     attraction: '',
     favouriteTasks: { selected: [], other: '' },
     plans: '',
+    dislikes: { selected: [], other: '' },
   },
   behavioural: {
     hardestSituation: '',
@@ -227,12 +205,10 @@ export const emptyCvForm = (): CvFormValues => ({
     score: null as unknown as number,
     example: '',
   })),
-  priorities: CV_PRIORITY_ITEMS.map((item) => ({ item, rank: null })),
-  dislikes: { selected: [], other: '' },
+  family: [emptyFamilyRow()],
+  relativesConvicted: undefined as unknown as 'no',
+  documents: {},
   aboutMe: '',
-  minSalary: '',
-  desiredSalary: '',
-  availableFrom: '',
   consent: false as unknown as true,
 })
 
@@ -243,14 +219,9 @@ const orNull = (value: string): string | null => {
   return trimmed === '' ? null : trimmed
 }
 
-const numberOrNull = (value: string): number | null =>
-  value.trim() === '' ? null : Number(value)
-
 // Turns validated form values into the request payload. Kept apart from the
 // schema so validation stays readable and this mapping stays testable.
-export function toCvPayload(
-  values: CvFormValues,
-): CreateCvApplicationPayload {
+export function toCvPayload(values: CvFormValues): CreateCvApplicationPayload {
   return {
     lastName: values.lastName.trim(),
     firstName: values.firstName.trim(),
@@ -259,14 +230,7 @@ export function toCvPayload(
     city: values.city,
     district: orNull(values.district),
     phone: normalizeKgPhone(values.phone),
-    email: values.email.trim(),
     vacancy: values.vacancy,
-    shift: values.shift,
-    minSalary: numberOrNull(values.minSalary),
-    desiredSalary: numberOrNull(values.desiredSalary),
-    availableFrom: orNull(values.availableFrom),
-    interests: values.interests,
-    interestsReason: orNull(values.interestsReason),
     education: values.education.map((row) => ({
       institution: row.institution.trim(),
       speciality: orNull(row.speciality),
@@ -278,7 +242,6 @@ export function toCvPayload(
     languages: values.languages.map((row) => ({
       language: row.language.trim(),
       level: row.level,
-      usedWhere: orNull(row.usedWhere),
     })),
     experience: values.experience.map((row) => ({
       organization: row.organization.trim(),
@@ -293,6 +256,8 @@ export function toCvPayload(
       favouriteTasks: values.motivation.favouriteTasks.selected,
       favouriteTasksOther: orNull(values.motivation.favouriteTasks.other),
       plans: orNull(values.motivation.plans),
+      dislikes: values.motivation.dislikes.selected,
+      dislikesOther: orNull(values.motivation.dislikes.other),
     },
     behavioural: {
       hardestSituation: orNull(values.behavioural.hardestSituation),
@@ -306,14 +271,13 @@ export function toCvPayload(
       score: row.score,
       example: orNull(row.example),
     })),
-    // Ranks are complete by the time validation passes, so the non-null
-    // assertion here is guarded by the schema, not assumed.
-    priorities: values.priorities.map((row) => ({
-      item: row.item,
-      rank: row.rank as number,
+    family: values.family.map((row) => ({
+      relation: row.relation.trim(),
+      fullName: row.fullName.trim(),
+      birthDate: row.birthDate,
+      workplace: orNull(row.workplace),
     })),
-    dislikes: values.dislikes.selected,
-    dislikesOther: orNull(values.dislikes.other),
+    relativesConvicted: values.relativesConvicted,
     aboutMe: orNull(values.aboutMe),
     consent: true,
   }

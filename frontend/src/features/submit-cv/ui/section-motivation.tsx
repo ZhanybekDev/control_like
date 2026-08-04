@@ -1,5 +1,5 @@
 import { Controller, useFormContext } from 'react-hook-form'
-import { CV_FAVOURITE_TASKS } from '@/entities/cv-application'
+import { CV_DISLIKES, CV_FAVOURITE_TASKS } from '@/entities/cv-application'
 import type { CvFormValues } from '../model/schema'
 import { CheckboxGroup, LongAnswer, SectionCard } from './form-controls'
 
@@ -54,6 +54,29 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
         value={watch('motivation.plans')}
         recommended={RECOMMENDED_LENGTH}
         registration={register('motivation.plans')}
+      />
+
+      <Controller
+        control={control}
+        name="motivation.dislikes"
+        render={({ field }) => (
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium text-muted-foreground">
+              3.4. Что вам не нравилось на предыдущей работе (или учёбе)?
+              <span className="text-destructive">*</span>
+            </span>
+            <CheckboxGroup
+              options={CV_DISLIKES}
+              selected={field.value.selected}
+              onSelectedChange={(selected) =>
+                field.onChange({ ...field.value, selected })
+              }
+              other={field.value.other}
+              onOtherChange={(other) => field.onChange({ ...field.value, other })}
+              error={errors.motivation?.dislikes?.selected?.message}
+            />
+          </div>
+        )}
       />
     </SectionCard>
   )

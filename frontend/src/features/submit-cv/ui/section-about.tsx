@@ -1,10 +1,8 @@
 import { useFormContext } from 'react-hook-form'
-import { Input } from '@/shared/ui'
 import type { CvFormValues } from '../model/schema'
 import {
   CharacterCounter,
   CheckboxRow,
-  Field,
   FieldError,
   SectionCard,
 } from './form-controls'
@@ -39,36 +37,6 @@ export function SectionAbout({ id, title }: { id: string; title: string }) {
           Хобби, сильные и слабые стороны, кто для вас пример и почему — или
           что-то своё.
         </p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field
-          id="minSalary"
-          label="Минимальная зарплата"
-          error={errors.minSalary?.message}
-        >
-          <Input
-            id="minSalary"
-            inputMode="numeric"
-            aria-invalid={!!errors.minSalary}
-            {...register('minSalary')}
-          />
-        </Field>
-        <Field
-          id="desiredSalary"
-          label="Желаемая зарплата"
-          error={errors.desiredSalary?.message}
-        >
-          <Input
-            id="desiredSalary"
-            inputMode="numeric"
-            aria-invalid={!!errors.desiredSalary}
-            {...register('desiredSalary')}
-          />
-        </Field>
-        <Field id="availableFrom" label="Готов(а) выйти с">
-          <Input id="availableFrom" type="date" {...register('availableFrom')} />
-        </Field>
       </div>
 
       <div className="flex flex-col gap-1.5">

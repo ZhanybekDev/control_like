@@ -43,14 +43,7 @@ const validPayload = (): Record<string, unknown> => ({
   city: 'Бишкек',
   district: 'Аламедин-1',
   phone: '+996509311322',
-  email: 'name@mail.com',
   vacancy: 'Специалист контакт-центра',
-  shift: 'Дневная',
-  minSalary: 30000,
-  desiredSalary: 45000,
-  availableFrom: '2026-09-01',
-  interests: ['Консультация клиентов банка'],
-  interestsReason: 'Люблю помогать людям',
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -61,9 +54,7 @@ const validPayload = (): Record<string, unknown> => ({
       stillStudying: false,
     },
   ],
-  languages: [
-    { language: 'Кыргызский', level: 5, usedWhere: 'Работа с клиентами' },
-  ],
+  languages: [{ language: 'Кыргызский', level: 5 }],
   experience: [
     {
       organization: 'Колл-центр X',
@@ -79,6 +70,8 @@ const validPayload = (): Record<string, unknown> => ({
     favouriteTasks: ['Работа с клиентами'],
     favouriteTasksOther: null,
     plans: 'Расти до супервайзера',
+    dislikes: ['Низкая зарплата'],
+    dislikesOther: null,
   },
   behavioural: {
     hardestSituation: 'Конфликтный клиент',
@@ -95,20 +88,15 @@ const validPayload = (): Record<string, unknown> => ({
     { trait: 'Организованность', score: 4, example: null },
     { trait: 'Лидерство', score: 3, example: null },
   ],
-  priorities: [
-    { item: 'Карьера', rank: 10 },
-    { item: 'Деньги', rank: 9 },
-    { item: 'Новый опыт и знания', rank: 8 },
-    { item: 'Близость к дому / графику учёбы', rank: 7 },
-    { item: 'Престиж компании', rank: 6 },
-    { item: 'Стабильность и надёжность', rank: 5 },
-    { item: 'Самостоятельность', rank: 4 },
-    { item: 'Интенсивность работы', rank: 3 },
-    { item: 'Сложность задач', rank: 2 },
-    { item: 'Психологический климат', rank: 1 },
+  family: [
+    {
+      relation: 'Мать',
+      fullName: 'Иванова Гулмира',
+      birthDate: '1975-03-02',
+      workplace: 'Школа №5',
+    },
   ],
-  dislikes: ['Низкая зарплата'],
-  dislikesOther: null,
+  relativesConvicted: 'no',
   aboutMe: 'Хобби — бег',
   consent: true,
 });
@@ -125,8 +113,6 @@ describe('CreateCvApplicationDto', () => {
       ['birthDate', '14.05.2000'],
       ['city', ''],
       ['vacancy', ''],
-      ['shift', ''],
-      ['email', 'not-an-email'],
       ['phone', '0509311322'],
     ])('should_reject_%s_when_%p', (field, value) => {
       expect(failures({ ...validPayload(), [field]: value })).toContain(field);
@@ -164,33 +150,6 @@ describe('CreateCvApplicationDto', () => {
         );
       },
     );
-  });
-
-  describe('interests', () => {
-    it('should_reject_an_empty_selection', () => {
-      expect(failures({ ...validPayload(), interests: [] })).toContain(
-        'interests',
-      );
-    });
-
-    it('should_reject_more_than_two_choices', () => {
-      expect(
-        failures({
-          ...validPayload(),
-          interests: [
-            'Консультация клиентов банка',
-            'Поддержка абонентов интернет-провайдера',
-            'Обучение по софт-коллекшн',
-          ],
-        }),
-      ).toContain('interests');
-    });
-
-    it('should_reject_an_option_that_is_not_offered', () => {
-      expect(
-        failures({ ...validPayload(), interests: ['Директор банка'] }),
-      ).toContain('interests');
-    });
   });
 
   describe('tables', () => {
@@ -258,6 +217,54 @@ describe('CreateCvApplicationDto', () => {
     });
   });
 
+  describe('family', () => {
+    it('should_require_at_least_one_family_member', () => {
+      expect(failures({ ...validPayload(), family: [] })).toContain('family');
+    });
+
+    it('should_require_a_relation_a_name_and_a_date_of_birth', () => {
+      const payload = validPayload();
+      const family = payload.family as Record<string, unknown>[];
+      const broken = failures({
+        ...payload,
+        family: [{ ...family[0], relation: '', birthDate: '02.03.1975' }],
+      });
+      expect(broken).toContain('family.0.relation');
+      expect(broken).toContain('family.0.birthDate');
+    });
+
+    it('should_not_accept_an_age_from_the_client', () => {
+      const payload = validPayload();
+      const family = payload.family as Record<string, unknown>[];
+      expect(
+        failures({ ...payload, family: [{ ...family[0], age: 50 }] }),
+      ).toContain('family.0.age');
+    });
+  });
+
+  describe('relatives with a conviction', () => {
+    it.each([['no'], ['yes'], ['unknown']])(
+      'should_accept_the_closed_answer_%s',
+      (answer) => {
+        expect(
+          failures({ ...validPayload(), relativesConvicted: answer }),
+        ).toEqual([]);
+      },
+    );
+
+    it('should_reject_a_free_text_answer', () => {
+      expect(
+        failures({ ...validPayload(), relativesConvicted: 'не знаю' }),
+      ).toContain('relativesConvicted');
+    });
+
+    it('should_reject_a_missing_answer', () => {
+      const payload = validPayload();
+      delete payload.relativesConvicted;
+      expect(failures(payload)).toContain('relativesConvicted');
+    });
+  });
+
   describe('«Другое:» checkbox groups', () => {
     it('should_accept_only_the_other_text_for_favourite_tasks', () => {
       const payload = validPayload();
@@ -288,19 +295,31 @@ describe('CreateCvApplicationDto', () => {
     });
 
     it('should_accept_only_the_other_text_for_dislikes', () => {
+      const payload = validPayload();
       expect(
         failures({
-          ...validPayload(),
-          dislikes: [],
-          dislikesOther: 'Долгая дорога',
+          ...payload,
+          motivation: {
+            ...(payload.motivation as Record<string, unknown>),
+            dislikes: [],
+            dislikesOther: 'Долгая дорога',
+          },
         }),
       ).toEqual([]);
     });
 
     it('should_reject_empty_dislikes_with_no_other_text', () => {
+      const payload = validPayload();
       expect(
-        failures({ ...validPayload(), dislikes: [], dislikesOther: null }),
-      ).toContain('dislikes');
+        failures({
+          ...payload,
+          motivation: {
+            ...(payload.motivation as Record<string, unknown>),
+            dislikes: [],
+            dislikesOther: null,
+          },
+        }),
+      ).toContain('motivation.dislikes');
     });
   });
 
@@ -333,44 +352,6 @@ describe('CreateCvApplicationDto', () => {
           selfRatings: [{ ...ratings[0], score: 0 }, ...ratings.slice(1)],
         }),
       ).toContain('selfRatings.0.score');
-    });
-  });
-
-  describe('priorities', () => {
-    it('should_require_all_ten_items_to_be_ranked', () => {
-      const payload = validPayload();
-      const priorities = payload.priorities as Record<string, unknown>[];
-      expect(
-        failures({ ...payload, priorities: priorities.slice(0, 9) }),
-      ).toContain('priorities');
-    });
-
-    it('should_reject_a_rank_used_twice', () => {
-      const payload = validPayload();
-      const priorities = payload.priorities as Record<string, unknown>[];
-      expect(
-        failures({
-          ...payload,
-          priorities: [
-            ...priorities.slice(0, 9),
-            { item: 'Психологический климат', rank: 10 },
-          ],
-        }),
-      ).toContain('priorities');
-    });
-
-    it('should_reject_an_item_that_is_not_on_the_list', () => {
-      const payload = validPayload();
-      const priorities = payload.priorities as Record<string, unknown>[];
-      expect(
-        failures({
-          ...payload,
-          priorities: [
-            ...priorities.slice(0, 9),
-            { item: 'Служебный автомобиль', rank: 1 },
-          ],
-        }),
-      ).toContain('priorities.9.item');
     });
   });
 });

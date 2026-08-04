@@ -7,21 +7,15 @@ import {
 } from 'typeorm';
 
 // The controlled-vocabulary fields backed by editable option lists:
-// 'subdivision' → «Подразделение»          (stored on account.pssiName),
-// 'position'    → «Должность»              (stored on account.position),
-// 'city'        → «Город / регион»         (cv_application.city),
-// 'vacancy'     → «Вакантная должность»    (cv_application.vacancy),
-// 'shift'       → «Желаемая смена»         (cv_application.shift).
+// 'subdivision' → «Подразделение»  (account.pssiName),
+// 'position'    → «Должность»      (account.position) and «Вакантная должность»
+//                                  on the candidate questionnaire — one list,
+//                                  edited on the Configuration page,
+// 'city'        → «Город / регион» (cv_application.city).
 //
-// The last three are seeded empty on purpose: they are filled from the «Анкеты»
-// page before the public form link is shared.
-export const CONFIG_CATEGORIES = [
-  'subdivision',
-  'position',
-  'city',
-  'vacancy',
-  'shift',
-] as const;
+// 'city' is seeded empty on purpose: it is filled from the «Анкеты» page before
+// the public form link is shared.
+export const CONFIG_CATEGORIES = ['subdivision', 'position', 'city'] as const;
 export type ConfigCategory = (typeof CONFIG_CATEGORIES)[number];
 
 // One pickable option for a registration/edit-form dropdown. Options are a

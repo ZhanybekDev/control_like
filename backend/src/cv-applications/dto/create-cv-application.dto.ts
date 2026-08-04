@@ -7,7 +7,6 @@ import {
   Equals,
   IsArray,
   IsBoolean,
-  IsEmail,
   IsIn,
   IsInt,
   IsOptional,
@@ -33,14 +32,13 @@ import {
 import {
   CV_DISLIKES,
   CV_FAVOURITE_TASKS,
-  CV_INTERESTS,
   CV_LANGUAGE_LEVEL_MAX,
   CV_LANGUAGE_LEVEL_MIN,
-  CV_MAX_INTERESTS,
-  CV_PRIORITY_ITEMS,
+  CV_RELATIVE_CONVICTION_ANSWERS,
   CV_SELF_RATING_MAX,
   CV_SELF_RATING_MIN,
   CV_SELF_RATING_TRAITS,
+  type CvRelativeConvictionAnswer,
 } from '../cv-questionnaire.constants';
 import {
   ArrayNotEmptyUnless,
@@ -51,8 +49,6 @@ import {
 const MAX_TEXT_LENGTH = 255;
 // Free-form answers (essays, achievements, examples).
 const MAX_LONG_TEXT_LENGTH = 5000;
-// Salary figures are integers in som; the cap only rules out absurd input.
-const MAX_SALARY = 100_000_000;
 // A questionnaire with more rows than this is not a CV, it is an attack.
 const MAX_ROWS = 30;
 
@@ -116,12 +112,6 @@ export class CvLanguageEntryDto {
   @Min(CV_LANGUAGE_LEVEL_MIN)
   @Max(CV_LANGUAGE_LEVEL_MAX)
   level: number;
-
-  @IsOptional()
-  @Transform(trimToNull)
-  @IsString()
-  @MaxLength(MAX_TEXT_LENGTH)
-  usedWhere: string | null = null;
 }
 
 export class CvExperienceEntryDto {
@@ -162,6 +152,33 @@ export class CvExperienceEntryDto {
   leaveReason: string | null = null;
 }
 
+// One person in «Состав семьи». Age is not accepted from the client: it is
+// derived from the date of birth when displayed, so the two cannot disagree.
+export class CvFamilyMemberDto {
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_TEXT_LENGTH)
+  relation: string;
+
+  @Transform(trim)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(MAX_TEXT_LENGTH)
+  fullName: string;
+
+  @Transform(normalizeBirthDate)
+  @IsString()
+  @Matches(BIRTH_DATE_REGEX, { message: 'birthDate must be YYYY-MM-DD' })
+  birthDate: string;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  workplace: string | null = null;
+}
+
 export class CvSelfRatingDto {
   @IsIn([...CV_SELF_RATING_TRAITS])
   trait: string;
@@ -176,16 +193,6 @@ export class CvSelfRatingDto {
   @IsString()
   @MaxLength(MAX_LONG_TEXT_LENGTH)
   example: string | null = null;
-}
-
-export class CvPriorityDto {
-  @IsIn([...CV_PRIORITY_ITEMS])
-  item: string;
-
-  @IsInt()
-  @Min(1)
-  @Max(CV_PRIORITY_ITEMS.length)
-  rank: number;
 }
 
 export class CvMotivationDto {
@@ -213,6 +220,18 @@ export class CvMotivationDto {
   @IsString()
   @MaxLength(MAX_LONG_TEXT_LENGTH)
   plans: string | null = null;
+
+  @IsArray()
+  @ArrayNotEmptyUnless('dislikesOther')
+  @ArrayUnique()
+  @IsIn([...CV_DISLIKES], { each: true })
+  dislikes: string[];
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  dislikesOther: string | null = null;
 }
 
 export class CvBehaviouralDto {
@@ -247,8 +266,8 @@ export class CvBehaviouralDto {
   achievement: string | null = null;
 }
 
-// The questionnaire as posted by the public form. The photo travels as a
-// separate multipart part, not in this object.
+// The questionnaire as posted by the public form. The photo and the attached
+// documents travel as separate multipart parts, not in this object.
 //
 // Client-side zod validation mirrors these rules for UX; this DTO is the
 // security boundary — the endpoint is public and its input is untrusted.
@@ -294,52 +313,10 @@ export class CreateCvApplicationDto {
   phone: string;
 
   @Transform(trim)
-  @IsEmail()
-  @MaxLength(MAX_TEXT_LENGTH)
-  email: string;
-
-  @Transform(trim)
   @IsString()
   @MinLength(1)
   @MaxLength(MAX_TEXT_LENGTH)
   vacancy: string;
-
-  @Transform(trim)
-  @IsString()
-  @MinLength(1)
-  @MaxLength(MAX_TEXT_LENGTH)
-  shift: string;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(MAX_SALARY)
-  minSalary: number | null = null;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(MAX_SALARY)
-  desiredSalary: number | null = null;
-
-  @IsOptional()
-  @Transform(normalizeBirthDate)
-  @IsString()
-  @Matches(BIRTH_DATE_REGEX, { message: 'availableFrom must be YYYY-MM-DD' })
-  availableFrom: string | null = null;
-
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayMaxSize(CV_MAX_INTERESTS)
-  @ArrayUnique()
-  @IsIn([...CV_INTERESTS], { each: true })
-  interests: string[];
-
-  @IsOptional()
-  @Transform(trimToNull)
-  @IsString()
-  @MaxLength(MAX_LONG_TEXT_LENGTH)
-  interestsReason: string | null = null;
 
   @IsArray()
   @ArrayNotEmpty()
@@ -380,29 +357,15 @@ export class CreateCvApplicationDto {
   @Type(() => CvSelfRatingDto)
   selfRatings: CvSelfRatingDto[];
 
-  // Every item ranked, every rank used once. Uniqueness is asserted on both
-  // axes: unique items + unique ranks + fixed size means the ranks are exactly
-  // 1..10 in some order, with no third check needed.
   @IsArray()
-  @ArrayMinSize(CV_PRIORITY_ITEMS.length)
-  @ArrayMaxSize(CV_PRIORITY_ITEMS.length)
-  @ArrayUnique((priority: CvPriorityDto) => priority.item)
-  @ArrayUnique((priority: CvPriorityDto) => priority.rank)
+  @ArrayNotEmpty()
+  @ArrayMaxSize(MAX_ROWS)
   @ValidateNested({ each: true })
-  @Type(() => CvPriorityDto)
-  priorities: CvPriorityDto[];
+  @Type(() => CvFamilyMemberDto)
+  family: CvFamilyMemberDto[];
 
-  @IsArray()
-  @ArrayNotEmptyUnless('dislikesOther')
-  @ArrayUnique()
-  @IsIn([...CV_DISLIKES], { each: true })
-  dislikes: string[];
-
-  @IsOptional()
-  @Transform(trimToNull)
-  @IsString()
-  @MaxLength(MAX_TEXT_LENGTH)
-  dislikesOther: string | null = null;
+  @IsIn([...CV_RELATIVE_CONVICTION_ANSWERS])
+  relativesConvicted: CvRelativeConvictionAnswer;
 
   @IsOptional()
   @Transform(trimToNull)

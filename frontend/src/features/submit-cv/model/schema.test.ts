@@ -17,11 +17,7 @@ const validValues = (): CvFormValues => ({
   city: 'Бишкек',
   district: 'Аламедин-1',
   phone: '+996 509 311 322',
-  email: 'name@mail.com',
   vacancy: 'Специалист контакт-центра',
-  shift: 'Дневная',
-  interests: ['Консультация клиентов банка'],
-  interestsReason: 'Люблю помогать людям',
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -32,9 +28,7 @@ const validValues = (): CvFormValues => ({
       stillStudying: false,
     },
   ],
-  languages: [
-    { language: 'Кыргызский', level: 5, usedWhere: 'Работа с клиентами' },
-  ],
+  languages: [{ language: 'Кыргызский', level: 5 }],
   experience: [
     {
       organization: 'Колл-центр X',
@@ -49,17 +43,20 @@ const validValues = (): CvFormValues => ({
     attraction: 'Интересные задачи',
     favouriteTasks: { selected: ['Работа с клиентами'], other: '' },
     plans: 'Расти до супервайзера',
+    dislikes: { selected: ['Низкая зарплата'], other: '' },
   },
   selfRatings: emptyCvForm().selfRatings.map((row) => ({ ...row, score: 4 })),
-  priorities: emptyCvForm().priorities.map((row, index) => ({
-    ...row,
-    rank: index + 1,
-  })),
-  dislikes: { selected: ['Низкая зарплата'], other: '' },
+  family: [
+    {
+      relation: 'Мать',
+      fullName: 'Иванова Гулмира',
+      birthDate: '1975-03-02',
+      workplace: 'Школа №5',
+    },
+  ],
+  relativesConvicted: 'no',
+  documents: {},
   aboutMe: 'Хобби — бег',
-  minSalary: '30000',
-  desiredSalary: '45000',
-  availableFrom: '2026-09-01',
   consent: true,
 })
 
@@ -85,17 +82,14 @@ describe('cvFormSchema', () => {
       ['birthDate', ''],
       ['city', ''],
       ['vacancy', ''],
-      ['shift', ''],
-      ['email', 'not-an-email'],
       ['phone', '+996 509'],
     ] as const)('should_reject_%s', (field, value) => {
       expect(issues({ ...validValues(), [field]: value })).toContain(field)
     })
 
     it('should_require_a_photo', () => {
-      const values = validValues()
       expect(
-        issues({ ...values, photo: undefined as unknown as File }),
+        issues({ ...validValues(), photo: undefined as unknown as File }),
       ).toContain('photo')
     })
 
@@ -105,11 +99,7 @@ describe('cvFormSchema', () => {
           ...validValues(),
           middleName: '',
           district: '',
-          minSalary: '',
-          desiredSalary: '',
-          availableFrom: '',
           aboutMe: '',
-          interestsReason: '',
         }),
       ).toEqual([])
     })
@@ -123,27 +113,8 @@ describe('cvFormSchema', () => {
     })
   })
 
-  describe('interests', () => {
-    it('should_require_at_least_one', () => {
-      expect(issues({ ...validValues(), interests: [] })).toContain('interests')
-    })
-
-    it('should_reject_more_than_two', () => {
-      expect(
-        issues({
-          ...validValues(),
-          interests: [
-            'Консультация клиентов банка',
-            'Поддержка абонентов интернет-провайдера',
-            'Готов(а) рассмотреть любое направление',
-          ],
-        }),
-      ).toContain('interests')
-    })
-  })
-
   describe('tables', () => {
-    it.each(['education', 'languages', 'experience'] as const)(
+    it.each(['education', 'languages', 'experience', 'family'] as const)(
       'should_require_at_least_one_%s_row',
       (field) => {
         expect(issues({ ...validValues(), [field]: [] })).toContain(field)
@@ -208,8 +179,8 @@ describe('cvFormSchema', () => {
           motivation: {
             ...values.motivation,
             favouriteTasks: { selected: [], other: 'Наставничество' },
+            dislikes: { selected: [], other: 'Долгая дорога' },
           },
-          dislikes: { selected: [], other: 'Долгая дорога' },
         }),
       ).toEqual([])
     })
@@ -217,8 +188,14 @@ describe('cvFormSchema', () => {
     it('should_reject_a_group_with_neither', () => {
       const values = validValues()
       expect(
-        issues({ ...values, dislikes: { selected: [], other: '' } }),
-      ).toContain('dislikes.selected')
+        issues({
+          ...values,
+          motivation: {
+            ...values.motivation,
+            dislikes: { selected: [], other: '' },
+          },
+        }),
+      ).toContain('motivation.dislikes.selected')
     })
   })
 
@@ -232,29 +209,47 @@ describe('cvFormSchema', () => {
     })
   })
 
-  describe('priorities', () => {
-    it('should_report_how_many_ranks_are_still_missing', () => {
+  describe('family', () => {
+    it('should_require_a_relation_a_name_and_a_date_of_birth', () => {
       const values = validValues()
-      const priorities = values.priorities.map((row, index) =>
-        index < 2 ? { ...row, rank: null } : row,
-      )
-      const result = cvFormSchema.safeParse({ ...values, priorities })
-      expect(result.success).toBe(false)
-      if (result.success) return
-      expect(result.error.issues.map((i) => i.message)).toContain(
-        'Расставьте приоритет для всех пунктов (осталось: 2)',
-      )
+      const broken = issues({
+        ...values,
+        family: [
+          { ...values.family[0], relation: '', fullName: '', birthDate: '' },
+        ],
+      })
+      expect(broken).toContain('family.0.relation')
+      expect(broken).toContain('family.0.fullName')
+      expect(broken).toContain('family.0.birthDate')
     })
 
-    it('should_reject_a_rank_used_twice', () => {
+    it('should_not_require_a_workplace', () => {
       const values = validValues()
-      const priorities = values.priorities.map((row) => ({ ...row, rank: 1 }))
-      const result = cvFormSchema.safeParse({ ...values, priorities })
-      expect(result.success).toBe(false)
-      if (result.success) return
-      expect(result.error.issues.map((i) => i.message)).toContain(
-        'Каждую цифру можно использовать только один раз',
-      )
+      expect(
+        issues({ ...values, family: [{ ...values.family[0], workplace: '' }] }),
+      ).toEqual([])
+    })
+
+    it('should_require_an_answer_about_relatives_with_a_conviction', () => {
+      expect(
+        issues({
+          ...validValues(),
+          relativesConvicted: undefined as unknown as 'no',
+        }),
+      ).toContain('relativesConvicted')
+    })
+  })
+
+  describe('documents', () => {
+    it('should_accept_a_questionnaire_with_no_attachments', () => {
+      expect(issues({ ...validValues(), documents: {} })).toEqual([])
+    })
+
+    it('should_accept_any_subset_of_attachments', () => {
+      const pdf = new File(['pdf'], 'diplom.pdf', { type: 'application/pdf' })
+      expect(
+        issues({ ...validValues(), documents: { diploma: pdf } }),
+      ).toEqual([])
     })
   })
 })
@@ -276,16 +271,6 @@ describe('toCvPayload', () => {
     expect(payload.aboutMe).toBeNull()
   })
 
-  it('should_turn_blank_salaries_into_null_and_digits_into_numbers', () => {
-    const payload = toCvPayload({
-      ...validValues(),
-      minSalary: '',
-      desiredSalary: '45000',
-    })
-    expect(payload.minSalary).toBeNull()
-    expect(payload.desiredSalary).toBe(45000)
-  })
-
   it('should_drop_the_end_date_of_a_row_that_is_still_studying', () => {
     const values = validValues()
     const payload = toCvPayload({
@@ -304,12 +289,30 @@ describe('toCvPayload', () => {
       motivation: {
         ...values.motivation,
         favouriteTasks: { selected: ['Обучение'], other: 'Наставничество' },
+        dislikes: { selected: [], other: 'Долгая дорога' },
       },
-      dislikes: { selected: [], other: 'Долгая дорога' },
     })
     expect(payload.motivation.favouriteTasks).toEqual(['Обучение'])
     expect(payload.motivation.favouriteTasksOther).toBe('Наставничество')
-    expect(payload.dislikes).toEqual([])
-    expect(payload.dislikesOther).toBe('Долгая дорога')
+    expect(payload.motivation.dislikes).toEqual([])
+    expect(payload.motivation.dislikesOther).toBe('Долгая дорога')
+  })
+
+  it('should_carry_the_family_and_the_conviction_answer', () => {
+    const payload = toCvPayload(validValues())
+    expect(payload.family).toEqual([
+      {
+        relation: 'Мать',
+        fullName: 'Иванова Гулмира',
+        birthDate: '1975-03-02',
+        workplace: 'Школа №5',
+      },
+    ])
+    expect(payload.relativesConvicted).toBe('no')
+  })
+
+  it('should_not_send_an_age_the_backend_would_reject', () => {
+    const payload = toCvPayload(validValues())
+    expect(payload.family[0]).not.toHaveProperty('age')
   })
 })

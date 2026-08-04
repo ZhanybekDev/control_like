@@ -1,23 +1,13 @@
 import { useFieldArray, useFormContext } from 'react-hook-form'
-import { Plus, Trash2 } from 'lucide-react'
-import { Button, Input } from '@/shared/ui'
+import { Input, Textarea } from '@/shared/ui'
 import { emptyExperienceRow, type CvFormValues } from '../model/schema'
 import {
-  FieldError,
+  Field,
   InfoBanner,
+  RepeatableBlock,
+  RowCard,
   SectionCard,
-  TableHeaderRow,
-  TableScroll,
 } from './form-controls'
-
-const EXPERIENCE_COLUMNS = [
-  { label: 'Организация', required: true, width: 'w-44 shrink-0' },
-  { label: 'Начало', width: 'w-36 shrink-0' },
-  { label: 'Окончание', width: 'w-36 shrink-0' },
-  { label: 'Должность', width: 'w-36 shrink-0' },
-  { label: 'Достижения (с цифрами)', width: 'w-48 shrink-0' },
-  { label: 'Причина ухода', width: 'flex-1' },
-] as const
 
 export function SectionExperience({ id, title }: { id: string; title: string }) {
   const {
@@ -34,87 +24,80 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
         подработки, учебные проекты, волонтёрство.
       </InfoBanner>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium text-muted-foreground">
-          Опыт работы<span className="text-destructive">*</span>
-        </span>
-        <TableScroll>
-          <TableHeaderRow columns={EXPERIENCE_COLUMNS} />
-          {experience.fields.map((row, index) => {
-            const rowErrors = errors.experience?.[index]
-            return (
-              <div
-                key={row.id}
-                className="flex gap-2 border-b border-border/60 py-2"
-              >
-                <div className="w-44 shrink-0">
+      <RepeatableBlock
+        label="Опыт работы"
+        required
+        error={errors.experience?.message ?? errors.experience?.root?.message}
+        addLabel="Добавить место работы"
+        onAdd={() => experience.append(emptyExperienceRow())}
+      >
+        {experience.fields.map((row, index) => {
+          const rowErrors = errors.experience?.[index]
+          return (
+            <RowCard
+              key={row.id}
+              title={`Место работы ${index + 1}`}
+              removeLabel="Удалить место работы"
+              canRemove={experience.fields.length > 1}
+              onRemove={() => experience.remove(index)}
+            >
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="Организация"
+                  required
+                  error={rowErrors?.organization?.message}
+                >
                   <Input
                     placeholder="Колл-центр X"
                     aria-label="Организация"
                     aria-invalid={!!rowErrors?.organization}
                     {...register(`experience.${index}.organization`)}
                   />
-                  <FieldError message={rowErrors?.organization?.message} />
-                </div>
-                <Input
-                  type="date"
-                  className="w-36 shrink-0"
-                  aria-label="Начало работы"
-                  {...register(`experience.${index}.startDate`)}
-                />
-                <Input
-                  type="date"
-                  className="w-36 shrink-0"
-                  aria-label="Окончание работы"
-                  {...register(`experience.${index}.endDate`)}
-                />
-                <Input
-                  className="w-36 shrink-0"
-                  placeholder="Оператор"
-                  aria-label="Должность"
-                  {...register(`experience.${index}.position`)}
-                />
-                <Input
-                  className="w-48 shrink-0"
-                  placeholder="Оценка клиентов 4,8/5"
-                  aria-label="Достижения"
-                  {...register(`experience.${index}.achievements`)}
-                />
-                <Input
-                  className="flex-1"
-                  placeholder="Переезд"
-                  aria-label="Причина ухода"
-                  {...register(`experience.${index}.leaveReason`)}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Удалить место работы"
-                  disabled={experience.fields.length === 1}
-                  onClick={() => experience.remove(index)}
+                </Field>
+                <Field label="Должность">
+                  <Input
+                    placeholder="Оператор"
+                    aria-label="Должность"
+                    {...register(`experience.${index}.position`)}
+                  />
+                </Field>
+                <Field label="Начало">
+                  <Input
+                    type="date"
+                    aria-label="Начало работы"
+                    {...register(`experience.${index}.startDate`)}
+                  />
+                </Field>
+                <Field label="Окончание">
+                  <Input
+                    type="date"
+                    aria-label="Окончание работы"
+                    {...register(`experience.${index}.endDate`)}
+                  />
+                </Field>
+                <Field
+                  label="Достижения (с цифрами)"
+                  className="sm:col-span-2"
                 >
-                  <Trash2 />
-                </Button>
+                  <Textarea
+                    rows={2}
+                    placeholder="Оценка клиентов 4,8/5"
+                    aria-label="Достижения"
+                    {...register(`experience.${index}.achievements`)}
+                  />
+                </Field>
+                <Field label="Причина ухода" className="sm:col-span-2">
+                  <Input
+                    placeholder="Переезд"
+                    aria-label="Причина ухода"
+                    {...register(`experience.${index}.leaveReason`)}
+                  />
+                </Field>
               </div>
-            )
-          })}
-        </TableScroll>
-        <FieldError
-          message={errors.experience?.message ?? errors.experience?.root?.message}
-        />
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => experience.append(emptyExperienceRow())}
-          >
-            <Plus />
-            Добавить запись
-          </Button>
-        </div>
-      </div>
+            </RowCard>
+          )
+        })}
+      </RepeatableBlock>
     </SectionCard>
   )
 }

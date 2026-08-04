@@ -1,11 +1,12 @@
-import { Briefcase, Clock, MapPin, TriangleAlert } from 'lucide-react'
+import { MapPin, TriangleAlert } from 'lucide-react'
 import { useConfigOptions, type ConfigCategory } from '@/entities/config-option'
 import { ConfigCategoryEditor } from '@/features/manage-config-options'
 import { DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { CvApplicationsTable } from '@/widgets/cv-review'
 
-// The three picklists the public questionnaire reads. They ship empty on
-// purpose and are filled here before the form link is shared.
+// The picklists the public questionnaire reads. «Города» is edited here;
+// «Вакантная должность» reuses the «Должности» list from the Configuration
+// page, so it is only checked for emptiness, not edited twice.
 const OPTION_LISTS = [
   {
     category: 'city' as ConfigCategory,
@@ -14,21 +15,17 @@ const OPTION_LISTS = [
     modalTitle: 'Города / регионы проживания',
     addPlaceholder: 'Новый город',
   },
-  {
-    category: 'vacancy' as ConfigCategory,
-    icon: Briefcase,
-    title: 'Вакансии',
-    modalTitle: 'Вакантные должности',
-    addPlaceholder: 'Новая вакансия',
-  },
-  {
-    category: 'shift' as ConfigCategory,
-    icon: Clock,
-    title: 'Смены',
-    modalTitle: 'Желаемые смены',
-    addPlaceholder: 'Новая смена',
-  },
 ] as const
+
+// Required in the form, so an empty list makes it unsubmittable — but edited on
+// another page, which is exactly why it is worth naming here.
+const REQUIRED_ELSEWHERE = [
+  {
+    category: 'position' as ConfigCategory,
+    title: 'должности',
+    where: 'на странице «Конфигурация»',
+  },
+]
 
 // All three fields are required in the questionnaire, so an empty list makes the
 // form unsubmittable. Said plainly here rather than letting candidates discover
@@ -53,14 +50,19 @@ export function CvPage() {
   const countOf = (category: ConfigCategory): number =>
     options.filter((option) => option.category === category).length
 
-  const empty = OPTION_LISTS.filter((list) => countOf(list.category) === 0).map(
-    (list) => list.title.toLowerCase(),
-  )
+  const empty = [
+    ...OPTION_LISTS.filter((list) => countOf(list.category) === 0).map((list) =>
+      list.title.toLowerCase(),
+    ),
+    ...REQUIRED_ELSEWHERE.filter(
+      (list) => countOf(list.category) === 0,
+    ).map((list) => `${list.title} (${list.where})`),
+  ]
 
   return (
     <PageContainer
       title="Анкеты"
-      description="Анкеты кандидатов с публичной страницы /apply и списки вариантов для её выпадающих полей."
+      description="Анкеты кандидатов с публичной страницы /apply. «Вакантная должность» берётся из списка «Должности» на странице «Конфигурация»."
     >
       <div className="space-y-4">
         {/* The warning is gated on a loaded response: while the query is still

@@ -11,14 +11,7 @@ const validPayload = (): Record<string, unknown> => ({
   city: 'Бишкек',
   district: 'Аламедин-1',
   phone: '+996 509 311 322',
-  email: 'name@mail.com',
   vacancy: 'Специалист контакт-центра',
-  shift: 'Дневная',
-  minSalary: 30000,
-  desiredSalary: 45000,
-  availableFrom: '2026-09-01',
-  interests: ['Консультация клиентов банка'],
-  interestsReason: 'Люблю помогать людям',
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -29,9 +22,7 @@ const validPayload = (): Record<string, unknown> => ({
       stillStudying: false,
     },
   ],
-  languages: [
-    { language: 'Кыргызский', level: 5, usedWhere: 'Работа с клиентами' },
-  ],
+  languages: [{ language: 'Кыргызский', level: 5 }],
   experience: [
     {
       organization: 'Колл-центр X',
@@ -47,6 +38,8 @@ const validPayload = (): Record<string, unknown> => ({
     favouriteTasks: ['Работа с клиентами'],
     favouriteTasksOther: null,
     plans: 'Расти до супервайзера',
+    dislikes: ['Низкая зарплата'],
+    dislikesOther: null,
   },
   behavioural: {
     hardestSituation: 'Конфликтный клиент',
@@ -63,20 +56,15 @@ const validPayload = (): Record<string, unknown> => ({
     'Организованность',
     'Лидерство',
   ].map((trait) => ({ trait, score: 4, example: null })),
-  priorities: [
-    'Психологический климат',
-    'Сложность задач',
-    'Интенсивность работы',
-    'Самостоятельность',
-    'Стабильность и надёжность',
-    'Престиж компании',
-    'Близость к дому / графику учёбы',
-    'Новый опыт и знания',
-    'Деньги',
-    'Карьера',
-  ].map((item, index) => ({ item, rank: index + 1 })),
-  dislikes: ['Низкая зарплата'],
-  dislikesOther: null,
+  family: [
+    {
+      relation: 'Мать',
+      fullName: 'Иванова Гулмира',
+      birthDate: '1975-03-02',
+      workplace: 'Школа №5',
+    },
+  ],
+  relativesConvicted: 'no',
   aboutMe: 'Хобби — бег',
   consent: true,
 });
@@ -137,29 +125,32 @@ describe('validateCvPayload', () => {
     ).toThrow(BadRequestException);
   });
 
-  it('should_reject_a_priority_rank_used_twice', () => {
+  it('should_reject_a_free_text_answer_about_relatives', () => {
+    expect(() =>
+      validateCvPayload({ ...validPayload(), relativesConvicted: 'не знаю' }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('should_reject_a_family_member_with_no_date_of_birth', () => {
     const payload = validPayload();
-    const priorities = payload.priorities as { item: string; rank: number }[];
+    const family = payload.family as Record<string, unknown>[];
     expect(() =>
       validateCvPayload({
         ...payload,
-        priorities: [
-          { ...priorities[0], rank: priorities[1].rank },
-          ...priorities.slice(1),
-        ],
+        family: [{ ...family[0], birthDate: '' }],
       }),
     ).toThrow(BadRequestException);
   });
 
   it('should_report_the_offending_fields_by_name', () => {
     try {
-      validateCvPayload({ ...validPayload(), email: 'nope' });
+      validateCvPayload({ ...validPayload(), phone: 'nope' });
       fail('expected a BadRequestException');
     } catch (error) {
       const response = (error as BadRequestException).getResponse() as {
         message: string[];
       };
-      expect(response.message.join(' ')).toContain('email');
+      expect(response.message.join(' ')).toContain('phone');
     }
   });
 });

@@ -17,7 +17,8 @@ import { SectionBehaviour } from './section-behaviour'
 import { SectionData } from './section-data'
 import { SectionExperience } from './section-experience'
 import { SectionMotivation } from './section-motivation'
-import { SectionPriorities } from './section-priorities'
+import { SectionDocuments } from './section-documents'
+import { SectionFamily } from './section-family'
 import { SectionSelf } from './section-self'
 
 // Which top-level form fields belong to which section, so a chip can turn red
@@ -32,11 +33,7 @@ const SECTION_FIELDS: Record<CvSectionId, readonly string[]> = {
     'city',
     'district',
     'phone',
-    'email',
     'vacancy',
-    'shift',
-    'interests',
-    'interestsReason',
     'education',
     'languages',
   ],
@@ -44,14 +41,9 @@ const SECTION_FIELDS: Record<CvSectionId, readonly string[]> = {
   motivation: ['motivation'],
   behaviour: ['behavioural'],
   self: ['selfRatings'],
-  priorities: ['priorities', 'dislikes'],
-  about: [
-    'aboutMe',
-    'minSalary',
-    'desiredSalary',
-    'availableFrom',
-    'consent',
-  ],
+  family: ['family', 'relativesConvicted'],
+  documents: ['documents'],
+  about: ['aboutMe', 'consent'],
 }
 
 const SECTION_COMPONENTS: Record<
@@ -63,7 +55,8 @@ const SECTION_COMPONENTS: Record<
   motivation: SectionMotivation,
   behaviour: SectionBehaviour,
   self: SectionSelf,
-  priorities: SectionPriorities,
+  family: SectionFamily,
+  documents: SectionDocuments,
   about: SectionAbout,
 }
 
@@ -145,6 +138,7 @@ export function SubmitCvForm() {
     await submit.mutateAsync({
       payload: toCvPayload(values),
       photo: values.photo,
+      documents: values.documents,
     })
     setSubmitted(true)
     window.scrollTo({ top: 0 })
@@ -156,13 +150,15 @@ export function SubmitCvForm() {
   return (
     <FormProvider {...form}>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
-        <nav className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-2 rounded-xl bg-background/90 px-1 py-3 backdrop-blur">
+        {/* Scrolls sideways on a phone instead of wrapping into three rows
+            that would swallow the viewport; wraps normally from sm up. */}
+        <nav className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background/90 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {CV_SECTIONS.map((section) => (
             <a
               key={section.id}
               href={`#${section.id}`}
               className={cn(
-                'rounded-full px-3 py-1.5 text-sm transition-colors',
+                'shrink-0 rounded-full px-3 py-1.5 text-sm transition-colors',
                 active === section.id
                   ? 'bg-primary text-primary-foreground'
                   : 'bg-muted text-muted-foreground hover:bg-accent',

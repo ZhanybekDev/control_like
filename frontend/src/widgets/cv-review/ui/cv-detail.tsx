@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+import { FileText, Loader2 } from 'lucide-react'
 import {
+  CV_DOCUMENTS,
+  CV_RELATIVE_CONVICTION_LABELS,
   CvPhoto,
   useCvApplication,
   type CvApplication,
 } from '@/entities/cv-application'
-import { formatBirthDate } from '@/shared/lib'
+import { ENV } from '@/shared/config'
+import { ageFromBirthDate, formatBirthDate } from '@/shared/lib'
 import { CvStatusSelect } from './cv-status-select'
 
 const dash = (value: string | number | null | undefined): string =>
@@ -69,7 +72,7 @@ function DataTable({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] text-sm">
+      <table className="w-full min-w-[420px] text-sm">
         <thead>
           <tr className="border-b border-border text-xs text-muted-foreground">
             {headers.map((header) => (
@@ -95,14 +98,47 @@ function DataTable({
   )
 }
 
+// Attachments open in a new tab. A plain link is enough: the API is same-origin
+// (served under /api by the dev proxy and by nginx), so the session cookie
+// travels with the navigation — no blob fetch needed, and a PDF opens natively.
+function Documents({ cv }: { cv: CvApplication }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {CV_DOCUMENTS.map((slot) => {
+        const attached = cv.documents.find(
+          (document) => document.kind === slot.kind,
+        )
+        return (
+          <div
+            key={slot.kind}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+          >
+            <span className="text-sm">{slot.label}</span>
+            {attached ? (
+              <a
+                href={`${ENV.apiBaseUrl}/cv-applications/${cv.id}/documents/${slot.kind}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-w-0 items-center gap-1.5 text-sm text-primary underline-offset-4 hover:underline"
+              >
+                <FileText className="size-4 shrink-0" />
+                <span className="min-w-0 truncate">{attached.fileName}</span>
+              </a>
+            ) : (
+              <span className="text-sm text-muted-foreground">Не приложен</span>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function CvBody({ cv }: { cv: CvApplication }) {
   const { answers } = cv
   const fullName = [cv.lastName, cv.firstName, cv.middleName]
     .filter(Boolean)
     .join(' ')
-
-  // Highest rank first — «10 — самое важное».
-  const priorities = [...answers.priorities].sort((a, b) => b.rank - a.rank)
 
   return (
     <div className="flex flex-col gap-6">
@@ -112,31 +148,19 @@ function CvBody({ cv }: { cv: CvApplication }) {
           <Pair label="ФИО" value={fullName} />
           <Pair label="Дата рождения" value={date(cv.birthDate)} />
           <Pair label="Телефон" value={cv.phone} />
-          <Pair label="E-mail" value={cv.email} />
           <Pair
             label="Город / район"
             value={`${cv.city}${cv.district ? `, ${cv.district}` : ''}`}
           />
           <Pair label="Вакансия" value={cv.vacancy} />
-          <Pair label="Смена" value={cv.shift} />
-          <Pair
-            label="Зарплата (мин. / желаемая)"
-            value={`${dash(cv.minSalary)} / ${dash(cv.desiredSalary)}`}
-          />
-          <Pair label="Готов(а) выйти с" value={date(cv.availableFrom)} />
         </div>
         <CvStatusSelect id={cv.id} status={cv.status} />
       </div>
 
-      <Block title="Интересующее направление">
-        <List values={answers.interests} />
-        <Answer label="Почему именно это направление" value={answers.interestsReason} />
-      </Block>
-
-      <Block title="Образование и курсы">
+      <Block title="Образование">
         <DataTable
           headers={[
-            'Учебное заведение / курсы',
+            'Учебное заведение',
             'Специальность',
             'Форма',
             'Начало',
@@ -154,11 +178,10 @@ function CvBody({ cv }: { cv: CvApplication }) {
 
       <Block title="Знание языков">
         <DataTable
-          headers={['Язык', 'Уровень', 'Где применяли']}
+          headers={['Язык', 'Уровень']}
           rows={answers.languages.map((row) => [
             row.language,
             `${row.level} из 5`,
-            dash(row.usedWhere),
           ])}
         />
       </Block>
@@ -201,6 +224,19 @@ function CvBody({ cv }: { cv: CvApplication }) {
           }
         />
         <Answer label="3.3. Планы" value={answers.motivation.plans} />
+        <Pair
+          label="3.4. Что не нравилось на прошлой работе"
+          value={
+            <>
+              <List values={answers.motivation.dislikes} />
+              {answers.motivation.dislikesOther ? (
+                <span className="text-sm">
+                  Другое: {answers.motivation.dislikesOther}
+                </span>
+              ) : null}
+            </>
+          }
+        />
       </Block>
 
       <Block title="Поведенческие вопросы">
@@ -234,18 +270,25 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
-      <Block title="Приоритеты при выборе работы">
+      <Block title="Состав семьи">
         <DataTable
-          headers={['Приоритет', 'Важность']}
-          rows={priorities.map((row) => [row.item, String(row.rank)])}
+          headers={['Кем приходится', 'ФИО', 'Дата рождения', 'Возраст', 'Место работы']}
+          rows={answers.family.map((row) => [
+            row.relation,
+            row.fullName,
+            date(row.birthDate),
+            dash(ageFromBirthDate(row.birthDate)),
+            dash(row.workplace),
+          ])}
+        />
+        <Pair
+          label="Судимость у близких родственников"
+          value={CV_RELATIVE_CONVICTION_LABELS[answers.relativesConvicted]}
         />
       </Block>
 
-      <Block title="Что не нравилось на прошлой работе">
-        <List values={answers.dislikes} />
-        {answers.dislikesOther ? (
-          <p className="text-sm">Другое: {answers.dislikesOther}</p>
-        ) : null}
+      <Block title="Документы">
+        <Documents cv={cv} />
       </Block>
 
       <Block title="О себе">

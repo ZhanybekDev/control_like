@@ -15,12 +15,7 @@ const APPLICATIONS = [
     city: 'Бишкек',
     district: 'Аламедин-1',
     phone: '+996509311322',
-    email: 'aigerim@mail.com',
     vacancy: 'Специалист контакт-центра',
-    shift: 'Дневная',
-    minSalary: 30000,
-    desiredSalary: 45000,
-    availableFrom: '2026-09-01',
     photoMime: 'image/jpeg',
     createdAt: '2026-08-01T10:00:00.000Z',
     updatedAt: '2026-08-01T10:00:00.000Z',
@@ -35,12 +30,7 @@ const APPLICATIONS = [
     city: 'Ош',
     district: null,
     phone: '+996700111222',
-    email: 'ivan@mail.com',
     vacancy: 'Оператор',
-    shift: 'Ночная',
-    minSalary: null,
-    desiredSalary: null,
-    availableFrom: null,
     photoMime: 'image/jpeg',
     createdAt: '2026-08-02T10:00:00.000Z',
     updatedAt: '2026-08-02T10:00:00.000Z',
@@ -73,9 +63,14 @@ function stubApi() {
       if (/\/cv-applications\/\d+$/.test(url)) {
         return json({
           ...APPLICATIONS[0],
+          documents: [
+            {
+              kind: 'diploma',
+              fileName: 'diplom.pdf',
+              mime: 'application/pdf',
+            },
+          ],
           answers: {
-            interests: ['Консультация клиентов банка'],
-            interestsReason: 'Люблю помогать людям',
             education: [
               {
                 institution: 'КНУ им. Баласагына',
@@ -86,9 +81,7 @@ function stubApi() {
                 stillStudying: false,
               },
             ],
-            languages: [
-              { language: 'Кыргызский', level: 5, usedWhere: 'Работа' },
-            ],
+            languages: [{ language: 'Кыргызский', level: 5 }],
             experience: [
               {
                 organization: 'Колл-центр X',
@@ -104,6 +97,8 @@ function stubApi() {
               favouriteTasks: ['Работа с клиентами'],
               favouriteTasksOther: null,
               plans: null,
+              dislikes: ['Низкая зарплата'],
+              dislikesOther: null,
             },
             behavioural: {
               hardestSituation: 'Конфликтный клиент',
@@ -115,12 +110,15 @@ function stubApi() {
             selfRatings: [
               { trait: 'Ответственность', score: 5, example: 'Пример' },
             ],
-            priorities: [
-              { item: 'Карьера', rank: 10 },
-              { item: 'Деньги', rank: 9 },
+            family: [
+              {
+                relation: 'Мать',
+                fullName: 'Иванова Гулмира',
+                birthDate: '1975-03-02',
+                workplace: 'Школа №5',
+              },
             ],
-            dislikes: ['Низкая зарплата'],
-            dislikesOther: null,
+            relativesConvicted: 'no',
             aboutMe: 'Хобби — бег',
             consent: true,
           },
@@ -229,10 +227,45 @@ describe('CvApplicationsTable', () => {
 
     const dialog = await screen.findByRole('dialog')
     expect(
-      await within(dialog).findByText('Образование и курсы'),
+      await within(dialog).findByText('Образование'),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('КНУ им. Баласагына')).toBeInTheDocument()
     expect(within(dialog).getByText('Конфликтный клиент')).toBeInTheDocument()
+  })
+
+  it('should_show_the_family_with_a_derived_age_and_the_conviction_answer', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await user.click(await screen.findByText('Иванова Айгерим Бакытовна'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Состав семьи')).toBeInTheDocument()
+    expect(within(dialog).getByText('Иванова Гулмира')).toBeInTheDocument()
+    expect(
+      within(dialog).getByText('Судимость у близких родственников'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('Нет')).toBeInTheDocument()
+  })
+
+  it('should_link_an_attached_document_and_say_when_one_is_missing', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await user.click(await screen.findByText('Иванова Айгерим Бакытовна'))
+
+    const dialog = await screen.findByRole('dialog')
+    const link = await within(dialog).findByRole('link', {
+      name: /diplom\.pdf/,
+    })
+    expect(link).toHaveAttribute(
+      'href',
+      expect.stringContaining('/cv-applications/1/documents/diploma'),
+    )
+    // The two справки were never attached.
+    expect(within(dialog).getAllByText('Не приложен')).toHaveLength(2)
   })
 
   it('should_delete_only_after_confirmation', async () => {

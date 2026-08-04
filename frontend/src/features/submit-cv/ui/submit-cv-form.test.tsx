@@ -6,8 +6,8 @@ import { SubmitCvForm } from './submit-cv-form'
 
 const OPTIONS = [
   { id: 1, category: 'city', value: 'Бишкек' },
-  { id: 2, category: 'vacancy', value: 'Специалист контакт-центра' },
-  { id: 3, category: 'shift', value: 'Дневная' },
+  // The vacancy dropdown reuses the employee «Должности» list.
+  { id: 2, category: 'position', value: 'Специалист контакт-центра' },
 ]
 
 function json(body: unknown, status = 200): Response {
@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('SubmitCvForm', () => {
-  it('should_render_all_seven_sections', async () => {
+  it('should_render_all_eight_sections', async () => {
     stubApi()
     renderWithProviders(<SubmitCvForm />)
 
@@ -61,8 +61,9 @@ describe('SubmitCvForm', () => {
       'Раздел 3. Мотивация',
       'Раздел 4. Поведенческие вопросы',
       'Раздел 5. Самооценка',
-      'Раздел 6. Приоритеты при выборе работы',
-      'Раздел 7. О себе',
+      'Раздел 6. Состав семьи',
+      'Раздел 7. Документы',
+      'Раздел 8. О себе',
     ]) {
       expect(screen.getByText(title)).toBeInTheDocument()
     }
@@ -76,7 +77,7 @@ describe('SubmitCvForm', () => {
       'href',
       '#data',
     )
-    expect(screen.getByRole('link', { name: '7. О себе' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '8. О себе' })).toHaveAttribute(
       'href',
       '#about',
     )
@@ -118,6 +119,21 @@ describe('SubmitCvForm', () => {
     )
   })
 
+  it.each([
+    'Какое направление вам наиболее интересно? (1-2 варианта)',
+    'Почему именно это направление?',
+    'Раздел 6. Приоритеты при выборе работы',
+    'Желаемая смена',
+    'Минимальная зарплата',
+    'E-mail',
+  ])('should_not_render_the_removed_block_%s', async (label) => {
+    stubApi()
+    renderWithProviders(<SubmitCvForm />)
+
+    await screen.findByText('Раздел 1. Анкетные данные')
+    expect(screen.queryByText(label)).not.toBeInTheDocument()
+  })
+
   it('should_load_the_dropdown_options_from_the_editable_lists', async () => {
     stubApi()
     renderWithProviders(<SubmitCvForm />)
@@ -141,12 +157,12 @@ describe('SubmitCvForm', () => {
     const user = userEvent.setup()
     renderWithProviders(<SubmitCvForm />)
 
-    const addButtons = await screen.findAllByRole('button', {
-      name: 'Добавить запись',
+    const addEducation = await screen.findByRole('button', {
+      name: 'Добавить образование',
     })
     expect(screen.getAllByLabelText('Учебное заведение')).toHaveLength(1)
 
-    await user.click(addButtons[0])
+    await user.click(addEducation)
     expect(screen.getAllByLabelText('Учебное заведение')).toHaveLength(2)
 
     await user.click(
@@ -168,25 +184,74 @@ describe('SubmitCvForm', () => {
     ).toBeDisabled()
   })
 
-  it('should_disable_a_priority_rank_already_used_by_another_item', async () => {
+  it('should_add_and_remove_a_family_member', async () => {
     stubApi()
     const user = userEvent.setup()
     renderWithProviders(<SubmitCvForm />)
 
-    const career = await screen.findByRole('group', {
-      name: 'Приоритет: Карьера',
-    })
-    await user.click(within(career).getByRole('button', { name: '10' }))
+    expect(await screen.findAllByLabelText('ФИО родственника')).toHaveLength(1)
+    await user.click(
+      screen.getByRole('button', { name: 'Добавить родственника' }),
+    )
+    expect(screen.getAllByLabelText('ФИО родственника')).toHaveLength(2)
 
-    const money = screen.getByRole('group', { name: 'Приоритет: Деньги' })
-    await waitFor(() =>
-      expect(within(money).getByRole('button', { name: '10' })).toBeDisabled(),
+    await user.click(
+      screen.getAllByRole('button', { name: 'Удалить родственника' })[1],
     )
-    // The item that owns the rank keeps its own button enabled and pressed.
-    expect(within(career).getByRole('button', { name: '10' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    expect(screen.getAllByLabelText('ФИО родственника')).toHaveLength(1)
+  })
+
+  it('should_show_the_age_it_derived_from_a_relatives_date_of_birth', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<SubmitCvForm />)
+
+    const birthDate = await screen.findByLabelText('Дата рождения родственника')
+    await user.type(birthDate, '1975-03-02')
+
+    // Derived, never typed — so it cannot disagree with the date.
+    expect(await screen.findByText(/^Возраст: \d+$/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Возраст')).not.toBeInTheDocument()
+  })
+
+  it('should_ask_whether_a_close_relative_has_a_conviction', async () => {
+    stubApi()
+    renderWithProviders(<SubmitCvForm />)
+
+    const select = await screen.findByLabelText(
+      /Есть ли судимость у ваших близких родственников/,
     )
+    expect(within(select).getByRole('option', { name: 'Да' })).toBeInTheDocument()
+    expect(within(select).getByRole('option', { name: 'Нет' })).toBeInTheDocument()
+    expect(
+      within(select).getByRole('option', { name: 'Не знаю' }),
+    ).toBeInTheDocument()
+  })
+
+  it('should_offer_an_optional_upload_for_each_document_and_name_tunduk', async () => {
+    stubApi()
+    renderWithProviders(<SubmitCvForm />)
+
+    expect(await screen.findByText('Диплом')).toBeInTheDocument()
+    expect(screen.getByText('Справка о несудимости')).toBeInTheDocument()
+    expect(screen.getByText('Справка из наркодиспансера')).toBeInTheDocument()
+    expect(screen.getAllByText('Можно получить через Тундук')).toHaveLength(2)
+  })
+
+  it('should_show_the_name_of_an_attached_document_and_let_it_be_removed', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<SubmitCvForm />)
+
+    const input = await screen.findByLabelText('Прикрепить файл: Диплом')
+    await user.upload(
+      input,
+      new File(['pdf'], 'diplom.pdf', { type: 'application/pdf' }),
+    )
+
+    expect(await screen.findByText('diplom.pdf')).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Убрать файл: Диплом'))
+    expect(screen.queryByText('diplom.pdf')).not.toBeInTheDocument()
   })
 
   it('should_disable_the_end_date_of_a_row_marked_still_studying', async () => {

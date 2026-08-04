@@ -3,16 +3,19 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { CvRelativeConvictionAnswer } from '../cv-questionnaire.constants';
+import { CvDocument } from './cv-document.entity';
 
 // Review state of a candidate questionnaire. `new` until an admin touches it.
 export const CV_STATUSES = ['new', 'reviewed', 'invited', 'rejected'] as const;
 export type CvStatus = (typeof CV_STATUSES)[number];
 
-// One row of «Образование и курсы». `endDate` is null exactly when the candidate
-// ticked «Ещё учусь» — the two carry the same fact, so validation keeps them
+// One row of «Образование». `endDate` is null exactly when the candidate ticked
+// «Ещё учусь» — the two carry the same fact, so validation keeps them
 // consistent rather than trusting either alone.
 export interface CvEducationEntry {
   institution: string;
@@ -27,7 +30,6 @@ export interface CvEducationEntry {
 export interface CvLanguageEntry {
   language: string;
   level: number;
-  usedWhere: string | null;
 }
 
 // One row of «Опыт работы». Only the organisation is required — the section
@@ -41,6 +43,15 @@ export interface CvExperienceEntry {
   leaveReason: string | null;
 }
 
+// One row of «Состав семьи». Age is not stored: it is derived from `birthDate`
+// on display, so the two can never disagree as the record ages.
+export interface CvFamilyMember {
+  relation: string;
+  fullName: string;
+  birthDate: string;
+  workplace: string | null;
+}
+
 // One line of «Раздел 5. Самооценка»: a 1–5 score plus an optional example.
 export interface CvSelfRating {
   trait: string;
@@ -48,17 +59,13 @@ export interface CvSelfRating {
   example: string | null;
 }
 
-// One line of «Раздел 6. Приоритеты»: rank 1–10, each rank used exactly once.
-export interface CvPriority {
-  item: string;
-  rank: number;
-}
-
 export interface CvMotivation {
   attraction: string | null;
   favouriteTasks: string[];
   favouriteTasksOther: string | null;
   plans: string | null;
+  dislikes: string[];
+  dislikesOther: string | null;
 }
 
 export interface CvBehavioural {
@@ -73,17 +80,14 @@ export interface CvBehavioural {
 // that adding or rewording a question is a form change, not a migration — the
 // same trade-off already made for `monitored_post.likers/comments`.
 export interface CvAnswers {
-  interests: string[];
-  interestsReason: string | null;
   education: CvEducationEntry[];
   languages: CvLanguageEntry[];
   experience: CvExperienceEntry[];
   motivation: CvMotivation;
   behavioural: CvBehavioural;
   selfRatings: CvSelfRating[];
-  priorities: CvPriority[];
-  dislikes: string[];
-  dislikesOther: string | null;
+  family: CvFamilyMember[];
+  relativesConvicted: CvRelativeConvictionAnswer;
   aboutMe: string | null;
   consent: boolean;
 }
@@ -126,8 +130,10 @@ export class CvApplication {
   @Column({ type: 'varchar' })
   birthDate: string;
 
-  // Picked from the editable `config_option` lists. Stored as plain strings, not
-  // foreign keys: deleting an option later must not rewrite submitted answers.
+  // Picked from the editable `config_option` lists — `city` for the city and
+  // `position` for the vacancy, the same list the employee forms use. Stored as
+  // plain strings, not foreign keys: deleting an option later must not rewrite
+  // submitted answers.
   @Column()
   city: string;
 
@@ -139,26 +145,13 @@ export class CvApplication {
   phone: string;
 
   @Column()
-  email: string;
-
-  @Column()
   vacancy: string;
-
-  @Column()
-  shift: string;
-
-  @Column({ type: 'int', nullable: true })
-  minSalary: number | null;
-
-  @Column({ type: 'int', nullable: true })
-  desiredSalary: number | null;
-
-  // ISO date-only "YYYY-MM-DD" — «Готов(а) выйти с».
-  @Column({ type: 'varchar', nullable: true })
-  availableFrom: string | null;
 
   @Column({ type: 'jsonb' })
   answers: CvAnswers;
+
+  @OneToMany(() => CvDocument, (document) => document.application)
+  documents: CvDocument[];
 
   @CreateDateColumn()
   createdAt: Date;

@@ -24,6 +24,7 @@ export {
   normalizeBirthDate,
   isValidBirthDate,
   formatBirthDate,
+  ageFromBirthDate,
 } from './birth-date'
 export {
   MAX_IMAGE_INPUT_BYTES,

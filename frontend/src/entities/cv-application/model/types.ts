@@ -1,3 +1,8 @@
+import type {
+  CvDocumentKind,
+  CvRelativeConvictionAnswer,
+} from './questionnaire'
+
 // Review state of a candidate questionnaire.
 export const CV_STATUSES = ['new', 'reviewed', 'invited', 'rejected'] as const
 export type CvStatus = (typeof CV_STATUSES)[number]
@@ -21,7 +26,6 @@ export interface CvEducationEntry {
 export interface CvLanguageEntry {
   language: string
   level: number
-  usedWhere: string | null
 }
 
 export interface CvExperienceEntry {
@@ -33,15 +37,19 @@ export interface CvExperienceEntry {
   leaveReason: string | null
 }
 
+// Age is derived from `birthDate` on display, never stored — the two could
+// otherwise disagree as the record ages.
+export interface CvFamilyMember {
+  relation: string
+  fullName: string
+  birthDate: string
+  workplace: string | null
+}
+
 export interface CvSelfRating {
   trait: string
   score: number
   example: string | null
-}
-
-export interface CvPriority {
-  item: string
-  rank: number
 }
 
 export interface CvMotivation {
@@ -49,6 +57,8 @@ export interface CvMotivation {
   favouriteTasks: string[]
   favouriteTasksOther: string | null
   plans: string | null
+  dislikes: string[]
+  dislikesOther: string | null
 }
 
 export interface CvBehavioural {
@@ -61,19 +71,23 @@ export interface CvBehavioural {
 
 // Mirrors the backend `answers` jsonb document.
 export interface CvAnswers {
-  interests: string[]
-  interestsReason: string | null
   education: CvEducationEntry[]
   languages: CvLanguageEntry[]
   experience: CvExperienceEntry[]
   motivation: CvMotivation
   behavioural: CvBehavioural
   selfRatings: CvSelfRating[]
-  priorities: CvPriority[]
-  dislikes: string[]
-  dislikesOther: string | null
+  family: CvFamilyMember[]
+  relativesConvicted: CvRelativeConvictionAnswer
   aboutMe: string | null
   consent: boolean
+}
+
+// Which attachments exist, without their bytes.
+export interface CvDocumentInfo {
+  kind: CvDocumentKind
+  fileName: string
+  mime: string
 }
 
 // A row of the admin list — the queryable columns, without the answers document.
@@ -87,12 +101,7 @@ export interface CvApplicationSummary {
   city: string
   district: string | null
   phone: string
-  email: string
   vacancy: string
-  shift: string
-  minSalary: number | null
-  desiredSalary: number | null
-  availableFrom: string | null
   photoMime: string
   createdAt: string
   updatedAt: string
@@ -101,10 +110,11 @@ export interface CvApplicationSummary {
 // The full questionnaire, as returned by the detail endpoint.
 export interface CvApplication extends CvApplicationSummary {
   answers: CvAnswers
+  documents: CvDocumentInfo[]
 }
 
 // The payload the public form posts, as the `payload` part of the multipart
-// request. Photo travels as the sibling `photo` file part.
+// request. Photo and attachments travel as sibling file parts.
 export interface CreateCvApplicationPayload
   extends Omit<
       CvApplicationSummary,

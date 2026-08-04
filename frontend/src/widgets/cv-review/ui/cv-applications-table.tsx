@@ -8,7 +8,7 @@ import {
   type CvApplicationSummary,
   type CvStatus,
 } from '@/entities/cv-application'
-import { formatBirthDate } from '@/shared/lib'
+import { cn, formatBirthDate } from '@/shared/lib'
 import {
   Button,
   DEFAULT_PAGE_SIZE,
@@ -41,7 +41,7 @@ function fullName(cv: CvApplicationSummary): string {
 
 function matchesQuery(cv: CvApplicationSummary, query: string): boolean {
   if (!query) return true
-  return [fullName(cv), cv.phone, cv.email, cv.city, cv.vacancy]
+  return [fullName(cv), cv.phone, cv.city, cv.vacancy]
     .join(' ')
     .toLowerCase()
     .includes(query.toLowerCase())
@@ -91,19 +91,19 @@ export function CvApplicationsTable() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:min-w-56 sm:flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(event) => resetPage(setQuery)(event.target.value)}
-            placeholder="Поиск: ФИО, телефон, e-mail, город…"
+            placeholder="Поиск: ФИО, телефон, город, вакансия…"
             className="pl-8"
             aria-label="Поиск по анкетам"
           />
         </div>
         <select
-          className={selectClass}
+          className={cn(selectClass, "w-full sm:w-auto")}
           value={status}
           aria-label="Фильтр по статусу"
           onChange={(event) =>
@@ -118,7 +118,7 @@ export function CvApplicationsTable() {
           ))}
         </select>
         <select
-          className={selectClass}
+          className={cn(selectClass, "w-full sm:w-auto")}
           value={vacancy}
           aria-label="Фильтр по вакансии"
           onChange={(event) => resetPage(setVacancy)(event.target.value)}

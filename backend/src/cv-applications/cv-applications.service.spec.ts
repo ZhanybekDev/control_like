@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { CvApplicationsService } from './cv-applications.service';
 import { CvApplication } from './entities/cv-application.entity';
+import { CvDocument } from './entities/cv-document.entity';
 import type { CreateCvApplicationDto } from './dto/create-cv-application.dto';
 
 // A fully-answered questionnaire; individual tests override single fields.
@@ -14,14 +15,7 @@ const validDto = (): CreateCvApplicationDto => ({
   city: 'Бишкек',
   district: 'Аламедин-1',
   phone: '+996509311322',
-  email: 'name@mail.com',
   vacancy: 'Специалист контакт-центра',
-  shift: 'Дневная',
-  minSalary: 30000,
-  desiredSalary: 45000,
-  availableFrom: '2026-09-01',
-  interests: ['Консультация клиентов банка'],
-  interestsReason: 'Люблю помогать людям',
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -32,9 +26,7 @@ const validDto = (): CreateCvApplicationDto => ({
       stillStudying: false,
     },
   ],
-  languages: [
-    { language: 'Кыргызский', level: 5, usedWhere: 'Работа с клиентами' },
-  ],
+  languages: [{ language: 'Кыргызский', level: 5 }],
   experience: [
     {
       organization: 'Колл-центр X',
@@ -50,6 +42,8 @@ const validDto = (): CreateCvApplicationDto => ({
     favouriteTasks: ['Работа с клиентами'],
     favouriteTasksOther: null,
     plans: 'Расти до супервайзера',
+    dislikes: ['Низкая зарплата'],
+    dislikesOther: null,
   },
   behavioural: {
     hardestSituation: 'Конфликтный клиент',
@@ -66,20 +60,15 @@ const validDto = (): CreateCvApplicationDto => ({
     { trait: 'Организованность', score: 4, example: null },
     { trait: 'Лидерство', score: 3, example: null },
   ],
-  priorities: [
-    { item: 'Карьера', rank: 10 },
-    { item: 'Деньги', rank: 9 },
-    { item: 'Новый опыт и знания', rank: 8 },
-    { item: 'Близость к дому / графику учёбы', rank: 7 },
-    { item: 'Престиж компании', rank: 6 },
-    { item: 'Стабильность и надёжность', rank: 5 },
-    { item: 'Самостоятельность', rank: 4 },
-    { item: 'Интенсивность работы', rank: 3 },
-    { item: 'Сложность задач', rank: 2 },
-    { item: 'Психологический климат', rank: 1 },
+  family: [
+    {
+      relation: 'Мать',
+      fullName: 'Иванова Гулмира',
+      birthDate: '1975-03-02',
+      workplace: 'Школа №5',
+    },
   ],
-  dislikes: ['Низкая зарплата'],
-  dislikesOther: null,
+  relativesConvicted: 'no',
   aboutMe: 'Хобби — бег',
   consent: true,
 });
@@ -96,13 +85,21 @@ describe('CvApplicationsService', () => {
     update: jest.fn(),
     delete: jest.fn(),
   };
+  const documentRepo = {
+    find: jest.fn().mockResolvedValue([]),
+    findOne: jest.fn(),
+    create: jest.fn((data: Partial<CvDocument>) => data),
+    save: jest.fn((data: unknown) => Promise.resolve(data)),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    documentRepo.find.mockResolvedValue([]);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CvApplicationsService,
         { provide: getRepositoryToken(CvApplication), useValue: repo },
+        { provide: getRepositoryToken(CvDocument), useValue: documentRepo },
       ],
     }).compile();
     service = module.get(CvApplicationsService);
@@ -110,7 +107,7 @@ describe('CvApplicationsService', () => {
 
   describe('create', () => {
     it('should_store_queryable_fields_as_columns', async () => {
-      await service.create(validDto(), photo);
+      await service.create(validDto(), photo, []);
       expect(repo.create).toHaveBeenCalledWith(
         expect.objectContaining({
           status: 'new',
@@ -118,9 +115,7 @@ describe('CvApplicationsService', () => {
           firstName: 'Айгерим',
           city: 'Бишкек',
           phone: '+996509311322',
-          email: 'name@mail.com',
           vacancy: 'Специалист контакт-центра',
-          shift: 'Дневная',
           photo: photo.buffer,
           photoMime: 'image/jpeg',
         }),
@@ -128,25 +123,48 @@ describe('CvApplicationsService', () => {
     });
 
     it('should_move_every_non_queryable_answer_into_the_answers_document', async () => {
-      await service.create(validDto(), photo);
+      await service.create(validDto(), photo, []);
       const [created] = repo.create.mock.calls[0];
       expect(created.answers).toEqual(
         expect.objectContaining({
-          interests: ['Консультация клиентов банка'],
-          dislikes: ['Низкая зарплата'],
+          relativesConvicted: 'no',
           consent: true,
         }),
       );
       expect(created.answers?.selfRatings).toHaveLength(6);
-      expect(created.answers?.priorities).toHaveLength(10);
       expect(created.answers?.education).toHaveLength(1);
+      expect(created.answers?.family).toHaveLength(1);
     });
 
     it('should_not_return_the_photo_bytes_or_the_answers_document', async () => {
-      const result = await service.create(validDto(), photo);
+      const result = await service.create(validDto(), photo, []);
       expect(result).not.toHaveProperty('photo');
       expect(result).not.toHaveProperty('answers');
       expect(result.photoMime).toBe('image/jpeg');
+    });
+
+    it('should_store_the_attachments_against_the_new_application', async () => {
+      await service.create(validDto(), photo, [
+        {
+          kind: 'diploma',
+          buffer: Buffer.from('pdf'),
+          mime: 'application/pdf',
+          fileName: 'diplom.pdf',
+        },
+      ]);
+      expect(documentRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          applicationId: 1,
+          kind: 'diploma',
+          mime: 'application/pdf',
+          fileName: 'diplom.pdf',
+        }),
+      );
+    });
+
+    it('should_not_touch_the_documents_table_when_nothing_was_attached', async () => {
+      await service.create(validDto(), photo, []);
+      expect(documentRepo.save).not.toHaveBeenCalled();
     });
   });
 
@@ -168,6 +186,21 @@ describe('CvApplicationsService', () => {
   });
 
   describe('findOne', () => {
+    it('should_list_which_attachments_exist_without_their_bytes', async () => {
+      repo.findOne.mockResolvedValue({ id: 3, lastName: 'Иванова' });
+      documentRepo.find.mockResolvedValue([
+        { kind: 'diploma', fileName: 'diplom.pdf', mime: 'application/pdf' },
+      ]);
+      const result = await service.findOne(3);
+      expect(result.documents).toEqual([
+        { kind: 'diploma', fileName: 'diplom.pdf', mime: 'application/pdf' },
+      ]);
+      const [options] = documentRepo.find.mock.calls[0] as [
+        { select: Record<string, boolean> },
+      ];
+      expect(options.select).not.toHaveProperty('content');
+    });
+
     it('should_reject_an_unknown_id', async () => {
       repo.findOne.mockResolvedValue(null);
       await expect(service.findOne(42)).rejects.toBeInstanceOf(
@@ -194,6 +227,30 @@ describe('CvApplicationsService', () => {
     it('should_reject_an_unknown_id', async () => {
       repo.findOne.mockResolvedValue(null);
       await expect(service.getPhoto(42)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('getDocument', () => {
+    it('should_return_the_stored_file_with_its_original_name', async () => {
+      documentRepo.findOne.mockResolvedValue({
+        content: Buffer.from('pdf'),
+        mime: 'application/pdf',
+        fileName: 'spravka.pdf',
+      });
+      const result = await service.getDocument(3, 'criminalRecord');
+      expect(documentRepo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { applicationId: 3, kind: 'criminalRecord' },
+        }),
+      );
+      expect(result.fileName).toBe('spravka.pdf');
+    });
+
+    it('should_reject_an_attachment_that_was_never_uploaded', async () => {
+      documentRepo.findOne.mockResolvedValue(null);
+      await expect(service.getDocument(3, 'narcology')).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });
