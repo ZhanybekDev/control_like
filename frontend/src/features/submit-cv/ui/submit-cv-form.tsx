@@ -10,8 +10,11 @@ import {
 import { ApiError } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { Button, Card } from '@/shared/ui'
+import { clearCvDraft } from '../model/draft-storage'
 import { cvFormSchema, emptyCvForm, toCvPayload } from '../model/schema'
 import type { CvFormValues } from '../model/schema'
+import { useCvDraftAutosave, useLoadCvDraft } from '../model/use-cv-draft'
+import { DraftBar } from './draft-bar'
 import { SectionAbout } from './section-about'
 import { SectionBehaviour } from './section-behaviour'
 import { SectionData } from './section-data'
@@ -114,16 +117,51 @@ function SubmittedScreen() {
   )
 }
 
-// The public candidate questionnaire: seven sections on one page, with the
-// chips acting as scroll anchors.
+// Reads any saved draft first, then mounts the form with it. `useForm` takes
+// its default values once, so the values have to exist before it is created —
+// resetting afterwards would flash every field empty.
 export function SubmitCvForm() {
+  const { status, draft } = useLoadCvDraft()
+
+  if (status === 'loading') {
+    return (
+      <div className="flex justify-center py-16">
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
+      </div>
+    )
+  }
+
+  return (
+    <CvForm
+      initialValues={draft?.values ?? emptyCvForm()}
+      restoredAt={draft?.savedAt ?? null}
+      draftsEnabled={status === 'ready'}
+    />
+  )
+}
+
+// The public candidate questionnaire: eight sections on one page, with the
+// chips acting as scroll anchors.
+function CvForm({
+  initialValues,
+  restoredAt,
+  draftsEnabled,
+}: {
+  initialValues: CvFormValues
+  restoredAt: number | null
+  draftsEnabled: boolean
+}) {
   const form = useForm<CvFormValues>({
     resolver: zodResolver(cvFormSchema),
-    defaultValues: emptyCvForm(),
+    defaultValues: initialValues,
     // Validate on submit first, then keep fields live as they are corrected —
     // errors on an untouched form would be noise.
     mode: 'onSubmit',
     reValidateMode: 'onChange',
+  })
+  const draft = useCvDraftAutosave(form, {
+    enabled: draftsEnabled,
+    restoredAt,
   })
   const submit = useSubmitCvApplication()
   const active = useActiveSection()
@@ -140,9 +178,18 @@ export function SubmitCvForm() {
       photo: values.photo,
       documents: values.documents,
     })
+    // The answers are on the server now; leaving a copy of someone's personal
+    // data in this browser would serve nobody. A failed clear must not turn a
+    // successful submission into an error.
+    await clearCvDraft().catch(() => undefined)
     setSubmitted(true)
     window.scrollTo({ top: 0 })
   })
+
+  const startOver = (): void => {
+    form.reset(emptyCvForm())
+    draft.clear()
+  }
 
   const sectionHasError = (id: CvSectionId): boolean =>
     SECTION_FIELDS[id].some((field) => field in errors)
@@ -150,6 +197,11 @@ export function SubmitCvForm() {
   return (
     <FormProvider {...form}>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        <DraftBar
+          savedAt={draft.savedAt}
+          unavailable={draft.unavailable}
+          onClear={startOver}
+        />
         {/* Scrolls sideways on a phone instead of wrapping into three rows
             that would swallow the viewport; wraps normally from sm up. */}
         <nav className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-background/90 px-4 py-3 backdrop-blur sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">

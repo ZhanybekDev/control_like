@@ -21,28 +21,26 @@ export function PhotoPicker({
   error?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [preview, setPreview] = useState<string | null>(null)
   const [pickError, setPickError] = useState<string | null>(null)
   const [converting, setConverting] = useState(false)
-  // The URL currently rendered, so the previous one can be revoked when it is
-  // replaced. Held in a ref because revoking is cleanup, not render state.
-  const previewUrlRef = useRef<string | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
 
-  // The picked file only ever changes through `pick`, so the preview URL is
-  // created there rather than in an effect reacting to the value.
-  const showPreview = (file: File): void => {
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
-    previewUrlRef.current = URL.createObjectURL(file)
-    setPreview(previewUrlRef.current)
-  }
-
-  // Release the last URL when the form goes away.
-  useEffect(
-    () => () => {
-      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
-    },
-    [],
-  )
+  // Read from the value, not set when picking: a photo restored from a saved
+  // draft was never picked in this session, and showing the empty box for it
+  // would read as "your photo was lost" while the file is in fact there.
+  //
+  // A data URL rather than URL.createObjectURL: an object URL has to be
+  // revoked, and under StrictMode the effect's cleanup runs before the effect
+  // repeats — revoking the very URL the re-run then hands to the <img>, which
+  // renders broken. A data URL has no such lifecycle. The photo is already
+  // downscaled to a small JPEG, so holding it as base64 is cheap.
+  useEffect(() => {
+    if (!value) return
+    const reader = new FileReader()
+    reader.onload = () => setPreview(reader.result as string)
+    reader.readAsDataURL(value)
+    return () => reader.abort()
+  }, [value])
 
   const pick = async (file: File): Promise<void> => {
     setPickError(null)
@@ -56,9 +54,7 @@ export function PhotoPicker({
     }
     setConverting(true)
     try {
-      const prepared = await prepareImageForUpload(file, 'photo')
-      showPreview(prepared)
-      onChange(prepared)
+      onChange(await prepareImageForUpload(file, 'photo'))
     } catch {
       setPickError('Не удалось обработать изображение. Попробуйте другое фото.')
     } finally {
@@ -73,7 +69,7 @@ export function PhotoPicker({
       </span>
       <div className="flex items-center gap-4">
         <div className="flex size-24 items-center justify-center overflow-hidden rounded-lg border border-input bg-muted/40 text-xs text-muted-foreground">
-          {preview ? (
+          {value && preview ? (
             <img
               src={preview}
               alt="Загруженная фотография"

@@ -5,3 +5,4 @@ export {
   toCvPayload,
   type CvFormValues,
 } from './model/schema'
+export { clearCvDraft, loadCvDraft, saveCvDraft } from './model/draft-storage'
