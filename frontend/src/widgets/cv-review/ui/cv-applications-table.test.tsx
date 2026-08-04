@@ -1,0 +1,258 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import { CvApplicationsTable } from './cv-applications-table'
+
+const APPLICATIONS = [
+  {
+    id: 1,
+    status: 'new',
+    lastName: 'Иванова',
+    firstName: 'Айгерим',
+    middleName: 'Бакытовна',
+    birthDate: '2000-05-14',
+    city: 'Бишкек',
+    district: 'Аламедин-1',
+    phone: '+996509311322',
+    email: 'aigerim@mail.com',
+    vacancy: 'Специалист контакт-центра',
+    shift: 'Дневная',
+    minSalary: 30000,
+    desiredSalary: 45000,
+    availableFrom: '2026-09-01',
+    photoMime: 'image/jpeg',
+    createdAt: '2026-08-01T10:00:00.000Z',
+    updatedAt: '2026-08-01T10:00:00.000Z',
+  },
+  {
+    id: 2,
+    status: 'rejected',
+    lastName: 'Петров',
+    firstName: 'Иван',
+    middleName: null,
+    birthDate: '1998-02-02',
+    city: 'Ош',
+    district: null,
+    phone: '+996700111222',
+    email: 'ivan@mail.com',
+    vacancy: 'Оператор',
+    shift: 'Ночная',
+    minSalary: null,
+    desiredSalary: null,
+    availableFrom: null,
+    photoMime: 'image/jpeg',
+    createdAt: '2026-08-02T10:00:00.000Z',
+    updatedAt: '2026-08-02T10:00:00.000Z',
+  },
+]
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+// Serves the list, one detail, and records every mutating call.
+function stubApi() {
+  const calls: Array<{ url: string; method: string; body: unknown }> = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      calls.push({
+        url,
+        method,
+        body:
+          typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      })
+      if (method === 'DELETE') return new Response(null, { status: 204 })
+      if (method === 'PATCH') return json({ ...APPLICATIONS[0], status: 'invited' })
+      if (url.includes('/photo')) return new Response(new Blob(['x']))
+      if (/\/cv-applications\/\d+$/.test(url)) {
+        return json({
+          ...APPLICATIONS[0],
+          answers: {
+            interests: ['Консультация клиентов банка'],
+            interestsReason: 'Люблю помогать людям',
+            education: [
+              {
+                institution: 'КНУ им. Баласагына',
+                speciality: 'Экономика',
+                form: 'Очная',
+                startDate: '2018-09-01',
+                endDate: '2022-06-30',
+                stillStudying: false,
+              },
+            ],
+            languages: [
+              { language: 'Кыргызский', level: 5, usedWhere: 'Работа' },
+            ],
+            experience: [
+              {
+                organization: 'Колл-центр X',
+                startDate: '2022-07-01',
+                endDate: '2025-12-31',
+                position: 'Оператор',
+                achievements: 'Оценка 4,8/5',
+                leaveReason: 'Переезд',
+              },
+            ],
+            motivation: {
+              attraction: 'Интересные задачи',
+              favouriteTasks: ['Работа с клиентами'],
+              favouriteTasksOther: null,
+              plans: null,
+            },
+            behavioural: {
+              hardestSituation: 'Конфликтный клиент',
+              biggestMistake: null,
+              conflict: null,
+              extraResponsibility: null,
+              achievement: null,
+            },
+            selfRatings: [
+              { trait: 'Ответственность', score: 5, example: 'Пример' },
+            ],
+            priorities: [
+              { item: 'Карьера', rank: 10 },
+              { item: 'Деньги', rank: 9 },
+            ],
+            dislikes: ['Низкая зарплата'],
+            dislikesOther: null,
+            aboutMe: 'Хобби — бег',
+            consent: true,
+          },
+        })
+      }
+      return json(APPLICATIONS)
+    }),
+  )
+  return calls
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('CvApplicationsTable', () => {
+  it('should_list_every_questionnaire', async () => {
+    stubApi()
+    renderWithProviders(<CvApplicationsTable />)
+
+    expect(await screen.findByText('Иванова Айгерим Бакытовна')).toBeInTheDocument()
+    expect(screen.getByText('Петров Иван')).toBeInTheDocument()
+  })
+
+  it('should_filter_by_status', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    await user.selectOptions(
+      screen.getByLabelText('Фильтр по статусу'),
+      'rejected',
+    )
+
+    expect(screen.queryByText('Иванова Айгерим Бакытовна')).not.toBeInTheDocument()
+    expect(screen.getByText('Петров Иван')).toBeInTheDocument()
+  })
+
+  it('should_filter_by_vacancy', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    await user.selectOptions(
+      screen.getByLabelText('Фильтр по вакансии'),
+      'Оператор',
+    )
+
+    expect(screen.getByText('Петров Иван')).toBeInTheDocument()
+    expect(screen.queryByText('Иванова Айгерим Бакытовна')).not.toBeInTheDocument()
+  })
+
+  it('should_search_by_phone', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    await user.type(screen.getByLabelText('Поиск по анкетам'), '700111222')
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Иванова Айгерим Бакытовна'),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText('Петров Иван')).toBeInTheDocument()
+  })
+
+  it('should_say_so_when_a_filter_matches_nothing', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    await user.type(screen.getByLabelText('Поиск по анкетам'), 'нет такого')
+
+    expect(
+      await screen.findByText('Ничего не найдено по заданному фильтру.'),
+    ).toBeInTheDocument()
+  })
+
+  it('should_patch_the_status_of_a_row', async () => {
+    const calls = stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    await user.selectOptions(
+      screen.getAllByLabelText('Статус анкеты')[0],
+      'invited',
+    )
+
+    await waitFor(() =>
+      expect(
+        calls.find((call) => call.method === 'PATCH'),
+      ).toMatchObject({ body: { status: 'invited' } }),
+    )
+  })
+
+  it('should_open_the_full_questionnaire_from_a_row', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await user.click(await screen.findByText('Иванова Айгерим Бакытовна'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      await within(dialog).findByText('Образование и курсы'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('КНУ им. Баласагына')).toBeInTheDocument()
+    expect(within(dialog).getByText('Конфликтный клиент')).toBeInTheDocument()
+  })
+
+  it('should_delete_only_after_confirmation', async () => {
+    const calls = stubApi()
+    const user = userEvent.setup()
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(false))
+    renderWithProviders(<CvApplicationsTable />)
+
+    await screen.findByText('Иванова Айгерим Бакытовна')
+    await user.click(
+      screen.getByLabelText('Удалить анкету: Иванова Айгерим Бакытовна'),
+    )
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
+
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+    await user.click(
+      screen.getByLabelText('Удалить анкету: Иванова Айгерим Бакытовна'),
+    )
+    await waitFor(() =>
+      expect(calls.some((call) => call.method === 'DELETE')).toBe(true),
+    )
+  })
+})

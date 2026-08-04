@@ -1,0 +1,296 @@
+import type { ReactNode } from 'react'
+import { cn } from '@/shared/lib'
+import { Card, Input, Label, Textarea } from '@/shared/ui'
+
+// Building blocks shared by the seven questionnaire sections. They are
+// presentation only — every one takes its value and error from the caller, so
+// all form state stays in react-hook-form.
+
+export function SectionCard({
+  id,
+  title,
+  children,
+}: {
+  id: string
+  title: string
+  children: ReactNode
+}) {
+  // scroll-mt keeps the heading clear of the sticky chip bar when jumped to.
+  return (
+    <Card id={id} className="scroll-mt-24 gap-5 px-5 py-5">
+      <h2 className="text-lg font-semibold text-foreground">{title}</h2>
+      {children}
+    </Card>
+  )
+}
+
+// The tinted note above sections 2, 4 and 5 in the design.
+export function InfoBanner({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground/80">
+      {children}
+    </p>
+  )
+}
+
+export function FieldError({ message }: { message?: string }) {
+  if (!message) return null
+  return <p className="text-sm text-destructive">{message}</p>
+}
+
+// Label + control + error, the layout used by every labelled field.
+export function Field({
+  id,
+  label,
+  error,
+  required,
+  hint,
+  className,
+  children,
+}: {
+  id?: string
+  label: string
+  error?: string
+  required?: boolean
+  hint?: ReactNode
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <Label htmlFor={id} className="text-muted-foreground">
+        {label}
+        {required ? <span className="text-destructive">*</span> : null}
+      </Label>
+      {children}
+      {hint}
+      <FieldError message={error} />
+    </div>
+  )
+}
+
+// Character counter under the long-answer boxes. `recommended` renders the
+// advisory «рекомендуется от N» note — advisory only, it never blocks submit.
+export function CharacterCounter({
+  value,
+  recommended,
+}: {
+  value: string
+  recommended?: number
+}) {
+  const length = value.trim().length
+  const short = recommended !== undefined && length < recommended
+  return (
+    <p
+      className={cn(
+        'text-right text-xs',
+        short ? 'text-amber-500' : 'text-muted-foreground',
+      )}
+    >
+      {length} символов
+      {recommended !== undefined ? ` (рекомендуется от ${recommended})` : ''}
+    </p>
+  )
+}
+
+// A long free-text answer with its counter.
+export function LongAnswer({
+  id,
+  label,
+  value,
+  recommended,
+  error,
+  registration,
+}: {
+  id: string
+  label: string
+  value: string
+  recommended?: number
+  error?: string
+  registration: Record<string, unknown>
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-muted-foreground">
+        {label}
+      </Label>
+      <Textarea id={id} rows={3} aria-invalid={!!error} {...registration} />
+      <CharacterCounter value={value} recommended={recommended} />
+      <FieldError message={error} />
+    </div>
+  )
+}
+
+// One full-width bordered checkbox row, as in the design.
+export function CheckboxRow({
+  checked,
+  onChange,
+  label,
+  children,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  children?: ReactNode
+}) {
+  return (
+    <label
+      className={cn(
+        'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors',
+        checked
+          ? 'border-primary bg-primary/5'
+          : 'border-input hover:bg-accent/40',
+      )}
+    >
+      <input
+        type="checkbox"
+        className="size-4 shrink-0 accent-primary"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="shrink-0">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+// A checkbox group over a fixed option list, optionally with an «Другое:» row
+// whose free text counts as an answer on its own.
+export function CheckboxGroup({
+  options,
+  selected,
+  onSelectedChange,
+  other,
+  onOtherChange,
+  otherLabel = 'Другое:',
+  otherPlaceholder = 'ваш вариант',
+  error,
+}: {
+  options: readonly string[]
+  selected: string[]
+  onSelectedChange: (values: string[]) => void
+  other?: string
+  onOtherChange?: (value: string) => void
+  otherLabel?: string
+  otherPlaceholder?: string
+  error?: string
+}) {
+  const toggle = (option: string, checked: boolean): void => {
+    onSelectedChange(
+      checked
+        ? [...selected, option]
+        : selected.filter((value) => value !== option),
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {options.map((option) => (
+        <CheckboxRow
+          key={option}
+          label={option}
+          checked={selected.includes(option)}
+          onChange={(checked) => toggle(option, checked)}
+        />
+      ))}
+      {onOtherChange ? (
+        <CheckboxRow
+          label={otherLabel}
+          // Ticking «Другое» is expressed by having text: the box mirrors the
+          // text so the two can never disagree, and unticking clears it.
+          checked={(other ?? '').length > 0}
+          onChange={(checked) => {
+            if (!checked) onOtherChange('')
+          }}
+        >
+          <Input
+            className="h-7 flex-1"
+            value={other ?? ''}
+            placeholder={otherPlaceholder}
+            onChange={(event) => onOtherChange(event.target.value)}
+            onClick={(event) => event.stopPropagation()}
+          />
+        </CheckboxRow>
+      ) : null}
+      <FieldError message={error} />
+    </div>
+  )
+}
+
+// The 1–5 / 1–10 button strips used by «Самооценка», «Знание языков» and
+// «Приоритеты». A rendered button is pressed when it equals the current value.
+export function ScaleButtons({
+  max,
+  value,
+  onChange,
+  ariaLabel,
+  invalid,
+  disabledValues,
+}: {
+  max: number
+  value: number | null
+  onChange: (value: number) => void
+  ariaLabel: string
+  invalid?: boolean
+  disabledValues?: ReadonlySet<number>
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {Array.from({ length: max }, (_, index) => index + 1).map((score) => {
+        const active = value === score
+        const disabled = !active && disabledValues?.has(score) === true
+        return (
+          <button
+            key={score}
+            type="button"
+            aria-pressed={active}
+            disabled={disabled}
+            onClick={() => onChange(score)}
+            className={cn(
+              'size-8 rounded-lg border text-sm transition-colors',
+              active
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-input hover:bg-accent',
+              disabled && 'cursor-not-allowed opacity-30 hover:bg-transparent',
+              invalid && !active && 'border-destructive/60',
+            )}
+          >
+            {score}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// Horizontal scroll wrapper for the three row tables — they are wider than a
+// phone screen and must scroll inside themselves, never scroll the page.
+export function TableScroll({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-1 overflow-x-auto px-1">
+      <div className="min-w-[720px]">{children}</div>
+    </div>
+  )
+}
+
+export function TableHeaderRow({
+  columns,
+}: {
+  columns: readonly { label: string; required?: boolean; width: string }[]
+}) {
+  return (
+    <div className="flex gap-2 border-b border-border pb-2 text-xs text-muted-foreground">
+      {columns.map((column) => (
+        <div key={column.label} className={column.width}>
+          {column.label}
+          {column.required ? <span className="text-destructive">*</span> : null}
+        </div>
+      ))}
+      <div className="w-8 shrink-0" />
+    </div>
+  )
+}

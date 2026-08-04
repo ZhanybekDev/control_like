@@ -13,6 +13,9 @@ import {
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
+  MAX_IMAGE_INPUT_BYTES,
+  isHeic,
+  prepareImageForUpload,
 } from '@/shared/lib'
 import {
   AccountAvatar,
@@ -21,66 +24,6 @@ import {
   useUploadAccountAvatar,
   type Account,
 } from '@/entities/account'
-
-// The picked file is always converted to a small JPEG before upload, so this
-// only guards against absurdly large inputs (before any processing).
-const MAX_INPUT_BYTES = 30 * 1024 * 1024
-// Longest edge and JPEG quality of the stored avatar after downscaling.
-const AVATAR_MAX_EDGE = 1024
-const AVATAR_JPEG_QUALITY = 0.85
-
-function isHeic(file: File): boolean {
-  return (
-    /\.(heic|heif)$/i.test(file.name) ||
-    file.type === 'image/heic' ||
-    file.type === 'image/heif'
-  )
-}
-
-// Draws a blob onto a canvas capped at AVATAR_MAX_EDGE and re-encodes it as JPEG,
-// keeping stored avatars small and in a universally displayable format.
-async function downscaleToJpeg(blob: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(blob)
-  const scale = Math.min(
-    1,
-    AVATAR_MAX_EDGE / Math.max(bitmap.width, bitmap.height),
-  )
-  const width = Math.max(1, Math.round(bitmap.width * scale))
-  const height = Math.max(1, Math.round(bitmap.height * scale))
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('canvas 2d context unavailable')
-  ctx.drawImage(bitmap, 0, 0, width, height)
-  bitmap.close()
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (out) => (out ? resolve(out) : reject(new Error('encode failed'))),
-      'image/jpeg',
-      AVATAR_JPEG_QUALITY,
-    )
-  })
-}
-
-// Prepares any picked image (including iPhone HEIC) as a small JPEG File ready to
-// upload. HEIC can't be drawn by the browser, so it's converted first via a
-// lazy-loaded decoder; the result is then downscaled like any other image.
-async function prepareAvatarImage(file: File): Promise<File> {
-  let source: Blob = file
-  if (isHeic(file)) {
-    const { default: heic2any } = await import('heic2any')
-    const converted = await heic2any({
-      blob: file,
-      toType: 'image/jpeg',
-      quality: 0.9,
-    })
-    source = Array.isArray(converted) ? converted[0] : converted
-  }
-  const jpeg = await downscaleToJpeg(source)
-  const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar'
-  return new File([jpeg], `${baseName}.jpg`, { type: 'image/jpeg' })
-}
 
 // Maps the update endpoint's status codes to localized copy.
 function updateErrorMessage(error: Error | null): string | null {
@@ -135,7 +78,7 @@ export function EditAccountRow({
       setAvatarError('Выбери изображение (JPEG, PNG, HEIC и т.д.).')
       return
     }
-    if (file.size > MAX_INPUT_BYTES) {
+    if (file.size > MAX_IMAGE_INPUT_BYTES) {
       setAvatarError('Файл слишком большой — более 30 МБ.')
       return
     }
@@ -144,7 +87,7 @@ export function EditAccountRow({
     try {
       // HEIC (iPhone) is converted to JPEG here; every image is downscaled to a
       // small JPEG so what's stored is compact and displays in any browser.
-      const prepared = await prepareAvatarImage(file)
+      const prepared = await prepareImageForUpload(file, 'avatar')
       const url = URL.createObjectURL(prepared)
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
       previewUrlRef.current = url

@@ -21,8 +21,10 @@ import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
 import { ConfigurationPage } from '@/pages/configuration'
+import { CvPage } from '@/pages/cv'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
+import { ApplyPage } from '@/pages/apply'
 import { useCurrentUser } from '@/entities/session'
 
 function FullScreenLoader() {
@@ -91,6 +93,8 @@ export function RouterProvider() {
         <Route path="/login" element={<LoginPage />} />
         {/* Public self-registration — no auth, outside the app shell. */}
         <Route path="/register" element={<RegisterPage />} />
+        {/* Public candidate questionnaire — open to anyone with the link. */}
+        <Route path="/apply" element={<ApplyPage />} />
         <Route
           element={
             <RequireAuth>
@@ -134,6 +138,14 @@ export function RouterProvider() {
             element={
               <RequireAdmin>
                 <ConfigurationPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/cv"
+            element={
+              <RequireAdmin>
+                <CvPage />
               </RequireAdmin>
             }
           />

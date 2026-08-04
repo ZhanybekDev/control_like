@@ -1,0 +1,208 @@
+import { useEffect, useState } from 'react'
+import { FormProvider, useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { CheckCircle2, Loader2 } from 'lucide-react'
+import {
+  CV_SECTIONS,
+  useSubmitCvApplication,
+  type CvSectionId,
+} from '@/entities/cv-application'
+import { ApiError } from '@/shared/api'
+import { cn } from '@/shared/lib'
+import { Button, Card } from '@/shared/ui'
+import { cvFormSchema, emptyCvForm, toCvPayload } from '../model/schema'
+import type { CvFormValues } from '../model/schema'
+import { SectionAbout } from './section-about'
+import { SectionBehaviour } from './section-behaviour'
+import { SectionData } from './section-data'
+import { SectionExperience } from './section-experience'
+import { SectionMotivation } from './section-motivation'
+import { SectionPriorities } from './section-priorities'
+import { SectionSelf } from './section-self'
+
+// Which top-level form fields belong to which section, so a chip can turn red
+// when something inside it failed validation.
+const SECTION_FIELDS: Record<CvSectionId, readonly string[]> = {
+  data: [
+    'photo',
+    'lastName',
+    'firstName',
+    'middleName',
+    'birthDate',
+    'city',
+    'district',
+    'phone',
+    'email',
+    'vacancy',
+    'shift',
+    'interests',
+    'interestsReason',
+    'education',
+    'languages',
+  ],
+  experience: ['experience'],
+  motivation: ['motivation'],
+  behaviour: ['behavioural'],
+  self: ['selfRatings'],
+  priorities: ['priorities', 'dislikes'],
+  about: [
+    'aboutMe',
+    'minSalary',
+    'desiredSalary',
+    'availableFrom',
+    'consent',
+  ],
+}
+
+const SECTION_COMPONENTS: Record<
+  CvSectionId,
+  (props: { id: string; title: string }) => React.JSX.Element
+> = {
+  data: SectionData,
+  experience: SectionExperience,
+  motivation: SectionMotivation,
+  behaviour: SectionBehaviour,
+  self: SectionSelf,
+  priorities: SectionPriorities,
+  about: SectionAbout,
+}
+
+// Maps a failed submission to copy the candidate can act on.
+function submitErrorMessage(error: Error | null): string | null {
+  if (!error) return null
+  if (error instanceof ApiError) {
+    if (error.status === 429) {
+      return 'Слишком много отправок с этого адреса. Попробуйте позже.'
+    }
+    if (error.status === 413) {
+      return 'Фотография слишком большая. Выберите файл поменьше.'
+    }
+    if (error.status === 400) {
+      return 'Проверьте, что все обязательные поля заполнены — есть незаполненные или заполненные с ошибкой поля.'
+    }
+  }
+  return 'Не удалось отправить анкету. Проверьте соединение и попробуйте ещё раз.'
+}
+
+// Highlights the chip of the section currently on screen.
+function useActiveSection(): CvSectionId {
+  const [active, setActive] = useState<CvSectionId>(CV_SECTIONS[0].id)
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+        if (visible) setActive(visible.target.id as CvSectionId)
+      },
+      { rootMargin: '-96px 0px -60% 0px' },
+    )
+    for (const section of CV_SECTIONS) {
+      const element = document.getElementById(section.id)
+      if (element) observer.observe(element)
+    }
+    return () => observer.disconnect()
+  }, [])
+
+  return active
+}
+
+function SubmittedScreen() {
+  return (
+    <Card className="items-center gap-3 px-6 py-10 text-center">
+      <CheckCircle2 className="size-10 text-primary" />
+      <h1 className="text-xl font-semibold">Анкета отправлена</h1>
+      <p className="max-w-md text-sm text-muted-foreground">
+        Спасибо! Мы получили вашу анкету и свяжемся с вами по указанным
+        контактам.
+      </p>
+    </Card>
+  )
+}
+
+// The public candidate questionnaire: seven sections on one page, with the
+// chips acting as scroll anchors.
+export function SubmitCvForm() {
+  const form = useForm<CvFormValues>({
+    resolver: zodResolver(cvFormSchema),
+    defaultValues: emptyCvForm(),
+    // Validate on submit first, then keep fields live as they are corrected —
+    // errors on an untouched form would be noise.
+    mode: 'onSubmit',
+    reValidateMode: 'onChange',
+  })
+  const submit = useSubmitCvApplication()
+  const active = useActiveSection()
+  const [submitted, setSubmitted] = useState(false)
+
+  const errors = form.formState.errors
+  const showSummary = form.formState.isSubmitted && !form.formState.isValid
+
+  if (submitted) return <SubmittedScreen />
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    await submit.mutateAsync({
+      payload: toCvPayload(values),
+      photo: values.photo,
+    })
+    setSubmitted(true)
+    window.scrollTo({ top: 0 })
+  })
+
+  const sectionHasError = (id: CvSectionId): boolean =>
+    SECTION_FIELDS[id].some((field) => field in errors)
+
+  return (
+    <FormProvider {...form}>
+      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+        <nav className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-2 rounded-xl bg-background/90 px-1 py-3 backdrop-blur">
+          {CV_SECTIONS.map((section) => (
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              className={cn(
+                'rounded-full px-3 py-1.5 text-sm transition-colors',
+                active === section.id
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground hover:bg-accent',
+                sectionHasError(section.id) &&
+                  active !== section.id &&
+                  'bg-destructive/15 text-destructive',
+              )}
+            >
+              {section.chip}
+            </a>
+          ))}
+        </nav>
+
+        {CV_SECTIONS.map((section) => {
+          const Section = SECTION_COMPONENTS[section.id]
+          return (
+            <Section key={section.id} id={section.id} title={section.title} />
+          )
+        })}
+
+        {showSummary ? (
+          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            Проверьте, что все обязательные поля заполнены — есть незаполненные
+            или заполненные с ошибкой поля.
+          </p>
+        ) : null}
+
+        {submit.error ? (
+          <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {submitErrorMessage(submit.error)}
+          </p>
+        ) : null}
+
+        <div>
+          <Button type="submit" size="lg" disabled={submit.isPending}>
+            {submit.isPending ? <Loader2 className="animate-spin" /> : null}
+            Отправить анкету
+          </Button>
+        </div>
+      </form>
+    </FormProvider>
+  )
+}
