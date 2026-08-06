@@ -12,11 +12,6 @@ import {
   normalizePhone,
 } from '../../common/phone.constants';
 import {
-  TELEGRAM_USERNAME_REGEX,
-  TELEGRAM_FORMAT_MESSAGE,
-  normalizeTelegramUsername,
-} from '../../common/telegram.constants';
-import {
   PIN_REGEX,
   PIN_FORMAT_MESSAGE,
   normalizePin,
@@ -36,12 +31,6 @@ const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 // Empty after normalization → null (lets a client clear the login).
-const normalizeTg = ({ value }: { value: unknown }): unknown => {
-  if (typeof value !== 'string') return value;
-  const normalized = normalizeTelegramUsername(value);
-  return normalized.length ? normalized : null;
-};
-
 export class UpdateAccountDto {
   @IsOptional()
   @Transform(normalizeUsername)
@@ -80,13 +69,6 @@ export class UpdateAccountDto {
   @IsString()
   @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
   birthDate?: string;
-
-  // null явно стирает ник; @IsOptional пропускает null мимо @Matches.
-  @IsOptional()
-  @Transform(normalizeTg)
-  @IsString()
-  @Matches(TELEGRAM_USERNAME_REGEX, { message: TELEGRAM_FORMAT_MESSAGE })
-  telegramUsername?: string | null;
 
   @IsOptional()
   @Transform(normalizePhone)

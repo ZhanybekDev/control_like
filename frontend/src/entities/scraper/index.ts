@@ -11,4 +11,5 @@ export {
   useViralVideos,
 } from './model/queries'
 export { useCreateScrapeTask } from './model/mutations'
+export { isScrapeTaskActive } from './lib/is-scrape-task-active'
 export { ViralVideoCard } from './ui/viral-video-card'

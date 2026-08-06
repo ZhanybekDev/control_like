@@ -45,7 +45,8 @@ describe('AccountsService', () => {
   const instagram = { isFollowerOf: jest.fn() };
   const settings = { get: jest.fn() };
   const users = {
-    ensureForTelegramUsername: jest.fn(),
+    ensureLoginUser: jest.fn(),
+    renameLogin: jest.fn(),
     findAll: jest.fn(),
     findByUsername: jest.fn(),
     setRoleByUsername: jest.fn(),
@@ -187,6 +188,21 @@ describe('AccountsService', () => {
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.save).not.toHaveBeenCalled();
     });
+
+    it('should_throw_conflict_when_the_pin_is_already_used', async () => {
+      repository.findOne
+        .mockResolvedValueOnce(null) // username free
+        .mockResolvedValueOnce(buildAccount({ id: 9, pin: '12345678901234' })); // pin taken
+
+      await expect(
+        service.create({
+          username: 'jane',
+          phone: '+996509311322',
+          pin: '12345678901234',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('linkTelegramChatByUsername', () => {
@@ -236,6 +252,16 @@ describe('AccountsService', () => {
   });
 
   describe('update', () => {
+    it('should_throw_conflict_when_changing_pin_to_one_in_use', async () => {
+      repository.findOne
+        .mockResolvedValueOnce(buildAccount({ id: 1, pin: '11111111111111' })) // findOne(id)
+        .mockResolvedValueOnce(buildAccount({ id: 2, pin: '12345678901234' })); // pin taken
+
+      await expect(
+        service.update(1, { pin: '12345678901234' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
     it('should_apply_changed_fields', async () => {
       const account = buildAccount({ fullName: null, isActive: true });
       repository.findOne.mockResolvedValueOnce(account); // findOne(id)
@@ -250,18 +276,6 @@ describe('AccountsService', () => {
 
       expect(result.fullName).toBe('John Doe');
       expect(result.isActive).toBe(false);
-    });
-
-    it('should_clear_telegram_username_when_null', async () => {
-      const acc = buildAccount({ telegramUsername: 'jane_tg' });
-      repository.findOne.mockResolvedValueOnce(acc);
-      repository.save.mockImplementation((data: Account) =>
-        Promise.resolve(data),
-      );
-
-      const result = await service.update(1, { telegramUsername: null });
-
-      expect(result.telegramUsername).toBeNull();
     });
 
     it('should_update_phone_when_provided', async () => {
@@ -404,6 +418,108 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('ensureLogin provisioning (via create)', () => {
+    it('should_provision_a_login_when_the_account_has_a_pin_but_no_telegram', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount({ ...data, telegramUsername: null })),
+      );
+
+      await service.create({
+        username: 'ivan',
+        phone: '+996509311322',
+        pin: '12345678901234',
+      });
+
+      // Keyed by the Instagram handle, since there is no Telegram username.
+      expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan');
+    });
+
+    it('should_not_provision_a_login_when_the_account_has_neither_pin_nor_telegram', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(
+          buildAccount({ ...data, pin: null, telegramUsername: null }),
+        ),
+      );
+
+      await service.create({ username: 'ivan', phone: '+996509311322' });
+
+      expect(users.ensureLoginUser).not.toHaveBeenCalled();
+    });
+
+    it('should_key_the_login_by_telegram_handle_when_both_pin_and_telegram_exist', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+
+      await service.create({
+        username: 'ivan',
+        phone: '+996509311322',
+        pin: '12345678901234',
+        telegramUsername: 'ivan_tg',
+      });
+
+      expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan_tg');
+    });
+  });
+
+  describe('findLoginUsernameByPin', () => {
+    it('should_return_the_instagram_login_for_a_single_pin_match', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({
+          username: 'ivan',
+          telegramUsername: null,
+          pin: '12345678901234',
+        }),
+      ]);
+
+      await expect(
+        service.findLoginUsernameByPin('12345678901234'),
+      ).resolves.toBe('ivan');
+      expect(repository.find).toHaveBeenCalledWith({
+        where: { pin: '12345678901234' },
+      });
+    });
+
+    it('should_prefer_the_telegram_handle_as_the_login_username', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({
+          username: 'ivan',
+          telegramUsername: 'ivan_tg',
+          pin: '12345678901234',
+        }),
+      ]);
+
+      await expect(
+        service.findLoginUsernameByPin('12345678901234'),
+      ).resolves.toBe('ivan_tg');
+    });
+
+    it('should_return_null_when_no_account_matches', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await expect(
+        service.findLoginUsernameByPin('12345678901234'),
+      ).resolves.toBeNull();
+    });
+
+    it('should_return_null_when_the_pin_is_ambiguous', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 1, username: 'a', pin: '12345678901234' }),
+        buildAccount({ id: 2, username: 'b', pin: '12345678901234' }),
+      ]);
+
+      await expect(
+        service.findLoginUsernameByPin('12345678901234'),
+      ).resolves.toBeNull();
+    });
+  });
+
   describe('findByLoginUsername', () => {
     it('should_resolve_by_telegram_username_first', async () => {
       const account = buildAccount({ telegramUsername: 'john_tg' });
@@ -508,6 +624,31 @@ describe('AccountsService', () => {
         service.updateMyProfile('admin', { fullName: 'X' }),
       ).rejects.toBeInstanceOf(NotFoundException);
       expect(repository.save).not.toHaveBeenCalled();
+    });
+  });
+  describe('findByTelegramChatId', () => {
+    it('should_return_the_single_matching_account', async () => {
+      const account = buildAccount({ id: 7, telegramChatId: '100' });
+      repository.find.mockResolvedValue([account]);
+
+      await expect(service.findByTelegramChatId('100')).resolves.toBe(account);
+    });
+
+    it('should_return_null_when_nobody_matches', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await expect(service.findByTelegramChatId('100')).resolves.toBeNull();
+    });
+
+    // Уникального индекса на telegramChatId нет: взять произвольного из двух
+    // значило бы записать чужой платёж на случайного человека.
+    it('should_refuse_an_ambiguous_chat_id_rather_than_pick_one', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 7, telegramChatId: '100' }),
+        buildAccount({ id: 8, telegramChatId: '100' }),
+      ]);
+
+      await expect(service.findByTelegramChatId('100')).resolves.toBeNull();
     });
   });
 });

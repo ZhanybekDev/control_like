@@ -16,6 +16,7 @@ import { UpdateAccountDto } from './dto/update-account.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { Account, DEFAULT_PSSI_NAME } from './entities/account.entity';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
+import { isUniqueViolation } from '../common/db.constants';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
@@ -43,12 +44,28 @@ export class AccountsService {
     return username.trim().toLowerCase();
   }
 
-  // A tracked person with a Telegram username gets an app login (created lazily,
-  // idempotently). No Telegram username → no login.
+  // A tracked person with a Telegram username OR a PIN gets an app login
+  // (created lazily, idempotently). The login is keyed by `loginUsernameFor`
+  // (Telegram handle, else Instagram handle). No Telegram and no PIN → no login.
   private async ensureLogin(account: Account): Promise<void> {
-    if (account.telegramUsername) {
-      await this.users.ensureForTelegramUsername(account.telegramUsername);
+    if (account.telegramUsername || account.pin) {
+      await this.users.ensureLoginUser(this.loginUsernameFor(account));
     }
+  }
+
+  // То же, но когда ключ логина мог измениться (проставили/сменили Telegram).
+  // Переносим существующий логин, а не заводим второй: иначе выбранный человеком
+  // пароль и его роль остались бы на осиротевшей записи.
+  private async syncLogin(
+    account: Account,
+    previousLogin: string,
+  ): Promise<void> {
+    const current = this.loginUsernameFor(account);
+    if (current === previousLogin) {
+      await this.ensureLogin(account);
+      return;
+    }
+    await this.users.renameLogin(previousLogin, current);
   }
 
   // The login username a person's role is keyed by: their Telegram username when
@@ -128,6 +145,9 @@ export class AccountsService {
   async create(dto: CreateAccountDto): Promise<Account> {
     const username = this.normalizeUsername(dto.username);
     await this.assertUsernameIsFree(username);
+    if (dto.pin) {
+      await this.assertPinIsFree(dto.pin);
+    }
 
     const account = this.accountsRepository.create({
       username,
@@ -141,6 +161,7 @@ export class AccountsService {
       isActive: dto.isActive ?? true,
     });
     const saved = await this.accountsRepository.save(account);
+    // Новый аккаунт — прежнего логина нет, переносить нечего.
     await this.ensureLogin(saved);
     return saved;
   }
@@ -181,6 +202,71 @@ export class AccountsService {
     });
   }
 
+  // Resolves the login username for an employee who logs in by PIN. `pin` is
+  // unique (UQ_account_pin), so there is at most one match: 0 → null, exactly one
+  // → its `loginUsernameFor`. The ≥2 guard stays as fail-closed defence in depth.
+  async findLoginUsernameByPin(pin: string): Promise<string | null> {
+    const matches = await this.accountsRepository.find({ where: { pin } });
+    if (matches.length !== 1) {
+      return null;
+    }
+    return this.loginUsernameFor(matches[0]);
+  }
+
+  // Resolves the login username for an employee who signs in by WhatsApp number.
+  // В отличие от `pin`, у `phone` НЕТ уникального индекса — значит два аккаунта
+  // с одним номером возможны, и тогда «кто именно входит» неизвестно. Ответ на
+  // неоднозначность — отказ: пустить человека в чужой профиль хуже, чем не
+  // пустить никого. Та же fail-closed форма, что у `findLoginUsernameByPin`.
+  async findLoginUsernameByPhone(phone: string): Promise<string | null> {
+    const matches = await this.accountsRepository.find({ where: { phone } });
+    if (matches.length !== 1) {
+      return null;
+    }
+    return this.loginUsernameFor(matches[0]);
+  }
+
+  // Проставляет сотруднику его ПИН при первом входе по номеру. Занятый ПИН —
+  // 409, а не молчаливая перезапись: два человека с одним ПИНом сделали бы вход
+  // по нему неоднозначным, и `findLoginUsernameByPin` перестал бы пускать обоих.
+  async setPin(accountId: number, pin: string): Promise<void> {
+    const conflict = new ConflictException(
+      'Этот ПИН уже занят другим сотрудником',
+    );
+
+    const taken = await this.accountsRepository.findOne({ where: { pin } });
+    if (taken && taken.id !== accountId) {
+      throw conflict;
+    }
+
+    try {
+      await this.accountsRepository.update({ id: accountId }, { pin });
+    } catch (error) {
+      // Проверка и запись не в одной транзакции: одновременный ввод одного ПИНа
+      // проходит findOne у обоих. Проигравшему нужен тот же 409, а не 500 из
+      // UQ_account_pin.
+      if (isUniqueViolation(error)) throw conflict;
+      throw error;
+    }
+  }
+
+  // Resolves an incoming Telegram DM back to the employee who sent it.
+  //
+  // `telegramChatId` is a bigint column typed as string here ("Stored as string
+  // (bigint)"), while grammY hands us `ctx.chat.id` as a number — so callers pass
+  // String(chatId) and this compares like with like.
+  //
+  // There is no unique index on the column, so 0 or ≥2 matches resolve to null
+  // rather than picking one arbitrarily: filing somebody's payment against a
+  // random colleague is worse than refusing. Same fail-closed shape as
+  // `findLoginUsernameByPin`.
+  async findByTelegramChatId(chatId: string): Promise<Account | null> {
+    const matches = await this.accountsRepository.find({
+      where: { telegramChatId: chatId },
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   // The caller's own account for the about-me page, enriched with `hasAvatar`
   // (the raw entity has no such flag, and the avatar component gates on it).
   // Null when the login has no linked account (e.g. a bare admin login).
@@ -213,6 +299,9 @@ export class AccountsService {
       account.position = dto.position;
     }
     if (dto.pin !== undefined) {
+      if (dto.pin && dto.pin !== account.pin) {
+        await this.assertPinIsFree(dto.pin, account.id);
+      }
       account.pin = dto.pin;
     }
     if (dto.birthDate !== undefined) {
@@ -237,17 +326,21 @@ export class AccountsService {
     if (!account) {
       return null;
     }
+    const previousLogin = this.loginUsernameFor(account);
     account.telegramChatId = chatId;
     if (telegramUsername) {
       account.telegramUsername = normalizeTelegramUsername(telegramUsername);
     }
     const saved = await this.accountsRepository.save(account);
-    await this.ensureLogin(saved);
+    await this.syncLogin(saved, previousLogin);
     return saved;
   }
 
   async update(id: number, dto: UpdateAccountDto): Promise<Account> {
     const account = await this.findOne(id);
+    // Ключ логина считается ДО правок: и Telegram, и Instagram-логин входят в
+    // него, поэтому смена любого из них должна переносить логин, а не плодить.
+    const previousLogin = this.loginUsernameFor(account);
 
     if (dto.username !== undefined) {
       const username = this.normalizeUsername(dto.username);
@@ -266,13 +359,13 @@ export class AccountsService {
       account.position = dto.position;
     }
     if (dto.pin !== undefined) {
+      if (dto.pin && dto.pin !== account.pin) {
+        await this.assertPinIsFree(dto.pin, account.id);
+      }
       account.pin = dto.pin;
     }
     if (dto.birthDate !== undefined) {
       account.birthDate = dto.birthDate;
-    }
-    if (dto.telegramUsername !== undefined) {
-      account.telegramUsername = dto.telegramUsername;
     }
     if (dto.phone !== undefined) {
       account.phone = dto.phone;
@@ -282,7 +375,7 @@ export class AccountsService {
     }
 
     const saved = await this.accountsRepository.save(account);
-    await this.ensureLogin(saved);
+    await this.syncLogin(saved, previousLogin);
     return saved;
   }
 
@@ -314,6 +407,21 @@ export class AccountsService {
     const existing = await this.findByUsername(username);
     if (existing) {
       throw new ConflictException(`Account "${username}" already exists`);
+    }
+  }
+
+  // A PIN identifies at most one account (enforced by UQ_account_pin). This gives
+  // a friendly error before the DB constraint would; `excludeId` lets an account
+  // keep its own PIN on update.
+  private async assertPinIsFree(
+    pin: string,
+    excludeId?: number,
+  ): Promise<void> {
+    const existing = await this.accountsRepository.findOne({ where: { pin } });
+    if (existing && existing.id !== excludeId) {
+      throw new ConflictException(
+        `ПИН «${pin}» уже используется другим аккаунтом`,
+      );
     }
   }
 }

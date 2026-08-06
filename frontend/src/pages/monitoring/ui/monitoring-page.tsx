@@ -1,17 +1,18 @@
-import { AtSign, FileText, Inbox, Loader2, Users } from 'lucide-react'
-import { Badge, PageContainer } from '@/shared/ui'
+import { AtSign, Banknote, FileText, Flame, Loader2, Users } from 'lucide-react'
+import { Badge, DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
 import {
   useInstagramStatus,
   type InstagramStatusKind,
 } from '@/entities/instagram'
 import { useMonitoredPosts } from '@/entities/monitoring'
-import { useSubmissions } from '@/entities/submission'
+import { isScrapeTaskActive, useScrapeTasks } from '@/entities/scraper'
 import { InstagramConnectionBody } from '@/features/instagram-connection'
 import { SubscriptionCheck } from '@/widgets/subscription-check'
-import { SubmissionsReview } from '@/widgets/submissions-review'
 import { MonitoredPosts } from '@/widgets/monitored-posts'
-import { DashboardTile, TileMetric } from './dashboard-tile'
+import { ViralVideosPanel } from '@/widgets/viral-videos'
+import { FundPanel } from '@/widgets/fund-status'
+import { useFundSettings } from '@/entities/fund'
 
 const INSTAGRAM_STATUS: Record<
   InstagramStatusKind,
@@ -50,30 +51,6 @@ function InstagramTile() {
       }
     >
       <InstagramConnectionBody />
-    </DashboardTile>
-  )
-}
-
-function SubmissionsTile() {
-  const submissions = useSubmissions()
-  const pending = (submissions.data ?? []).filter(
-    (item) => item.status === 'pending',
-  ).length
-
-  return (
-    <DashboardTile
-      icon={Inbox}
-      title="Заявки"
-      summary={
-        submissions.isPending ? (
-          <TileLoader />
-        ) : (
-          <TileMetric value={pending} label="на модерации" />
-        )
-      }
-      modalDescription="Заявки на добавление пользователей. Подтверди или отклони."
-    >
-      <SubmissionsReview />
     </DashboardTile>
   )
 }
@@ -125,17 +102,93 @@ function PostsTile() {
   )
 }
 
+function ViralVideosTile() {
+  const tasksQuery = useScrapeTasks()
+  const tasks = tasksQuery.data ?? []
+  const active = tasks.filter(isScrapeTaskActive)
+
+  // With several scrapes in flight a single percentage would be a lie, so show
+  // how many are running instead of one task's progress.
+  const runningLabel =
+    active.length === 1
+      ? `идёт сбор · ${active[0].progress}%`
+      : `идёт сбор · ${active.length}`
+
+  return (
+    <DashboardTile
+      icon={Flame}
+      title="Виральные видео"
+      summary={
+        tasksQuery.isPending ? (
+          <TileLoader />
+        ) : tasksQuery.isError ? (
+          // Without this the failed query would fall through to "0 сборов" and
+          // read as "no collections yet". Open the tile for the real message.
+          <Badge variant="destructive" className="w-fit font-normal">
+            Ошибка
+          </Badge>
+        ) : active.length > 0 ? (
+          <Badge variant="secondary" className="w-fit font-normal">
+            {runningLabel}
+          </Badge>
+        ) : (
+          <TileMetric value={tasks.length} label="сборов" />
+        )
+      }
+      modalDescription="Поиск виральных Reels в Instagram по хештегу."
+      wide
+    >
+      <ViralVideosPanel />
+    </DashboardTile>
+  )
+}
+
+function FundTile() {
+  const settings = useFundSettings()
+  const amount = settings.data?.amount ?? null
+
+  return (
+    <DashboardTile
+      icon={Banknote}
+      title="Сбор на дни рождения"
+      summary={
+        settings.isPending ? (
+          <TileLoader />
+        ) : settings.isError ? (
+          // Как и у виральных видео: упавший запрос не должен читаться как
+          // «сбор не настроен» — открой плитку и увидишь настоящую ошибку.
+          <Badge variant="destructive" className="w-fit font-normal">
+            Ошибка
+          </Badge>
+        ) : amount === null ? (
+          <Badge variant="secondary" className="w-fit font-normal">
+            не настроен
+          </Badge>
+        ) : (
+          <TileMetric value={amount} label="сом с человека" />
+        )
+      }
+      modalTitle="Сбор на дни рождения"
+      modalDescription="Сумма, QR для оплаты и кто скинулся в этом месяце."
+      wide
+    >
+      <FundPanel />
+    </DashboardTile>
+  )
+}
+
 export function MonitoringPage() {
   return (
     <PageContainer
       title="Мониторинг"
-      description="Подключение к Instagram, заявки, проверка подписок и отслеживаемые посты."
+      description="Подключение к Instagram, проверка подписок, отслеживаемые посты и виральные видео."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <InstagramTile />
-        <SubmissionsTile />
         <SubscriptionsTile />
         <PostsTile />
+        <ViralVideosTile />
+        <FundTile />
       </div>
     </PageContainer>
   )

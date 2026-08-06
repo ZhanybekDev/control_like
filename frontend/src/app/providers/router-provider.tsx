@@ -10,17 +10,22 @@ import {
 } from 'react-router-dom'
 import { AppSidebar, SidebarMobileHeader } from '@/widgets/app-sidebar'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
-import { ChangePasswordDialog } from '@/features/change-password'
+import { AccountSetupDialog } from '@/features/account-setup'
+import { LeaveProposalButton } from '@/features/leave-proposal'
 import { AccountsPage } from '@/pages/accounts'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
-import { ScraperPage } from '@/pages/scraper'
+import { CalendarPage } from '@/pages/calendar'
 import { TasksPage } from '@/pages/tasks'
 import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
+import { ConfigurationPage } from '@/pages/configuration'
+import { CvPage } from '@/pages/cv'
+import { CvPrintPage } from '@/pages/cv-print'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
+import { ApplyPage } from '@/pages/apply'
 import { useCurrentUser } from '@/entities/session'
 
 function FullScreenLoader() {
@@ -44,6 +49,17 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+// Admin-only pages (users, monitoring, configuration): a regular user who
+// reaches one directly by URL is sent back to their home page.
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { data: user, isPending } = useCurrentUser()
+
+  if (isPending) return <FullScreenLoader />
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role !== 'admin') return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
 function AppLayout() {
   // The drawer closes itself on link taps (onNavigate), backdrop click, the
   // close button, and Escape — so no route-change effect is needed here.
@@ -64,7 +80,9 @@ function AppLayout() {
           home card or auto-triggered by a failed like check on any page. */}
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
-      <ChangePasswordDialog />
+      <AccountSetupDialog />
+      {/* App-wide «Оставить предложение» button, available on every page. */}
+      <LeaveProposalButton />
     </div>
   )
 }
@@ -76,6 +94,17 @@ export function RouterProvider() {
         <Route path="/login" element={<LoginPage />} />
         {/* Public self-registration — no auth, outside the app shell. */}
         <Route path="/register" element={<RegisterPage />} />
+        {/* Public candidate questionnaire — open to anyone with the link. */}
+        <Route path="/apply" element={<ApplyPage />} />
+        {/* Printable CV, outside the app shell so the sidebar never prints. */}
+        <Route
+          path="/cv/:id/print"
+          element={
+            <RequireAdmin>
+              <CvPrintPage />
+            </RequireAdmin>
+          }
+        />
         <Route
           element={
             <RequireAuth>
@@ -83,15 +112,53 @@ export function RouterProvider() {
             </RequireAuth>
           }
         >
-          {/* The home page is the user's own profile ("Обо мне"); admins also
-              manage users here. */}
+          {/* The home page is the user's own profile ("Обо мне"). */}
           <Route path="/" element={<AboutMePage />} />
-          <Route path="/accounts" element={<AccountsPage />} />
-          <Route path="/monitoring" element={<MonitoringPage />} />
-          <Route path="/monitoring/:id" element={<MonitoringPostPage />} />
-          <Route path="/scraper" element={<ScraperPage />} />
+          {/* Admin-only sections. */}
+          <Route
+            path="/accounts"
+            element={
+              <RequireAdmin>
+                <AccountsPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/monitoring"
+            element={
+              <RequireAdmin>
+                <MonitoringPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/monitoring/:id"
+            element={
+              <RequireAdmin>
+                <MonitoringPostPage />
+              </RequireAdmin>
+            }
+          />
           <Route path="/tasks" element={<TasksPage />} />
           <Route path="/tasks/:id" element={<TaskPage />} />
+          {/* Дни рождения видит любой авторизованный — не admin-only. */}
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route
+            path="/configuration"
+            element={
+              <RequireAdmin>
+                <ConfigurationPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/cv"
+            element={
+              <RequireAdmin>
+                <CvPage />
+              </RequireAdmin>
+            }
+          />
           <Route path="/about" element={<AboutPage />} />
         </Route>
       </Routes>

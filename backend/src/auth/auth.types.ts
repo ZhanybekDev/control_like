@@ -17,3 +17,32 @@ export interface AuthenticatedUser {
   // True until the user has set their own password (forces the change dialog).
   mustChangePassword: boolean;
 }
+
+// То, что отдаётся на /auth/login и /auth/me. `mustSetPin` считается отдельным
+// запросом к аккаунту, поэтому он НЕ в `AuthenticatedUser`: тот собирается в
+// JwtStrategy на каждый авторизованный запрос, и лишний SELECT висел бы на
+// каждом опросе списков. Здесь же он нужен ровно дважды за сессию.
+export interface SessionUser extends AuthenticatedUser {
+  // Сотрудник вошёл по номеру и ещё не задал свой ПИН — показать мастер
+  // «ПИН + пароль». false для логина без привязанного аккаунта (служебный admin):
+  // проставлять ПИН некому.
+  mustSetPin: boolean;
+  // Какие поля профиля у сотрудника пустые — мастер спрашивает ровно их.
+  // `pssiName` и `phone` сюда не попадают: у первого есть значение по умолчанию,
+  // второй NOT NULL, пустыми они не бывают.
+  missingProfile: ProfileField[];
+}
+
+// Поля профиля, которые мастер первого входа может добрать.
+export type ProfileField =
+  | 'fullName'
+  | 'birthDate'
+  | 'position'
+  | 'telegramUsername';
+
+export const PROFILE_FIELDS: readonly ProfileField[] = [
+  'fullName',
+  'birthDate',
+  'position',
+  'telegramUsername',
+];

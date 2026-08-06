@@ -1,0 +1,50 @@
+import { useState } from 'react'
+import { Inbox } from 'lucide-react'
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/shared/ui'
+import { useSubmissions } from '@/entities/submission'
+import { SubmissionsReview } from './submissions-review'
+
+// The «Заявки» modal (same body as the monitoring dashboard tile), triggered by
+// a button — used on the Users page so admins can moderate registration requests
+// where they manage users.
+export function SubmissionsDialog() {
+  const [open, setOpen] = useState(false)
+  const submissions = useSubmissions()
+  const pending = (submissions.data ?? []).filter(
+    (item) => item.status === 'pending',
+  ).length
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Inbox />
+          Заявки
+          {pending > 0 ? (
+            <Badge variant="secondary" className="ml-1 font-normal">
+              {pending}
+            </Badge>
+          ) : null}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Заявки</DialogTitle>
+          <DialogDescription>
+            Заявки на добавление пользователей. Подтверди или отклони.
+          </DialogDescription>
+        </DialogHeader>
+        <SubmissionsReview />
+      </DialogContent>
+    </Dialog>
+  )
+}

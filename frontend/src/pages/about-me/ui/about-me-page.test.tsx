@@ -65,8 +65,12 @@ describe('AboutMePage', () => {
 
     renderWithProviders(<AboutMePage />)
 
-    // Account fields render (not just the login).
-    expect(await screen.findByText('Иван Иванов')).toBeInTheDocument()
+    // The heading is the person's full name, not their login.
+    expect(
+      await screen.findByRole('heading', { name: 'Иван Иванов' }),
+    ).toBeInTheDocument()
+    // The login is still shown, de-emphasised.
+    expect(screen.getByText('ivan_tg')).toBeInTheDocument()
     expect(screen.getByText('@ivanov')).toBeInTheDocument()
 
     // Enter edit mode and change a safe field.

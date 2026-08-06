@@ -29,6 +29,7 @@ const HELP = [
   '/check <ссылка> — проверить, кто из списка лайкнул пост',
   '/comments <ссылка> — отметить тех, кто не оставил комментарий (для группы)',
   '/notify <ссылка> — разослать напоминание о посте в личку (кто нажал /start)',
+  '/link — привязать этот Telegram к своему профилю (или сменить привязку)',
 ].join('\n');
 
 const ADD_USAGE =
@@ -162,6 +163,14 @@ export class TelegramCommandsService {
     return 'Здравствуйте! Регистрация в 2 шага.\nШаг 1 — поделитесь своим номером телефона кнопкой ниже 👇';
   }
 
+  // /link — тот же путь, что и регистрация, но вызванный осознанно: сменить
+  // привязку или привязать Telegram, когда /start до неё не доводит (у админов
+  // он показывает справку). Без этой команды у них нет способа задать Telegram
+  // вообще: полей для ручного ввода в интерфейсе больше нет.
+  linkPromptText(): string {
+    return 'Привязка Telegram к профилю, 2 шага.\nШаг 1 — поделитесь своим номером телефона кнопкой ниже 👇';
+  }
+
   // Шаг 2 регистрации: после номера просим Instagram-логин.
   loginPromptText(): string {
     return 'Шаг 2 — отправьте свой логин в Instagram (например, john.doe), чтобы мы нашли вас в списке.';
@@ -200,19 +209,25 @@ export class TelegramCommandsService {
     };
   }
 
-  // Web-form deep-link handshake: the applicant filled the form on the site and
-  // pressed Start on the returned link (`?start=<token>`). Attaches their Telegram
-  // identity to the parked submission and moves it into the moderation queue. `ok`
-  // is false for an unknown/expired token (or a replay after linking).
+  // Prompt shown after a web-form applicant presses Start on the deep link: we
+  // ask for their phone via the share-contact button, then complete on receipt.
+  handshakePromptText(): string {
+    return 'Чтобы подтвердить заявку, поделитесь своим номером телефона кнопкой ниже 👇';
+  }
+
+  // Web-form deep-link handshake: the applicant filled the form on the site,
+  // pressed Start on the returned link (`?start=<token>`) and shared their phone.
+  // Saves that phone as the account's contact and moves the submission into the
+  // moderation queue. `ok` is false for an unknown/expired token (or a replay).
   async completeTelegramHandshake(
     token: string,
     chatId: number,
-    telegramUsername?: string,
+    phone: string,
   ): Promise<{ ok: boolean; message: string }> {
     const submission = await this.submissions.linkTelegram(
       token,
       chatId,
-      telegramUsername,
+      phone,
     );
     if (!submission) {
       return {

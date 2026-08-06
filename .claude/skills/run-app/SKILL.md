@@ -5,7 +5,7 @@ description: Use when running, starting, or driving the Control Like app locally
 
 # Запуск Control Like локально
 
-Проверено вживую 2026-07-15. Node v22.19.0.
+Проверено вживую 2026-08-05. Node v22.19.0.
 
 ## 1. Постгрес
 
@@ -42,11 +42,11 @@ GrammyError: Call to 'getUpdates' failed! (409: Conflict: terminated by other ge
 Оба сервера — в фоне, каждый со своим логом.
 
 ```bash
-cd backend  && npm run start:dev > /tmp/backend.log  2>&1 &   # :3000, nest --watch
-cd frontend && npm run dev       > /tmp/frontend.log 2>&1 &   # :5173, vite
+cd backend  && npm run start:dev > /tmp/backend.log  2>&1 &   # :8000, nest --watch
+cd frontend && npm run dev       > /tmp/frontend.log 2>&1 &   # :5175, vite
 ```
 
-Vite проксирует `/api` → `http://localhost:3000` (`VITE_API_PROXY_TARGET` в `frontend/.env`), поэтому фронт и API same-origin — CORS не мешает.
+Порт бэкенда — `PORT=8000` в `backend/.env`. Порт фронта — `5175` со `strictPort: true` в `vite.config.ts`: занятый порт даёт ошибку, а не молчаливый переход на соседний. Vite проксирует `/api` → `http://localhost:8000` (`VITE_API_PROXY_TARGET` в `frontend/.env`), поэтому фронт и API same-origin — CORS не мешает.
 
 Бэкенд компилируется ~10 секунд. Дождись, потом смотри лог: ожидаемый финал — `Nest application successfully started` плюс два WARN (бот и WhatsApp отключены). **Пустой лог задачи ≠ успех** — редирект уводит вывод в файл, читай именно его.
 
@@ -55,7 +55,7 @@ Vite проксирует `/api` → `http://localhost:3000` (`VITE_API_PROXY_TA
 `pkill -f '...ССИ/control_like/...'` **не работает** — кириллица `ССИ` в пути ломает матч, процесс выживает, рестарт падает с `EADDRINUSE`.
 
 ```bash
-lsof -iTCP:3000 -sTCP:LISTEN -P -n   # найти PID
+lsof -iTCP:8000 -sTCP:LISTEN -P -n   # найти PID
 kill -9 <pid>
 ```
 
@@ -66,15 +66,19 @@ kill -9 <pid>
 Старт без взаимодействия доказывает лишь то, что резолвится точка входа. Проверяй сквозной путь через прокси фронтенда:
 
 ```bash
-curl -s http://localhost:5173/api/health                       # {"status":"ok",...}
-curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5173/api/accounts   # 401 — гард жив
+curl -s http://localhost:5175/api/health                       # {"status":"ok",...}
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5175/api/accounts   # 401 — гард жив
 
-curl -s -c /tmp/c.txt -X POST http://localhost:5173/api/auth/login \
-  -H 'Content-Type: application/json' -d '{"username":"admin","password":"admin"}'
-curl -s -b /tmp/c.txt http://localhost:5173/api/accounts | head -c 200   # реальные записи из БД
+curl -s -c /tmp/c.txt -X POST http://localhost:5175/api/auth/login \
+  -H 'Content-Type: application/json' -d '{"username":"<ПИН или +996…>","password":"<пароль>"}'
+curl -s -b /tmp/c.txt http://localhost:5175/api/accounts | head -c 200   # реальные записи из БД
 rm -f /tmp/c.txt   # в файле сессионная кука — не оставляй
 ```
 
-Локальный админ — `admin`/`admin` (на проде другой пароль). Ответ `/api/accounts` с настоящими ФИО = БД, миграции и авторизация работают.
+### Логина по username больше нет
 
-Фронт в браузере: http://localhost:5173, заголовок `<title>Control Like</title>`.
+Поле DTO по-прежнему зовётся `username`, но `AuthService.resolveLogin` принимает только **14-значный ПИН** или **номер KG** (`+996…`) и резолвит его в аккаунт. Всё остальное — включая старое `admin`/`admin` из прежней версии этого скилла — даёт generic `401 Invalid username or password`; по коду ответа не отличить «не тот идентификатор» от «не тот пароль», это сделано намеренно.
+
+Идентификаторы живых аккаунтов: `psql -U postgres -h localhost -d control_like -c "SELECT username, phone, pin FROM account WHERE pin IS NOT NULL;"`. Пароли — bcrypt-хэши в таблице `"user"` (в кавычках — `user` зарезервирован), подобрать нельзя; для полного прохода логина нужен реальный пароль сотрудника. Без него доказательства «жив» — `/api/health` = 200 и `/api/accounts` = 401 (гард работает).
+
+Фронт в браузере: http://localhost:5175, заголовок `<title>SSI</title>`.

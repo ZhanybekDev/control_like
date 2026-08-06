@@ -2,6 +2,8 @@ import { type ReactNode, useState } from 'react'
 import { Check, Pencil, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
+import { ChangePasswordButton } from '@/features/change-password'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
@@ -13,6 +15,7 @@ import {
   formatBirthDate,
 } from '@/shared/lib'
 import { useUpdateMyAccount, type Account } from '@/entities/account'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 
 const DASH = '—'
 
@@ -122,12 +125,12 @@ export function ProfileCard({
         <Field label="Название ПССИ">
           {editing ? (
             <>
-              <Input
+              <ConfigOptionSelect
+                category="subdivision"
                 value={pssiName}
-                onChange={(e) => setPssiName(e.target.value)}
-                placeholder="Центральный аппарат"
-                aria-label="Название ПССИ"
-                aria-invalid={!pssiValid}
+                onChange={setPssiName}
+                ariaLabel="Название ПССИ"
+                invalid={!pssiValid}
               />
               <FieldError show={!pssiValid} text="Укажите название ПССИ." />
             </>
@@ -138,11 +141,11 @@ export function ProfileCard({
 
         <Field label="Должность">
           {editing ? (
-            <Input
+            <ConfigOptionSelect
+              category="position"
               value={position}
-              onChange={(e) => setPosition(e.target.value)}
-              placeholder="SMM-специалист"
-              aria-label="Должность"
+              onChange={setPosition}
+              ariaLabel="Должность"
             />
           ) : (
             account.position || DASH
@@ -209,7 +212,24 @@ export function ProfileCard({
         </Field>
 
         <Field label="Telegram">
-          {account.telegramUsername ? `@${account.telegramUsername}` : DASH}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span>
+              {account.telegramUsername ? `@${account.telegramUsername}` : DASH}
+            </span>
+            {/* Единственный способ задать или сменить Telegram: поле здесь
+                read-only, а хэндл и чат записывает сам бот. Команда /link, а не
+                «Старт»: у администраторов /start отвечает справкой и до
+                привязки не доводит. */}
+            <ConnectTelegramButton
+              label={
+                account.telegramUsername ? 'Изменить через бота' : 'Подключить'
+              }
+            />
+            <p className="w-full text-sm font-normal text-muted-foreground">
+              В боте отправьте команду <code>/link</code> — он спросит номер и
+              логин Instagram и привяжет этот Telegram к вашему профилю.
+            </p>
+          </div>
         </Field>
 
         <Field label="Роль">{roleLabel}</Field>
@@ -245,10 +265,13 @@ export function ProfileCard({
             </Button>
           </>
         ) : (
-          <Button size="sm" variant="outline" onClick={startEdit}>
-            <Pencil />
-            Редактировать
-          </Button>
+          <>
+            <ChangePasswordButton />
+            <Button size="sm" variant="outline" onClick={startEdit}>
+              <Pencil />
+              Редактировать
+            </Button>
+          </>
         )}
       </div>
     </>

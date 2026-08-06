@@ -2,22 +2,22 @@ import { useState, type FormEvent } from 'react'
 import { Plus, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   isValidKgPhone,
   normalizeKgPhone,
-  isValidTelegramUsername,
-  normalizeTelegramUsername,
-  filterTelegramInput,
   filterInstagramInput,
   isValidPin,
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
+  CENTRAL_OFFICE_PSSI_NAME,
 } from '@/shared/lib'
 import { useAccounts, useCreateAccount } from '@/entities/account'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 
 // Prefilled unit for new accounts — the central office; editable per account.
-const DEFAULT_PSSI_NAME = 'Центральный аппарат'
+const DEFAULT_PSSI_NAME = CENTRAL_OFFICE_PSSI_NAME
 
 export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const create = useCreateAccount()
@@ -28,7 +28,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const [position, setPosition] = useState('')
   const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
-  const [telegram, setTelegram] = useState('')
   const [phone, setPhone] = useState('')
 
   // Backend stores usernames normalized (trimmed, lowercased) and rejects dupes
@@ -40,8 +39,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
 
   const phoneValid = isValidKgPhone(phone)
   const phoneTouched = phone.trim().length > 0
-  const telegramValid =
-    telegram.trim().length === 0 || isValidTelegramUsername(telegram)
   const pssiValid = pssiName.trim().length > 0
   const pinValid = isValidPin(pin)
   const pinTouched = pin.trim().length > 0
@@ -49,7 +46,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const canSubmit =
     username.trim().length > 0 &&
     phoneValid &&
-    telegramValid &&
     pssiValid &&
     pinValid &&
     birthDateValid &&
@@ -74,9 +70,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         position: position.trim() || undefined,
         pin: normalizePin(pin),
         birthDate: normalizeBirthDate(birthDate),
-        telegramUsername: telegram.trim()
-          ? normalizeTelegramUsername(telegram)
-          : undefined,
         phone: normalizeKgPhone(phone),
       },
       {
@@ -87,7 +80,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           setPosition('')
           setPin('')
           setBirthDate('')
-          setTelegram('')
           setPhone('')
           onSuccess?.()
         },
@@ -124,12 +116,12 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="pssiName">Название ПССИ</Label>
-        <Input
+        <ConfigOptionSelect
           id="pssiName"
+          category="subdivision"
           value={pssiName}
-          onChange={(e) => setPssiName(e.target.value)}
-          placeholder="Центральный аппарат"
-          aria-invalid={!pssiValid}
+          onChange={setPssiName}
+          invalid={!pssiValid}
         />
         {!pssiValid ? (
           <p className="text-sm text-destructive">Укажите название ПССИ.</p>
@@ -137,11 +129,11 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="position">Должность</Label>
-        <Input
+        <ConfigOptionSelect
           id="position"
+          category="position"
           value={position}
-          onChange={(e) => setPosition(e.target.value)}
-          placeholder="SMM-специалист"
+          onChange={setPosition}
         />
       </div>
       <div className="space-y-1.5">
@@ -171,20 +163,15 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="telegram">Telegram</Label>
-        <PrefixedInput
-          id="telegram"
-          prefix="@"
-          value={telegram}
-          onChange={(e) => setTelegram(filterTelegramInput(e.target.value))}
-          placeholder="username"
-          aria-invalid={telegram.trim().length > 0 && !telegramValid}
-        />
-        {telegram.trim().length > 0 && !telegramValid ? (
-          <p className="text-sm text-destructive">
-            Логин: латинские буквы, цифры, «_», 5–32 символа.
-          </p>
-        ) : null}
+        <Label>Telegram</Label>
+        {/* Поля для ручного ввода нет: хэндл и чат записывает сам бот, когда
+            сотрудник нажимает «Старт». Введённый руками ник расходился бы с
+            настоящим, а чат всё равно не появился бы. */}
+        <p className="text-sm text-muted-foreground">
+          Заполнится автоматически, когда сотрудник откроет бота и отправит
+          команду /link. Перешлите ему ссылку.
+        </p>
+        <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="phone">Телефон</Label>

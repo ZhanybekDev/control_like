@@ -18,6 +18,8 @@ export {
   DialogDescription,
 } from './dialog'
 export { Input } from './input'
+export { PasswordInput } from './password-input'
+export { DashboardTile, TileMetric } from './dashboard-tile'
 export { PrefixedInput } from './prefixed-input'
 export { PageContainer } from './page-container'
 export { Pagination, DEFAULT_PAGE_SIZE } from './pagination'

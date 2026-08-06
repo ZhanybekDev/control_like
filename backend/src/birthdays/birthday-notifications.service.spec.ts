@@ -1,0 +1,193 @@
+import { Test, type TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Account } from '../accounts/entities/account.entity';
+import { SettingsService } from '../settings/settings.service';
+import {
+  TELEGRAM_SENDER,
+  type TelegramReminderRecipient,
+  type TelegramSender,
+} from '../telegram/telegram-sender';
+import {
+  BirthdayNotificationsService,
+  LAST_SENT_SETTING_KEY,
+} from './birthday-notifications.service';
+
+const CENTRAL = 'Центральный аппарат';
+// 09:00 бишкекского времени 31 июля 2026.
+const JULY_31 = new Date('2026-07-31T03:00:00Z');
+
+function account(overrides: Partial<Account> & { id: number }): Account {
+  return {
+    username: `user${overrides.id}`,
+    fullName: `Сотрудник ${overrides.id}`,
+    pssiName: CENTRAL,
+    position: null,
+    pin: null,
+    birthDate: null,
+    telegramUsername: null,
+    avatar: null,
+    avatarMime: null,
+    telegramChatId: null,
+    phone: '+996700000000',
+    isActive: true,
+    isSubscribed: null,
+    subscriptionCheckedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
+
+describe('BirthdayNotificationsService', () => {
+  let service: BirthdayNotificationsService;
+  let sent: TelegramReminderRecipient[];
+  let stored: Record<string, string>;
+  let accounts: Account[];
+
+  const telegram: TelegramSender = {
+    isConfigured: () => true,
+    sendReminders: jest.fn((recipients: TelegramReminderRecipient[]) => {
+      sent.push(...recipients);
+      return Promise.resolve({ sent: recipients.length, failed: 0 });
+    }),
+  };
+
+  beforeEach(async () => {
+    sent = [];
+    stored = {};
+    accounts = [];
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        BirthdayNotificationsService,
+        {
+          provide: getRepositoryToken(Account),
+          useValue: { find: jest.fn(() => Promise.resolve(accounts)) },
+        },
+        {
+          provide: SettingsService,
+          useValue: {
+            get: (key: string) => stored[key] ?? null,
+            set: (key: string, value: string) => {
+              stored[key] = value;
+              return Promise.resolve();
+            },
+          },
+        },
+        { provide: TELEGRAM_SENDER, useValue: telegram },
+      ],
+    }).compile();
+
+    service = module.get(BirthdayNotificationsService);
+    jest.clearAllMocks();
+  });
+
+  it('should notify colleagues of the same unit', async () => {
+    accounts = [
+      account({ id: 1, fullName: 'Именинник Иван', birthDate: '1990-07-31' }),
+      account({ id: 2, telegramChatId: '100' }),
+      account({ id: 3, telegramChatId: '200' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent.map((r) => r.chatId).sort()).toEqual(['100', '200']);
+    expect(sent[0].text).toContain('Именинник Иван');
+    expect(sent[0].text).toContain('36');
+  });
+
+  // Человеку не пишут о его собственном дне рождения.
+  it('should not notify the celebrant themselves', async () => {
+    accounts = [
+      account({ id: 1, birthDate: '1990-07-31', telegramChatId: '100' }),
+      account({ id: 2, telegramChatId: '200' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent.map((r) => r.chatId)).toEqual(['200']);
+  });
+
+  // Главное требование: рассылка замкнута на ПССИ именинника.
+  it('should not reach colleagues from another unit', async () => {
+    accounts = [
+      account({ id: 1, birthDate: '1990-07-31' }),
+      account({ id: 2, telegramChatId: '100' }),
+      account({ id: 3, telegramChatId: '999', pssiName: 'ПССИ Ош' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent.map((r) => r.chatId)).toEqual(['100']);
+  });
+
+  it('should skip people who never started the bot', async () => {
+    accounts = [
+      account({ id: 1, birthDate: '1990-07-31' }),
+      account({ id: 2, telegramChatId: null }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent).toEqual([]);
+  });
+
+  it('should ignore deactivated celebrants and deactivated colleagues', async () => {
+    accounts = [
+      account({ id: 1, birthDate: '1990-07-31', isActive: false }),
+      account({ id: 2, telegramChatId: '100' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent).toEqual([]);
+  });
+
+  it('should send nothing on a day with no birthdays', async () => {
+    accounts = [
+      account({ id: 1, birthDate: '1990-01-01' }),
+      account({ id: 2, telegramChatId: '100' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent).toEqual([]);
+  });
+
+  // Иначе каждый рестарт контейнера в районе 09:00 слал бы поздравления заново.
+  it('should not send twice on the same day', async () => {
+    accounts = [
+      account({ id: 1, birthDate: '1990-07-31' }),
+      account({ id: 2, telegramChatId: '100' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+    await service.notifyForToday(JULY_31);
+
+    expect(sent).toHaveLength(1);
+    expect(stored[LAST_SENT_SETTING_KEY]).toBe('2026-07-31');
+  });
+
+  it('should mark quiet days too so they are not rescanned all day', async () => {
+    accounts = [account({ id: 1, birthDate: '1990-01-01' })];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(stored[LAST_SENT_SETTING_KEY]).toBe('2026-07-31');
+  });
+
+  it('should do nothing when no bot token is configured', async () => {
+    const quiet = new BirthdayNotificationsService(
+      { find: jest.fn(() => Promise.resolve(accounts)) } as never,
+      {
+        get: () => null,
+        set: () => Promise.resolve(),
+      } as never,
+      { isConfigured: () => false, sendReminders: jest.fn() },
+    );
+
+    const result = await quiet.notifyForToday(JULY_31);
+
+    expect(result).toEqual({ sent: 0, failed: 0 });
+  });
+});

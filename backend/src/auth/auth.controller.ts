@@ -11,9 +11,10 @@ import { ConfigService } from '@nestjs/config';
 import type { CookieOptions, Response } from 'express';
 import { ACCESS_TOKEN_COOKIE } from './auth.constants';
 import { AuthService } from './auth.service';
-import type { AuthenticatedUser } from './auth.types';
+import type { AuthenticatedUser, SessionUser } from './auth.types';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
+import { CompleteSetupDto } from './dto/complete-setup.dto';
 import { LoginDto } from './dto/login.dto';
 
 @Controller('auth')
@@ -29,14 +30,25 @@ export class AuthController {
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<AuthenticatedUser> {
+  ): Promise<SessionUser> {
     const user = await this.authService.validateCredentials(
       dto.username,
       dto.password,
     );
     const token = this.authService.signAccessToken(user);
     res.cookie(ACCESS_TOKEN_COOKIE, token, this.cookieOptions());
-    return user;
+    return this.authService.toSessionUser(user);
+  }
+
+  // Мастер первого входа: сотрудник, вошедший по номеру, задаёт свой ПИН и
+  // постоянный пароль. Дальше он входит по ПИНу, как все остальные.
+  @Post('setup')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async completeSetup(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CompleteSetupDto,
+  ): Promise<void> {
+    await this.authService.completeSetup(user, dto);
   }
 
   @Public()
@@ -48,8 +60,8 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@CurrentUser() user: AuthenticatedUser): AuthenticatedUser {
-    return user;
+  me(@CurrentUser() user: AuthenticatedUser): Promise<SessionUser> {
+    return this.authService.toSessionUser(user);
   }
 
   // `secure` requires HTTPS. Defaults to on in production, but can be

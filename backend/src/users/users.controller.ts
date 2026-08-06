@@ -33,10 +33,11 @@ interface UserProfile {
 }
 
 // What the task board is allowed to learn about other people: enough to render
-// a dropdown, nothing more.
+// a dropdown (id, login, and the display name), nothing more.
 interface AssignableUser {
   id: number;
   username: string;
+  fullName: string | null;
 }
 
 function toProfile(user: User): UserProfile {
@@ -79,7 +80,11 @@ export class UsersController {
     @CurrentUser() current: AuthenticatedUser,
     @Body() dto: ChangePasswordDto,
   ): Promise<void> {
-    await this.users.changeOwnPassword(current.id, dto.newPassword);
+    await this.users.changeOwnPassword(
+      current.id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
   }
 
   @Roles('admin')

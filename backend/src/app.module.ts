@@ -1,13 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AccountsModule } from './accounts/accounts.module';
 import { AuthModule } from './auth/auth.module';
+import { BirthdaysModule } from './birthdays/birthdays.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { ConfigOptionsModule } from './config-options/config-options.module';
+import { CvApplicationsModule } from './cv-applications/cv-applications.module';
+import { FundModule } from './fund/fund.module';
+import { ProposalsModule } from './proposals/proposals.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { SubmissionsModule } from './submissions/submissions.module';
@@ -30,9 +36,16 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     ThrottlerModule.forRoot([
       { ttl: GLOBAL_THROTTLE_TTL_MS, limit: GLOBAL_THROTTLE_LIMIT },
     ]),
+    // Нужен для ежедневной рассылки поздравлений (BirthdaysModule).
+    ScheduleModule.forRoot(),
     UsersModule,
     AuthModule,
     AccountsModule,
+    BirthdaysModule,
+    ConfigOptionsModule,
+    CvApplicationsModule,
+    FundModule,
+    ProposalsModule,
     LikesModule,
     MonitoringModule,
     SubmissionsModule,

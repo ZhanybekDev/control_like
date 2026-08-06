@@ -49,7 +49,7 @@ describe('MonitoredPostCard', () => {
   it('sends a Telegram reminder after confirmation', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const fetchMock = vi.fn<typeof fetch>(async () =>
-      jsonResponse({ recipients: 3 }),
+      jsonResponse({ recipients: 3, failed: 0 }),
     )
     vi.stubGlobal('fetch', fetchMock)
 
@@ -65,6 +65,156 @@ describe('MonitoredPostCard', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toContain('/monitoring/1/remind')
     expect(init?.method).toBe('POST')
+  })
+
+  // Та же честность, что и у напоминания о комментарии: 429 уходит в failed.
+  it('reports undelivered post reminders', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () =>
+        jsonResponse({ recipients: 3, failed: 2 }),
+      ),
+    )
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /отправить напоминание/i }),
+    )
+
+    expect(await screen.findByText(/не доставлено: 2/)).toBeInTheDocument()
+  })
+
+  it('reminds only the people who have not commented', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ status: 'sent', recipients: 2, failed: 0, unreachable: 0 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /напомнить о комментарии/i }),
+    )
+
+    expect(await screen.findByText(/Отправлено: 2/)).toBeInTheDocument()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toContain('/monitoring/1/remind-comments')
+    expect(init?.method).toBe('POST')
+  })
+
+  // Пока проверки не было, «не комментировал» истинно для всех — сервер
+  // отказывает, и карточка обязана объяснить, что делать дальше.
+  it('explains that the post must be refreshed before reminding', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => jsonResponse({ status: 'never-checked' })),
+    )
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /напомнить о комментарии/i }),
+    )
+
+    expect(
+      await screen.findByText(/Пост ещё не проверялся/i),
+    ).toBeInTheDocument()
+  })
+
+  it('reports that everyone has already commented', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () =>
+        jsonResponse({ status: 'everyone-commented' }),
+      ),
+    )
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /напомнить о комментарии/i }),
+    )
+
+    expect(
+      await screen.findByText('Все прокомментировали — напоминать некому.'),
+    ).toBeInTheDocument()
+  })
+
+  // Отправили, но часть людей недосягаема — это не чистый успех.
+  it('reports non-commenters that have no bot chat', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () =>
+        jsonResponse({
+          status: 'sent',
+          recipients: 2,
+          failed: 0,
+          unreachable: 3,
+        }),
+      ),
+    )
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /напомнить о комментарии/i }),
+    )
+
+    expect(
+      await screen.findByText(/без чата с ботом: 3/),
+    ).toBeInTheDocument()
+  })
+
+  // 429 от Telegram уходит в failed, а не в исключение: без этой строки
+  // «Отправлено: 2» из четырёх читалось бы как полный успех.
+  it('reports undelivered comment reminders', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () =>
+        jsonResponse({
+          status: 'sent',
+          recipients: 2,
+          failed: 2,
+          unreachable: 0,
+        }),
+      ),
+    )
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /напомнить о комментарии/i }),
+    )
+
+    expect(await screen.findByText(/не доставлено: 2/)).toBeInTheDocument()
+  })
+
+  it('does not send the comment reminder when the confirmation is dismissed', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const fetchMock = vi.fn(async () => jsonResponse({ status: 'sent' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      screen.getByRole('button', { name: /напомнить о комментарии/i }),
+    )
+
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('does not send when the confirmation is dismissed', async () => {

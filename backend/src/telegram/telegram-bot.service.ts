@@ -7,6 +7,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Bot, type Context, Keyboard } from 'grammy';
 import { TelegramCommandsService } from './telegram-commands.service';
+import {
+  FundReceiptsService,
+  type ReceiptOutcome,
+} from '../fund/fund-receipts.service';
 
 // Пауза между отправками рассылки — держим ниже лимита Telegram (~30 msg/s
 // на разных получателей), чтобы не ловить 429.
@@ -25,10 +29,17 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   // Chat ids that shared a phone and are now expected to send their Instagram
   // login (registration step 2). In-memory — reset on restart is harmless.
   private awaitingLogin = new Set<number>();
+  // chat id → web-form deep-link token, set after `/start <token>` while we wait
+  // for the applicant to share their phone (which completes the handshake).
+  private pendingHandshake = new Map<number, string>();
+  // Нужен для скачивания присланных файлов: ссылка Telegram содержит токен.
+  // Держим его в телеграм-слое, чтобы доменные модули о нём не знали.
+  private botToken = '';
 
   constructor(
     private readonly config: ConfigService,
     private readonly commands: TelegramCommandsService,
+    private readonly fundReceipts: FundReceiptsService,
   ) {}
 
   onModuleInit(): void {
@@ -39,6 +50,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       );
       return;
     }
+    this.botToken = token;
 
     this.allowedUsers = this.parseIds(
       this.config.get<string>('TELEGRAM_ALLOWED_IDS'),
@@ -196,18 +208,19 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         `/start from id=${String(from?.id)} username=@${from?.username ?? '-'}`,
       );
       // Deep-link handshake: `/start <token>` from the web-form registration link.
-      // Takes precedence over the help / share-phone branches.
+      // Takes precedence over the help / share-phone branches. We don't complete
+      // here — we ask the applicant to share their phone, and finish the handshake
+      // when the contact arrives (see the message:contact handler).
       const token = ctx.match?.trim();
       if (token && from) {
-        const result = await this.commands.completeTelegramHandshake(
-          token,
-          from.id,
-          from.username,
-        );
-        this.logger.log(
-          `handshake token=${token} id=${from.id} ok=${result.ok}`,
-        );
-        await ctx.reply(result.message);
+        this.pendingHandshake.set(from.id, token);
+        const keyboard = new Keyboard()
+          .requestContact('📱 Поделиться номером')
+          .resized()
+          .oneTime();
+        await ctx.reply(this.commands.handshakePromptText(), {
+          reply_markup: keyboard,
+        });
         return;
       }
       if (this.isPrivateWhitelisted(ctx)) {
@@ -234,12 +247,43 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         );
         return;
       }
+      // Web-form handshake awaiting a phone → complete it with the shared number.
+      const handshakeToken = this.pendingHandshake.get(from.id);
+      if (handshakeToken) {
+        this.pendingHandshake.delete(from.id);
+        const result = await this.commands.completeTelegramHandshake(
+          handshakeToken,
+          from.id,
+          contact.phone_number,
+        );
+        this.logger.log(
+          `handshake token=${handshakeToken} id=${from.id} ok=${result.ok}`,
+        );
+        await ctx.reply(result.message, {
+          reply_markup: { remove_keyboard: true },
+        });
+        return;
+      }
       this.awaitingLogin.add(from.id);
       this.logger.log(
         `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number} — awaiting login`,
       );
       await ctx.reply(this.commands.loginPromptText(), {
         reply_markup: { remove_keyboard: true },
+      });
+    });
+    // Привязать/сменить Telegram. Доступна всем в личке, в отличие от /start:
+    // тот для «своих» (whitelist) отвечает справкой и до привязки не доводит, а
+    // полей для ручного ввода в интерфейсе больше нет — без /link у админов не
+    // осталось бы способа задать Telegram вообще.
+    bot.command('link', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      const keyboard = new Keyboard()
+        .requestContact('📱 Поделиться номером')
+        .resized()
+        .oneTime();
+      await ctx.reply(this.commands.linkPromptText(), {
+        reply_markup: keyboard,
       });
     });
     bot.command('help', async (ctx) => {
@@ -273,6 +317,14 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // Регистрируется ПОСЛЕ команд: команды (текст со '/') перехватываются своими
     // обработчиками выше, а сюда доходит только обычный текст — шаг 2 регистрации
     // (Instagram-логин) от того, кто уже поделился номером.
+    // Скриншот чека за сбор на дни рождения.
+    //
+    // Guard на приватный чат обязателен: бот сидит в группах, и без него любое
+    // выложенное там фото попадало бы в приём чеков, а id группы не совпал бы
+    // ни с одним аккаунтом — бот отвечал бы «неизвестный отправитель» в саму
+    // группу на каждую картинку.
+    bot.on('message:photo', (ctx) => this.handleReceiptPhoto(ctx));
+
     bot.on('message:text', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -289,5 +341,84 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       }
       await ctx.reply(result.message);
     });
+  }
+
+  /**
+   * Приём скриншота чека за сбор. Вынесен из регистрации хендлеров отдельным
+   * методом, чтобы guard приватного чата можно было покрыть тестом: именно он
+   * не даёт боту принять фото из рабочей группы за чек и ответить туда же.
+   */
+  async handleReceiptPhoto(ctx: Context): Promise<void> {
+    if (ctx.chat?.type !== 'private') return;
+
+    const photo = await this.downloadPhoto(ctx);
+    if (!photo) {
+      await ctx.reply(
+        'Не удалось скачать изображение. Попробуйте отправить его ещё раз.',
+      );
+      return;
+    }
+
+    const outcome = await this.fundReceipts.record(
+      String(ctx.chat.id),
+      photo.buffer,
+      photo.mime,
+      new Date(),
+    );
+
+    await ctx.reply(receiptReplyText(outcome));
+  }
+
+  // Берём самый крупный вариант из photo[] — в мелкие чек не вчитаться.
+  // getFile не сохраняет имя и MIME, поэтому MIME выводим из расширения пути.
+  private async downloadPhoto(
+    ctx: Context,
+  ): Promise<{ buffer: Buffer; mime: string } | null> {
+    try {
+      const file = await ctx.getFile();
+      if (!file.file_path) return null;
+
+      const response = await fetch(
+        `https://api.telegram.org/file/bot${this.botToken}/${file.file_path}`,
+      );
+      if (!response.ok) {
+        this.logger.warn(`Photo download failed: HTTP ${response.status}`);
+        return null;
+      }
+
+      return {
+        buffer: Buffer.from(await response.arrayBuffer()),
+        mime: mimeFromPath(file.file_path),
+      };
+    } catch (error) {
+      // Файл больше 20 МБ, протухшая ссылка, сетевой сбой — во всех случаях
+      // пользователю отвечаем понятным текстом, а не молчим.
+      this.logger.warn('Failed to fetch a photo from Telegram', error);
+      return null;
+    }
+  }
+}
+
+function mimeFromPath(filePath: string): string {
+  const extension = filePath.split('.').pop()?.toLowerCase();
+  if (extension === 'png') return 'image/png';
+  if (extension === 'webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+function receiptReplyText(outcome: ReceiptOutcome): string {
+  switch (outcome.status) {
+    case 'recorded':
+      return `✅ Чек принят и записан за ${outcome.period}. Спасибо!`;
+    case 'unknown-sender':
+      return (
+        'Не удалось определить, кто вы. Чек не записан.\n' +
+        'Напишите администратору — нужно связать ваш Telegram с профилем сотрудника.'
+      );
+    case 'fund-not-configured':
+      return (
+        'Сбор ещё не настроен, поэтому чек не записан. ' +
+        'Сообщите администратору.'
+      );
   }
 }

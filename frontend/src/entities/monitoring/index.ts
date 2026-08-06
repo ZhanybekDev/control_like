@@ -6,6 +6,7 @@ export type {
   MonitoredPostCommentItem,
   MonitoredPostHistoryItem,
   RemindResult,
+  RemindCommentsOutcome,
   SyncResult,
 } from './model/types'
 export { monitoringApi } from './api/monitoring-api'
@@ -20,6 +21,7 @@ export {
   useSyncMonitoredPosts,
   useRefreshMonitoredPost,
   useRemindMonitoredPost,
+  useRemindPostComments,
   useRemoveMonitoredPost,
 } from './model/mutations'
 export { MonitoredPostCard } from './ui/monitored-post-card'

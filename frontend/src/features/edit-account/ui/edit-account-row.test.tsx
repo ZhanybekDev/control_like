@@ -3,6 +3,32 @@ import userEvent from '@testing-library/user-event'
 import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import type { Account } from '@/entities/account'
+
+// The option dropdown has its own test; stub it to a plain select so these save
+// tests don't see its extra /config-options fetch in their call counts.
+vi.mock('@/entities/config-option', () => ({
+  ConfigOptionSelect: ({
+    id,
+    value,
+    ariaLabel,
+    onChange,
+  }: {
+    id?: string
+    value: string
+    ariaLabel?: string
+    onChange: (value: string) => void
+  }) => (
+    <select
+      id={id}
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value={value}>{value}</option>
+    </select>
+  ),
+}))
+
 import { EditAccountRow } from './edit-account-row'
 
 const account: Account = {
@@ -54,8 +80,13 @@ describe('EditAccountRow', () => {
     await user.type(name, 'Пётр Петров')
     await user.click(screen.getByRole('button', { name: /сохранить/i }))
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const [url, options] = fetchMock.mock.calls[0]
+    // Ищем именно сохранение, а не «единственный запрос»: форма попутно тянет
+    // ссылку на бота, и счётчик всех вызовов ломался бы от любой такой мелочи.
+    const save = fetchMock.mock.calls.find(
+      ([, options]) => options?.method === 'PATCH',
+    )
+    if (!save) throw new Error('no PATCH request was made')
+    const [url, options] = save
     expect(String(url)).toMatch(/\/accounts\/7$/)
     expect(options?.method).toBe('PATCH')
     expect(JSON.parse(options?.body as string)).toMatchObject({
@@ -88,10 +119,11 @@ describe('EditAccountRow', () => {
     expect(save).toBeEnabled()
     await user.click(save)
 
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const body = JSON.parse(
-      fetchMock.mock.calls[0][1]?.body as string,
-    ) as Record<string, unknown>
+    const patch = fetchMock.mock.calls.find(
+      ([, options]) => options?.method === 'PATCH',
+    )
+    if (!patch) throw new Error('no PATCH request was made')
+    const body = JSON.parse(patch[1]?.body as string) as Record<string, unknown>
     expect(body.username).toBe('new.login')
     // Empty PIN / birth date are omitted, not sent as invalid empty strings.
     expect('pin' in body).toBe(false)

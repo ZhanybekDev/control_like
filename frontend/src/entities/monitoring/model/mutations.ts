@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { monitoringApi } from '../api/monitoring-api'
 import { monitoringKeys } from './queries'
-import type { MonitoredPostDetail, RemindResult, SyncResult } from './types'
+import type {
+  MonitoredPostDetail,
+  RemindCommentsOutcome,
+  RemindResult,
+  SyncResult,
+} from './types'
 
 // Imports the org account's latest posts/reels into monitoring; refetches the
 // list so the newly imported items appear.
@@ -45,6 +50,14 @@ export function useRefreshMonitoredPost() {
 export function useRemindMonitoredPost() {
   return useMutation<RemindResult, Error, number>({
     mutationFn: (id) => monitoringApi.remind(id),
+  })
+}
+
+// Напоминание только тем, кто не оставил комментарий. Считается по последнему
+// снимку комментариев — свежесть даёт «Обновить», сам вызов в Instagram не ходит.
+export function useRemindPostComments() {
+  return useMutation<RemindCommentsOutcome, Error, number>({
+    mutationFn: (id) => monitoringApi.remindComments(id),
   })
 }
 

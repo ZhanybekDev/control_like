@@ -70,6 +70,12 @@ export class MonitoredPost {
   @Column({ type: 'timestamp', nullable: true })
   lastCheckedAt: Date | null;
 
+  // When Instagram published the post (its `taken_at`). Drives newest-first
+  // ordering of the list. null for legacy rows imported before this was
+  // captured — those sort last until a refresh backfills them.
+  @Column({ type: 'timestamp', nullable: true })
+  takenAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

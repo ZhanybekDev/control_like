@@ -2,6 +2,31 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+
+// The option dropdown is covered in its own test; here it is a plain select so
+// the registration flow can pick values without a network round-trip.
+vi.mock('@/entities/config-option', () => ({
+  ConfigOptionSelect: ({
+    id,
+    value,
+    onChange,
+  }: {
+    id?: string
+    value: string
+    onChange: (value: string) => void
+  }) => (
+    <select
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">—</option>
+      <option value="Маркетинг">Маркетинг</option>
+      <option value="SMM">SMM</option>
+    </select>
+  ),
+}))
+
 import { RegisterPage } from './register-page'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -12,11 +37,12 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText('ФИО'), 'Иванов Иван')
+  // Wait for the form (the page renders null until the no-session check resolves).
+  await user.type(await screen.findByLabelText('ФИО'), 'Иванов Иван')
   // The field auto-prepends "+996", so the user types only the national part.
   await user.type(screen.getByLabelText(/WhatsApp/i), '509311322')
-  await user.type(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
-  await user.type(screen.getByLabelText('Должность'), 'SMM')
+  await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
+  await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
   await user.type(screen.getByLabelText(/^ПИН$/i), '12345678901234')
   fireEvent.change(screen.getByLabelText('Дата рождения'), {
     target: { value: '1990-06-15' },
@@ -34,6 +60,8 @@ describe('RegisterPage', () => {
     const fetchMock = vi.fn<
       (url: string, options?: RequestInit) => Promise<Response>
     >(async (url) => {
+      // No session → the register page renders (doesn't redirect a logged-in user).
+      if (String(url).endsWith('/auth/me')) return jsonResponse(null, 401)
       if (/\/submissions\/status\//.test(String(url))) {
         return jsonResponse({ status: 'pending' }, 200)
       }
@@ -74,14 +102,17 @@ describe('RegisterPage', () => {
   })
 
   it('keeps the submit button disabled until the form is valid', async () => {
-    vi.stubGlobal('fetch', vi.fn())
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 401 })),
+    )
     renderWithProviders(<RegisterPage />)
     const user = userEvent.setup()
 
-    await user.type(screen.getByLabelText('ФИО'), 'Иванов Иван')
+    await user.type(await screen.findByLabelText('ФИО'), 'Иванов Иван')
     await user.type(screen.getByLabelText(/WhatsApp/i), '123')
-    await user.type(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
-    await user.type(screen.getByLabelText('Должность'), 'SMM')
+    await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
+    await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
     await user.type(screen.getByLabelText(/^ПИН$/i), '12345678901234')
     fireEvent.change(screen.getByLabelText('Дата рождения'), {
       target: { value: '1990-06-15' },
@@ -92,5 +123,10 @@ describe('RegisterPage', () => {
       screen.getByRole('button', { name: /отправить заявку/i }),
     ).toBeDisabled()
     expect(screen.getByText(/\+996 XXX XXX XXX/i)).toBeInTheDocument()
+    // Cross-link back to the login page for users who already have an account.
+    expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute(
+      'href',
+      '/login',
+    )
   })
 })

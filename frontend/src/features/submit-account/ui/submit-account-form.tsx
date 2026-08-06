@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   formatKgPhoneInput,
   isValidInstagramUsername,
@@ -268,21 +269,21 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
 
       <div className="space-y-1.5">
         <Label htmlFor="pssiName">Название ПССИ</Label>
-        <Input
+        <ConfigOptionSelect
           id="pssiName"
+          category="subdivision"
           value={pssiName}
-          onChange={update('pssiName')}
-          placeholder="Например, Центральный аппарат"
+          onChange={(value) => setField('pssiName', value)}
         />
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="position">Должность</Label>
-        <Input
+        <ConfigOptionSelect
           id="position"
+          category="position"
           value={position}
-          onChange={update('position')}
-          placeholder="Например, Менеджер"
+          onChange={(value) => setField('position', value)}
         />
       </div>
 

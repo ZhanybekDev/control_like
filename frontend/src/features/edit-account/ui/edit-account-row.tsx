@@ -2,18 +2,20 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Check, ImageUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PrefixedInput, UserAvatar } from '@/shared/ui'
+import { ConfigOptionSelect } from '@/entities/config-option'
+import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
   normalizeKgPhone,
-  isValidTelegramUsername,
-  normalizeTelegramUsername,
-  filterTelegramInput,
   filterInstagramInput,
   isValidPin,
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
+  MAX_IMAGE_INPUT_BYTES,
+  isHeic,
+  prepareImageForUpload,
 } from '@/shared/lib'
 import {
   AccountAvatar,
@@ -22,66 +24,6 @@ import {
   useUploadAccountAvatar,
   type Account,
 } from '@/entities/account'
-
-// The picked file is always converted to a small JPEG before upload, so this
-// only guards against absurdly large inputs (before any processing).
-const MAX_INPUT_BYTES = 30 * 1024 * 1024
-// Longest edge and JPEG quality of the stored avatar after downscaling.
-const AVATAR_MAX_EDGE = 1024
-const AVATAR_JPEG_QUALITY = 0.85
-
-function isHeic(file: File): boolean {
-  return (
-    /\.(heic|heif)$/i.test(file.name) ||
-    file.type === 'image/heic' ||
-    file.type === 'image/heif'
-  )
-}
-
-// Draws a blob onto a canvas capped at AVATAR_MAX_EDGE and re-encodes it as JPEG,
-// keeping stored avatars small and in a universally displayable format.
-async function downscaleToJpeg(blob: Blob): Promise<Blob> {
-  const bitmap = await createImageBitmap(blob)
-  const scale = Math.min(
-    1,
-    AVATAR_MAX_EDGE / Math.max(bitmap.width, bitmap.height),
-  )
-  const width = Math.max(1, Math.round(bitmap.width * scale))
-  const height = Math.max(1, Math.round(bitmap.height * scale))
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('canvas 2d context unavailable')
-  ctx.drawImage(bitmap, 0, 0, width, height)
-  bitmap.close()
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (out) => (out ? resolve(out) : reject(new Error('encode failed'))),
-      'image/jpeg',
-      AVATAR_JPEG_QUALITY,
-    )
-  })
-}
-
-// Prepares any picked image (including iPhone HEIC) as a small JPEG File ready to
-// upload. HEIC can't be drawn by the browser, so it's converted first via a
-// lazy-loaded decoder; the result is then downscaled like any other image.
-async function prepareAvatarImage(file: File): Promise<File> {
-  let source: Blob = file
-  if (isHeic(file)) {
-    const { default: heic2any } = await import('heic2any')
-    const converted = await heic2any({
-      blob: file,
-      toType: 'image/jpeg',
-      quality: 0.9,
-    })
-    source = Array.isArray(converted) ? converted[0] : converted
-  }
-  const jpeg = await downscaleToJpeg(source)
-  const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar'
-  return new File([jpeg], `${baseName}.jpg`, { type: 'image/jpeg' })
-}
 
 // Maps the update endpoint's status codes to localized copy.
 function updateErrorMessage(error: Error | null): string | null {
@@ -136,7 +78,7 @@ export function EditAccountRow({
       setAvatarError('Выбери изображение (JPEG, PNG, HEIC и т.д.).')
       return
     }
-    if (file.size > MAX_INPUT_BYTES) {
+    if (file.size > MAX_IMAGE_INPUT_BYTES) {
       setAvatarError('Файл слишком большой — более 30 МБ.')
       return
     }
@@ -145,7 +87,7 @@ export function EditAccountRow({
     try {
       // HEIC (iPhone) is converted to JPEG here; every image is downscaled to a
       // small JPEG so what's stored is compact and displays in any browser.
-      const prepared = await prepareAvatarImage(file)
+      const prepared = await prepareImageForUpload(file, 'avatar')
       const url = URL.createObjectURL(prepared)
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
       previewUrlRef.current = url
@@ -178,13 +120,10 @@ export function EditAccountRow({
   const [position, setPosition] = useState(account.position ?? '')
   const [pin, setPin] = useState(account.pin ?? '')
   const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
-  const [telegram, setTelegram] = useState(account.telegramUsername ?? '')
   const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
 
   const usernameValid = username.trim().length > 0
   const phoneValid = isValidKgPhone(phone)
-  const telegramValid =
-    telegram.trim().length === 0 || isValidTelegramUsername(telegram)
   const pssiValid = pssiName.trim().length > 0
   // ПИН и дата рождения необязательны при редактировании: у старых аккаунтов их
   // может не быть, и это не должно блокировать правку других полей (напр. логина).
@@ -195,7 +134,6 @@ export function EditAccountRow({
   const canSave =
     usernameValid &&
     phoneValid &&
-    telegramValid &&
     pssiValid &&
     pinValid &&
     birthDateValid
@@ -213,10 +151,6 @@ export function EditAccountRow({
           // Пустое поле → не отправляем (оставляем как было); непустое → нормализуем.
           pin: pin.trim() ? normalizePin(pin) : undefined,
           birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
-          // Пустое поле → null (явно стираем ник); непустое → нормализованный.
-          telegramUsername: telegram.trim()
-            ? normalizeTelegramUsername(telegram)
-            : null,
           phone: normalizeKgPhone(phone),
         },
       },
@@ -310,13 +244,13 @@ export function EditAccountRow({
 
       <div className="space-y-1.5">
         <Label htmlFor={`pssiName-${account.id}`}>Название ПССИ</Label>
-        <Input
+        <ConfigOptionSelect
           id={`pssiName-${account.id}`}
+          category="subdivision"
           value={pssiName}
-          onChange={(e) => setPssiName(e.target.value)}
-          placeholder="Центральный аппарат"
-          aria-label="Название ПССИ"
-          aria-invalid={!pssiValid}
+          onChange={setPssiName}
+          ariaLabel="Название ПССИ"
+          invalid={!pssiValid}
         />
         {!pssiValid ? (
           <p className="text-sm text-destructive">Укажите название ПССИ.</p>
@@ -325,12 +259,12 @@ export function EditAccountRow({
 
       <div className="space-y-1.5">
         <Label htmlFor={`position-${account.id}`}>Должность</Label>
-        <Input
+        <ConfigOptionSelect
           id={`position-${account.id}`}
+          category="position"
           value={position}
-          onChange={(e) => setPosition(e.target.value)}
-          placeholder="SMM-специалист"
-          aria-label="Должность"
+          onChange={setPosition}
+          ariaLabel="Должность"
         />
       </div>
 
@@ -363,21 +297,16 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`telegram-${account.id}`}>Telegram</Label>
-        <PrefixedInput
-          id={`telegram-${account.id}`}
-          prefix="@"
-          value={telegram}
-          onChange={(e) => setTelegram(filterTelegramInput(e.target.value))}
-          placeholder="username"
-          aria-label="Telegram"
-          aria-invalid={telegram.trim().length > 0 && !telegramValid}
-        />
-        {telegram.trim().length > 0 && !telegramValid ? (
-          <p className="text-sm text-destructive">
-            Логин: латинские буквы, цифры, «_», 5–32 символа.
-          </p>
-        ) : null}
+        <Label>Telegram</Label>
+        {/* Ручного ввода нет: хэндл и чат записывает сам бот по «Старт».
+            Введённый руками ник расходился бы с настоящим, а чат — то, что
+            нужно для напоминаний, — всё равно не появился бы. */}
+        <p className="text-sm text-muted-foreground">
+          {account.telegramUsername
+            ? `@${account.telegramUsername} — записан ботом`
+            : 'Заполнится, когда сотрудник отправит боту /link.'}
+        </p>
+        <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>
 
       <div className="space-y-1.5">

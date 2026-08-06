@@ -1,4 +1,4 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import {
   Card,
   CardContent,
@@ -37,8 +37,17 @@ export function LoginPage() {
           <CardTitle className="text-xl">Вход</CardTitle>
           <CardDescription>Войди, чтобы продолжить.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <LoginForm />
+          <p className="text-center text-sm text-muted-foreground">
+            Нет аккаунта?{' '}
+            <Link
+              to="/register"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
+              Отправить заявку
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </div>

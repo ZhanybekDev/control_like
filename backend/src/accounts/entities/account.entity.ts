@@ -35,7 +35,9 @@ export class Account {
 
   // Kyrgyzstan personal identification number — 14 digits, stored as string.
   // null = not captured (legacy rows and bot/submission-created accounts).
-  @Column({ type: 'varchar', nullable: true })
+  // Unique across accounts (see UQ_account_pin) so a PIN maps to one login;
+  // multiple NULLs are allowed.
+  @Column({ type: 'varchar', nullable: true, unique: true })
   pin: string | null;
 
   // Date of birth ("Дата рождения") — ISO "YYYY-MM-DD", stored as string.

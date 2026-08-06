@@ -120,7 +120,7 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
               </option>
               {candidates.map((user) => (
                 <option key={user.id} value={user.id}>
-                  {user.username}
+                  {user.fullName ?? user.username}
                 </option>
               ))}
             </select>

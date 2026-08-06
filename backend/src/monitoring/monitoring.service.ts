@@ -14,7 +14,10 @@ import {
   TELEGRAM_SENDER,
   type TelegramSender,
 } from '../telegram/telegram-sender';
-import { buildTelegramReminder } from '../telegram/telegram-reminder.util';
+import {
+  buildCommentReminder,
+  buildTelegramReminder,
+} from '../telegram/telegram-reminder.util';
 import { SettingsService } from '../settings/settings.service';
 import {
   MonitoredPost,
@@ -130,9 +133,24 @@ export interface MonitoredPostHistoryItem {
 }
 
 export interface RemindResult {
-  // How many recipients were queued for delivery (after the anti-ban cap).
+  // Сколько сообщений реально ушло (после анти-бан ограничения).
   recipients: number;
+  // Сколько не доставлено. Троттлер считает сюда 429 и идёт дальше, а не бросает
+  // исключение, — без этого числа частичная доставка выглядела бы полным успехом.
+  failed: number;
 }
+
+// Исход рассылки напоминания о комментарии. Причины «никому не ушло» разобраны
+// по вариантам: администратору «все прокомментировали» и «снимок пуст» — разные
+// новости, а одинаковый ноль получателей склеил бы их в одно.
+// `never-checked`, а не «пустой снимок»: снимок хранит комментарии ТОЛЬКО наших
+// активных аккаунтов, поэтому у проверенного поста, под которым не написал никто
+// из сотрудников, он тоже пуст — а это как раз повод напомнить всем.
+export type RemindCommentsOutcome =
+  | { status: 'sent'; recipients: number; failed: number; unreachable: number }
+  | { status: 'never-checked' }
+  | { status: 'everyone-commented' }
+  | { status: 'nobody-reachable'; nonCommenters: number };
 
 export interface NonCommenterAccount {
   username: string;
@@ -189,6 +207,12 @@ export class MonitoringService {
         where: { shortcode: item.shortcode },
       });
       if (existing) {
+        // Backfill the publish time for rows imported before it was captured,
+        // so they take their correct place in the newest-first order.
+        if (existing.takenAt === null && item.takenAt != null) {
+          existing.takenAt = new Date(item.takenAt * 1000);
+          await this.repo.save(existing);
+        }
         skipped++;
         continue;
       }
@@ -199,6 +223,7 @@ export class MonitoringService {
         postUrl: buildPostUrl(item.shortcode, item.mediaType),
         mediaType: item.mediaType,
         caption: item.caption,
+        takenAt: item.takenAt != null ? new Date(item.takenAt * 1000) : null,
       });
       if (item.thumbnailUrl) {
         const image = await this.instagram.downloadImage(item.thumbnailUrl);
@@ -249,7 +274,14 @@ export class MonitoringService {
 
   async findAll(): Promise<MonitoredPostSummary[]> {
     const [posts, accounts] = await Promise.all([
-      this.repo.find({ order: { lastCheckedAt: 'DESC' } }),
+      // Newest-first by Instagram publish time (like Instagram); rows without a
+      // captured `takenAt` sort last, then most-recently-added first.
+      this.repo.find({
+        order: {
+          takenAt: { direction: 'DESC', nulls: 'LAST' },
+          createdAt: 'DESC',
+        },
+      }),
       this.accounts.findAll(),
     ]);
     return posts.map((post) => this.toSummary(post, accounts));
@@ -275,25 +307,90 @@ export class MonitoringService {
       };
     }
 
-    const snapshot = post.comments ?? [];
-    const commenters = new Set(
-      snapshot.map((c) => c.username.trim().toLowerCase()),
+    const nonCommenters = this.nonCommenterAccounts(
+      post,
+      await this.accounts.findAll(),
     );
-    const active = (await this.accounts.findAll()).filter((a) => a.isActive);
-    const nonCommenters = active
-      .filter((a) => !commenters.has(a.username))
-      .map((a) => ({
-        username: a.username,
-        fullName: a.fullName,
-        telegramUsername: a.telegramUsername,
-      }));
 
     return {
       postUrl,
       found: true,
-      snapshotEmpty: snapshot.length === 0,
+      snapshotEmpty: (post.comments ?? []).length === 0,
       everyoneCommented: nonCommenters.length === 0,
-      nonCommenters,
+      nonCommenters: nonCommenters.map((a) => ({
+        username: a.username,
+        fullName: a.fullName,
+        telegramUsername: a.telegramUsername,
+      })),
+    };
+  }
+
+  // Единственное определение «не оставил комментарий»: им пользуются и команда
+  // /comments, и кнопка рассылки. Два независимых фильтра рано или поздно дали
+  // бы на один и тот же пост разные ответы.
+  private nonCommenterAccounts(
+    post: MonitoredPost,
+    accounts: Account[],
+  ): Account[] {
+    const commenters = new Set(
+      (post.comments ?? []).map((c) => c.username.trim().toLowerCase()),
+    );
+    return accounts.filter(
+      (account) => account.isActive && !commenters.has(account.username),
+    );
+  }
+
+  // Напоминание тем, кто ещё не оставил комментарий. Данные — из сохранённого
+  // снимка, в Instagram метод не ходит: снимок обновляет «Обновить».
+  //
+  // Непроверенный пост — отказ, а не рассылка: пока проверки не было, «не
+  // комментировал» истинно для всех, и напоминание ушло бы всей организации,
+  // включая тех, кто уже написал. Признак — `lastCheckedAt`, а НЕ пустой снимок:
+  // снимок хранит комментарии только наших активных аккаунтов, поэтому у
+  // проверенного поста, под которым не написал никто из сотрудников, он тоже
+  // пуст — и это ровно тот случай, ради которого кнопка и нужна.
+  async remindNonCommenters(id: number): Promise<RemindCommentsOutcome> {
+    const post = await this.getOrThrow(id);
+    if (!this.telegram.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'Telegram-бот не настроен (нет токена).',
+      );
+    }
+    if (post.lastCheckedAt === null) {
+      return { status: 'never-checked' };
+    }
+
+    const nonCommenters = this.nonCommenterAccounts(
+      post,
+      await this.accounts.findAll(),
+    );
+    if (nonCommenters.length === 0) {
+      return { status: 'everyone-commented' };
+    }
+
+    // Без чата с ботом написать человеку нельзя. Молчать об этом нельзя тоже:
+    // администратор решит, что напомнили всем.
+    const reachable = nonCommenters.filter((account) => account.telegramChatId);
+    if (reachable.length === 0) {
+      return {
+        status: 'nobody-reachable',
+        nonCommenters: nonCommenters.length,
+      };
+    }
+
+    // `failed` не выбрасываем: троттлер считает в него 429 и идёт дальше, и без
+    // этого числа «Отправлено: 3» из пяти читалось бы как полный успех.
+    const { sent, failed } = await this.telegram.sendReminders(
+      reachable.map((account) => ({
+        chatId: account.telegramChatId as string,
+        text: buildCommentReminder(post.postUrl, account.fullName),
+      })),
+    );
+    return {
+      status: 'sent',
+      recipients: sent,
+      failed,
+      unreachable: nonCommenters.length - reachable.length,
     };
   }
 
@@ -320,8 +417,8 @@ export class MonitoringService {
         chatId: account.telegramChatId as string,
         text: buildTelegramReminder(post.postUrl, account.fullName),
       }));
-    const { sent } = await this.telegram.sendReminders(recipients);
-    return { recipients: sent };
+    const { sent, failed } = await this.telegram.sendReminders(recipients);
+    return { recipients: sent, failed };
   }
 
   // Like-count timeline, oldest first, with the per-step delta precomputed so
@@ -389,6 +486,9 @@ export class MonitoringService {
     const meta = await this.instagram.getMediaMetadata(mediaId);
     post.caption = meta.caption;
     post.commentCount = meta.commentCount;
+    if (meta.takenAt != null) {
+      post.takenAt = new Date(meta.takenAt * 1000);
+    }
     if (meta.thumbnailUrl) {
       const image = await this.instagram.downloadImage(meta.thumbnailUrl);
       if (image) {

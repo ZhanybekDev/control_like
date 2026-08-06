@@ -24,4 +24,12 @@ export {
   normalizeBirthDate,
   isValidBirthDate,
   formatBirthDate,
+  ageFromBirthDate,
 } from './birth-date'
+export {
+  MAX_IMAGE_INPUT_BYTES,
+  isHeic,
+  prepareImageForUpload,
+} from './image'
+export { pluralDays } from './plural'
+export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'

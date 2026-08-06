@@ -1,3 +1,13 @@
-export type { SessionUser, LoginPayload } from './model/types'
+export type {
+  SessionUser,
+  LoginPayload,
+  CompleteSetupPayload,
+  ProfileField,
+} from './model/types'
 export { sessionKeys, useCurrentUser, useIsAdmin } from './model/queries'
-export { useLogin, useLogout, useChangePassword } from './model/mutations'
+export {
+  useLogin,
+  useLogout,
+  useChangePassword,
+  useCompleteSetup,
+} from './model/mutations'

@@ -1,0 +1,34 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AccountsModule } from '../accounts/accounts.module';
+import { Account } from '../accounts/entities/account.entity';
+import { SettingsModule } from '../settings/settings.module';
+import { TelegramSenderModule } from '../telegram/telegram-sender.module';
+import { FundContribution } from './entities/fund-contribution.entity';
+import { FundSetting } from './entities/fund-setting.entity';
+import { FundController } from './fund.controller';
+import { FundSettingsService } from './fund-settings.service';
+import { FundCollectionService } from './fund-collection.service';
+import { FundReceiptsService } from './fund-receipts.service';
+import { FundContributionsService } from './fund-contributions.service';
+
+// Импортируется TelegramSenderModule (модуль-лист), а НЕ TelegramModule:
+// поллящий бот сам зависит от FundModule ради приёма чеков, и обратный импорт
+// уронил бы приложение циклом на старте.
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([FundSetting, FundContribution, Account]),
+    AccountsModule,
+    SettingsModule,
+    TelegramSenderModule,
+  ],
+  controllers: [FundController],
+  providers: [
+    FundSettingsService,
+    FundCollectionService,
+    FundReceiptsService,
+    FundContributionsService,
+  ],
+  exports: [FundSettingsService, FundCollectionService, FundReceiptsService],
+})
+export class FundModule {}

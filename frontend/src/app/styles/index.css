@@ -149,3 +149,25 @@
     transition: background-color 5000s ease-in-out 0s;
   }
 }
+
+/* Printing a CV (/cv/:id/print). The app is dark-only, which would flood a
+   sheet with toner, so the printed document forces a white canvas and dark
+   text; `color-adjust` keeps the browser from dropping the borders and photo
+   it thinks are decorative. */
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #171717 !important;
+  }
+
+  body * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

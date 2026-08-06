@@ -1,26 +1,56 @@
 import {
   Activity,
+  CalendarDays,
   ClipboardList,
-  Flame,
+  FileUser,
   Home,
   Info,
   LogOut,
+  Settings,
   Users,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { cn } from '@/shared/lib'
 import { Button, UserAvatar } from '@/shared/ui'
-import { useCurrentUser, useLogout } from '@/entities/session'
+import { useCurrentUser, useIsAdmin, useLogout } from '@/entities/session'
+import { useMyAccount } from '@/entities/account'
 
 // `end` marks routes that must match exactly (Главная), so it doesn't stay
 // highlighted on every nested path. Others match their sub-routes too, e.g.
-// /monitoring stays active on /monitoring/:id.
+// /monitoring stays active on /monitoring/:id. `adminOnly` hides a link from
+// regular users (the route's actions are admin-gated on the server anyway).
 const NAV_ITEMS = [
   { to: '/', label: 'Главная', icon: Home, end: true },
-  { to: '/accounts', label: 'Пользователи', icon: Users, end: false },
-  { to: '/monitoring', label: 'Мониторинг', icon: Activity, end: false },
-  { to: '/scraper', label: 'Виральные видео', icon: Flame, end: false },
+  {
+    to: '/accounts',
+    label: 'Пользователи',
+    icon: Users,
+    end: false,
+    adminOnly: true,
+  },
+  {
+    to: '/monitoring',
+    label: 'Мониторинг',
+    icon: Activity,
+    end: false,
+    adminOnly: true,
+  },
   { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
+  {
+    to: '/cv',
+    label: 'Анкеты',
+    icon: FileUser,
+    end: false,
+    adminOnly: true,
+  },
+  { to: '/calendar', label: 'Календарь', icon: CalendarDays, end: false },
+  {
+    to: '/configuration',
+    label: 'Конфигурация',
+    icon: Settings,
+    end: false,
+    adminOnly: true,
+  },
   { to: '/about', label: 'О программе', icon: Info, end: false },
 ] as const
 
@@ -29,7 +59,17 @@ const NAV_ITEMS = [
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate()
   const { data: user } = useCurrentUser()
+  const { data: account } = useMyAccount()
+  const isAdmin = useIsAdmin()
   const logout = useLogout()
+
+  // Prefer the person's full name; fall back to the login (e.g. a bare admin
+  // with no linked account).
+  const displayName = account?.fullName || user?.username
+
+  const navItems = NAV_ITEMS.filter(
+    (item) => !('adminOnly' in item) || isAdmin,
+  )
 
   function onLogout() {
     logout.mutate(undefined, {
@@ -49,7 +89,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+        {navItems.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -73,8 +113,13 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       <div className="mt-auto border-t border-border/70 p-2">
         {user ? (
           <div className="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <UserAvatar name={user.username} className="size-6 text-[10px]" />
-            <span className="truncate font-medium">{user.username}</span>
+            <UserAvatar
+              name={displayName ?? user.username}
+              className="size-6 text-[10px]"
+            />
+            <span className="truncate font-medium">
+              {displayName ?? user.username}
+            </span>
           </div>
         ) : null}
         <Button

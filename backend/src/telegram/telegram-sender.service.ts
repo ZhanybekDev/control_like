@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Api } from 'grammy';
+import { Api, InputFile } from 'grammy';
 import {
+  type TelegramPhotoRecipient,
   type TelegramReminderRecipient,
   type TelegramReminderResult,
   type TelegramSender,
@@ -45,6 +46,32 @@ export class TelegramSenderService implements TelegramSender {
       } catch (error) {
         failed += 1;
         this.logger.warn(`Failed to DM chat ${recipient.chatId}`, error);
+      }
+      await sleep(SEND_DELAY_MS);
+    }
+    return { sent, failed };
+  }
+
+  async sendPhotos(
+    recipients: TelegramPhotoRecipient[],
+  ): Promise<TelegramReminderResult> {
+    if (!this.api) {
+      return { sent: 0, failed: 0 };
+    }
+    let sent = 0;
+    let failed = 0;
+    for (const recipient of recipients) {
+      try {
+        // sendPhoto принимает InputFile | string — «сырой» Buffer не подойдёт.
+        await this.api.sendPhoto(
+          recipient.chatId,
+          new InputFile(recipient.photo, recipient.filename),
+          recipient.caption ? { caption: recipient.caption } : undefined,
+        );
+        sent += 1;
+      } catch (error) {
+        failed += 1;
+        this.logger.warn(`Failed to send photo to ${recipient.chatId}`, error);
       }
       await sleep(SEND_DELAY_MS);
     }

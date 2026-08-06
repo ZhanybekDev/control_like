@@ -12,6 +12,7 @@ import { SubmissionsService } from './submissions.service';
 import { AccountSubmission } from './entities/account-submission.entity';
 import { AccountsService } from '../accounts/accounts.service';
 import { InstagramService } from '../instagram/instagram.service';
+import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 
 const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
@@ -53,10 +54,15 @@ describe('SubmissionsService', () => {
     linkTelegramChatByUsername: jest.fn(),
   };
   const config = { get: jest.fn().mockReturnValue('test_bot') };
+  const telegram = {
+    isConfigured: jest.fn().mockReturnValue(true),
+    sendReminders: jest.fn().mockResolvedValue({ sent: 1, failed: 0 }),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     config.get.mockReturnValue('test_bot');
+    telegram.isConfigured.mockReturnValue(true);
     qb.addSelect.mockReturnThis();
     qb.where.mockReturnThis();
     qb.andWhere.mockReturnThis();
@@ -67,6 +73,7 @@ describe('SubmissionsService', () => {
         { provide: InstagramService, useValue: instagram },
         { provide: AccountsService, useValue: accounts },
         { provide: ConfigService, useValue: config },
+        { provide: TELEGRAM_SENDER, useValue: telegram },
       ],
     }).compile();
     service = module.get(SubmissionsService);
@@ -198,7 +205,7 @@ describe('SubmissionsService', () => {
   });
 
   describe('linkTelegram', () => {
-    it('should_capture_identity_and_move_to_pending', async () => {
+    it('should_save_the_shared_phone_and_move_to_pending', async () => {
       const row = {
         id: 3,
         status: 'awaiting_telegram',
@@ -206,35 +213,36 @@ describe('SubmissionsService', () => {
       } as AccountSubmission;
       repo.findOne.mockResolvedValue(row);
 
-      const result = await service.linkTelegram('tok', 42, 'Ivan_TG');
+      const result = await service.linkTelegram('tok', 42, '996509311322');
 
       const saved = repo.save.mock.calls[0][0];
       expect(saved.status).toBe('pending');
       expect(saved.telegramChatId).toBe('42');
-      expect(saved.telegramUsername).toBe('ivan_tg');
+      // The shared phone becomes the contact; a missing "+" is added.
+      expect(saved.whatsapp).toBe('+996509311322');
+      // The Telegram @username is deliberately NOT captured.
+      expect(saved.telegramUsername).toBeNull();
       // Token kept for the frontend poll; status gate blocks replay.
       expect(saved.telegramDeepLinkToken).toBe('tok');
       expect(result).toBe(saved);
     });
 
-    it('should_store_null_username_when_telegram_has_none', async () => {
+    it('should_canonicalise_a_spaced_plus_prefixed_number', async () => {
       repo.findOne.mockResolvedValue({
         id: 3,
         status: 'awaiting_telegram',
         telegramDeepLinkToken: 'tok',
       });
 
-      await service.linkTelegram('tok', 42, undefined);
+      await service.linkTelegram('tok', 42, '+996 509 311 322');
 
-      const saved = repo.save.mock.calls[0][0];
-      expect(saved.telegramChatId).toBe('42');
-      expect(saved.telegramUsername).toBeNull();
+      expect(repo.save.mock.calls[0][0].whatsapp).toBe('+996509311322');
     });
 
     it('should_return_null_for_an_unknown_or_already_linked_token', async () => {
       repo.findOne.mockResolvedValue(null);
 
-      const result = await service.linkTelegram('nope', 42, 'x');
+      const result = await service.linkTelegram('nope', 42, '996509311322');
 
       expect(result).toBeNull();
       expect(repo.save).not.toHaveBeenCalled();
@@ -398,6 +406,34 @@ describe('SubmissionsService', () => {
         '42',
         'ivan_tg',
       );
+      // The applicant is notified on Telegram with their PIN + temp password.
+      const calls = telegram.sendReminders.mock.calls as [
+        { chatId: string; text: string }[],
+      ][];
+      const recipient = calls[0][0][0];
+      expect(recipient.chatId).toBe('42');
+      expect(recipient.text).toContain('12345678901234'); // their PIN
+      expect(recipient.text).toContain('123456'); // temp password
+      expect(recipient.text).toContain('https://ssi-dev.com'); // login link
+    });
+
+    it('should_not_notify_when_no_chat_id_was_captured', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 7,
+        instagramUsername: 'jane',
+        fullName: 'Jane',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '12345678901235',
+        telegramChatId: null,
+        status: 'pending',
+      });
+      accounts.create.mockResolvedValue({ id: 44, username: 'jane' });
+
+      await service.approve(7);
+
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 
     it('should_refuse_to_approve_an_unverified_submission', async () => {

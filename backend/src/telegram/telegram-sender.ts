@@ -14,12 +14,25 @@ export interface TelegramReminderResult {
   failed: number;
 }
 
+export interface TelegramPhotoRecipient {
+  chatId: string;
+  // Image bytes; the implementation wraps them in grammY's InputFile.
+  photo: Buffer;
+  // Filename Telegram shows — also decides how it renders the upload.
+  filename: string;
+  caption?: string;
+}
+
 export interface TelegramSender {
   // Whether a bot token is configured (otherwise messages can't be sent).
   isConfigured(): boolean;
   // Sends each reminder sequentially (throttled) and reports the tally.
   sendReminders(
     recipients: TelegramReminderRecipient[],
+  ): Promise<TelegramReminderResult>;
+  // Same throttling, but for image messages (e.g. a payment QR).
+  sendPhotos(
+    recipients: TelegramPhotoRecipient[],
   ): Promise<TelegramReminderResult>;
 }
 
