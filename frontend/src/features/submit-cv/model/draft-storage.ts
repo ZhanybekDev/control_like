@@ -10,10 +10,12 @@ import type { CvFormValues } from './schema'
 const store = createStore('control-like', 'cv-draft')
 const DRAFT_KEY = 'apply'
 
-// The questionnaire carries a name, a date of birth, a phone number and the
-// candidate's family, and the page is public — it may well be filled in on a
-// shared computer. So a draft is not kept indefinitely: it expires, it is
-// cleared on a successful submit, and the form offers a button to wipe it now.
+// The questionnaire carries a name, a date of birth, a phone number, a home
+// address and the candidate's family, and the page is public — it may well be
+// filled in on a shared computer. So a draft is not kept indefinitely: it
+// expires, it is cleared on a successful submit, and the form offers a button to
+// wipe it now. The passport is excluded from what is written here at all — see
+// `NOT_PERSISTED` in schema.ts.
 const DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 interface StoredDraft {

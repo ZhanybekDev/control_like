@@ -6,7 +6,7 @@ import {
   saveCvDraft,
   type LoadedDraft,
 } from './draft-storage'
-import type { CvFormValues } from './schema'
+import { forDraft, type CvFormValues } from './schema'
 
 // How long typing pauses before the draft is written. Long enough that a burst
 // of keystrokes is one write, short enough that a reload right after typing
@@ -72,7 +72,7 @@ export function useCvDraftAutosave(
     const subscription = watch(() => {
       if (timer.current) clearTimeout(timer.current)
       timer.current = setTimeout(() => {
-        void saveCvDraft(getValues())
+        void saveCvDraft(forDraft(getValues()))
           .then(setSavedAt)
           .catch(() => setUnavailable(true))
       }, AUTOSAVE_DELAY_MS)

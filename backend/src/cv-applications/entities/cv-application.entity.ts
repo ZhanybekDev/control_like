@@ -7,7 +7,10 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import type { CvRelativeConvictionAnswer } from '../cv-questionnaire.constants';
+import type {
+  CvGender,
+  CvRelativeConvictionAnswer,
+} from '../cv-questionnaire.constants';
 import { CvDocument } from './cv-document.entity';
 
 // Review state of a candidate questionnaire. `new` until an admin touches it.
@@ -52,7 +55,7 @@ export interface CvFamilyMember {
   workplace: string | null;
 }
 
-// One line of «Раздел 5. Самооценка»: a 1–5 score plus an optional example.
+// One line of «Раздел 6. Самооценка»: a 1–5 score plus an optional example.
 export interface CvSelfRating {
   trait: string;
   score: number;
@@ -76,10 +79,44 @@ export interface CvBehavioural {
   achievement: string | null;
 }
 
+// The identity half of «Раздел 1» beyond the columns: the personnel-record
+// facts the admin reads but never filters by. The form requires `gender` and
+// leaves the rest optional; it is nullable here all the same, because
+// questionnaires submitted before this section existed never answered it and
+// backfilling a guess would put invented data in a personnel record.
+export interface CvPersonal {
+  gender: CvGender | null;
+  nationality: string | null;
+  citizenship: string | null;
+  passportNumber: string | null;
+  passportIssuedBy: string | null;
+  homeAddress: string | null;
+}
+
+// «Раздел 2. Дополнительные сведения» — the служебные questions of the classic
+// личный листок по учёту кадров. All optional: most candidates belong to no
+// party, hold no degree and have no awards, and forcing ten «не имею» answers
+// would buy noise rather than data.
+export interface CvServiceRecord {
+  party: string | null;
+  academicDegree: string | null;
+  scientificWorks: string | null;
+  professionalDevelopment: string | null;
+  concurrentEmployment: string | null;
+  staysAbroad: string | null;
+  electedBodies: string | null;
+  governmentAwards: string | null;
+  specialTitles: string | null;
+  militaryService: string | null;
+  militaryOffice: string | null;
+}
+
 // Everything the admin reads but never queries by. Kept as one jsonb document so
 // that adding or rewording a question is a form change, not a migration — the
 // same trade-off already made for `monitored_post.likers/comments`.
 export interface CvAnswers {
+  personal: CvPersonal;
+  serviceRecord: CvServiceRecord;
   education: CvEducationEntry[];
   languages: CvLanguageEntry[];
   experience: CvExperienceEntry[];

@@ -3,19 +3,22 @@ import {
   CV_RELATIVE_CONVICTION_ANSWERS,
   CV_RELATIVE_CONVICTION_LABELS,
 } from '@/entities/cv-application'
-import { ageFromBirthDate, cn } from '@/shared/lib'
+import { ageFromBirthDate } from '@/shared/lib'
 import { Input } from '@/shared/ui'
 import { emptyFamilyRow, type CvFormValues } from '../model/schema'
 import {
   Field,
   InfoBanner,
+  NativeSelect,
   RepeatableBlock,
   RowCard,
   SectionCard,
 } from './form-controls'
 
-const selectClass =
-  'h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30'
+const CONVICTION_OPTIONS = CV_RELATIVE_CONVICTION_ANSWERS.map((answer) => ({
+  value: answer,
+  label: CV_RELATIVE_CONVICTION_LABELS[answer],
+}))
 
 export function SectionFamily({ id, title }: { id: string; title: string }) {
   const {
@@ -97,10 +100,14 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
                     {...register(`family.${index}.birthDate`)}
                   />
                 </Field>
-                <Field label="Место работы">
+                <Field
+                  label="Место работы"
+                  error={rowErrors?.workplace?.message}
+                >
                   <Input
                     placeholder="Школа №5, учитель"
                     aria-label="Место работы родственника"
+                    aria-invalid={!!rowErrors?.workplace}
                     {...register(`family.${index}.workplace`)}
                   />
                 </Field>
@@ -120,22 +127,14 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
             required
             error={errors.relativesConvicted?.message}
           >
-            <select
+            <NativeSelect
               id="relativesConvicted"
-              className={cn(selectClass, 'sm:max-w-xs')}
-              aria-invalid={!!errors.relativesConvicted}
-              value={field.value ?? ''}
-              onChange={(event) => field.onChange(event.target.value)}
-            >
-              <option value="" disabled>
-                Выберите…
-              </option>
-              {CV_RELATIVE_CONVICTION_ANSWERS.map((answer) => (
-                <option key={answer} value={answer}>
-                  {CV_RELATIVE_CONVICTION_LABELS[answer]}
-                </option>
-              ))}
-            </select>
+              className="sm:max-w-xs"
+              invalid={!!errors.relativesConvicted}
+              value={field.value}
+              onChange={field.onChange}
+              options={CONVICTION_OPTIONS}
+            />
           </Field>
         )}
       />

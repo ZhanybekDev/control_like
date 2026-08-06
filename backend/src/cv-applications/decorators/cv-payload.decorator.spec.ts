@@ -12,6 +12,27 @@ const validPayload = (): Record<string, unknown> => ({
   district: 'Аламедин-1',
   phone: '+996 509 311 322',
   vacancy: 'Специалист контакт-центра',
+  personal: {
+    gender: 'female',
+    nationality: 'Кыргыз',
+    citizenship: 'Кыргызская Республика',
+    passportNumber: 'ID 1234567',
+    passportIssuedBy: 'МКК 50-08',
+    homeAddress: 'г. Бишкек, ул. Киевская, д. 100, кв. 5',
+  },
+  serviceRecord: {
+    party: 'Беспартийная',
+    academicDegree: null,
+    scientificWorks: null,
+    professionalDevelopment: null,
+    concurrentEmployment: null,
+    staysAbroad: null,
+    electedBodies: null,
+    governmentAwards: null,
+    specialTitles: null,
+    militaryService: 'Невоеннообязанная',
+    militaryOffice: null,
+  },
   education: [
     {
       institution: 'КНУ им. Баласагына',

@@ -1,5 +1,5 @@
 import { useFormContext } from 'react-hook-form'
-import type { CvFormValues } from '../model/schema'
+import { MAX_LONG_TEXT_LENGTH, type CvFormValues } from '../model/schema'
 import {
   CharacterCounter,
   CheckboxRow,
@@ -29,10 +29,15 @@ export function SectionAbout({ id, title }: { id: string; title: string }) {
         <textarea
           id="aboutMe"
           rows={3}
-          className="min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
+          aria-invalid={!!errors.aboutMe}
+          className="min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm dark:bg-input/30"
           {...register('aboutMe')}
         />
-        <CharacterCounter value={watch('aboutMe')} />
+        <CharacterCounter
+          value={watch('aboutMe')}
+          limit={MAX_LONG_TEXT_LENGTH}
+        />
+        <FieldError message={errors.aboutMe?.message} />
         <p className="text-sm text-muted-foreground">
           Хобби, сильные и слабые стороны, кто для вас пример и почему — или
           что-то своё.

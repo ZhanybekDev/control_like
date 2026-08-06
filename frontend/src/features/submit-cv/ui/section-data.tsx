@@ -1,6 +1,10 @@
 import { Controller, useFieldArray, useFormContext } from 'react-hook-form'
 import { ConfigOptionSelect } from '@/entities/config-option'
-import { CV_LANGUAGE_LEVEL_MAX } from '@/entities/cv-application'
+import {
+  CV_GENDER_LABELS,
+  CV_GENDERS,
+  CV_LANGUAGE_LEVEL_MAX,
+} from '@/entities/cv-application'
 import { formatKgPhoneInput } from '@/shared/lib'
 import { Input } from '@/shared/ui'
 import {
@@ -11,12 +15,20 @@ import {
 import {
   Field,
   FieldError,
+  NativeSelect,
   RepeatableBlock,
   RowCard,
   ScaleButtons,
   SectionCard,
 } from './form-controls'
 import { PhotoPicker } from './photo-picker'
+
+const GENDER_OPTIONS = CV_GENDERS.map((gender) => ({
+  value: gender,
+  label: CV_GENDER_LABELS[gender],
+}))
+
+const DRAFT_HINT = 'Не сохраняется в черновике'
 
 export function SectionData({ id, title }: { id: string; title: string }) {
   const {
@@ -70,10 +82,15 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             {...register('firstName')}
           />
         </Field>
-        <Field id="middleName" label="Отчество">
+        <Field
+          id="middleName"
+          label="Отчество"
+          error={errors.middleName?.message}
+        >
           <Input
             id="middleName"
             placeholder="Бакытовна"
+            aria-invalid={!!errors.middleName}
             {...register('middleName')}
           />
         </Field>
@@ -88,6 +105,51 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             type="date"
             aria-invalid={!!errors.birthDate}
             {...register('birthDate')}
+          />
+        </Field>
+
+        <Controller
+          control={control}
+          name="personal.gender"
+          render={({ field }) => (
+            <Field
+              id="gender"
+              label="Пол"
+              required
+              error={errors.personal?.gender?.message}
+            >
+              <NativeSelect
+                id="gender"
+                value={field.value}
+                onChange={field.onChange}
+                options={GENDER_OPTIONS}
+                invalid={!!errors.personal?.gender}
+              />
+            </Field>
+          )}
+        />
+        <Field
+          id="nationality"
+          label="Национальность"
+          error={errors.personal?.nationality?.message}
+        >
+          <Input
+            id="nationality"
+            placeholder="Кыргыз"
+            aria-invalid={!!errors.personal?.nationality}
+            {...register('personal.nationality')}
+          />
+        </Field>
+        <Field
+          id="citizenship"
+          label="Гражданство"
+          error={errors.personal?.citizenship?.message}
+        >
+          <Input
+            id="citizenship"
+            placeholder="Кыргызская Республика"
+            aria-invalid={!!errors.personal?.citizenship}
+            {...register('personal.citizenship')}
           />
         </Field>
 
@@ -111,10 +173,15 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             </Field>
           )}
         />
-        <Field id="district" label="Район города">
+        <Field
+          id="district"
+          label="Район города"
+          error={errors.district?.message}
+        >
           <Input
             id="district"
             placeholder="Аламедин-1"
+            aria-invalid={!!errors.district}
             {...register('district')}
           />
         </Field>
@@ -163,6 +230,49 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             </Field>
           )}
         />
+
+        {/* The only two boxes kept out of the saved draft — the page is public
+            and may be filled in on a shared computer. Said plainly here, so an
+            empty box after a reload is expected rather than a lost answer. */}
+        <Field
+          id="passportNumber"
+          label="Паспорт: серия и номер"
+          error={errors.personal?.passportNumber?.message}
+          hint={<p className="text-xs text-muted-foreground">{DRAFT_HINT}</p>}
+        >
+          <Input
+            id="passportNumber"
+            placeholder="ID 1234567"
+            aria-invalid={!!errors.personal?.passportNumber}
+            {...register('personal.passportNumber')}
+          />
+        </Field>
+        <Field
+          id="passportIssuedBy"
+          label="Кем выдан"
+          error={errors.personal?.passportIssuedBy?.message}
+          hint={<p className="text-xs text-muted-foreground">{DRAFT_HINT}</p>}
+        >
+          <Input
+            id="passportIssuedBy"
+            placeholder="МКК 50-08"
+            aria-invalid={!!errors.personal?.passportIssuedBy}
+            {...register('personal.passportIssuedBy')}
+          />
+        </Field>
+        <Field
+          id="homeAddress"
+          label="Домашний адрес"
+          className="sm:col-span-2"
+          error={errors.personal?.homeAddress?.message}
+        >
+          <Input
+            id="homeAddress"
+            placeholder="г. Бишкек, ул. Киевская, д. 100, кв. 5"
+            aria-invalid={!!errors.personal?.homeAddress}
+            {...register('personal.homeAddress')}
+          />
+        </Field>
       </div>
 
       <RepeatableBlock
@@ -197,17 +307,25 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                     {...register(`education.${index}.institution`)}
                   />
                 </Field>
-                <Field label="Специальность">
+                <Field
+                  label="Специальность"
+                  error={rowErrors?.speciality?.message}
+                >
                   <Input
                     placeholder="Экономика"
                     aria-label="Специальность"
+                    aria-invalid={!!rowErrors?.speciality}
                     {...register(`education.${index}.speciality`)}
                   />
                 </Field>
-                <Field label="Форма обучения">
+                <Field
+                  label="Форма обучения"
+                  error={rowErrors?.form?.message}
+                >
                   <Input
                     placeholder="Очная"
                     aria-label="Форма обучения"
+                    aria-invalid={!!rowErrors?.form}
                     {...register(`education.${index}.form`)}
                   />
                 </Field>

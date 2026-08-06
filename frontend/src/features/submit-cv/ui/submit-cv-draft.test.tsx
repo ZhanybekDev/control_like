@@ -26,6 +26,7 @@ vi.mock('idb-keyval', () => ({
 
 const { SubmitCvForm } = await import('./submit-cv-form')
 const { emptyCvForm } = await import('../model/schema')
+type CvFormValues = ReturnType<typeof emptyCvForm>
 
 const OPTIONS = [
   { id: 1, category: 'city', value: 'Бишкек' },
@@ -138,6 +139,33 @@ describe('SubmitCvForm draft', () => {
     expect(stored.values.lastName).toBe('Петрова')
   })
 
+  // The page is public and may be filled in on a shared computer, so the one
+  // thing not written to that computer's disk is the identity document.
+  it('should_never_write_the_passport_to_the_store', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<SubmitCvForm />)
+
+    await user.type(
+      await screen.findByLabelText(/Паспорт: серия и номер/),
+      'ID 7654321',
+    )
+    await user.type(await screen.findByLabelText(/Кем выдан/), 'МКК 50-08')
+
+    await waitFor(() => expect(idb.set).toHaveBeenCalled(), { timeout: 3000 })
+    for (const call of idb.set.mock.calls) {
+      const [, record] = call as [string, { values: CvFormValues }]
+      expect(record.values.personal.passportNumber).toBe('')
+      expect(record.values.personal.passportIssuedBy).toBe('')
+    }
+    // The field itself still holds what was typed — only the copy on disk is
+    // blank, and the form says so under the box.
+    expect(screen.getByLabelText(/Паспорт: серия и номер/)).toHaveValue(
+      'ID 7654321',
+    )
+    expect(screen.getAllByText('Не сохраняется в черновике')).toHaveLength(2)
+  })
+
   it('should_wipe_the_draft_and_the_fields_on_request', async () => {
     stubApi()
     const user = userEvent.setup()
@@ -181,6 +209,7 @@ describe('SubmitCvForm draft', () => {
         city: 'Бишкек',
         phone: '+996 509 311 322',
         vacancy: 'Специалист контакт-центра',
+        personal: { ...emptyCvForm().personal, gender: 'female' },
         education: [
           {
             institution: 'КНУ им. Баласагына',
@@ -233,6 +262,23 @@ describe('SubmitCvForm draft', () => {
     expect(posts).toHaveLength(1)
     // Personal data must not linger in a browser that may be shared.
     await waitFor(() => expect(idb.del).toHaveBeenCalled())
+  })
+
+  // A draft written before «Раздел 2» existed has none of its keys. The form
+  // must still mount on it — losing a half-filled questionnaire because a
+  // question was added is the worst possible outcome for the candidate.
+  it('should_restore_a_draft_saved_before_the_new_sections_existed', async () => {
+    stubApi()
+    const old: Partial<CvFormValues> = { ...emptyCvForm(), lastName: 'Иванова' }
+    delete old.personal
+    delete old.serviceRecord
+    store.set('apply', { savedAt: Date.now(), values: old })
+
+    renderWithProviders(<SubmitCvForm />)
+
+    expect(await screen.findByDisplayValue('Иванова')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Пол\*?$/)).toHaveValue('')
+    expect(screen.getByLabelText(/^Партийность$/)).toHaveValue('')
   })
 
   it('should_say_plainly_when_the_browser_refuses_to_store_anything', async () => {

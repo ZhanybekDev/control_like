@@ -1,4 +1,6 @@
 export {
+  CV_SERVICE_RECORD_LABELS,
+  CV_SERVICE_RECORD_QUESTIONS,
   CV_STATUSES,
   CV_STATUS_LABELS,
   type CvAnswers,
@@ -21,6 +23,8 @@ export {
   CV_DOCUMENT_KINDS,
   CV_DOCUMENTS,
   CV_FAVOURITE_TASKS,
+  CV_GENDER_LABELS,
+  CV_GENDERS,
   CV_LANGUAGE_LEVEL_MAX,
   CV_LANGUAGE_LEVEL_MIN,
   CV_RELATIVE_CONVICTION_ANSWERS,
@@ -30,7 +34,9 @@ export {
   CV_SELF_RATING_MIN,
   CV_SELF_RATING_TRAITS,
   MAX_CV_DOCUMENT_BYTES,
+  formatCvGender,
   type CvDocumentKind,
+  type CvGender,
   type CvRelativeConvictionAnswer,
   type CvSectionId,
 } from './model/questionnaire'

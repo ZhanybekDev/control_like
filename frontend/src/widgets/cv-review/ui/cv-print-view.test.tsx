@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import type { CvApplication } from '@/entities/cv-application'
+import { allNull } from '@/shared/lib/test-utils'
+import {
+  CV_SERVICE_RECORD_LABELS,
+  type CvApplication,
+} from '@/entities/cv-application'
 import { CvPrintView } from './cv-print-view'
 
 const cv: CvApplication = {
@@ -27,6 +31,27 @@ const cv: CvApplication = {
     { kind: 'narcology', fileName: 'narko.pdf', mime: 'application/pdf' },
   ],
   answers: {
+    personal: {
+      gender: 'female',
+      nationality: 'Кыргыз',
+      citizenship: 'Кыргызская Республика',
+      passportNumber: 'ID 1234567',
+      passportIssuedBy: 'МКК 50-08',
+      homeAddress: 'г. Бишкек, ул. Киевская, д. 100, кв. 5',
+    },
+    serviceRecord: {
+      party: 'Беспартийная',
+      academicDegree: null,
+      scientificWorks: null,
+      professionalDevelopment: null,
+      concurrentEmployment: null,
+      staysAbroad: null,
+      electedBodies: null,
+      governmentAwards: 'Медаль «Данк»',
+      specialTitles: null,
+      militaryService: 'Невоеннообязанная',
+      militaryOffice: null,
+    },
     education: [
       {
         institution: 'КНУ им. Баласагына',
@@ -78,6 +103,17 @@ const cv: CvApplication = {
   },
 }
 
+// A questionnaire submitted before «Раздел 2» existed, as the migration leaves
+// it: both groups present, every answer null.
+const legacyCv: CvApplication = {
+  ...cv,
+  answers: {
+    ...cv.answers,
+    personal: allNull(cv.answers.personal),
+    serviceRecord: allNull(cv.answers.serviceRecord),
+  },
+}
+
 describe('CvPrintView', () => {
   it('should_carry_every_section_of_the_questionnaire', () => {
     render(<CvPrintView cv={cv} photoDataUrl={null} />)
@@ -85,6 +121,7 @@ describe('CvPrintView', () => {
     for (const heading of [
       'Образование',
       'Знание языков',
+      'Дополнительные сведения',
       'Опыт работы',
       'Мотивация',
       'Поведенческие вопросы',
@@ -100,6 +137,47 @@ describe('CvPrintView', () => {
     expect(screen.getByText('Конфликтный клиент')).toBeInTheDocument()
     expect(screen.getByText('Иванова Гулмира')).toBeInTheDocument()
     expect(screen.getByText('Хобби — бег')).toBeInTheDocument()
+  })
+
+  it('should_print_the_personnel_record_answers', () => {
+    render(<CvPrintView cv={cv} photoDataUrl={null} />)
+
+    expect(screen.getByText('Женский')).toBeInTheDocument()
+    expect(screen.getByText('Кыргыз')).toBeInTheDocument()
+    expect(screen.getByText('ID 1234567')).toBeInTheDocument()
+    expect(
+      screen.getByText('г. Бишкек, ул. Киевская, д. 100, кв. 5'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Медаль «Данк»')).toBeInTheDocument()
+    // An unanswered question still prints its row, so the reader can tell it
+    // was asked and left blank rather than dropped.
+    expect(screen.getByText('Научные труды и изобретения')).toBeInTheDocument()
+  })
+
+  it('should_print_every_question_of_the_service_record', () => {
+    render(<CvPrintView cv={cv} photoDataUrl={null} />)
+
+    // Exhaustive on purpose: a question added to the answers document but not to
+    // the labels would otherwise be stored and never printed.
+    for (const label of Object.values(CV_SERVICE_RECORD_LABELS)) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+  })
+
+  // The questionnaires that were submitted before «Раздел 2» existed. The
+  // migration gives them the keys with null answers, and this is the render
+  // that has to survive it — the whole reason `gender` is nullable.
+  it('should_render_a_questionnaire_answered_before_these_questions_existed', () => {
+    render(<CvPrintView cv={legacyCv} photoDataUrl={null} />)
+
+    expect(screen.getByText('Иванова Айгерим Бакытовна')).toBeInTheDocument()
+    expect(screen.getByText('Дополнительные сведения')).toBeInTheDocument()
+    // «Пол» falls back to a dash, never to a guessed answer.
+    expect(screen.queryByText('Мужской')).not.toBeInTheDocument()
+    expect(screen.queryByText('Женский')).not.toBeInTheDocument()
+    for (const label of Object.values(CV_SERVICE_RECORD_LABELS)) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
   })
 
   // The whole point of the requirement: the CV goes out, the certificates

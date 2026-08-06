@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { allNull, renderWithProviders } from '@/shared/lib/test-utils'
+import {
+  CV_SERVICE_RECORD_LABELS,
+  type CvAnswers,
+} from '@/entities/cv-application'
 import { CvApplicationsTable } from './cv-applications-table'
 
 const APPLICATIONS = [
@@ -37,6 +41,88 @@ const APPLICATIONS = [
   },
 ]
 
+const ANSWERS: CvAnswers = {
+  personal: {
+    gender: 'female',
+    nationality: 'Кыргыз',
+    citizenship: 'Кыргызская Республика',
+    passportNumber: 'ID 1234567',
+    passportIssuedBy: 'МКК 50-08',
+    homeAddress: 'г. Бишкек, ул. Киевская, д. 100, кв. 5',
+  },
+  serviceRecord: {
+    party: 'Беспартийная',
+    academicDegree: null,
+    scientificWorks: null,
+    professionalDevelopment: null,
+    concurrentEmployment: null,
+    staysAbroad: null,
+    electedBodies: null,
+    governmentAwards: 'Медаль «Данк»',
+    specialTitles: null,
+    militaryService: 'Невоеннообязанная',
+    militaryOffice: null,
+  },
+  education: [
+    {
+      institution: 'КНУ им. Баласагына',
+      speciality: 'Экономика',
+      form: 'Очная',
+      startDate: '2018-09-01',
+      endDate: '2022-06-30',
+      stillStudying: false,
+    },
+  ],
+  languages: [{ language: 'Кыргызский', level: 5 }],
+  experience: [
+    {
+      organization: 'Колл-центр X',
+      startDate: '2022-07-01',
+      endDate: '2025-12-31',
+      position: 'Оператор',
+      achievements: 'Оценка 4,8/5',
+      leaveReason: 'Переезд',
+    },
+  ],
+  motivation: {
+    attraction: 'Интересные задачи',
+    favouriteTasks: ['Работа с клиентами'],
+    favouriteTasksOther: null,
+    plans: null,
+    dislikes: ['Низкая зарплата'],
+    dislikesOther: null,
+  },
+  behavioural: {
+    hardestSituation: 'Конфликтный клиент',
+    biggestMistake: null,
+    conflict: null,
+    extraResponsibility: null,
+    achievement: null,
+  },
+  selfRatings: [
+    { trait: 'Ответственность', score: 5, example: 'Пример' },
+  ],
+  family: [
+    {
+      relation: 'Мать',
+      fullName: 'Иванова Гулмира',
+      birthDate: '1975-03-02',
+      workplace: 'Школа №5',
+    },
+  ],
+  relativesConvicted: 'no',
+  aboutMe: 'Хобби — бег',
+  consent: true,
+}
+
+// A questionnaire submitted before «Раздел 2» existed, as the migration leaves
+// it: both groups present, every answer null.
+const LEGACY_ANSWERS: CvAnswers = {
+  ...ANSWERS,
+  personal: allNull(ANSWERS.personal),
+  serviceRecord: allNull(ANSWERS.serviceRecord),
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -45,7 +131,7 @@ function json(body: unknown, status = 200): Response {
 }
 
 // Serves the list, one detail, and records every mutating call.
-function stubApi() {
+function stubApi(answers: CvAnswers = ANSWERS) {
   const calls: Array<{ url: string; method: string; body: unknown }> = []
   vi.stubGlobal(
     'fetch',
@@ -70,58 +156,7 @@ function stubApi() {
               mime: 'application/pdf',
             },
           ],
-          answers: {
-            education: [
-              {
-                institution: 'КНУ им. Баласагына',
-                speciality: 'Экономика',
-                form: 'Очная',
-                startDate: '2018-09-01',
-                endDate: '2022-06-30',
-                stillStudying: false,
-              },
-            ],
-            languages: [{ language: 'Кыргызский', level: 5 }],
-            experience: [
-              {
-                organization: 'Колл-центр X',
-                startDate: '2022-07-01',
-                endDate: '2025-12-31',
-                position: 'Оператор',
-                achievements: 'Оценка 4,8/5',
-                leaveReason: 'Переезд',
-              },
-            ],
-            motivation: {
-              attraction: 'Интересные задачи',
-              favouriteTasks: ['Работа с клиентами'],
-              favouriteTasksOther: null,
-              plans: null,
-              dislikes: ['Низкая зарплата'],
-              dislikesOther: null,
-            },
-            behavioural: {
-              hardestSituation: 'Конфликтный клиент',
-              biggestMistake: null,
-              conflict: null,
-              extraResponsibility: null,
-              achievement: null,
-            },
-            selfRatings: [
-              { trait: 'Ответственность', score: 5, example: 'Пример' },
-            ],
-            family: [
-              {
-                relation: 'Мать',
-                fullName: 'Иванова Гулмира',
-                birthDate: '1975-03-02',
-                workplace: 'Школа №5',
-              },
-            ],
-            relativesConvicted: 'no',
-            aboutMe: 'Хобби — бег',
-            consent: true,
-          },
+          answers,
         })
       }
       return json(APPLICATIONS)
@@ -240,6 +275,42 @@ describe('CvApplicationsTable', () => {
     ).toBeInTheDocument()
     expect(within(dialog).getByText('КНУ им. Баласагына')).toBeInTheDocument()
     expect(within(dialog).getByText('Конфликтный клиент')).toBeInTheDocument()
+  })
+
+  it('should_show_every_personnel_record_answer', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await user.click(await screen.findByText('Иванова Айгерим Бакытовна'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Личные данные')).toBeInTheDocument()
+    expect(within(dialog).getByText('Женский')).toBeInTheDocument()
+    expect(within(dialog).getByText('ID 1234567')).toBeInTheDocument()
+    // Exhaustive: a question added to the answers document but not to the
+    // labels would otherwise be stored and never shown to the admin.
+    for (const label of Object.values(CV_SERVICE_RECORD_LABELS)) {
+      expect(within(dialog).getByText(label)).toBeInTheDocument()
+    }
+  })
+
+  // The questionnaires submitted before «Раздел 2» existed, as the migration
+  // leaves them: keys present, every answer null. This render is the whole
+  // reason `personal.gender` is nullable.
+  it('should_open_a_questionnaire_answered_before_these_questions_existed', async () => {
+    stubApi(LEGACY_ANSWERS)
+    const user = userEvent.setup()
+    renderWithProviders(<CvApplicationsTable />)
+
+    await user.click(await screen.findByText('Иванова Айгерим Бакытовна'))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('Личные данные')).toBeInTheDocument()
+    // A dash, never a guessed answer.
+    expect(within(dialog).queryByText('Мужской')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('Женский')).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Образование')).toBeInTheDocument()
   })
 
   it('should_show_the_family_with_a_derived_age_and_the_conviction_answer', async () => {

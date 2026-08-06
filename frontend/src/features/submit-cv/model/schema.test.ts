@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { CV_SERVICE_RECORD_LABELS } from '@/entities/cv-application'
 import {
   cvFormSchema,
   emptyCvForm,
+  forDraft,
   toCvPayload,
+  withAddedSections,
   type CvFormValues,
 } from './schema'
 
@@ -18,6 +21,19 @@ const validValues = (): CvFormValues => ({
   district: 'Аламедин-1',
   phone: '+996 509 311 322',
   vacancy: 'Специалист контакт-центра',
+  personal: {
+    gender: 'female',
+    nationality: 'Кыргыз',
+    citizenship: 'Кыргызская Республика',
+    passportNumber: 'ID 1234567',
+    passportIssuedBy: 'МКК 50-08',
+    homeAddress: 'г. Бишкек, ул. Киевская, д. 100, кв. 5',
+  },
+  serviceRecord: {
+    ...emptyCvForm().serviceRecord,
+    party: 'Беспартийная',
+    governmentAwards: 'Медаль «Данк»',
+  },
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -252,6 +268,78 @@ describe('cvFormSchema', () => {
       ).toEqual([])
     })
   })
+
+  describe('personnel-record fields', () => {
+    it('should_require_a_gender', () => {
+      const values = validValues()
+      expect(
+        issues({
+          ...values,
+          personal: {
+            ...values.personal,
+            gender: undefined as unknown as 'male',
+          },
+        }),
+      ).toContain('personal.gender')
+    })
+
+    // Mirrors the DTO. Without it the backend is the first to notice, and it can
+    // only answer with a generic 400 that names no field.
+    it('should_reject_a_one_line_answer_longer_than_the_backend_accepts', () => {
+      const values = validValues()
+      expect(
+        issues({
+          ...values,
+          personal: { ...values.personal, nationality: 'а'.repeat(256) },
+        }),
+      ).toContain('personal.nationality')
+    })
+
+    it('should_reject_a_long_answer_longer_than_the_backend_accepts', () => {
+      const values = validValues()
+      expect(
+        issues({
+          ...values,
+          serviceRecord: {
+            ...values.serviceRecord,
+            scientificWorks: 'а'.repeat(5001),
+          },
+        }),
+      ).toContain('serviceRecord.scientificWorks')
+    })
+
+    it('should_accept_a_long_answer_at_the_limit', () => {
+      const values = validValues()
+      expect(
+        issues({
+          ...values,
+          serviceRecord: {
+            ...values.serviceRecord,
+            scientificWorks: 'а'.repeat(5000),
+          },
+        }),
+      ).toEqual([])
+    })
+
+    it('should_label_every_service_record_question_for_the_admin', () => {
+      // The form, the payload and the admin labels are three lists of the same
+      // questions. This is the one that is not compile-checked against the
+      // other two, so it is checked here.
+      expect(Object.keys(CV_SERVICE_RECORD_LABELS).sort()).toEqual(
+        Object.keys(emptyCvForm().serviceRecord).sort(),
+      )
+    })
+
+    it('should_not_require_anything_else_in_the_two_new_groups', () => {
+      expect(
+        issues({
+          ...validValues(),
+          personal: { ...emptyCvForm().personal, gender: 'male' },
+          serviceRecord: emptyCvForm().serviceRecord,
+        }),
+      ).toEqual([])
+    })
+  })
 })
 
 describe('toCvPayload', () => {
@@ -314,5 +402,63 @@ describe('toCvPayload', () => {
   it('should_not_send_an_age_the_backend_would_reject', () => {
     const payload = toCvPayload(validValues())
     expect(payload.family[0]).not.toHaveProperty('age')
+  })
+
+  it('should_carry_the_personnel_record_answers_and_null_the_blank_ones', () => {
+    const values = validValues()
+    const payload = toCvPayload({
+      ...values,
+      personal: { ...values.personal, nationality: '  ' },
+    })
+    expect(payload.personal.gender).toBe('female')
+    expect(payload.personal.nationality).toBeNull()
+    expect(payload.personal.passportNumber).toBe('ID 1234567')
+    expect(payload.serviceRecord.party).toBe('Беспартийная')
+    expect(payload.serviceRecord.governmentAwards).toBe('Медаль «Данк»')
+    expect(payload.serviceRecord.academicDegree).toBeNull()
+  })
+})
+
+describe('forDraft', () => {
+  // /apply is public and may be filled in on a shared computer, so the identity
+  // document is the one thing never written to that computer's disk.
+  it('should_keep_the_passport_out_of_what_is_stored', () => {
+    const stored = forDraft(validValues())
+    expect(stored.personal.passportNumber).toBe('')
+    expect(stored.personal.passportIssuedBy).toBe('')
+  })
+
+  it('should_store_every_other_answer_untouched', () => {
+    const values = validValues()
+    const stored = forDraft(values)
+    expect(stored.personal.homeAddress).toBe(values.personal.homeAddress)
+    expect(stored.personal.gender).toBe('female')
+    expect(stored.lastName).toBe('Иванова')
+    expect(stored.serviceRecord).toEqual(values.serviceRecord)
+  })
+
+  it('should_not_mutate_the_form_values_it_was_given', () => {
+    const values = validValues()
+    forDraft(values)
+    expect(values.personal.passportNumber).toBe('ID 1234567')
+  })
+})
+
+describe('withAddedSections', () => {
+  it('should_fill_the_groups_a_draft_saved_before_them_has_no_keys_for', () => {
+    const old: Partial<CvFormValues> = { ...validValues() }
+    delete old.personal
+    delete old.serviceRecord
+    const restored = withAddedSections(old as CvFormValues)
+    expect(restored.personal).toEqual(emptyCvForm().personal)
+    expect(restored.serviceRecord).toEqual(emptyCvForm().serviceRecord)
+  })
+
+  it('should_leave_an_answered_group_untouched', () => {
+    const values = validValues()
+    expect(withAddedSections(values).personal).toEqual(values.personal)
+    expect(withAddedSections(values).serviceRecord).toEqual(
+      values.serviceRecord,
+    )
   })
 })

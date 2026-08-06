@@ -70,25 +70,76 @@ export function Field({
   )
 }
 
+// A closed question rendered as a native select. Native rather than a custom
+// popover on purpose: this form is filled in on a phone far more often than at
+// a desk, and the OS picker beats anything reimplemented here.
+export function NativeSelect({
+  id,
+  value,
+  onChange,
+  options,
+  invalid,
+  className,
+  ariaLabel,
+}: {
+  id?: string
+  value: string | undefined
+  onChange: (value: string) => void
+  options: readonly { value: string; label: string }[]
+  invalid?: boolean
+  className?: string
+  ariaLabel?: string
+}) {
+  return (
+    <select
+      id={id}
+      aria-label={ariaLabel}
+      aria-invalid={invalid}
+      className={cn(
+        'h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30',
+        className,
+      )}
+      value={value ?? ''}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="" disabled>
+        Выберите…
+      </option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 // Character counter under the long-answer boxes. `recommended` renders the
 // advisory «рекомендуется от N» note — advisory only, it never blocks submit.
+// `limit` is the hard ceiling the schema enforces: it is shown up front, because
+// learning about it by having a submission rejected is a poor way to find out.
 export function CharacterCounter({
   value,
   recommended,
+  limit,
 }: {
   value: string
   recommended?: number
+  limit?: number
 }) {
   const length = value.trim().length
-  const short = recommended !== undefined && length < recommended
+  const over = limit !== undefined && length > limit
+  const short = !over && recommended !== undefined && length < recommended
   return (
     <p
       className={cn(
         'text-right text-xs',
-        short ? 'text-amber-500' : 'text-muted-foreground',
+        over && 'text-destructive',
+        short && 'text-amber-500',
+        !over && !short && 'text-muted-foreground',
       )}
     >
-      {length} символов
+      {limit === undefined ? `${length} символов` : `${length} / ${limit}`}
       {recommended !== undefined ? ` (рекомендуется от ${recommended})` : ''}
     </p>
   )
@@ -100,6 +151,7 @@ export function LongAnswer({
   label,
   value,
   recommended,
+  limit,
   error,
   registration,
 }: {
@@ -107,6 +159,7 @@ export function LongAnswer({
   label: string
   value: string
   recommended?: number
+  limit?: number
   error?: string
   registration: Record<string, unknown>
 }) {
@@ -116,7 +169,7 @@ export function LongAnswer({
         {label}
       </Label>
       <Textarea id={id} rows={3} aria-invalid={!!error} {...registration} />
-      <CharacterCounter value={value} recommended={recommended} />
+      <CharacterCounter value={value} recommended={recommended} limit={limit} />
       <FieldError message={error} />
     </div>
   )

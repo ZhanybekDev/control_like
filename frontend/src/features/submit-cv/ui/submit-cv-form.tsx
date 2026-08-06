@@ -11,11 +11,17 @@ import { ApiError } from '@/shared/api'
 import { cn } from '@/shared/lib'
 import { Button, Card } from '@/shared/ui'
 import { clearCvDraft } from '../model/draft-storage'
-import { cvFormSchema, emptyCvForm, toCvPayload } from '../model/schema'
+import {
+  cvFormSchema,
+  emptyCvForm,
+  toCvPayload,
+  withAddedSections,
+} from '../model/schema'
 import type { CvFormValues } from '../model/schema'
 import { useCvDraftAutosave, useLoadCvDraft } from '../model/use-cv-draft'
 import { DraftBar } from './draft-bar'
 import { SectionAbout } from './section-about'
+import { SectionAdditional } from './section-additional'
 import { SectionBehaviour } from './section-behaviour'
 import { SectionData } from './section-data'
 import { SectionExperience } from './section-experience'
@@ -37,9 +43,11 @@ const SECTION_FIELDS: Record<CvSectionId, readonly string[]> = {
     'district',
     'phone',
     'vacancy',
+    'personal',
     'education',
     'languages',
   ],
+  additional: ['serviceRecord'],
   experience: ['experience'],
   motivation: ['motivation'],
   behaviour: ['behavioural'],
@@ -54,6 +62,7 @@ const SECTION_COMPONENTS: Record<
   (props: { id: string; title: string }) => React.JSX.Element
 > = {
   data: SectionData,
+  additional: SectionAdditional,
   experience: SectionExperience,
   motivation: SectionMotivation,
   behaviour: SectionBehaviour,
@@ -133,14 +142,14 @@ export function SubmitCvForm() {
 
   return (
     <CvForm
-      initialValues={draft?.values ?? emptyCvForm()}
+      initialValues={draft ? withAddedSections(draft.values) : emptyCvForm()}
       restoredAt={draft?.savedAt ?? null}
       draftsEnabled={status === 'ready'}
     />
   )
 }
 
-// The public candidate questionnaire: eight sections on one page, with the
+// The public candidate questionnaire: nine sections on one page, with the
 // chips acting as scroll anchors.
 function CvForm({
   initialValues,

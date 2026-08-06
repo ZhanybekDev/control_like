@@ -5,6 +5,21 @@
 //
 // Values are stored verbatim, so prefer adding an option over renaming one.
 
+// «Пол» — the one closed question among the personnel-record fields.
+export const CV_GENDERS = ['male', 'female'] as const
+export type CvGender = (typeof CV_GENDERS)[number]
+
+export const CV_GENDER_LABELS: Record<CvGender, string> = {
+  male: 'Мужской',
+  female: 'Женский',
+}
+
+// Questionnaires submitted before «Пол» was asked carry null, and are still
+// read by the admin — they show a dash rather than a guessed answer. One
+// formatter for both readers so the two can never disagree.
+export const formatCvGender = (value: CvGender | null): string =>
+  value ? CV_GENDER_LABELS[value] : '—'
+
 export const CV_FAVOURITE_TASKS = [
   'Организация людей',
   'Анализ информации',
@@ -90,17 +105,22 @@ export const MAX_CV_DOCUMENT_BYTES = 10 * 1024 * 1024
 // The sections, in the order the chips and the page render them.
 export const CV_SECTIONS = [
   { id: 'data', chip: '1. Данные', title: 'Раздел 1. Анкетные данные' },
-  { id: 'experience', chip: '2. Опыт', title: 'Раздел 2. Опыт работы' },
-  { id: 'motivation', chip: '3. Мотивация', title: 'Раздел 3. Мотивация' },
+  {
+    id: 'additional',
+    chip: '2. Сведения',
+    title: 'Раздел 2. Дополнительные сведения',
+  },
+  { id: 'experience', chip: '3. Опыт', title: 'Раздел 3. Опыт работы' },
+  { id: 'motivation', chip: '4. Мотивация', title: 'Раздел 4. Мотивация' },
   {
     id: 'behaviour',
-    chip: '4. Поведение',
-    title: 'Раздел 4. Поведенческие вопросы',
+    chip: '5. Поведение',
+    title: 'Раздел 5. Поведенческие вопросы',
   },
-  { id: 'self', chip: '5. Самооценка', title: 'Раздел 5. Самооценка' },
-  { id: 'family', chip: '6. Семья', title: 'Раздел 6. Состав семьи' },
-  { id: 'documents', chip: '7. Документы', title: 'Раздел 7. Документы' },
-  { id: 'about', chip: '8. О себе', title: 'Раздел 8. О себе' },
+  { id: 'self', chip: '6. Самооценка', title: 'Раздел 6. Самооценка' },
+  { id: 'family', chip: '7. Семья', title: 'Раздел 7. Состав семьи' },
+  { id: 'documents', chip: '8. Документы', title: 'Раздел 8. Документы' },
+  { id: 'about', chip: '9. О себе', title: 'Раздел 9. О себе' },
 ] as const
 
 export type CvSectionId = (typeof CV_SECTIONS)[number]['id']

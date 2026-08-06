@@ -87,6 +87,8 @@ export class CvApplicationsService {
     documents: IncomingDocument[],
   ): Promise<CvApplicationSummary> {
     const answers: CvAnswers = {
+      personal: dto.personal,
+      serviceRecord: dto.serviceRecord,
       education: dto.education,
       languages: dto.languages,
       experience: dto.experience,

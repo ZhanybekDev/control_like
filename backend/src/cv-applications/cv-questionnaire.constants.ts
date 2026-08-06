@@ -5,7 +5,12 @@
 // Values are stored verbatim in `cv_application.answers`. Editing a label here
 // does not rewrite already-submitted answers, so prefer adding over renaming.
 
-// «3.2. Какие задачи вам нравится выполнять больше всего?»
+// «Пол» — the one closed question among the personnel-record fields. The rest
+// are free text on purpose: a личный листок must be answerable with «не имею».
+export const CV_GENDERS = ['male', 'female'] as const;
+export type CvGender = (typeof CV_GENDERS)[number];
+
+// «4.2. Какие задачи вам нравится выполнять больше всего?»
 export const CV_FAVOURITE_TASKS = [
   'Организация людей',
   'Анализ информации',
@@ -16,7 +21,7 @@ export const CV_FAVOURITE_TASKS = [
   'Управление, построение процессов',
 ] as const;
 
-// «3.4. Что вам не нравилось на предыдущей работе (или учёбе)?»
+// «4.4. Что вам не нравилось на предыдущей работе (или учёбе)?»
 export const CV_DISLIKES = [
   'Низкая зарплата',
   'Неудовлетворительный психологический климат в коллективе',
@@ -28,7 +33,7 @@ export const CV_DISLIKES = [
   'Нет чувства «хозяина положения» на рабочем месте',
 ] as const;
 
-// «Раздел 5. Самооценка» — every trait must be scored.
+// «Раздел 6. Самооценка» — every trait must be scored.
 export const CV_SELF_RATING_TRAITS = [
   'Ответственность',
   'Стрессоустойчивость',

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+import { emptyCvForm } from '../model/schema'
 import { SubmitCvForm } from './submit-cv-form'
 
 const OPTIONS = [
@@ -48,8 +49,16 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
+// The control labelled exactly this, give or take the «*» a required field
+// adds. Anchored rather than a substring match: «Пол» occurs inside other
+// questions («какой документ получили»), and a loose match hits those too.
+const fieldLabelled = (label: string): HTMLElement =>
+  screen.getByLabelText(
+    new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\*?$`),
+  )
+
 describe('SubmitCvForm', () => {
-  it('should_render_all_eight_sections', async () => {
+  it('should_render_all_nine_sections', async () => {
     stubApi()
     renderWithProviders(<SubmitCvForm />)
 
@@ -57,15 +66,53 @@ describe('SubmitCvForm', () => {
       await screen.findByText('Раздел 1. Анкетные данные'),
     ).toBeInTheDocument()
     for (const title of [
-      'Раздел 2. Опыт работы',
-      'Раздел 3. Мотивация',
-      'Раздел 4. Поведенческие вопросы',
-      'Раздел 5. Самооценка',
-      'Раздел 6. Состав семьи',
-      'Раздел 7. Документы',
-      'Раздел 8. О себе',
+      'Раздел 2. Дополнительные сведения',
+      'Раздел 3. Опыт работы',
+      'Раздел 4. Мотивация',
+      'Раздел 5. Поведенческие вопросы',
+      'Раздел 6. Самооценка',
+      'Раздел 7. Состав семьи',
+      'Раздел 8. Документы',
+      'Раздел 9. О себе',
     ]) {
       expect(screen.getByText(title)).toBeInTheDocument()
+    }
+  })
+
+  it('should_ask_the_personnel_record_questions', async () => {
+    stubApi()
+    renderWithProviders(<SubmitCvForm />)
+
+    await screen.findByText('Раздел 1. Анкетные данные')
+    for (const label of [
+      'Пол',
+      'Национальность',
+      'Гражданство',
+      'Паспорт: серия и номер',
+      'Кем выдан',
+      'Домашний адрес',
+      'Партийность',
+      'Учёная степень, учёное звание',
+      'Какие имеете научные труды и изобретения',
+      'Работа по совместительству: организация, должность, период',
+      'Какие имеете правительственные награды',
+      'Наименование военного комиссариата',
+    ]) {
+      expect(fieldLabelled(label)).toBeInTheDocument()
+    }
+  })
+
+  // Exhaustive rather than a hand-written list: a question added to the answers
+  // document but not to the section would otherwise be validated, posted and
+  // stored while never actually being asked. The control carries the field name
+  // as its id, so the check is against the answer shape itself.
+  it('should_ask_every_question_of_the_service_record', async () => {
+    stubApi()
+    const { container } = renderWithProviders(<SubmitCvForm />)
+
+    await screen.findByText('Раздел 2. Дополнительные сведения')
+    for (const field of Object.keys(emptyCvForm().serviceRecord)) {
+      expect(container.querySelector(`#${field}`)).not.toBeNull()
     }
   })
 
@@ -77,10 +124,54 @@ describe('SubmitCvForm', () => {
       'href',
       '#data',
     )
-    expect(screen.getByRole('link', { name: '8. О себе' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '2. Сведения' })).toHaveAttribute(
+      'href',
+      '#additional',
+    )
+    expect(screen.getByRole('link', { name: '9. О себе' })).toHaveAttribute(
       'href',
       '#about',
     )
+  })
+
+  // The point of mirroring the backend's length limits in zod is that the form
+  // names the offending box. A rule the UI cannot report would be no better than
+  // the generic 400 it replaced.
+  it('should_name_the_field_when_an_answer_is_too_long', async () => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<SubmitCvForm />)
+
+    const aboutMe = await screen.findByLabelText(/Что мы должны знать о вас/)
+    fireEvent.change(aboutMe, { target: { value: 'а'.repeat(5001) } })
+    await user.click(screen.getByRole('button', { name: 'Отправить анкету' }))
+
+    expect(
+      await screen.findByText('Не длиннее 5000 символов'),
+    ).toBeInTheDocument()
+    expect(aboutMe).toHaveAttribute('aria-invalid', 'true')
+    // The counter says so before the submit is even attempted.
+    expect(screen.getByText('5001 / 5000')).toBeInTheDocument()
+  })
+
+  // The three shapes a text answer is rendered in — a bare textarea, a
+  // LongAnswer, and a field inside a repeatable row — each report the error
+  // through a different prop, so each is checked.
+  it.each([
+    ['5.1. Самая сложная рабочая (или учебная) ситуация. Что произошло? Как вы поступили? Чем закончилось?', 5001, 'Не длиннее 5000 символов'],
+    ['Достижения', 5001, 'Не длиннее 5000 символов'],
+    ['Причина ухода', 256, 'Не длиннее 255 символов'],
+  ])('should_name_"%s"_when_it_is_too_long', async (name, length, message) => {
+    stubApi()
+    const user = userEvent.setup()
+    renderWithProviders(<SubmitCvForm />)
+
+    const box = await screen.findByRole('textbox', { name })
+    fireEvent.change(box, { target: { value: 'а'.repeat(length) } })
+    await user.click(screen.getByRole('button', { name: 'Отправить анкету' }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(box).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('should_block_submitting_an_empty_form_and_explain_why', async () => {
@@ -113,7 +204,7 @@ describe('SubmitCvForm', () => {
     )
 
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: '2. Опыт' }).className).toContain(
+      expect(screen.getByRole('link', { name: '3. Опыт' }).className).toContain(
         'text-destructive',
       ),
     )

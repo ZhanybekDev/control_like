@@ -3,7 +3,9 @@ import { FileDown, FileText, Loader2 } from 'lucide-react'
 import {
   CV_DOCUMENTS,
   CV_RELATIVE_CONVICTION_LABELS,
+  CV_SERVICE_RECORD_QUESTIONS,
   CvPhoto,
+  formatCvGender,
   useCvApplication,
   type CvApplication,
 } from '@/entities/cv-application'
@@ -169,6 +171,28 @@ function CvBody({ cv }: { cv: CvApplication }) {
         </div>
       </div>
 
+      {/* Kept out of the header: it is a summary of who this is, and eleven
+          fields there make the dialog scroll before the first answer. */}
+      <Block title="Личные данные">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Pair label="Пол" value={formatCvGender(answers.personal.gender)} />
+          <Pair
+            label="Национальность"
+            value={dash(answers.personal.nationality)}
+          />
+          <Pair label="Гражданство" value={dash(answers.personal.citizenship)} />
+          <Pair label="Паспорт" value={dash(answers.personal.passportNumber)} />
+          <Pair
+            label="Кем выдан"
+            value={dash(answers.personal.passportIssuedBy)}
+          />
+          <Pair
+            label="Домашний адрес"
+            value={dash(answers.personal.homeAddress)}
+          />
+        </div>
+      </Block>
+
       <Block title="Образование">
         <DataTable
           headers={[
@@ -198,6 +222,16 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
+      <Block title="Дополнительные сведения">
+        {CV_SERVICE_RECORD_QUESTIONS.map((question) => (
+          <Answer
+            key={question.key}
+            label={question.label}
+            value={answers.serviceRecord[question.key]}
+          />
+        ))}
+      </Block>
+
       <Block title="Опыт работы">
         <DataTable
           headers={[
@@ -219,11 +253,11 @@ function CvBody({ cv }: { cv: CvApplication }) {
 
       <Block title="Мотивация">
         <Answer
-          label="3.1. Что привлекло в вакансии"
+          label="4.1. Что привлекло в вакансии"
           value={answers.motivation.attraction}
         />
         <Pair
-          label="3.2. Любимые задачи"
+          label="4.2. Любимые задачи"
           value={
             <>
               <List values={answers.motivation.favouriteTasks} />
@@ -235,9 +269,9 @@ function CvBody({ cv }: { cv: CvApplication }) {
             </>
           }
         />
-        <Answer label="3.3. Планы" value={answers.motivation.plans} />
+        <Answer label="4.3. Планы" value={answers.motivation.plans} />
         <Pair
-          label="3.4. Что не нравилось на прошлой работе"
+          label="4.4. Что не нравилось на прошлой работе"
           value={
             <>
               <List values={answers.motivation.dislikes} />
@@ -253,20 +287,20 @@ function CvBody({ cv }: { cv: CvApplication }) {
 
       <Block title="Поведенческие вопросы">
         <Answer
-          label="4.1. Самая сложная ситуация"
+          label="5.1. Самая сложная ситуация"
           value={answers.behavioural.hardestSituation}
         />
         <Answer
-          label="4.2. Самая большая ошибка"
+          label="5.2. Самая большая ошибка"
           value={answers.behavioural.biggestMistake}
         />
-        <Answer label="4.3. Конфликт" value={answers.behavioural.conflict} />
+        <Answer label="5.3. Конфликт" value={answers.behavioural.conflict} />
         <Answer
-          label="4.4. Ответственность сверх обязанностей"
+          label="5.4. Ответственность сверх обязанностей"
           value={answers.behavioural.extraResponsibility}
         />
         <Answer
-          label="4.5. Достижение"
+          label="5.5. Достижение"
           value={answers.behavioural.achievement}
         />
       </Block>

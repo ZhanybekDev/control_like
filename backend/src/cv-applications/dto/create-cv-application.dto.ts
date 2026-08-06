@@ -9,6 +9,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -32,12 +33,14 @@ import {
 import {
   CV_DISLIKES,
   CV_FAVOURITE_TASKS,
+  CV_GENDERS,
   CV_LANGUAGE_LEVEL_MAX,
   CV_LANGUAGE_LEVEL_MIN,
   CV_RELATIVE_CONVICTION_ANSWERS,
   CV_SELF_RATING_MAX,
   CV_SELF_RATING_MIN,
   CV_SELF_RATING_TRAITS,
+  type CvGender,
   type CvRelativeConvictionAnswer,
 } from '../cv-questionnaire.constants';
 import {
@@ -195,6 +198,120 @@ export class CvSelfRatingDto {
   example: string | null = null;
 }
 
+// The identity questions of «Раздел 1» that are not columns. `gender` is the
+// only required one — the others are free text a candidate may legitimately
+// leave blank, and a rejected submission over a missing национальность would
+// cost more than the blank does.
+export class CvPersonalDto {
+  @IsIn([...CV_GENDERS])
+  gender: CvGender;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  nationality: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  citizenship: string | null = null;
+
+  // «Паспорт: серия и номер» and «кем выдан» — kept as two answers because they
+  // are two facts; joining them would make either unsearchable by eye.
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  passportNumber: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  passportIssuedBy: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  homeAddress: string | null = null;
+}
+
+// «Раздел 2. Дополнительные сведения». Every answer is optional and every one
+// that can run to a list of entries (труды, повышение квалификации, поездки,
+// выборные органы, награды) gets the long limit.
+export class CvServiceRecordDto {
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  party: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  academicDegree: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_LONG_TEXT_LENGTH)
+  scientificWorks: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_LONG_TEXT_LENGTH)
+  professionalDevelopment: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_LONG_TEXT_LENGTH)
+  concurrentEmployment: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_LONG_TEXT_LENGTH)
+  staysAbroad: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_LONG_TEXT_LENGTH)
+  electedBodies: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_LONG_TEXT_LENGTH)
+  governmentAwards: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  specialTitles: string | null = null;
+
+  // «Отношение к воинской обязанности и воинское звание / ВУС» — one answer,
+  // because the form asks it as one question.
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  militaryService: string | null = null;
+
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @MaxLength(MAX_TEXT_LENGTH)
+  militaryOffice: string | null = null;
+}
+
 export class CvMotivationDto {
   @IsOptional()
   @Transform(trimToNull)
@@ -318,6 +435,19 @@ export class CreateCvApplicationDto {
   @MaxLength(MAX_TEXT_LENGTH)
   vacancy: string;
 
+  // @IsObject guards the group itself: @ValidateNested has nothing to descend
+  // into when the whole object is missing, and says nothing — which would store
+  // an `answers` document with the key absent rather than reject the request.
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CvPersonalDto)
+  personal: CvPersonalDto;
+
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CvServiceRecordDto)
+  serviceRecord: CvServiceRecordDto;
+
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(MAX_ROWS)
@@ -339,10 +469,12 @@ export class CreateCvApplicationDto {
   @Type(() => CvExperienceEntryDto)
   experience: CvExperienceEntryDto[];
 
+  @IsObject()
   @ValidateNested()
   @Type(() => CvMotivationDto)
   motivation: CvMotivationDto;
 
+  @IsObject()
   @ValidateNested()
   @Type(() => CvBehaviouralDto)
   behavioural: CvBehaviouralDto;

@@ -1,6 +1,6 @@
 import { Controller, useFormContext } from 'react-hook-form'
 import { CV_DISLIKES, CV_FAVOURITE_TASKS } from '@/entities/cv-application'
-import type { CvFormValues } from '../model/schema'
+import { MAX_LONG_TEXT_LENGTH, type CvFormValues } from '../model/schema'
 import { CheckboxGroup, LongAnswer, SectionCard } from './form-controls'
 
 // Long answers are advisory-length only: the counter turns amber below the
@@ -19,9 +19,11 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
     <SectionCard id={id} title={title}>
       <LongAnswer
         id="attraction"
-        label="3.1. Что вас привлекло в нашей вакансии?"
+        label="4.1. Что вас привлекло в нашей вакансии?"
         value={watch('motivation.attraction')}
         recommended={RECOMMENDED_LENGTH}
+        limit={MAX_LONG_TEXT_LENGTH}
+        error={errors.motivation?.attraction?.message}
         registration={register('motivation.attraction')}
       />
 
@@ -31,7 +33,7 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
         render={({ field }) => (
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-muted-foreground">
-              3.2. Какие задачи вам нравится выполнять больше всего?
+              4.2. Какие задачи вам нравится выполнять больше всего?
               <span className="text-destructive">*</span>
             </span>
             <CheckboxGroup
@@ -42,7 +44,12 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
               }
               other={field.value.other}
               onOtherChange={(other) => field.onChange({ ...field.value, other })}
-              error={errors.motivation?.favouriteTasks?.selected?.message}
+              // «Другое:» has its own length rule, and its message has nowhere
+              // else to appear — the group renders one error line for both.
+              error={
+                errors.motivation?.favouriteTasks?.selected?.message ??
+                errors.motivation?.favouriteTasks?.other?.message
+              }
             />
           </div>
         )}
@@ -50,9 +57,11 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
 
       <LongAnswer
         id="plans"
-        label="3.3. Сколько времени планируете работать в данной должности? Ваши дальнейшие профессиональные планы?"
+        label="4.3. Сколько времени планируете работать в данной должности? Ваши дальнейшие профессиональные планы?"
         value={watch('motivation.plans')}
         recommended={RECOMMENDED_LENGTH}
+        limit={MAX_LONG_TEXT_LENGTH}
+        error={errors.motivation?.plans?.message}
         registration={register('motivation.plans')}
       />
 
@@ -62,7 +71,7 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
         render={({ field }) => (
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-muted-foreground">
-              3.4. Что вам не нравилось на предыдущей работе (или учёбе)?
+              4.4. Что вам не нравилось на предыдущей работе (или учёбе)?
               <span className="text-destructive">*</span>
             </span>
             <CheckboxGroup
@@ -73,7 +82,10 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
               }
               other={field.value.other}
               onOtherChange={(other) => field.onChange({ ...field.value, other })}
-              error={errors.motivation?.dislikes?.selected?.message}
+              error={
+                errors.motivation?.dislikes?.selected?.message ??
+                errors.motivation?.dislikes?.other?.message
+              }
             />
           </div>
         )}

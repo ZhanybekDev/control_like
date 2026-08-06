@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import {
   CV_RELATIVE_CONVICTION_LABELS,
+  CV_SERVICE_RECORD_QUESTIONS,
+  formatCvGender,
   type CvApplication,
 } from '@/entities/cv-application'
 import { ageFromBirthDate, formatBirthDate } from '@/shared/lib'
@@ -135,9 +137,34 @@ export function CvPrintView({
               label="Город / район"
               value={`${cv.city}${cv.district ? `, ${cv.district}` : ''}`}
             />
+            <Pair label="Пол" value={formatCvGender(answers.personal.gender)} />
           </div>
         </div>
       </header>
+
+      {/* The rest of the personnel-record identity below the header: six more
+          fields beside the photo would push the first section onto page two. */}
+      <Section title="Личные данные">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+          <Pair
+            label="Национальность"
+            value={dash(answers.personal.nationality)}
+          />
+          <Pair
+            label="Гражданство"
+            value={dash(answers.personal.citizenship)}
+          />
+          <Pair label="Паспорт" value={dash(answers.personal.passportNumber)} />
+          <Pair
+            label="Кем выдан"
+            value={dash(answers.personal.passportIssuedBy)}
+          />
+          <Pair
+            label="Домашний адрес"
+            value={dash(answers.personal.homeAddress)}
+          />
+        </div>
+      </Section>
 
       <Section title="Образование">
         <Table
@@ -168,6 +195,19 @@ export function CvPrintView({
         />
       </Section>
 
+      {/* Every question is printed, including the unanswered ones: a личный
+          листок is read as a checklist, and a missing row cannot be told apart
+          from a question that was never asked. */}
+      <Section title="Дополнительные сведения">
+        <Table
+          headers={['Вопрос', 'Ответ']}
+          rows={CV_SERVICE_RECORD_QUESTIONS.map((question) => [
+            question.label,
+            dash(answers.serviceRecord[question.key]),
+          ])}
+        />
+      </Section>
+
       <Section title="Опыт работы">
         <Table
           headers={[
@@ -189,19 +229,19 @@ export function CvPrintView({
 
       <Section title="Мотивация">
         <Answer
-          label="3.1. Что привлекло в вакансии"
+          label="4.1. Что привлекло в вакансии"
           value={answers.motivation.attraction}
         />
         <Pair
-          label="3.2. Любимые задачи"
+          label="4.2. Любимые задачи"
           value={joinOther(
             answers.motivation.favouriteTasks,
             answers.motivation.favouriteTasksOther,
           )}
         />
-        <Answer label="3.3. Планы" value={answers.motivation.plans} />
+        <Answer label="4.3. Планы" value={answers.motivation.plans} />
         <Pair
-          label="3.4. Что не нравилось на прошлой работе"
+          label="4.4. Что не нравилось на прошлой работе"
           value={joinOther(
             answers.motivation.dislikes,
             answers.motivation.dislikesOther,
@@ -211,20 +251,20 @@ export function CvPrintView({
 
       <Section title="Поведенческие вопросы">
         <Answer
-          label="4.1. Самая сложная ситуация"
+          label="5.1. Самая сложная ситуация"
           value={answers.behavioural.hardestSituation}
         />
         <Answer
-          label="4.2. Самая большая ошибка"
+          label="5.2. Самая большая ошибка"
           value={answers.behavioural.biggestMistake}
         />
-        <Answer label="4.3. Конфликт" value={answers.behavioural.conflict} />
+        <Answer label="5.3. Конфликт" value={answers.behavioural.conflict} />
         <Answer
-          label="4.4. Ответственность сверх обязанностей"
+          label="5.4. Ответственность сверх обязанностей"
           value={answers.behavioural.extraResponsibility}
         />
         <Answer
-          label="4.5. Достижение"
+          label="5.5. Достижение"
           value={answers.behavioural.achievement}
         />
       </Section>

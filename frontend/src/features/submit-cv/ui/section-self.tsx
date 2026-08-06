@@ -53,11 +53,15 @@ export function SectionSelf({ id, title }: { id: string; title: string }) {
                 />
                 <FieldError message={rowErrors?.score?.message} />
               </div>
-              <Input
-                placeholder="Опишите конкретный пример"
-                aria-label={`Пример: ${rating.trait}`}
-                {...register(`selfRatings.${index}.example`)}
-              />
+              <div className="flex flex-col gap-1">
+                <Input
+                  placeholder="Опишите конкретный пример"
+                  aria-label={`Пример: ${rating.trait}`}
+                  aria-invalid={!!rowErrors?.example}
+                  {...register(`selfRatings.${index}.example`)}
+                />
+                <FieldError message={rowErrors?.example?.message} />
+              </div>
             </div>
           )
         })}

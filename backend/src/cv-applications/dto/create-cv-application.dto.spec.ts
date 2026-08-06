@@ -44,6 +44,27 @@ const validPayload = (): Record<string, unknown> => ({
   district: 'Аламедин-1',
   phone: '+996509311322',
   vacancy: 'Специалист контакт-центра',
+  personal: {
+    gender: 'female',
+    nationality: 'Кыргыз',
+    citizenship: 'Кыргызская Республика',
+    passportNumber: 'ID 1234567',
+    passportIssuedBy: 'МКК 50-08',
+    homeAddress: 'г. Бишкек, ул. Киевская, д. 100, кв. 5',
+  },
+  serviceRecord: {
+    party: 'Беспартийная',
+    academicDegree: null,
+    scientificWorks: null,
+    professionalDevelopment: 'Курс «Клиентский сервис», 2024',
+    concurrentEmployment: null,
+    staysAbroad: null,
+    electedBodies: null,
+    governmentAwards: null,
+    specialTitles: null,
+    militaryService: 'Невоеннообязанная',
+    militaryOffice: null,
+  },
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -138,6 +159,66 @@ describe('CreateCvApplicationDto', () => {
       expect(failures({ ...validPayload(), status: 'invited' })).toContain(
         'status',
       );
+    });
+  });
+
+  describe('personnel-record fields', () => {
+    it('should_require_a_gender', () => {
+      const payload = validPayload();
+      const personal = { ...(payload.personal as Record<string, unknown>) };
+      delete personal.gender;
+      expect(failures({ ...payload, personal })).toContain('personal.gender');
+    });
+
+    it('should_reject_a_gender_outside_the_list', () => {
+      expect(
+        failures({
+          ...validPayload(),
+          personal: {
+            ...(validPayload().personal as Record<string, unknown>),
+            gender: 'other',
+          },
+        }),
+      ).toContain('personal.gender');
+    });
+
+    it('should_accept_a_questionnaire_with_every_optional_answer_blank', () => {
+      expect(
+        failures({
+          ...validPayload(),
+          personal: { gender: 'male' },
+          serviceRecord: {},
+        }),
+      ).toEqual([]);
+    });
+
+    it('should_turn_blank_service_record_answers_into_null', () => {
+      const dto = transformed({
+        ...validPayload(),
+        serviceRecord: { party: '   ', governmentAwards: 'Медаль «Данк»' },
+      });
+      expect(dto.serviceRecord.party).toBeNull();
+      expect(dto.serviceRecord.governmentAwards).toBe('Медаль «Данк»');
+    });
+
+    // A missing group would otherwise pass: @ValidateNested has nothing to
+    // descend into, and the answers document would be stored without the key.
+    it.each(['personal', 'serviceRecord', 'motivation', 'behavioural'])(
+      'should_reject_a_missing_%s_group',
+      (group) => {
+        const payload = validPayload();
+        delete payload[group];
+        expect(failures(payload)).toContain(group);
+      },
+    );
+
+    it('should_reject_a_question_that_is_not_part_of_the_section', () => {
+      expect(
+        failures({
+          ...validPayload(),
+          serviceRecord: { religion: 'нет' },
+        }),
+      ).toContain('serviceRecord.religion');
     });
   });
 

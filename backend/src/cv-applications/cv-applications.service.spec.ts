@@ -16,6 +16,27 @@ const validDto = (): CreateCvApplicationDto => ({
   district: 'Аламедин-1',
   phone: '+996509311322',
   vacancy: 'Специалист контакт-центра',
+  personal: {
+    gender: 'female',
+    nationality: 'Кыргыз',
+    citizenship: 'Кыргызская Республика',
+    passportNumber: 'ID 1234567',
+    passportIssuedBy: 'МКК 50-08',
+    homeAddress: 'г. Бишкек, ул. Киевская, д. 100, кв. 5',
+  },
+  serviceRecord: {
+    party: 'Беспартийная',
+    academicDegree: null,
+    scientificWorks: null,
+    professionalDevelopment: 'Курс «Клиентский сервис», 2024',
+    concurrentEmployment: null,
+    staysAbroad: null,
+    electedBodies: null,
+    governmentAwards: null,
+    specialTitles: null,
+    militaryService: 'Невоеннообязанная',
+    militaryOffice: null,
+  },
   education: [
     {
       institution: 'КНУ им. Баласагына',
@@ -134,6 +155,10 @@ describe('CvApplicationsService', () => {
       expect(created.answers?.selfRatings).toHaveLength(6);
       expect(created.answers?.education).toHaveLength(1);
       expect(created.answers?.family).toHaveLength(1);
+      // The two personnel-record groups are answers, not columns: nothing
+      // filters or sorts on them, so they belong in the document.
+      expect(created.answers?.personal.gender).toBe('female');
+      expect(created.answers?.serviceRecord.party).toBe('Беспартийная');
     });
 
     it('should_not_return_the_photo_bytes_or_the_answers_document', async () => {

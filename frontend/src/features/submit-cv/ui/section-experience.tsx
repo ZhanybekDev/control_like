@@ -54,10 +54,11 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                     {...register(`experience.${index}.organization`)}
                   />
                 </Field>
-                <Field label="Должность">
+                <Field label="Должность" error={rowErrors?.position?.message}>
                   <Input
                     placeholder="Оператор"
                     aria-label="Должность"
+                    aria-invalid={!!rowErrors?.position}
                     {...register(`experience.${index}.position`)}
                   />
                 </Field>
@@ -78,18 +79,25 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                 <Field
                   label="Достижения (с цифрами)"
                   className="sm:col-span-2"
+                  error={rowErrors?.achievements?.message}
                 >
                   <Textarea
                     rows={2}
                     placeholder="Оценка клиентов 4,8/5"
                     aria-label="Достижения"
+                    aria-invalid={!!rowErrors?.achievements}
                     {...register(`experience.${index}.achievements`)}
                   />
                 </Field>
-                <Field label="Причина ухода" className="sm:col-span-2">
+                <Field
+                  label="Причина ухода"
+                  className="sm:col-span-2"
+                  error={rowErrors?.leaveReason?.message}
+                >
                   <Input
                     placeholder="Переезд"
                     aria-label="Причина ухода"
+                    aria-invalid={!!rowErrors?.leaveReason}
                     {...register(`experience.${index}.leaveReason`)}
                   />
                 </Field>
