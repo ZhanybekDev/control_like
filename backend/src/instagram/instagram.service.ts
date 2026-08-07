@@ -208,24 +208,43 @@ export class InstagramService {
    */
   async checkConnection(): Promise<InstagramConnectionStatus> {
     const cookies = this.cookies();
-    // A web session authenticates against the web API; the own-profile endpoint
-    // is the lightest authenticated call and echoes back the logged-in username.
     if (!cookies.sessionid || !cookies.csrftoken || !cookies.ds_user_id) {
       return { status: 'expired', message: 'not_configured' };
     }
 
-    const path = `/api/v1/users/${cookies.ds_user_id}/info/`;
+    // The probe has to be an endpoint that *requires* a session, otherwise it
+    // cannot tell a live one from a dead one.
+    //
+    // It used to read /api/v1/users/{ds_user_id}/info/, which does the opposite
+    // of what that assumes: verified against production, that path answers an
+    // authenticated request with the HTML app shell and an anonymous one with
+    // JSON. So every working session was reported as «Unexpected response from
+    // Instagram» — the check failed precisely because the login had succeeded.
+    //
+    // This endpoint 302s to the login page without a session and returns
+    // {status, form_data} with one. Only `status` and `username` are read from
+    // it; the rest of form_data is the account's email, phone and birthday and
+    // must not be stored or logged.
+    const path = '/api/v1/accounts/edit/web_form_data/';
     let response: Response;
     try {
       response = await fetch(`${WEB_API_BASE}${path}`, {
-        headers: this.webHeaders(path),
+        headers: this.webHeaders('/accounts/edit/'),
+        // Manual: a followed redirect arrives as 200 HTML and would read as a
+        // broken endpoint rather than a session that needs renewing.
+        redirect: 'manual',
         signal: AbortSignal.timeout(15000),
       });
     } catch (error) {
       return { status: 'error', message: this.describe(error) };
     }
 
-    if (response.status === 401 || response.status === 403) {
+    // 3xx is the logged-out answer: Instagram sends the browser to /accounts/login/.
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      (response.status >= 300 && response.status < 400)
+    ) {
       return { status: 'expired' };
     }
     if (!response.ok) {
@@ -235,18 +254,17 @@ export class InstagramService {
       };
     }
 
-    let data: { status?: string; user?: { username?: string } };
+    let data: { status?: string; form_data?: { username?: string } };
     try {
       data = (await response.json()) as {
         status?: string;
-        user?: { username?: string };
+        form_data?: { username?: string };
       };
     } catch {
-      // A 200 with a non-JSON body (e.g. an HTML checkpoint/challenge page) —
-      // honour the "never throws" contract and report it as an error.
+      // A 200 that is not JSON — honour the "never throws" contract.
       return { status: 'error', message: 'Unexpected response from Instagram' };
     }
-    const username = data.user?.username;
+    const username = data.form_data?.username;
     if (data.status === 'ok' && username) {
       return { status: 'ok', username };
     }
