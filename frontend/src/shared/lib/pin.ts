@@ -28,3 +28,27 @@ export function formatPinInput(value: string): string {
   ].filter(Boolean)
   return groups.join(' ')
 }
+
+// Where the caret belongs after a masked field has been reformatted.
+//
+// A controlled input whose value is rewritten on every keystroke sends the
+// caret to the end, so correcting the third digit of fourteen means retyping
+// the rest. The anchor that survives reformatting is not the character offset
+// but the count of digits in front of the caret: keep that constant and the
+// caret stays on the same digit no matter how the spaces move.
+export function caretAfterDigits(formatted: string, digitsBefore: number): number {
+  if (digitsBefore <= 0) return 0
+  let seen = 0
+  for (let index = 0; index < formatted.length; index += 1) {
+    if (/\d/.test(formatted[index])) {
+      seen += 1
+      if (seen === digitsBefore) return index + 1
+    }
+  }
+  return formatted.length
+}
+
+/** How many digits sit before `caret` in `value`. */
+export function digitsBeforeCaret(value: string, caret: number): number {
+  return normalizePin(value.slice(0, caret)).length
+}

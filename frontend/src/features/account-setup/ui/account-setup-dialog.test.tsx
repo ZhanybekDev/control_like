@@ -12,11 +12,15 @@ function json(body: unknown, status = 200): Response {
 }
 
 // `me` описывает состояние сессии, ради которого диалог и показывается.
-function stubSession(me: {
-  mustSetPin: boolean
-  mustChangePassword: boolean
-  missingProfile?: string[]
-}) {
+function stubSession(
+  me: {
+    mustSetPin: boolean
+    mustChangePassword: boolean
+    missingProfile?: string[]
+  },
+  // Владелец черновика: тесты про смену пользователя в одной вкладке.
+  id = 1,
+) {
   const posted: { url: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -26,7 +30,7 @@ function stubSession(me: {
         return new Response(null, { status: 204 })
       }
       return json({
-        id: 1,
+        id,
         username: 'ivan',
         role: 'user',
         missingProfile: [],
@@ -108,6 +112,25 @@ describe('AccountSetupDialog', () => {
 
     expect(field).toHaveValue('1231 2311 2312 31')
     expect(screen.queryByText('ПИН — это ровно 14 цифр.')).not.toBeInTheDocument()
+  })
+
+  // Форматирование контролируемого поля уводило каретку в конец: исправить
+  // третью цифру из четырнадцати можно было, только стерев хвост.
+  it('should_leave_the_caret_where_the_digit_was_typed', async () => {
+    stubSession({ mustSetPin: true, mustChangePassword: false })
+    renderWithProviders(<AccountSetupDialog />)
+
+    const field = (await screen.findByLabelText(
+      'ПИН (14 цифр)',
+    )) as HTMLInputElement
+    await userEvent.type(field, '12345678901234')
+    await userEvent.type(field, '9', {
+      initialSelectionStart: 2,
+      initialSelectionEnd: 2,
+    })
+
+    expect(field).toHaveValue('1293 4567 8901 23')
+    expect(field.selectionStart).toBe(3)
   })
 
   it('should_refuse_a_pin_that_is_not_14_digits', async () => {
@@ -339,6 +362,46 @@ describe('AccountSetupDialog', () => {
       renderWithProviders(<AccountSetupDialog />)
 
       expect(await screen.findByLabelText('Новый пароль')).toHaveValue('')
+    })
+
+    // `useLogout` вычищает кэш запросов, «so protected data never leaks across
+    // sessions», но до sessionStorage не достаёт. Мастер показывают новым
+    // сотрудникам, и на общей машине их несколько: без этой проверки ПИН одного
+    // ждал бы в форме следующего.
+    it('should_not_hand_one_employee_the_draft_of_another', async () => {
+      sessionStorage.setItem(
+        'account-setup-draft',
+        JSON.stringify({ userId: 1, pin: '1111 1111 1111 11', fullName: 'Первый' }),
+      )
+      stubSession({ mustSetPin: true, mustChangePassword: false }, 2)
+      renderWithProviders(<AccountSetupDialog />)
+
+      expect(await screen.findByLabelText('ПИН (14 цифр)')).toHaveValue('')
+    })
+
+    it('should_give_the_same_employee_their_own_draft_back', async () => {
+      sessionStorage.setItem(
+        'account-setup-draft',
+        JSON.stringify({ userId: 7, pin: '1111 1111 1111 11' }),
+      )
+      stubSession({ mustSetPin: true, mustChangePassword: false }, 7)
+      renderWithProviders(<AccountSetupDialog />)
+
+      expect(await screen.findByLabelText('ПИН (14 цифр)')).toHaveValue(
+        '1111 1111 1111 11',
+      )
+    })
+
+    // Диалог висит в router-provider у всех авторизованных. Тем, кому мастер не
+    // нужен, писать в хранилище нечего.
+    it('should_write_nothing_when_the_wizard_is_not_needed', async () => {
+      stubSession({ mustSetPin: false, mustChangePassword: false })
+      renderWithProviders(<AccountSetupDialog />)
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+      expect(sessionStorage.getItem('account-setup-draft')).toBeNull()
     })
 
     it('should_be_cleared_once_the_wizard_is_done', async () => {

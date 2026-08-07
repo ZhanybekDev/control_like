@@ -21,6 +21,8 @@ export {
 export {
   PIN_DIGITS,
   PIN_REGEX,
+  caretAfterDigits,
+  digitsBeforeCaret,
   formatPinInput,
   normalizePin,
   isValidPin,

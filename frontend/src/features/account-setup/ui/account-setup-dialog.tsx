@@ -1,4 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
 import { KeyRound, Loader2, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -11,7 +18,13 @@ import {
   Label,
   PasswordInput,
 } from '@/shared/ui'
-import { formatPinInput, isValidPin, normalizePin } from '@/shared/lib'
+import {
+  caretAfterDigits,
+  digitsBeforeCaret,
+  formatPinInput,
+  isValidPin,
+  normalizePin,
+} from '@/shared/lib'
 import {
   useCompleteSetup,
   useCurrentUser,
@@ -33,22 +46,13 @@ const BIRTH_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 // привязанный Telegram (через него приходят напоминания) и те поля профиля,
 // которые пусты. Отложить можно только ФИО, дату рождения и должность —
 // остальное держит окно закрытым.
+//
+// Решает, показывать ли окно, — но полей не держит: их состояние живёт в
+// SetupForm, который монтируется только на время показа. Иначе форма писала бы
+// черновик и тем, кому мастер не нужен (диалог висит в router-provider у всех),
+// и читала бы его до того, как известно, чей он.
 export function AccountSetupDialog() {
   const { data: user } = useCurrentUser()
-  const setup = useCompleteSetup()
-
-  // Черновик читается один раз, при создании состояния: сброс в эффекте показал
-  // бы пустые поля на один кадр после возвращения из Telegram.
-  const [draft] = useState(loadSetupDraft)
-  const [pin, setPin] = useState(() => draft.pin ?? '')
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [profile, setProfile] = useState<Record<ProfileField, string>>(() => ({
-    fullName: draft.fullName ?? '',
-    birthDate: draft.birthDate ?? '',
-    position: draft.position ?? '',
-    telegramUsername: '',
-  }))
   // Отложенные поля живут только в этой сессии: сервер о них не знает, и в
   // следующий вход мастер спросит снова.
   const [profileSkipped, setProfileSkipped] = useState(false)
@@ -68,16 +72,83 @@ export function AccountSetupDialog() {
   // сервер, пока ждёт, и перестаёт, как только привязка появилась.
   useTelegramLinkWatcher(open && needsTelegram)
 
+  if (!open || !user) return null
+
+  return (
+    <SetupForm
+      userId={user.id}
+      needsPin={needsPin}
+      needsPassword={needsPassword}
+      needsTelegram={needsTelegram}
+      missing={missing}
+      onSkipProfile={() => setProfileSkipped(true)}
+    />
+  )
+}
+
+// Сами поля. Монтируется только пока окно показывается, поэтому черновик
+// читается ровно один раз и уже зная владельца.
+function SetupForm({
+  userId,
+  needsPin,
+  needsPassword,
+  needsTelegram,
+  missing,
+  onSkipProfile,
+}: {
+  userId: number
+  needsPin: boolean
+  needsPassword: boolean
+  needsTelegram: boolean
+  missing: readonly ProfileField[]
+  onSkipProfile: () => void
+}) {
+  const setup = useCompleteSetup()
+
+  // Черновик читается при создании состояния: сброс в эффекте показал бы пустые
+  // поля на один кадр после возвращения из Telegram.
+  const [draft] = useState(() => loadSetupDraft(userId))
+  const [pin, setPin] = useState(() => draft.pin ?? '')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [profile, setProfile] = useState<Record<ProfileField, string>>(() => ({
+    fullName: draft.fullName ?? '',
+    birthDate: draft.birthDate ?? '',
+    position: draft.position ?? '',
+    telegramUsername: '',
+  }))
+
   // Возвращение из Telegram на телефоне часто означает перезагрузку вкладки.
   // Пароли сюда не попадают — см. setup-draft.ts.
   useEffect(() => {
-    saveSetupDraft({
+    saveSetupDraft(userId, {
       pin,
       fullName: profile.fullName,
       birthDate: profile.birthDate,
       position: profile.position,
     })
-  }, [pin, profile.fullName, profile.birthDate, profile.position])
+  }, [userId, pin, profile.fullName, profile.birthDate, profile.position])
+
+  // Форматирование контролируемого поля сбрасывает каретку в конец, из-за чего
+  // третью цифру из четырнадцати нельзя исправить, не стерев хвост. Позиция
+  // восстанавливается по числу цифр перед кареткой — оно переживает сдвиг
+  // пробелов, в отличие от смещения в символах.
+  const pinRef = useRef<HTMLInputElement>(null)
+  const pinCaret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const caret = pinCaret.current
+    if (caret === null || !pinRef.current) return
+    pinCaret.current = null
+    pinRef.current.setSelectionRange(caret, caret)
+  }, [pin])
+
+  const onPinChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    const typed = event.target.value
+    const digits = digitsBeforeCaret(typed, event.target.selectionStart ?? typed.length)
+    const formatted = formatPinInput(typed)
+    pinCaret.current = caretAfterDigits(formatted, digits)
+    setPin(formatted)
+  }
 
   const set = (field: ProfileField, value: string) =>
     setProfile((prev) => ({ ...prev, [field]: value }))
@@ -116,7 +187,7 @@ export function AccountSetupDialog() {
     // Отправлять нечего — человек только отложил профиль. Пустой запрос сервер
     // и так отвергает, поэтому просто закрываем окно.
     if (Object.values(payload).every((value) => value === undefined)) {
-      setProfileSkipped(true)
+      onSkipProfile()
       return
     }
 
@@ -126,7 +197,7 @@ export function AccountSetupDialog() {
     setup.mutate(payload, {
       onSuccess: () => {
         clearSetupDraft()
-        setProfileSkipped(true)
+        onSkipProfile()
       },
     })
   }
@@ -134,7 +205,7 @@ export function AccountSetupDialog() {
   const nothingRequired = !needsPin && !needsPassword && !needsTelegram
 
   return (
-    <Dialog open={open} onOpenChange={() => {}}>
+    <Dialog open onOpenChange={() => {}}>
       <DialogContent
         hideClose
         onEscapeKeyDown={(event) => event.preventDefault()}
@@ -164,8 +235,9 @@ export function AccountSetupDialog() {
                 inputMode="numeric"
                 autoFocus
                 placeholder="1234 5678 9012 34"
+                ref={pinRef}
                 value={pin}
-                onChange={(event) => setPin(formatPinInput(event.target.value))}
+                onChange={onPinChange}
                 aria-invalid={pin.length > 0 && !isValidPin(pin)}
               />
               {pin.length > 0 && !isValidPin(pin) ? (
