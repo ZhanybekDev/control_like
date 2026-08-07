@@ -60,4 +60,4 @@ echo "→ [3/3] Статус:"
 ssh "$SERVER" "cd $REMOTE_DIR && docker compose ps --format '  {{.Service}}: {{.State}} ({{.Status}})'"
 
 echo ""
-echo "✅ Готово! Проверь: https://control-like.ssi-dev.com"
+echo "✅ Готово! Проверь: https://ssi-dev.com"
