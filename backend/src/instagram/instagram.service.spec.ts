@@ -45,7 +45,7 @@ describe('InstagramService', () => {
       withSession();
       jest.spyOn(global, 'fetch').mockResolvedValue(
         new Response(
-          JSON.stringify({ status: 'ok', user: { username: 'me' } }),
+          JSON.stringify({ status: 'ok', form_data: { username: 'me' } }),
           {
             status: 200,
           },
@@ -55,6 +55,57 @@ describe('InstagramService', () => {
         status: 'ok',
         username: 'me',
       });
+    });
+
+    // Instagram answers /api/v1/users/{id}/info/ with the HTML app shell when
+    // the request carries a live session, and with JSON when it does not — so
+    // probing it reported a working session as broken. Verified against
+    // production: the same cookies get 200 text/html there and 200 JSON from
+    // the authenticated endpoint below.
+    it('should_probe_an_endpoint_that_requires_a_session', async () => {
+      withSession();
+      const requested: string[] = [];
+      jest.spyOn(global, 'fetch').mockImplementation((input: unknown) => {
+        const url = String(input);
+        requested.push(url);
+        if (url.includes('/users/42/info/')) {
+          return Promise.resolve(
+            new Response('<!DOCTYPE html><html></html>', {
+              status: 200,
+              headers: { 'Content-Type': 'text/html' },
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              status: 'ok',
+              form_data: { username: 'ssi.gp.bot' },
+            }),
+            { status: 200 },
+          ),
+        );
+      });
+
+      expect(await service.checkConnection()).toEqual({
+        status: 'ok',
+        username: 'ssi.gp.bot',
+      });
+      expect(requested[0]).not.toContain('/info/');
+    });
+
+    // A dead session is redirected to the login page. Followed automatically it
+    // would arrive as 200 HTML and read as a broken endpoint rather than a
+    // session that simply needs renewing.
+    it('should_report_expired_on_a_redirect_to_login', async () => {
+      withSession();
+      jest.spyOn(global, 'fetch').mockResolvedValue(
+        new Response('', {
+          status: 302,
+          headers: { Location: '/accounts/login/' },
+        }),
+      );
+      expect((await service.checkConnection()).status).toBe('expired');
     });
 
     it('should_report_expired_on_200_with_fail_payload', async () => {

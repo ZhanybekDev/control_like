@@ -1,5 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import { KeyRound, TriangleAlert } from 'lucide-react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react'
+import { KeyRound, Loader2, TriangleAlert } from 'lucide-react'
 import {
   Button,
   Dialog,
@@ -11,43 +18,137 @@ import {
   Label,
   PasswordInput,
 } from '@/shared/ui'
-import { isValidPin, normalizePin } from '@/shared/lib'
+import {
+  caretAfterDigits,
+  digitsBeforeCaret,
+  formatPinInput,
+  isValidPin,
+  normalizePin,
+} from '@/shared/lib'
 import {
   useCompleteSetup,
   useCurrentUser,
   type ProfileField,
 } from '@/entities/session'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
+import {
+  clearSetupDraft,
+  loadSetupDraft,
+  saveSetupDraft,
+} from '../model/setup-draft'
+import { useTelegramLinkWatcher } from '../model/use-telegram-link-watcher'
 
 const MIN_PASSWORD_LENGTH = 6
 const BIRTH_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 // Мастер первого входа, закрыть нельзя. Спрашивает ровно то, чего не хватает:
-// ПИН (без него не войти в следующий раз), постоянный пароль вместо временного и
-// те поля профиля, которые пусты. Обязательны только ПИН и пароль — требовать
-// остальное значило бы запереть в приложении того, кто чего-то не знает: окно
-// не закрывается.
+// ПИН (без него не войти в следующий раз), постоянный пароль вместо временного,
+// привязанный Telegram (через него приходят напоминания) и те поля профиля,
+// которые пусты. Отложить можно только ФИО, дату рождения и должность —
+// остальное держит окно закрытым.
+//
+// Решает, показывать ли окно, — но полей не держит: их состояние живёт в
+// SetupForm, который монтируется только на время показа. Иначе форма писала бы
+// черновик и тем, кому мастер не нужен (диалог висит в router-provider у всех),
+// и читала бы его до того, как известно, чей он.
 export function AccountSetupDialog() {
   const { data: user } = useCurrentUser()
-  const setup = useCompleteSetup()
-
-  const [pin, setPin] = useState('')
-  const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [profile, setProfile] = useState<Record<ProfileField, string>>({
-    fullName: '',
-    birthDate: '',
-    position: '',
-    telegramUsername: '',
-  })
   // Отложенные поля живут только в этой сессии: сервер о них не знает, и в
   // следующий вход мастер спросит снова.
   const [profileSkipped, setProfileSkipped] = useState(false)
 
   const needsPin = user?.mustSetPin === true
   const needsPassword = user?.mustChangePassword === true
-  const missing = profileSkipped ? [] : (user?.missingProfile ?? [])
+  const allMissing = user?.missingProfile ?? []
+  const needsTelegram = allMissing.includes('telegramUsername')
+  // Отложить можно всё, кроме Telegram: без него бот не пишет, а ради этого
+  // мастер и существует.
+  const missing = profileSkipped
+    ? allMissing.filter((field) => field === 'telegramUsername')
+    : allMissing
   const open = needsPin || needsPassword || missing.length > 0
+
+  // Хэндл записывает бот — событий у формы нет, поэтому она сама переспрашивает
+  // сервер, пока ждёт, и перестаёт, как только привязка появилась.
+  useTelegramLinkWatcher(open && needsTelegram)
+
+  if (!open || !user) return null
+
+  return (
+    <SetupForm
+      userId={user.id}
+      needsPin={needsPin}
+      needsPassword={needsPassword}
+      needsTelegram={needsTelegram}
+      missing={missing}
+      onSkipProfile={() => setProfileSkipped(true)}
+    />
+  )
+}
+
+// Сами поля. Монтируется только пока окно показывается, поэтому черновик
+// читается ровно один раз и уже зная владельца.
+function SetupForm({
+  userId,
+  needsPin,
+  needsPassword,
+  needsTelegram,
+  missing,
+  onSkipProfile,
+}: {
+  userId: number
+  needsPin: boolean
+  needsPassword: boolean
+  needsTelegram: boolean
+  missing: readonly ProfileField[]
+  onSkipProfile: () => void
+}) {
+  const setup = useCompleteSetup()
+
+  // Черновик читается при создании состояния: сброс в эффекте показал бы пустые
+  // поля на один кадр после возвращения из Telegram.
+  const [draft] = useState(() => loadSetupDraft(userId))
+  const [pin, setPin] = useState(() => draft.pin ?? '')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [profile, setProfile] = useState<Record<ProfileField, string>>(() => ({
+    fullName: draft.fullName ?? '',
+    birthDate: draft.birthDate ?? '',
+    position: draft.position ?? '',
+    telegramUsername: '',
+  }))
+
+  // Возвращение из Telegram на телефоне часто означает перезагрузку вкладки.
+  // Пароли сюда не попадают — см. setup-draft.ts.
+  useEffect(() => {
+    saveSetupDraft(userId, {
+      pin,
+      fullName: profile.fullName,
+      birthDate: profile.birthDate,
+      position: profile.position,
+    })
+  }, [userId, pin, profile.fullName, profile.birthDate, profile.position])
+
+  // Форматирование контролируемого поля сбрасывает каретку в конец, из-за чего
+  // третью цифру из четырнадцати нельзя исправить, не стерев хвост. Позиция
+  // восстанавливается по числу цифр перед кареткой — оно переживает сдвиг
+  // пробелов, в отличие от смещения в символах.
+  const pinRef = useRef<HTMLInputElement>(null)
+  const pinCaret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const caret = pinCaret.current
+    if (caret === null || !pinRef.current) return
+    pinCaret.current = null
+    pinRef.current.setSelectionRange(caret, caret)
+  }, [pin])
+
+  const onPinChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    const typed = event.target.value
+    const digits = digitsBeforeCaret(typed, event.target.selectionStart ?? typed.length)
+    const formatted = formatPinInput(typed)
+    pinCaret.current = caretAfterDigits(formatted, digits)
+    setPin(formatted)
+  }
 
   const set = (field: ProfileField, value: string) =>
     setProfile((prev) => ({ ...prev, [field]: value }))
@@ -63,7 +164,8 @@ export function AccountSetupDialog() {
     if (field === 'birthDate') return BIRTH_DATE_REGEX.test(value)
     return true
   })
-  const canSubmit = pinOk && passwordOk && profileOk && !setup.isPending
+  const canSubmit =
+    pinOk && passwordOk && profileOk && !needsTelegram && !setup.isPending
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -85,19 +187,25 @@ export function AccountSetupDialog() {
     // Отправлять нечего — человек только отложил профиль. Пустой запрос сервер
     // и так отвергает, поэтому просто закрываем окно.
     if (Object.values(payload).every((value) => value === undefined)) {
-      setProfileSkipped(true)
+      onSkipProfile()
       return
     }
 
     // Отметка «отложил» ставится только после успеха: если сохранение упадёт
-    // (например, ПИН занят), поля не должны исчезнуть на второй попытке.
-    setup.mutate(payload, { onSuccess: () => setProfileSkipped(true) })
+    // (например, ПИН занят), поля не должны исчезнуть на второй попытке. По той
+    // же причине черновик стирается здесь, а не при отправке.
+    setup.mutate(payload, {
+      onSuccess: () => {
+        clearSetupDraft()
+        onSkipProfile()
+      },
+    })
   }
 
-  const nothingRequired = !needsPin && !needsPassword
+  const nothingRequired = !needsPin && !needsPassword && !needsTelegram
 
   return (
-    <Dialog open={open} onOpenChange={() => {}}>
+    <Dialog open onOpenChange={() => {}}>
       <DialogContent
         hideClose
         onEscapeKeyDown={(event) => event.preventDefault()}
@@ -127,8 +235,9 @@ export function AccountSetupDialog() {
                 inputMode="numeric"
                 autoFocus
                 placeholder="1234 5678 9012 34"
+                ref={pinRef}
                 value={pin}
-                onChange={(event) => setPin(event.target.value)}
+                onChange={onPinChange}
                 aria-invalid={pin.length > 0 && !isValidPin(pin)}
               />
               {pin.length > 0 && !isValidPin(pin) ? (
@@ -185,6 +294,13 @@ export function AccountSetupDialog() {
                 привяжет Telegram сам.
               </p>
               <ConnectTelegramButton className="w-fit" />
+              {/* Кнопка «Сохранить» заблокирована, пока бот не отозвался.
+                  Без этой строки неактивная кнопка читается как поломка. */}
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" />
+                Жду привязки: как только бот запишет Telegram, поле заполнится
+                само.
+              </p>
             </div>
           ) : null}
 

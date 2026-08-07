@@ -12,11 +12,15 @@ function json(body: unknown, status = 200): Response {
 }
 
 // `me` описывает состояние сессии, ради которого диалог и показывается.
-function stubSession(me: {
-  mustSetPin: boolean
-  mustChangePassword: boolean
-  missingProfile?: string[]
-}) {
+function stubSession(
+  me: {
+    mustSetPin: boolean
+    mustChangePassword: boolean
+    missingProfile?: string[]
+  },
+  // Владелец черновика: тесты про смену пользователя в одной вкладке.
+  id = 1,
+) {
   const posted: { url: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -26,7 +30,7 @@ function stubSession(me: {
         return new Response(null, { status: 204 })
       }
       return json({
-        id: 1,
+        id,
         username: 'ivan',
         role: 'user',
         missingProfile: [],
@@ -38,7 +42,12 @@ function stubSession(me: {
 }
 
 describe('AccountSetupDialog', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    // Черновик мастера живёт в sessionStorage и в jsdom переживает тест —
+    // без очистки соседний тест открывался бы с чужими данными.
+    sessionStorage.clear()
+  })
 
   it('should_stay_closed_for_a_fully_set_up_user', async () => {
     stubSession({ mustSetPin: false, mustChangePassword: false })
@@ -92,6 +101,38 @@ describe('AccountSetupDialog', () => {
     })
   })
 
+  // Раньше поле принимало сколько угодно цифр и ругалось уже после ввода.
+  // Пятнадцатая просто не появляется.
+  it('should_stop_accepting_digits_after_the_fourteenth', async () => {
+    stubSession({ mustSetPin: true, mustChangePassword: false })
+    renderWithProviders(<AccountSetupDialog />)
+
+    const field = await screen.findByLabelText('ПИН (14 цифр)')
+    await userEvent.type(field, '123123112312312312312312312312')
+
+    expect(field).toHaveValue('1231 2311 2312 31')
+    expect(screen.queryByText('ПИН — это ровно 14 цифр.')).not.toBeInTheDocument()
+  })
+
+  // Форматирование контролируемого поля уводило каретку в конец: исправить
+  // третью цифру из четырнадцати можно было, только стерев хвост.
+  it('should_leave_the_caret_where_the_digit_was_typed', async () => {
+    stubSession({ mustSetPin: true, mustChangePassword: false })
+    renderWithProviders(<AccountSetupDialog />)
+
+    const field = (await screen.findByLabelText(
+      'ПИН (14 цифр)',
+    )) as HTMLInputElement
+    await userEvent.type(field, '12345678901234')
+    await userEvent.type(field, '9', {
+      initialSelectionStart: 2,
+      initialSelectionEnd: 2,
+    })
+
+    expect(field).toHaveValue('1293 4567 8901 23')
+    expect(field.selectionStart).toBe(3)
+  })
+
   it('should_refuse_a_pin_that_is_not_14_digits', async () => {
     stubSession({ mustSetPin: true, mustChangePassword: false })
     renderWithProviders(<AccountSetupDialog />)
@@ -119,29 +160,26 @@ describe('AccountSetupDialog', () => {
   })
 
 
-  // Диалог закрыть нельзя, поэтому обязательный Telegram запер бы в приложении
-  // того, у кого его нет: ни заполнить, ни выйти.
-  it('should_let_the_user_postpone_telegram_without_calling_the_server', async () => {
-    const posted = stubSession({
+  // Telegram обязателен: через бота приходят напоминания, ради которых мастер и
+  // существует. Отложить можно ФИО, дату рождения и должность — Telegram нет.
+  it('should_not_let_the_user_postpone_telegram', async () => {
+    stubSession({
       mustSetPin: false,
       mustChangePassword: false,
       missingProfile: ['telegramUsername'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Заполню позже' }),
-    )
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    expect(posted.some((call) => call.url.includes('/auth/setup'))).toBe(false)
+    await screen.findByText(/отправьте команду \/link/)
+    expect(
+      screen.queryByRole('button', { name: 'Заполню позже' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
   })
 
-  // Отложенный Telegram не должен утаскивать за собой ПИН и пароль.
-  it('should_still_save_the_pin_when_telegram_is_left_empty', async () => {
-    const posted = stubSession({
+  // Заполненный ПИН не спасает: без Telegram сохранять нечего.
+  it('should_block_saving_until_telegram_is_linked', async () => {
+    stubSession({
       mustSetPin: true,
       mustChangePassword: false,
       missingProfile: ['telegramUsername'],
@@ -152,12 +190,45 @@ describe('AccountSetupDialog', () => {
       await screen.findByLabelText('ПИН (14 цифр)'),
       '12345678901234',
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
-    await waitFor(() => {
-      const setup = posted.find((call) => call.url.includes('/auth/setup'))
-      expect(setup?.body).toEqual({ pin: '12345678901234' })
-    })
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+    expect(screen.getByText(/Жду привязки/)).toBeInTheDocument()
+  })
+
+  // Хэндл записывает бот, часто с другого устройства — событий у формы нет,
+  // поэтому она переспрашивает сервер сама.
+  it('should_unblock_itself_once_the_bot_links_telegram', async () => {
+    let linked = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') return new Response(null, { status: 204 })
+        return json({
+          id: 1,
+          username: 'ivan',
+          role: 'user',
+          mustSetPin: true,
+          mustChangePassword: false,
+          missingProfile: linked ? [] : ['telegramUsername'],
+        })
+      }),
+    )
+    renderWithProviders(<AccountSetupDialog />)
+
+    await userEvent.type(
+      await screen.findByLabelText('ПИН (14 цифр)'),
+      '12345678901234',
+    )
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
+
+    linked = true
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole('button', { name: 'Сохранить' }),
+        ).toBeEnabled(),
+      { timeout: 6000 },
+    )
   })
 
   // Если сохранение упало, форма не должна схлопнуться на второй попытке.
@@ -174,7 +245,7 @@ describe('AccountSetupDialog', () => {
           role: 'user',
           mustSetPin: true,
           mustChangePassword: false,
-          missingProfile: ['telegramUsername'],
+          missingProfile: [],
         })
       }),
     )
@@ -244,5 +315,108 @@ describe('AccountSetupDialog', () => {
 
     expect(await screen.findByLabelText('Новый пароль')).toBeInTheDocument()
     expect(screen.queryByLabelText('ПИН (14 цифр)')).not.toBeInTheDocument()
+  })
+
+  // Уход к боту на телефоне часто перезагружает вкладку. Диалог не закрывается,
+  // поэтому пустые поля после возвращения читаются как «форма съела ответы».
+  describe('черновик', () => {
+    const renderTwice = async (me: Parameters<typeof stubSession>[0]) => {
+      stubSession(me)
+      const first = renderWithProviders(<AccountSetupDialog />)
+      await screen.findByLabelText('ПИН (14 цифр)')
+      await userEvent.type(
+        screen.getByLabelText('ПИН (14 цифр)'),
+        '12345678901234',
+      )
+      await userEvent.type(screen.getByLabelText('Должность'), 'Оператор')
+      first.unmount()
+      renderWithProviders(<AccountSetupDialog />)
+    }
+
+    it('should_bring_back_the_pin_and_the_profile_fields', async () => {
+      await renderTwice({
+        mustSetPin: true,
+        mustChangePassword: false,
+        missingProfile: ['position'],
+      })
+
+      expect(await screen.findByLabelText('ПИН (14 цифр)')).toHaveValue(
+        '1234 5678 9012 34',
+      )
+      expect(screen.getByLabelText('Должность')).toHaveValue('Оператор')
+    })
+
+    // Пароль в sessionStorage прочитает любой, кто откроет devtools на этом
+    // компьютере до закрытия вкладки, — та же причина, по которой в черновике
+    // анкеты не хранится паспорт.
+    it('should_not_bring_back_a_typed_password', async () => {
+      stubSession({ mustSetPin: false, mustChangePassword: true })
+      const first = renderWithProviders(<AccountSetupDialog />)
+      await userEvent.type(
+        await screen.findByLabelText('Новый пароль'),
+        'secret1',
+      )
+      expect(JSON.stringify(sessionStorage)).not.toContain('secret1')
+
+      first.unmount()
+      renderWithProviders(<AccountSetupDialog />)
+
+      expect(await screen.findByLabelText('Новый пароль')).toHaveValue('')
+    })
+
+    // `useLogout` вычищает кэш запросов, «so protected data never leaks across
+    // sessions», но до sessionStorage не достаёт. Мастер показывают новым
+    // сотрудникам, и на общей машине их несколько: без этой проверки ПИН одного
+    // ждал бы в форме следующего.
+    it('should_not_hand_one_employee_the_draft_of_another', async () => {
+      sessionStorage.setItem(
+        'account-setup-draft',
+        JSON.stringify({ userId: 1, pin: '1111 1111 1111 11', fullName: 'Первый' }),
+      )
+      stubSession({ mustSetPin: true, mustChangePassword: false }, 2)
+      renderWithProviders(<AccountSetupDialog />)
+
+      expect(await screen.findByLabelText('ПИН (14 цифр)')).toHaveValue('')
+    })
+
+    it('should_give_the_same_employee_their_own_draft_back', async () => {
+      sessionStorage.setItem(
+        'account-setup-draft',
+        JSON.stringify({ userId: 7, pin: '1111 1111 1111 11' }),
+      )
+      stubSession({ mustSetPin: true, mustChangePassword: false }, 7)
+      renderWithProviders(<AccountSetupDialog />)
+
+      expect(await screen.findByLabelText('ПИН (14 цифр)')).toHaveValue(
+        '1111 1111 1111 11',
+      )
+    })
+
+    // Диалог висит в router-provider у всех авторизованных. Тем, кому мастер не
+    // нужен, писать в хранилище нечего.
+    it('should_write_nothing_when_the_wizard_is_not_needed', async () => {
+      stubSession({ mustSetPin: false, mustChangePassword: false })
+      renderWithProviders(<AccountSetupDialog />)
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+      expect(sessionStorage.getItem('account-setup-draft')).toBeNull()
+    })
+
+    it('should_be_cleared_once_the_wizard_is_done', async () => {
+      stubSession({ mustSetPin: true, mustChangePassword: false })
+      renderWithProviders(<AccountSetupDialog />)
+
+      await userEvent.type(
+        await screen.findByLabelText('ПИН (14 цифр)'),
+        '12345678901234',
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+      await waitFor(() =>
+        expect(sessionStorage.getItem('account-setup-draft')).toBeNull(),
+      )
+    })
   })
 })
