@@ -18,7 +18,13 @@ export {
   isValidTelegramUsername,
   filterTelegramInput,
 } from './telegram'
-export { PIN_REGEX, normalizePin, isValidPin } from './pin'
+export {
+  PIN_DIGITS,
+  PIN_REGEX,
+  formatPinInput,
+  normalizePin,
+  isValidPin,
+} from './pin'
 export {
   BIRTH_DATE_REGEX,
   normalizeBirthDate,
