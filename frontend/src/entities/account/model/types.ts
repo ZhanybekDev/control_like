@@ -13,8 +13,12 @@ export interface Account {
   pin: string | null
   // Date of birth ("Дата рождения") — ISO "YYYY-MM-DD". null = not captured.
   birthDate: string | null
-  // Telegram @username for group mentions. null = not set.
+  // Telegram @username for group mentions. null = not set — and often stays null
+  // even for a linked employee, since a @username is optional in Telegram.
   telegramUsername: string | null
+  // Chat the bot can DM. This — not the @username — is what "Telegram привязан"
+  // means: without it reminders cannot be delivered.
+  telegramChatId: string | null
   phone: string
   isActive: boolean
   // Role of the account's app-login. Present on the list endpoint (defaults to

@@ -46,6 +46,7 @@ describe('AccountsService', () => {
   const settings = { get: jest.fn() };
   const users = {
     ensureLoginUser: jest.fn(),
+    disableLogin: jest.fn(),
     renameLogin: jest.fn(),
     findAll: jest.fn(),
     findByUsername: jest.fn(),
@@ -311,6 +312,43 @@ describe('AccountsService', () => {
       await service.remove(1);
 
       expect(repository.remove).toHaveBeenCalledWith(account);
+    });
+
+    // Иначе открытая сессия удалённого сотрудника продолжает работать: JWT
+    // проверяет логин, а тот жив.
+    it('should_disable_the_login_so_the_open_session_dies', async () => {
+      const account = buildAccount({
+        username: 'ivan',
+        telegramUsername: null,
+      });
+      repository.findOne
+        .mockResolvedValueOnce(account) // findOne(id)
+        .mockResolvedValue(null); // findByLoginUsername → логин больше ничей
+      repository.remove.mockResolvedValue(account);
+
+      await service.remove(1);
+
+      expect(users.disableLogin).toHaveBeenCalledWith('ivan');
+    });
+
+    it('should_keep_the_login_when_another_account_still_uses_it', async () => {
+      const account = buildAccount({
+        username: 'ivan',
+        telegramUsername: 'boss',
+      });
+      const other = buildAccount({
+        id: 2,
+        username: 'petr',
+        telegramUsername: 'boss',
+      });
+      repository.findOne
+        .mockResolvedValueOnce(account) // findOne(id)
+        .mockResolvedValueOnce(other); // findByLoginUsername → занят другим
+      repository.remove.mockResolvedValue(account);
+
+      await service.remove(1);
+
+      expect(users.disableLogin).not.toHaveBeenCalled();
     });
   });
 

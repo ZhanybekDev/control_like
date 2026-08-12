@@ -19,6 +19,7 @@ function account(overrides: Partial<Account> & { id: number }): Account {
     pin: null,
     birthDate: null,
     telegramUsername: null,
+    telegramChatId: null,
     phone: '+996700000000',
     isActive: true,
     isSubscribed: null,

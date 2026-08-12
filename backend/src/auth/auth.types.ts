@@ -33,16 +33,13 @@ export interface SessionUser extends AuthenticatedUser {
   missingProfile: ProfileField[];
 }
 
-// Поля профиля, которые мастер первого входа может добрать.
-export type ProfileField =
-  | 'fullName'
-  | 'birthDate'
-  | 'position'
-  | 'telegramUsername';
+// Поля профиля, которые мастер первого входа может добрать. `telegram` — не
+// колонка: это признак «бот может писать сотруднику», см. toSessionUser.
+export type ProfileField = 'fullName' | 'birthDate' | 'position' | 'telegram';
 
-export const PROFILE_FIELDS: readonly ProfileField[] = [
+// Колонки аккаунта, которые мастер добирает как есть.
+export const ACCOUNT_PROFILE_FIELDS = [
   'fullName',
   'birthDate',
   'position',
-  'telegramUsername',
-];
+] as const;

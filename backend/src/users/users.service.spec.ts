@@ -6,6 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
+import { IsNull } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
@@ -69,9 +70,11 @@ describe('UsersService', () => {
       const result = await service.findAssignable();
 
       // The narrow user select keeps role/passwordHash/mustChangePassword out of
-      // a response every authenticated user can read.
+      // a response every authenticated user can read; disabled logins (deleted
+      // employees) are not offered as assignees at all.
       expect(repo.find).toHaveBeenCalledWith({
         select: { id: true, username: true },
+        where: { disabledAt: IsNull() },
       });
 
       const nameById = new Map(result.map((r) => [r.id, r.fullName]));
@@ -187,11 +190,42 @@ describe('UsersService', () => {
     });
 
     it('should_do_nothing_when_a_login_already_exists', async () => {
-      repo.findOne.mockResolvedValue({ id: 5, username: 'ivan_tg' });
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        username: 'ivan_tg',
+        disabledAt: null,
+      });
 
       await service.ensureLoginUser('ivan_tg');
 
       expect(repo.save).not.toHaveBeenCalled();
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    // Отключённый логин принадлежал удалённому человеку. Тот же ключ может
+    // достаться другому — унаследовать чужой пароль и роль он не должен, а
+    // остаться навсегда запертым тем более.
+    it('should_reissue_a_disabled_login_from_scratch', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        username: 'ivan_tg',
+        role: 'admin',
+        disabledAt: new Date('2026-08-12T00:00:00.000Z'),
+      });
+
+      await service.ensureLoginUser('ivan_tg');
+
+      const [criteria, patch] = repo.update.mock.calls[0] as [
+        { id: number },
+        Partial<User>,
+      ];
+      expect(criteria).toEqual({ id: 5 });
+      expect(patch.disabledAt).toBeNull();
+      expect(patch.role).toBe('user');
+      expect(patch.mustChangePassword).toBe(true);
+      await expect(
+        bcrypt.compare('123456', patch.passwordHash ?? ''),
+      ).resolves.toBe(true);
     });
 
     it('should_do_nothing_for_an_empty_username', async () => {
@@ -199,6 +233,26 @@ describe('UsersService', () => {
 
       expect(repo.findOne).not.toHaveBeenCalled();
       expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('disableLogin', () => {
+    it('should_stamp_the_login_as_disabled', async () => {
+      await service.disableLogin('  Ivan_TG  ');
+
+      const [criteria, patch] = repo.update.mock.calls[0] as [
+        { username: string },
+        { disabledAt: Date },
+      ];
+      expect(criteria).toEqual({ username: 'ivan_tg' });
+      expect(patch.disabledAt).toBeInstanceOf(Date);
+    });
+
+    // Сотрудник без ПИНа и Telegram логина не имеет — удалять такого нормально.
+    it('should_not_fail_when_the_person_never_had_a_login', async () => {
+      repo.update.mockResolvedValue({ affected: 0 });
+
+      await expect(service.disableLogin('ghost')).resolves.toBeUndefined();
     });
   });
 

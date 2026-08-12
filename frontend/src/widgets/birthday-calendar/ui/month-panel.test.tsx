@@ -16,6 +16,7 @@ function account(id: number, fullName: string | null): Account {
     pin: null,
     birthDate: '1990-07-20',
     telegramUsername: null,
+    telegramChatId: null,
     phone: '+996700000000',
     isActive: true,
     isSubscribed: null,

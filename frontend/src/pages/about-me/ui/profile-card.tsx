@@ -213,8 +213,15 @@ export function ProfileCard({
 
         <Field label="Telegram">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {/* Привязка — это чат, а не хэндл: @username в Telegram
+                необязателен, и у привязанного сотрудника его часто нет. Показывай
+                мы только хэндл, человек читал бы «—» после успешной привязки. */}
             <span>
-              {account.telegramUsername ? `@${account.telegramUsername}` : DASH}
+              {account.telegramUsername
+                ? `@${account.telegramUsername}`
+                : account.telegramChatId
+                  ? 'Привязан'
+                  : DASH}
             </span>
             {/* Единственный способ задать или сменить Telegram: поле здесь
                 read-only, а хэндл и чат записывает сам бот. Команда /link, а не
@@ -222,7 +229,7 @@ export function ProfileCard({
                 привязки не доводит. */}
             <ConnectTelegramButton
               label={
-                account.telegramUsername ? 'Изменить через бота' : 'Подключить'
+                account.telegramChatId ? 'Изменить через бота' : 'Подключить'
               }
             />
             <p className="w-full text-sm font-normal text-muted-foreground">

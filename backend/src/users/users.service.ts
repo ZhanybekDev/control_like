@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Account } from '../accounts/entities/account.entity';
 import { isUniqueViolation } from '../common/db.constants';
@@ -68,8 +68,10 @@ export class UsersService {
   // Ordered by the shown name so the dropdown reads naturally.
   async findAssignable(): Promise<AssignablePerson[]> {
     const [users, accounts] = await Promise.all([
+      // Отключённые логины — удалённые сотрудники: раздавать им задачи нельзя.
       this.users.find({
         select: { id: true, username: true },
+        where: { disabledAt: IsNull() },
       }),
       // Full name lives on the account, keyed to a login by
       // `telegramUsername ?? username` (mirrors AccountsService.loginUsernameFor).
@@ -135,16 +137,43 @@ export class UsersService {
     return this.users.save(user);
   }
 
+  // Отключает логин удалённого сотрудника: сессия умирает на следующем запросе
+  // (JwtStrategy), вход прежним паролем перестаёт работать. Строка остаётся —
+  // на неё ссылаются задачи и предложения (см. комментарий к `disabledAt`).
+  // Логина может не быть вовсе (сотрудник без ПИН и Telegram) — это норма.
+  async disableLogin(loginUsername: string): Promise<void> {
+    const username = loginUsername.trim().toLowerCase();
+    if (!username) return;
+    await this.users.update({ username }, { disabledAt: new Date() });
+  }
+
   // Ensures a login exists under the given login username (a person's Telegram
   // handle, or the Instagram handle backing their PIN). Idempotent: a new login
   // gets the shared default password and must change it on first login; if one
-  // already exists, nothing happens. Empty input is a no-op.
+  // already exists and is active, nothing happens. Empty input is a no-op.
+  //
+  // Отключённый логин перевыдаётся с нуля: он принадлежал удалённому человеку, а
+  // тот же ключ (Instagram- или Telegram-хэндл) может достаться другому. Оставь
+  // мы пароль и роль — новичок входил бы чужим паролем и наследовал бы, например,
+  // админскую роль предшественника.
   async ensureLoginUser(loginUsername: string): Promise<void> {
     const username = loginUsername.trim().toLowerCase();
     if (!username) return;
 
     const existing = await this.users.findOne({ where: { username } });
-    if (existing) return;
+    if (existing && existing.disabledAt === null) return;
+    if (existing) {
+      await this.users.update(
+        { id: existing.id },
+        {
+          passwordHash: await bcrypt.hash(DEFAULT_PASSWORD, BCRYPT_ROUNDS),
+          role: 'user',
+          mustChangePassword: true,
+          disabledAt: null,
+        },
+      );
+      return;
+    }
 
     const passwordHash = await bcrypt.hash(DEFAULT_PASSWORD, BCRYPT_ROUNDS);
     const user = this.users.create({

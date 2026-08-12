@@ -60,11 +60,11 @@ export function AccountSetupDialog() {
   const needsPin = user?.mustSetPin === true
   const needsPassword = user?.mustChangePassword === true
   const allMissing = user?.missingProfile ?? []
-  const needsTelegram = allMissing.includes('telegramUsername')
+  const needsTelegram = allMissing.includes('telegram')
   // Отложить можно всё, кроме Telegram: без него бот не пишет, а ради этого
   // мастер и существует.
   const missing = profileSkipped
-    ? allMissing.filter((field) => field === 'telegramUsername')
+    ? allMissing.filter((field) => field === 'telegram')
     : allMissing
   const open = needsPin || needsPassword || missing.length > 0
 
@@ -115,7 +115,7 @@ function SetupForm({
     fullName: draft.fullName ?? '',
     birthDate: draft.birthDate ?? '',
     position: draft.position ?? '',
-    telegramUsername: '',
+    telegram: '',
   }))
 
   // Возвращение из Telegram на телефоне часто означает перезагрузку вкладки.
@@ -174,7 +174,7 @@ function SetupForm({
     // Telegram сюда не попадает: его нельзя ввести, его записывает бот.
     const filled: Partial<Record<ProfileField, string>> = {}
     for (const field of missing) {
-      if (field === 'telegramUsername') continue
+      if (field === 'telegram') continue
       if (profile[field].length > 0) filled[field] = profile[field]
     }
 
@@ -282,7 +282,7 @@ function SetupForm({
             </div>
           ) : null}
 
-          {missing.includes('telegramUsername') ? (
+          {missing.includes('telegram') ? (
             <div className="space-y-1.5">
               <Label>Telegram</Label>
               {/* Поля для ввода нет: хэндл и чат записывает сам бот по «Старт».

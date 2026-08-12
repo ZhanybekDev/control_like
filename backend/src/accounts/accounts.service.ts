@@ -202,6 +202,12 @@ export class AccountsService {
     });
   }
 
+  // Looks up the employee behind a PIN. `pin` is unique (UQ_account_pin), so the
+  // personnel record — not the Instagram login — identifies a person.
+  findByPin(pin: string): Promise<Account | null> {
+    return this.accountsRepository.findOne({ where: { pin } });
+  }
+
   // Resolves the login username for an employee who logs in by PIN. `pin` is
   // unique (UQ_account_pin), so there is at most one match: 0 → null, exactly one
   // → its `loginUsernameFor`. The ≥2 guard stays as fail-closed defence in depth.
@@ -379,9 +385,23 @@ export class AccountsService {
     return saved;
   }
 
+  // Удаление сотрудника обязано отзывать доступ: открытая сессия должна умереть,
+  // прежний пароль — перестать пускать. Одной строки `account` для этого мало —
+  // сессию держит логин (`user`), и JwtStrategy пускает, пока тот жив. Поэтому
+  // логин отключается следом; удалить его нельзя — на него каскадом завязаны
+  // задачи, в том числе выданные этим человеком ДРУГИМ (см. User.disabledAt).
   async remove(id: number): Promise<void> {
     const account = await this.findOne(id);
+    const login = this.loginUsernameFor(account);
     await this.accountsRepository.remove(account);
+
+    // Ключ логина — `telegramUsername ?? username`, а Telegram-хэндл уникальным
+    // не объявлен: если на тот же логин смотрит ещё один живой аккаунт, отключать
+    // нельзя — заперли бы другого человека.
+    const stillInUse = await this.findByLoginUsername(login);
+    if (!stillInUse) {
+      await this.users.disableLogin(login);
+    }
   }
 
   // Re-checks whether this one account follows the subscription target and

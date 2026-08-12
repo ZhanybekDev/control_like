@@ -21,6 +21,7 @@ const account: Account = {
   pin: null,
   birthDate: null,
   telegramUsername: null,
+  telegramChatId: null,
   phone: '+996700000000',
   isActive: true,
   role: 'user',

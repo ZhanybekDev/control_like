@@ -51,6 +51,7 @@ describe('SubmissionsService', () => {
   const accounts = {
     create: jest.fn(),
     findByUsername: jest.fn(),
+    findByPin: jest.fn(),
     linkTelegramChatByUsername: jest.fn(),
   };
   const config = { get: jest.fn().mockReturnValue('test_bot') };
@@ -61,6 +62,9 @@ describe('SubmissionsService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    // Default: nobody has applied before — the "already applied" tests opt in.
+    accounts.findByPin.mockResolvedValue(null);
+    accounts.findByUsername.mockResolvedValue(null);
     config.get.mockReturnValue('test_bot');
     telegram.isConfigured.mockReturnValue(true);
     qb.addSelect.mockReturnThis();
@@ -108,7 +112,7 @@ describe('SubmissionsService', () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('should_409_when_login_already_a_verified_submission', async () => {
+    it('should_409_when_the_pin_already_has_a_submission', async () => {
       repo.findOne.mockResolvedValue({ id: 1, status: 'pending' });
 
       await expect(service.requestCode(dto())).rejects.toBeInstanceOf(
@@ -163,34 +167,73 @@ describe('SubmissionsService', () => {
       expect(instagram.resolveUserId).not.toHaveBeenCalled();
     });
 
-    it('should_reuse_an_existing_awaiting_telegram_row_with_a_fresh_token', async () => {
-      const existing = {
-        id: 7,
-        instagramUsername: 'ivan',
-        status: 'awaiting_telegram',
-        telegramDeepLinkToken: 'old',
-      } as AccountSubmission;
-      repo.findOne
-        .mockResolvedValueOnce(null) // not blocking
-        .mockResolvedValueOnce(existing); // existing awaiting_telegram row
-      accounts.findByUsername.mockResolvedValue(null);
+    it('should_409_already_submitted_when_the_pin_never_confirmed_telegram', async () => {
+      repo.findOne.mockResolvedValue({ id: 7, status: 'awaiting_telegram' });
+
+      // An unconfirmed request is still a request: the applicant is told to wait
+      // rather than being handed a second row.
+      await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
+        {
+          response: { code: 'ALREADY_SUBMITTED' },
+        },
+      );
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('should_409_already_registered_when_the_pin_has_an_account', async () => {
+      accounts.findByPin.mockResolvedValue({ id: 9, pin: '12345678901234' });
+
+      await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
+        {
+          response: { code: 'ALREADY_REGISTERED' },
+        },
+      );
+      // Identity is the person, so the Instagram login is never consulted.
+      expect(accounts.findByUsername).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    // Одобренная заявка = регистрация ровно пока жив аккаунт. Админ удалил
+    // сотрудника — значит человек не зарегистрирован и подаёт заявку заново;
+    // иначе ему говорили бы «войдите» в несуществующий аккаунт.
+    it('should_let_a_deleted_employee_apply_again', async () => {
+      accounts.findByPin.mockResolvedValue(null); // аккаунта больше нет
+      repo.findOne.mockResolvedValue(null); // старая approved-строка не блокирует
 
       const result = await service.createAndAwaitTelegram(dto());
 
-      const saved = repo.save.mock.calls[0][0];
-      expect(saved.id).toBe(7);
-      expect(saved.telegramDeepLinkToken).toBe(result.token);
-      expect(saved.telegramDeepLinkToken).not.toBe('old');
-      expect(repo.create).not.toHaveBeenCalled();
+      expect(repo.save.mock.calls[0][0].status).toBe('awaiting_telegram');
+      expect(result.token).toMatch(/^[a-f0-9]{48}$/);
+      // Блокирующий запрос спрашивает только незавершённые статусы.
+      const [options] = repo.findOne.mock.calls[0] as [
+        { where: { status: { _value: string[] } } },
+      ];
+      expect(options.where.status._value).toEqual([
+        'awaiting_telegram',
+        'pending',
+      ]);
     });
 
-    it('should_409_when_login_already_taken', async () => {
-      repo.findOne.mockResolvedValue({ id: 1, status: 'approved' });
+    it('should_409_instagram_taken_when_the_login_belongs_to_someone_else', async () => {
+      repo.findOne.mockResolvedValue(null);
+      accounts.findByUsername.mockResolvedValue({ id: 9, username: 'ivan' });
 
-      await expect(
-        service.createAndAwaitTelegram(dto()),
-      ).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
+        {
+          response: { code: 'INSTAGRAM_TAKEN' },
+        },
+      );
       expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    it('should_let_a_rejected_applicant_submit_again', async () => {
+      // `rejected` is not an "already applied" status — the person may reapply.
+      repo.findOne.mockResolvedValue(null);
+
+      const result = await service.createAndAwaitTelegram(dto());
+
+      expect(repo.save.mock.calls[0][0].status).toBe('awaiting_telegram');
+      expect(result.token).toMatch(/^[a-f0-9]{48}$/);
     });
 
     it('should_throw_when_bot_username_is_not_configured', async () => {
@@ -246,6 +289,26 @@ describe('SubmissionsService', () => {
 
       expect(result).toBeNull();
       expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findAll', () => {
+    it('should_list_requests_that_never_confirmed_telegram', async () => {
+      repo.find.mockResolvedValue([]);
+
+      await service.findAll();
+
+      // Those applicants are told their request is under review, so a moderator
+      // has to be able to see it. Only the disabled bio-code stage stays hidden.
+      const [options] = repo.find.mock.calls[0] as [
+        { where: { status: { _value: string[] } } },
+      ];
+      expect(options.where.status._value).toEqual([
+        'awaiting_telegram',
+        'pending',
+        'approved',
+        'rejected',
+      ]);
     });
   });
 

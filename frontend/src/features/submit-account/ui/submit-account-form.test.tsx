@@ -2,19 +2,30 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+import { ApiError } from '@/shared/api'
 
 // The form's data hooks are mocked so the test drives the UI flow (form →
-// Telegram-confirm step) without a network layer.
+// Telegram-confirm step) without a network layer. `submissionConflictCode` is
+// the real implementation — it is pure and part of what these tests check.
 const createMutate = vi.fn()
+const createReset = vi.fn()
 let statusData: { status: string } | undefined
+let createError: Error | null = null
 
-vi.mock('@/entities/submission', () => ({
+vi.mock('@/entities/submission', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/entities/submission')>()),
   useCreateSubmission: () => ({
     mutate: createMutate,
+    reset: createReset,
+    isPending: false,
+    error: createError,
+  }),
+  useRequestCode: () => ({
+    mutate: vi.fn(),
+    reset: vi.fn(),
     isPending: false,
     error: null,
   }),
-  useRequestCode: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useVerifyCode: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useSubmissionStatus: () => ({ data: statusData }),
 }))
@@ -64,7 +75,9 @@ async function fillValidForm() {
 describe('SubmitAccountForm', () => {
   afterEach(() => {
     createMutate.mockReset()
+    createReset.mockReset()
     statusData = undefined
+    createError = null
     localStorage.clear()
   })
 
@@ -102,5 +115,54 @@ describe('SubmitAccountForm', () => {
     )
     // …and advances to the success screen once the status is `pending`.
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
+  })
+
+  it('should_reassure_instead_of_erroring_when_the_person_already_applied', () => {
+    createError = new ApiError('conflict', 409, { code: 'ALREADY_SUBMITTED' })
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+
+    expect(screen.getByText('Вы уже подали заявку')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Ничего делать не нужно/),
+    ).toBeInTheDocument()
+    // The form itself is replaced — there is nothing left to re-submit.
+    expect(screen.queryByLabelText('ПИН')).toBeNull()
+  })
+
+  it('should_point_an_existing_account_at_the_login_page', () => {
+    createError = new ApiError('conflict', 409, { code: 'ALREADY_REGISTERED' })
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+
+    expect(screen.getByText('Вы уже зарегистрированы')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute(
+      'href',
+      '/login',
+    )
+  })
+
+  it('should_let_the_applicant_return_to_the_form_after_the_notice', async () => {
+    createError = new ApiError('conflict', 409, { code: 'ALREADY_SUBMITTED' })
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+    await userEvent.click(
+      screen.getByRole('button', { name: /Вернуться к форме/ }),
+    )
+
+    // Resetting the mutation clears the error, which brings the form back.
+    expect(createReset).toHaveBeenCalledTimes(1)
+  })
+
+  it('should_show_a_taken_instagram_as_an_error_on_the_form', async () => {
+    createError = new ApiError('conflict', 409, { code: 'INSTAGRAM_TAKEN' })
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+
+    // Not a "you already applied" screen — the applicant must fix the field.
+    expect(screen.getByLabelText('Instagram')).toBeInTheDocument()
+    expect(
+      screen.getByText('Этот Instagram уже занят другим сотрудником. Укажите свой.'),
+    ).toBeInTheDocument()
   })
 })

@@ -6,7 +6,9 @@ export type {
   SubmissionStatusResult,
   VerifySubmissionPayload,
   RequestCodeResult,
+  SubmissionConflictCode,
 } from './model/types'
+export { submissionConflictCode } from './model/conflict'
 export {
   submissionKeys,
   useSubmissions,

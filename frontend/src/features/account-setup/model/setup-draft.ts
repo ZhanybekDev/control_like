@@ -23,7 +23,7 @@ import type { ProfileField } from '@/entities/session'
 // the passport in the CV draft. Retyping two short fields is the price.
 const KEY = 'account-setup-draft'
 
-export type SetupDraftField = 'pin' | Exclude<ProfileField, 'telegramUsername'>
+export type SetupDraftField = 'pin' | Exclude<ProfileField, 'telegram'>
 
 export type SetupDraft = Partial<Record<SetupDraftField, string>>
 

@@ -44,6 +44,33 @@ describe('SubmissionsReview', () => {
     expect(screen.getByText(/на модерации/i)).toBeInTheDocument()
   })
 
+  it('should let an admin moderate a request that never confirmed Telegram', async () => {
+    const unconfirmed = {
+      ...submission,
+      id: 9,
+      status: 'awaiting_telegram',
+      telegramUsername: null,
+    }
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).endsWith('/auth/me')) {
+        return jsonResponse({ id: 1, username: 'admin', role: 'admin' })
+      }
+      return jsonResponse([unconfirmed])
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderWithProviders(<SubmissionsReview />)
+
+    expect(await screen.findByText('Без Telegram')).toBeInTheDocument()
+    expect(
+      screen.getByText(/не подтвердил Telegram/i),
+    ).toBeInTheDocument()
+    // Actionable: the applicant was told their request is being reviewed.
+    expect(
+      await screen.findByRole('button', { name: /принять/i }),
+    ).toBeInTheDocument()
+  })
+
   it('should approve a submission via the approve endpoint', async () => {
     const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
       // Moderation actions only render for admins.

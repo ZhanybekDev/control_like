@@ -23,7 +23,7 @@ lsof -iTCP:5432 -sTCP:LISTEN -P -n || brew services start postgresql@18
 
 ### TELEGRAM_BOT_TOKEN должен быть пустым
 
-Тем же токеном поллит **прод** (`https://control-like.ssi-dev.com`, живой). Telegram допускает один `getUpdates` на токен — второй инстанс получает `409 Conflict`, и grammY роняет **весь** процесс NestJS (не только бота):
+Тем же токеном поллит **прод** (`https://ssi-dev.com`, живой). Telegram допускает один `getUpdates` на токен — второй инстанс получает `409 Conflict`, и grammY роняет **весь** процесс NestJS (не только бота):
 
 ```
 GrammyError: Call to 'getUpdates' failed! (409: Conflict: terminated by other getUpdates request...)
