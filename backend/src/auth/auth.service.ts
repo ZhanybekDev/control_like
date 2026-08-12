@@ -11,11 +11,29 @@ import { PIN_REGEX } from '../common/pin.constants';
 import { UsersService } from '../users/users.service';
 import { CompleteSetupDto } from './dto/complete-setup.dto';
 import {
+  ACCOUNT_PROFILE_FIELDS,
   AuthenticatedUser,
   JwtPayload,
-  PROFILE_FIELDS,
+  ProfileField,
   SessionUser,
 } from './auth.types';
+import { Account } from '../accounts/entities/account.entity';
+
+// Что мастер первого входа обязан дозаполнить. Telegram считается привязанным по
+// `telegramChatId`, а НЕ по `telegramUsername`: @username в Telegram
+// необязателен, и бот его намеренно не сохраняет (см. SubmissionsService.
+// linkTelegram) — а без чата напоминания не дойдут. Проверяй мы хэндл, сотрудник
+// без @username застревал бы в мастере навсегда, не в силах даже сменить пароль.
+function missingProfileOf(account: Account): ProfileField[] {
+  const missing: ProfileField[] = ACCOUNT_PROFILE_FIELDS.filter((field) => {
+    const value = account[field];
+    return value === null || value.trim().length === 0;
+  });
+  if (account.telegramChatId === null) {
+    missing.push('telegram');
+  }
+  return missing;
+}
 
 @Injectable()
 export class AuthService {
@@ -43,6 +61,11 @@ export class AuthService {
     // них ещё нет — он создаётся здесь, при первом входе по номеру, с временным
     // паролем и флагом mustChangePassword. Аккаунт при этом уже разрешён по
     // номеру, так что произвольного пользователя этим не создать.
+    //
+    // Отдельной проверки «логин отключён» здесь нет и быть не должно: сюда не
+    // дойти без живого аккаунта (шаг выше ищет ПИН/номер именно в нём), а если
+    // аккаунт с таким ключом снова существует — значит человека завели заново, и
+    // логин обязан ожить (с нуля: новый временный пароль, роль `user`).
     await this.users.ensureLoginUser(login);
 
     const user = await this.users.findByUsernameWithPassword(login);
@@ -86,13 +109,7 @@ export class AuthService {
     return {
       ...user,
       mustSetPin: account !== null && account.pin === null,
-      missingProfile:
-        account === null
-          ? []
-          : PROFILE_FIELDS.filter((field) => {
-              const value = account[field];
-              return value === null || value.trim().length === 0;
-            }),
+      missingProfile: account === null ? [] : missingProfileOf(account),
     };
   }
 

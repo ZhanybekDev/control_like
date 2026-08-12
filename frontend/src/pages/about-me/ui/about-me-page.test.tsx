@@ -98,6 +98,33 @@ describe('AboutMePage', () => {
     expect(body).not.toHaveProperty('role')
   })
 
+  // Бот сохраняет чат, а @username в Telegram необязателен — привязанный
+  // сотрудник без хэндла не должен читать «—» и кнопку «Подключить».
+  it('shows Telegram as linked when only the chat id is known', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.endsWith('/users/me')) return jsonResponse(user)
+        if (url.endsWith('/accounts/me'))
+          return jsonResponse({
+            ...account,
+            telegramUsername: null,
+            telegramChatId: '123456789',
+          })
+        if (url.endsWith('/telegram/bot'))
+          return jsonResponse({ link: 'https://t.me/control_like_bot' })
+        return jsonResponse({}, 404)
+      }),
+    )
+
+    renderWithProviders(<AboutMePage />)
+
+    expect(await screen.findByText('Привязан')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('link', { name: /Изменить через бота/ }),
+    ).toBeInTheDocument()
+  })
+
   it('shows a "not linked" note when the login has no account', async () => {
     vi.stubGlobal(
       'fetch',

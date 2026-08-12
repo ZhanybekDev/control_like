@@ -279,12 +279,13 @@ describe('AuthService', () => {
         birthDate: '1990-01-01',
         position: 'Специалист',
         telegramUsername: null,
+        telegramChatId: null,
       });
 
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: true,
-        missingProfile: ['telegramUsername'],
+        missingProfile: ['telegram'],
       });
     });
 
@@ -296,12 +297,53 @@ describe('AuthService', () => {
         birthDate: '1990-01-01',
         position: 'Специалист',
         telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
       });
 
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: false,
         missingProfile: [],
+      });
+    });
+
+    // Регрессия: бот намеренно НЕ сохраняет @username (в Telegram он
+    // необязателен), поэтому у привязанного сотрудника он обычно null. Считай мы
+    // привязку по хэндлу — мастер требовал бы Telegram вечно, а он блокирует
+    // кнопку «Сохранить», то есть человек не смог бы даже сменить пароль.
+    it('should_count_telegram_as_linked_when_only_the_chat_is_known', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({
+        id: 3,
+        pin: '12345678901234',
+        fullName: 'Иван',
+        birthDate: '1990-01-01',
+        position: 'Специалист',
+        telegramUsername: null,
+        telegramChatId: '123456789',
+      });
+
+      await expect(service.toSessionUser(base)).resolves.toEqual({
+        ...base,
+        mustSetPin: false,
+        missingProfile: [],
+      });
+    });
+
+    it('should_ask_for_telegram_when_the_bot_has_no_chat', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({
+        id: 3,
+        pin: '12345678901234',
+        fullName: 'Иван',
+        birthDate: '1990-01-01',
+        position: 'Специалист',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: null,
+      });
+
+      await expect(service.toSessionUser(base)).resolves.toEqual({
+        ...base,
+        mustSetPin: false,
+        missingProfile: ['telegram'],
       });
     });
 

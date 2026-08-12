@@ -89,8 +89,15 @@ export function AccountDetailsDialog({
             <Row label="Телефон">
               <span className="tabular-nums">{account.phone}</span>
             </Row>
+            {/* Привязан — значит есть чат, куда бот может написать. @username в
+                Telegram необязателен, и у привязанного сотрудника его часто нет:
+                показывай мы только хэндл, «—» читалось бы как «бот не дойдёт». */}
             <Row label="Telegram">
-              {account.telegramUsername ? `@${account.telegramUsername}` : '—'}
+              {account.telegramUsername
+                ? `@${account.telegramUsername}`
+                : account.telegramChatId
+                  ? 'Привязан'
+                  : '—'}
             </Row>
             <Row label="Статус">
               <Badge

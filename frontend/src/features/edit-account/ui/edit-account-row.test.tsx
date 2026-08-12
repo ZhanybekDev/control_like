@@ -40,6 +40,7 @@ const account: Account = {
   pin: '12345678901234',
   birthDate: '1990-06-15',
   telegramUsername: null,
+  telegramChatId: null,
   phone: '+996509311322',
   isActive: true,
   isSubscribed: null,

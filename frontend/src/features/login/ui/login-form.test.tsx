@@ -10,7 +10,7 @@ const SESSION = {
   role: 'user',
   mustChangePassword: true,
   mustSetPin: true,
-  missingProfile: ['telegramUsername'],
+  missingProfile: ['telegram'],
 }
 
 const BY_PHONE = /У меня нет ПИН/

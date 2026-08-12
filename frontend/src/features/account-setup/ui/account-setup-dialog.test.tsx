@@ -151,7 +151,7 @@ describe('AccountSetupDialog', () => {
     stubSession({
       mustSetPin: false,
       mustChangePassword: false,
-      missingProfile: ['telegramUsername'],
+      missingProfile: ['telegram'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -166,7 +166,7 @@ describe('AccountSetupDialog', () => {
     stubSession({
       mustSetPin: false,
       mustChangePassword: false,
-      missingProfile: ['telegramUsername'],
+      missingProfile: ['telegram'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -182,7 +182,7 @@ describe('AccountSetupDialog', () => {
     stubSession({
       mustSetPin: true,
       mustChangePassword: false,
-      missingProfile: ['telegramUsername'],
+      missingProfile: ['telegram'],
     })
     renderWithProviders(<AccountSetupDialog />)
 
@@ -209,7 +209,7 @@ describe('AccountSetupDialog', () => {
           role: 'user',
           mustSetPin: true,
           mustChangePassword: false,
-          missingProfile: linked ? [] : ['telegramUsername'],
+          missingProfile: linked ? [] : ['telegram'],
         })
       }),
     )
