@@ -19,8 +19,10 @@ import { SubmissionsReview } from './submissions-review'
 export function SubmissionsDialog() {
   const [open, setOpen] = useState(false)
   const submissions = useSubmissions()
+  // Counts everything awaiting a decision — including requests whose author never
+  // confirmed Telegram, since they are told their request is being reviewed.
   const pending = (submissions.data ?? []).filter(
-    (item) => item.status === 'pending',
+    (item) => item.status === 'pending' || item.status === 'awaiting_telegram',
   ).length
 
   return (

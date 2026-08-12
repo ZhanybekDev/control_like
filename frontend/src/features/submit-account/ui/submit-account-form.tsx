@@ -5,9 +5,11 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react'
+import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
   Copy,
   Loader2,
   RotateCw,
@@ -31,12 +33,14 @@ import {
   normalizeBirthDate,
 } from '@/shared/lib'
 import {
+  submissionConflictCode,
   useCreateSubmission,
   useRequestCode,
   useVerifyCode,
   useSubmissionStatus,
   type CreateSubmissionPayload,
   type CreateSubmissionResult,
+  type SubmissionConflictCode,
 } from '@/entities/submission'
 
 // Bio-code verification is temporarily disabled — applicants submit straight to
@@ -94,11 +98,15 @@ function clearDraft(): void {
   }
 }
 
-// Maps the request-code endpoint's status codes to localized copy.
+// Maps the submission endpoints' status codes to localized copy. A 409 that
+// carries a known conflict code is handled by `AlreadyAppliedNotice` instead —
+// only the bare 409 (unexpected shape) falls through to this text.
 function requestErrorMessage(error: Error | null): string | null {
   if (!error) return null
   if (error instanceof ApiError) {
-    if (error.status === 409) return 'Такой аккаунт уже есть или ждёт проверки.'
+    if (submissionConflictCode(error) === 'INSTAGRAM_TAKEN')
+      return 'Этот Instagram уже занят другим сотрудником. Укажите свой.'
+    if (error.status === 409) return 'Заявка с такими данными уже есть.'
     if (error.status === 404) return 'Аккаунт Instagram с таким username не найден.'
     if (error.status === 429) return 'Слишком много попыток. Попробуй позже.'
   }
@@ -214,6 +222,21 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
         telegramLink={handshake.telegramLink}
         token={handshake.token}
         onConfirmed={onSuccess}
+      />
+    )
+  }
+
+  // The person already has a request (or an account): reassure them instead of
+  // showing a failure — there is genuinely nothing left for them to do.
+  const conflict = submissionConflictCode(submitError)
+  if (conflict === 'ALREADY_SUBMITTED' || conflict === 'ALREADY_REGISTERED') {
+    return (
+      <AlreadyAppliedNotice
+        code={conflict}
+        onBack={() => {
+          createSubmission.reset()
+          requestCode.reset()
+        }}
       />
     )
   }
@@ -361,6 +384,46 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
             : 'Отправить заявку'}
       </Button>
     </form>
+  )
+}
+
+// Shown when the ПИН already has a request or an account. Deliberately styled as
+// good news, not as an error: the applicant did everything right, they simply did
+// it twice.
+function AlreadyAppliedNotice({
+  code,
+  onBack,
+}: {
+  code: Exclude<SubmissionConflictCode, 'INSTAGRAM_TAKEN'>
+  onBack: () => void
+}) {
+  const registered = code === 'ALREADY_REGISTERED'
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col items-center gap-1.5 text-center">
+        <CheckCircle2 className="size-9 text-primary" />
+        <p className="font-medium">
+          {registered ? 'Вы уже зарегистрированы' : 'Вы уже подали заявку'}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {registered
+            ? 'Аккаунт с вашим ПИН уже добавлен в систему. Подавать заявку заново не нужно — просто войдите на сайте. Если не помните пароль, обратитесь к администратору.'
+            : 'Ничего делать не нужно. Ваша заявка уже у администратора — он проверит её и добавит вас в систему.'}
+        </p>
+      </div>
+
+      {registered ? (
+        <Button asChild className="w-full">
+          <Link to="/login">Войти</Link>
+        </Button>
+      ) : null}
+
+      <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+        <ArrowLeft />
+        Вернуться к форме
+      </Button>
+    </div>
   )
 }
 

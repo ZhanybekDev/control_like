@@ -39,8 +39,7 @@ const STATUS_VARIANT: Record<
   SubmissionStatus,
   'default' | 'secondary' | 'destructive' | 'outline'
 > = {
-  // awaiting_code / awaiting_telegram are filtered out server-side; kept for
-  // exhaustiveness.
+  // awaiting_code is filtered out server-side; kept for exhaustiveness.
   awaiting_code: 'outline',
   awaiting_telegram: 'outline',
   pending: 'default',
@@ -50,11 +49,18 @@ const STATUS_VARIANT: Record<
 
 const STATUS_LABEL: Record<SubmissionStatus, string> = {
   awaiting_code: 'Ожидает кода',
-  awaiting_telegram: 'Ожидает Telegram',
+  awaiting_telegram: 'Без Telegram',
   pending: 'На модерации',
   approved: 'Подтверждена',
   rejected: 'Отклонена',
 }
+
+// Statuses a moderator can act on: a request that never got its Telegram
+// handshake is still a real request, and its author has been told to wait.
+const ACTIONABLE_STATUSES: readonly SubmissionStatus[] = [
+  'pending',
+  'awaiting_telegram',
+]
 
 function formatReceivedAt(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU', {
@@ -228,9 +234,17 @@ function SubmissionCard({
           ) : null}
         </dl>
 
+        {item.status === 'awaiting_telegram' ? (
+          <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            <TriangleAlert className="size-4 shrink-0" />
+            Заявитель не подтвердил Telegram — уведомление о добавлении ему не
+            придёт, свяжитесь по WhatsApp.
+          </p>
+        ) : null}
+
         {canModerate ? (
           <div className="flex flex-wrap gap-2 pt-1">
-            {item.status === 'pending' ? (
+            {ACTIONABLE_STATUSES.includes(item.status) ? (
               <>
                 <Button size="sm" onClick={onApprove} disabled={disabled}>
                   {busy ? <Loader2 className="animate-spin" /> : <Check />}

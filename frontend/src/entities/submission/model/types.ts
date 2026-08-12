@@ -21,6 +21,13 @@ export interface AccountSubmission {
   updatedAt: string
 }
 
+// Why a registration was refused (409 body `code`). Lets the form show the right
+// screen: an already-filed request is reassuring news, not an error.
+export type SubmissionConflictCode =
+  | 'ALREADY_SUBMITTED'
+  | 'ALREADY_REGISTERED'
+  | 'INSTAGRAM_TAKEN'
+
 export interface CreateSubmissionPayload {
   fullName: string
   whatsapp: string

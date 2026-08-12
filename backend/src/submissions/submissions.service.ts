@@ -48,11 +48,40 @@ function normalizeTelegramPhone(raw: string): string {
 const tooManyRequests = (message: string): HttpException =>
   new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
 
-// Statuses that mean "already taken" for a fresh request — a verified or live
-// account blocks re-registration; rejected/awaiting_code do not.
-const BLOCKING_STATUSES = ['pending', 'approved'] as const;
-// Statuses visible to the moderator (everything except the unverified stage).
-const MODERATION_STATUSES = ['pending', 'approved', 'rejected'] as const;
+// Statuses that mean "this person already applied". `awaiting_telegram` counts:
+// the request exists and a moderator can act on it, so a re-submission is told
+// to sit tight rather than being handed a second row. A rejected applicant may
+// apply again; `awaiting_code` rows belong to the disabled bio-code flow and are
+// reused rather than blocking.
+//
+// `approved` is deliberately NOT here. An approved request means "registered"
+// only for as long as the account exists — and that is what `findByPin` checks
+// first. Once an admin deletes the employee, the approved row is history: keeping
+// it blocking would tell them «вы уже зарегистрированы» and send them to log into
+// an account that no longer exists.
+const ALREADY_APPLIED_STATUSES = ['awaiting_telegram', 'pending'] as const;
+// Statuses visible to the moderator. `awaiting_telegram` is included so requests
+// from applicants who never finished the bot handshake are reviewable instead of
+// silently stranded — the UI marks them, since they cannot be DM'd on approval.
+const MODERATION_STATUSES = [
+  'awaiting_telegram',
+  'pending',
+  'approved',
+  'rejected',
+] as const;
+
+// Machine-readable reasons a registration is refused, so the public form can
+// show the right screen instead of one generic error.
+export const CONFLICT_ALREADY_SUBMITTED = 'ALREADY_SUBMITTED';
+export const CONFLICT_ALREADY_REGISTERED = 'ALREADY_REGISTERED';
+export const CONFLICT_INSTAGRAM_TAKEN = 'INSTAGRAM_TAKEN';
+
+const conflict = (code: string, message: string): ConflictException =>
+  new ConflictException({
+    statusCode: HttpStatus.CONFLICT,
+    code,
+    message,
+  });
 
 // Public app URL and the shared starting password new logins get (see
 // UsersService.DEFAULT_PASSWORD) — included in the approval DM so the applicant
@@ -100,13 +129,10 @@ export class SubmissionsService {
   async requestCode(
     dto: CreateSubmissionDto,
   ): Promise<{ code: string; instagramUsername: string }> {
-    await this.assertInstagramIsFree(dto.instagramUsername);
+    await this.assertNotAlreadyApplied(dto);
 
     const existing = await this.repo.findOne({
-      where: {
-        instagramUsername: dto.instagramUsername,
-        status: 'awaiting_code',
-      },
+      where: { pin: dto.pin, status: 'awaiting_code' },
     });
     if (existing && this.withinCooldown(existing)) {
       throw tooManyRequests(
@@ -144,23 +170,16 @@ export class SubmissionsService {
 
   // Public entry point: park the form data in `awaiting_telegram` and hand back a
   // Telegram deep link. The applicant proves control by pressing Start in the bot
-  // (see `linkTelegram`), which moves the row into the moderation queue. Reuses an
-  // existing `awaiting_telegram` row for the same Instagram with a fresh token, so
-  // a re-submission doesn't pile up duplicate rows.
+  // (see `linkTelegram`), which moves the row into the moderation queue. One row
+  // per person: `assertNotAlreadyApplied` turns a repeat submission into the
+  // "you already applied" response rather than a second request.
   async createAndAwaitTelegram(
     dto: CreateSubmissionDto,
   ): Promise<{ token: string; telegramLink: string }> {
-    await this.assertInstagramIsFree(dto.instagramUsername);
-
-    const existing = await this.repo.findOne({
-      where: {
-        instagramUsername: dto.instagramUsername,
-        status: 'awaiting_telegram',
-      },
-    });
+    await this.assertNotAlreadyApplied(dto);
 
     const token = randomBytes(DEEP_LINK_TOKEN_BYTES).toString('hex');
-    const submission = existing ?? this.repo.create();
+    const submission = this.repo.create();
     submission.fullName = dto.fullName;
     submission.whatsapp = dto.whatsapp;
     submission.pssiName = dto.pssiName;
@@ -363,24 +382,38 @@ export class SubmissionsService {
     return submission;
   }
 
-  // Rejects a registration whose Instagram login is already a live account or a
-  // verified submission. `awaiting_code` rows aren't blocking — they're reused.
-  private async assertInstagramIsFree(username: string): Promise<void> {
-    const verified = await this.repo.findOne({
-      where: {
-        instagramUsername: username,
-        status: In([...BLOCKING_STATUSES]),
-      },
-    });
-    if (verified) {
-      throw new ConflictException(
-        `Instagram login "${username}" has already been submitted`,
+  // Refuses a repeat registration. A person is identified by their PIN — the
+  // personnel record — not by their Instagram login: the same employee may come
+  // back with a different login, and this app is the chief's staff panel, so the
+  // human is the identity. The Instagram login is still checked against live
+  // accounts, because `account.username` is unique and approval would otherwise
+  // fail later with nothing the applicant could have done about it.
+  private async assertNotAlreadyApplied(
+    dto: CreateSubmissionDto,
+  ): Promise<void> {
+    const account = await this.accounts.findByPin(dto.pin);
+    if (account) {
+      throw conflict(
+        CONFLICT_ALREADY_REGISTERED,
+        `PIN ${dto.pin} already belongs to an account`,
       );
     }
-    const account = await this.accounts.findByUsername(username);
-    if (account) {
-      throw new ConflictException(
-        `Instagram login "${username}" already exists`,
+
+    const submission = await this.repo.findOne({
+      where: { pin: dto.pin, status: In([...ALREADY_APPLIED_STATUSES]) },
+    });
+    if (submission) {
+      throw conflict(
+        CONFLICT_ALREADY_SUBMITTED,
+        `PIN ${dto.pin} has already been submitted`,
+      );
+    }
+
+    const byLogin = await this.accounts.findByUsername(dto.instagramUsername);
+    if (byLogin) {
+      throw conflict(
+        CONFLICT_INSTAGRAM_TAKEN,
+        `Instagram login "${dto.instagramUsername}" already exists`,
       );
     }
   }
