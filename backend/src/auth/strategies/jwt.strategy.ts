@@ -26,10 +26,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  // Confirms the user still exists before granting access (revokes tokens of deleted users).
+  // Confirms the login still exists AND is active before granting access. Both
+  // halves matter: deleting an employee disables their login rather than
+  // removing it (tasks reference it), and without the `disabledAt` check their
+  // already-issued cookie would keep working until it expired.
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     const user = await this.users.findById(payload.sub);
-    if (!user) {
+    if (!user || user.disabledAt !== null) {
       throw new UnauthorizedException();
     }
     return {

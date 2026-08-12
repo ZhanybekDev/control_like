@@ -33,6 +33,14 @@ export class User {
   @Column({ default: false })
   mustChangePassword: boolean;
 
+  // Set when the person's account was deleted. The row itself stays: tasks,
+  // comments and proposals reference it with ON DELETE CASCADE, so deleting the
+  // login would silently destroy work — including tasks this person handed to
+  // OTHERS. A disabled login authenticates nothing: JwtStrategy rejects it (so a
+  // live session dies on the next request) and login refuses it.
+  @Column({ type: 'timestamp', nullable: true })
+  disabledAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 
