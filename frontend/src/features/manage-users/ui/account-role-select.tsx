@@ -38,6 +38,7 @@ export function AccountRoleSelect({
         }
       >
         <option value="user">Пользователь</option>
+        <option value="hr">Кадровик</option>
         <option value="admin">Администратор</option>
       </select>
       {setRole.isError ? (

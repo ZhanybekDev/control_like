@@ -284,3 +284,46 @@ frontend/src/pages/activity/   страница администратора (м
 Границы: `attendance` не импортирует `telegram/telegram-bot.service`; наоборот — да
 (`TelegramModule` берёт `AttendanceFollowupService`). Рассылки идут через `TelegramSenderModule` —
 лист без зависимостей, поэтому цикла с поллящим ботом нет.
+
+## Срочные контракты (contracts)
+
+```
+backend/src/contracts/
+├── entities/employment-contract.entity.ts  срок + номер + расторжение + lastNotifiedDaysLeft
+├── contracts.constants.ts                  пороги напоминаний, EXPIRING_SOON_DAYS, лимиты длин
+├── contract-status.ts                      чистые функции: статус, daysLeft, пересечения,
+│                                           todayIsoInZone, thresholdFor/shouldNotify
+├── contracts.texts.ts                      русские тексты сотруднику и сводки кадровику
+├── dto/                                    create / update / terminate + emptyToNull
+├── contracts.service.ts                    CRUD, запрет пересечения периодов, findMine
+├── contract-notifications.service.ts       @Cron 10:00 в APP_TIME_ZONE: личные пороги + сводка
+├── contracts.controller.ts                 @Roles('admin','hr') на КЛАССЕ + POST /notify (admin)
+└── my-contract.controller.ts               GET /contracts/my — БЕЗ классового @Roles
+
+backend/src/common/iso-date.constants.ts    ISO_DATE_REGEX + isRealIsoDate (round-trip через UTC)
+backend/src/common/iso-date.validator.ts    @IsIsoDate() — форма И существование даты
+backend/src/migrations/1785000000000-CreateEmploymentContract.ts
+
+frontend/src/entities/employment-contract/  типы/api/queries/mutations + lib/contract-status
+                                            (ТОЛЬКО подписи и цвета — даты считает сервер)
+frontend/src/features/manage-contracts/     форма (оформить/изменить/продлить), расторжение,
+                                            удаление, бейдж, lib/contract-dates (addMonths с
+                                            зажимом по последнему числу месяца)
+frontend/src/widgets/contracts-table/       таблица: поиск, фильтр по статусу, Pagination
+frontend/src/pages/contracts/               страница «Контракты» + плитки-счётчики
+frontend/src/pages/about-me/ui/my-contract-card.tsx   свой срок на главной
+```
+
+**Роль `hr` («Кадровик»).** `UserRole = 'admin' | 'hr' | 'user'` — по обе стороны
+(`users/entities/user.entity.ts`, `entities/session|account|user` на фронте). Существующие
+`@Roles('admin')` не менялись: `hr` попадает только туда, где назван явно. Роли в JWT нет —
+`JwtStrategy` читает её из БД на каждый запрос, поэтому повышение действует без перелогина.
+
+**Почему два контроллера на один префикс.** `RolesGuard` берёт метаданные через
+`getAllAndOverride([handler, class])`: у метода без своих `@Roles` применяется классовое правило.
+Положи `GET /contracts/my` в `ContractsController` — сотрудник получил бы 403 на собственный
+контракт. `MyContractController` объявлен в модуле первым, чтобы будущий `GET /contracts/:id` не
+перехватил `/my`.
+
+**Видимость пунктов меню** в `sidebar-content.tsx` описывается полем `roles?: readonly UserRole[]`
+(раньше был булев `adminOnly`): пункт «виден администратору И кадровику» в булев флаг не ложится.

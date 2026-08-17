@@ -1,0 +1,144 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import type { EmploymentContract } from '@/entities/employment-contract'
+import { ContractsPage } from './contracts-page'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const contract = (
+  overrides: Partial<EmploymentContract> = {},
+): EmploymentContract => ({
+  id: 1,
+  accountId: 1,
+  fullName: 'Иван Иванов',
+  pin: '20910200300383',
+  position: 'Специалист',
+  pssiName: 'Центральный аппарат',
+  isAccountActive: true,
+  number: 'К-1',
+  startDate: '2026-06-01',
+  endDate: '2026-08-31',
+  terminatedOn: null,
+  terminationReason: null,
+  note: null,
+  status: 'active',
+  daysLeft: 14,
+  createdAt: '2026-06-01T00:00:00.000Z',
+  ...overrides,
+})
+
+function stubApi(contracts: EmploymentContract[]) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.endsWith('/contracts')) return jsonResponse(contracts)
+      if (url.includes('/accounts')) return jsonResponse([])
+      return jsonResponse(null)
+    }),
+  )
+}
+
+describe('ContractsPage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('should_show_an_empty_state_when_there_are_no_contracts', async () => {
+    stubApi([])
+    renderWithProviders(<ContractsPage />)
+
+    expect(
+      await screen.findByText(/Контрактов пока нет/i),
+    ).toBeInTheDocument()
+  })
+
+  it('should_count_the_tiles_from_the_loaded_list', async () => {
+    stubApi([
+      contract({ id: 1, status: 'expired', daysLeft: -3 }),
+      contract({ id: 2, status: 'expired', daysLeft: -1 }),
+      contract({ id: 3, status: 'expiring', daysLeft: 10 }),
+      contract({ id: 4, status: 'active', daysLeft: 100 }),
+      contract({ id: 5, status: 'terminated', daysLeft: -50 }),
+    ])
+    renderWithProviders(<ContractsPage />)
+
+    // Ждём именно данные: подписи плиток и кнопки фильтров статичны и находятся
+    // ещё до ответа сервера, поэтому проверка по ним прошла бы на нулях.
+    await screen.findAllByText('Иван Иванов')
+
+    const expired = screen.getByText('Просрочены')
+    expect(within(expired.parentElement!).getByText('2')).toBeInTheDocument()
+
+    const expiring = screen.getByText('Истекают')
+    expect(within(expiring.parentElement!).getByText('1')).toBeInTheDocument()
+
+    // «Всего» считает и расторгнутые: реестр — это все контракты, а не только
+    // живые.
+    const total = screen.getByText('Всего')
+    expect(within(total.parentElement!).getByText('5')).toBeInTheDocument()
+  })
+
+  it('should_list_an_expired_contract_as_overdue_with_the_days_count', async () => {
+    stubApi([contract({ status: 'expired', daysLeft: -7 })])
+    renderWithProviders(<ContractsPage />)
+
+    expect(await screen.findByText('Просрочен на 7 дней')).toBeInTheDocument()
+  })
+
+  it('should_filter_the_table_by_status', async () => {
+    stubApi([
+      contract({ id: 1, fullName: 'Иван Иванов', status: 'expired', daysLeft: -3 }),
+      contract({ id: 2, fullName: 'Пётр Петров', status: 'active', daysLeft: 90 }),
+    ])
+    renderWithProviders(<ContractsPage />)
+    const user = userEvent.setup()
+
+    expect(await screen.findByText('Иван Иванов')).toBeInTheDocument()
+    expect(screen.getByText('Пётр Петров')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Просрочен' }))
+
+    expect(screen.getByText('Иван Иванов')).toBeInTheDocument()
+    expect(screen.queryByText('Пётр Петров')).not.toBeInTheDocument()
+  })
+
+  it('should_search_by_pin_as_well_as_by_name', async () => {
+    stubApi([
+      contract({ id: 1, fullName: 'Иван Иванов', pin: '20910200300383' }),
+      contract({ id: 2, fullName: 'Пётр Петров', pin: '11111111111111' }),
+    ])
+    renderWithProviders(<ContractsPage />)
+    const user = userEvent.setup()
+
+    await screen.findByText('Иван Иванов')
+    await user.type(
+      screen.getByLabelText('Поиск по контрактам'),
+      '20910200300383',
+    )
+
+    expect(screen.getByText('Иван Иванов')).toBeInTheDocument()
+    expect(screen.queryByText('Пётр Петров')).not.toBeInTheDocument()
+  })
+
+  it('should_mark_a_contract_of_a_deactivated_employee', async () => {
+    stubApi([contract({ isAccountActive: false })])
+    renderWithProviders(<ContractsPage />)
+
+    expect(await screen.findByText(/отключён/)).toBeInTheDocument()
+  })
+
+  it('should_not_offer_to_terminate_an_already_terminated_contract', async () => {
+    stubApi([contract({ status: 'terminated', terminatedOn: '2026-07-15' })])
+    renderWithProviders(<ContractsPage />)
+
+    await screen.findByText('Расторгнут')
+    expect(
+      screen.queryByRole('button', { name: /^Расторгнуть контракт/ }),
+    ).not.toBeInTheDocument()
+  })
+})

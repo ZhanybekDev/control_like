@@ -1,4 +1,5 @@
-export type UserRole = 'admin' | 'user'
+// `hr` («Кадровик») — реестр контрактов и ничего больше.
+export type UserRole = 'admin' | 'hr' | 'user'
 
 // A managed application user (login account), as returned by /users*. Never
 // carries a password hash.

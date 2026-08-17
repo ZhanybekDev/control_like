@@ -28,6 +28,15 @@ export function useCurrentUser() {
 
 // Whether the current user may perform mutations. Only admins can; regular
 // users get a read-only UI (and the backend rejects their writes with 403).
+// Остаётся строгим: появление роли `hr` прав администратора никому не добавляет.
 export function useIsAdmin(): boolean {
   return useCurrentUser().data?.role === 'admin'
+}
+
+// Доступ к реестру контрактов: кадровик и администратор. Тот же список ролей,
+// что и в `@Roles('admin', 'hr')` на сервере — здесь он только прячет пункт
+// меню, решение принимает бэкенд.
+export function useCanManageContracts(): boolean {
+  const role = useCurrentUser().data?.role
+  return role === 'admin' || role === 'hr'
 }

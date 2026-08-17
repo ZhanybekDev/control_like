@@ -1,0 +1,281 @@
+import { useMemo, useState } from 'react'
+import { CalendarPlus, Pencil, Search, Trash2, XCircle } from 'lucide-react'
+import {
+  Button,
+  DEFAULT_PAGE_SIZE,
+  Input,
+  Pagination,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/shared/ui'
+import { cn, toDisplayDate } from '@/shared/lib'
+import {
+  CONTRACT_STATUS_LABELS,
+  remainingLabel,
+  useContracts,
+  type ContractStatus,
+  type EmploymentContract,
+} from '@/entities/employment-contract'
+import {
+  ContractFormDialog,
+  ContractStatusBadge,
+  DeleteContractButton,
+  TerminateContractDialog,
+} from '@/features/manage-contracts'
+
+// Порядок фильтра — от «требует действия» к «уже неважно». Просроченные первыми
+// не случайно: ради них весь раздел и существует.
+const FILTERS: { value: ContractStatus | 'all'; label: string }[] = [
+  { value: 'all', label: 'Все' },
+  { value: 'expired', label: CONTRACT_STATUS_LABELS.expired },
+  { value: 'expiring', label: CONTRACT_STATUS_LABELS.expiring },
+  { value: 'active', label: CONTRACT_STATUS_LABELS.active },
+  { value: 'upcoming', label: CONTRACT_STATUS_LABELS.upcoming },
+  { value: 'terminated', label: CONTRACT_STATUS_LABELS.terminated },
+]
+
+const COLUMN_COUNT = 6
+
+function matchesQuery(contract: EmploymentContract, query: string): boolean {
+  if (!query) return true
+  return [
+    contract.fullName,
+    contract.pssiName,
+    contract.position,
+    contract.pin,
+    contract.number,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .includes(query.toLowerCase())
+}
+
+export function ContractsTable() {
+  const { data: contracts, isLoading } = useContracts()
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<ContractStatus | 'all'>('all')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
+
+  const filtered = useMemo(
+    () =>
+      (contracts ?? [])
+        .filter((contract) => status === 'all' || contract.status === status)
+        .filter((contract) => matchesQuery(contract, query)),
+    [contracts, query, status],
+  )
+
+  // Любая смена фильтра возвращает на первую страницу — иначе человек остаётся
+  // на странице, которой в новой выборке уже нет.
+  const setQueryFromStart = (value: string) => {
+    setQuery(value)
+    setPage(1)
+  }
+  const setStatusFromStart = (value: ContractStatus | 'all') => {
+    setStatus(value)
+    setPage(1)
+  }
+  const setPageSizeFromStart = (value: number) => {
+    setPageSize(value)
+    setPage(1)
+  }
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const start = (currentPage - 1) * pageSize
+  const rows = filtered.slice(start, start + pageSize)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(event) => setQueryFromStart(event.target.value)}
+            placeholder="Поиск: ФИО, ПССИ, должность, ПИН, номер договора…"
+            className="pl-8"
+            aria-label="Поиск по контрактам"
+          />
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {FILTERS.map((filter) => (
+            <Button
+              key={filter.value}
+              type="button"
+              size="sm"
+              variant={status === filter.value ? 'default' : 'outline'}
+              onClick={() => setStatusFromStart(filter.value)}
+            >
+              {filter.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-xl border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Сотрудник</TableHead>
+              <TableHead>ПССИ</TableHead>
+              <TableHead>ПИН</TableHead>
+              <TableHead>Срок</TableHead>
+              <TableHead>Осталось</TableHead>
+              <TableHead className="text-right">Действия</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              [0, 1, 2, 3, 4].map((index) => (
+                <TableRow key={index}>
+                  <TableCell colSpan={COLUMN_COUNT}>
+                    <Skeleton className="h-6 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : rows.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={COLUMN_COUNT}
+                  className="py-10 text-center text-muted-foreground"
+                >
+                  {contracts && contracts.length > 0
+                    ? 'Ничего не найдено по заданному фильтру.'
+                    : 'Контрактов пока нет. Оформите первый кнопкой сверху.'}
+                </TableCell>
+              </TableRow>
+            ) : (
+              rows.map((contract) => (
+                <TableRow key={contract.id}>
+                  <TableCell>
+                    <div className="flex flex-col">
+                      <span className="font-medium">
+                        {contract.fullName ?? '—'}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {contract.position ?? 'Должность не указана'}
+                        {contract.isAccountActive ? '' : ' · отключён'}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {contract.pssiName}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {contract.pin ?? '—'}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex flex-col">
+                      <span>
+                        {toDisplayDate(contract.startDate)} —{' '}
+                        {toDisplayDate(contract.endDate)}
+                      </span>
+                      {contract.terminatedOn ? (
+                        <span className="text-xs text-muted-foreground">
+                          расторгнут {toDisplayDate(contract.terminatedOn)}
+                        </span>
+                      ) : null}
+                      {contract.number ? (
+                        <span className="text-xs text-muted-foreground">
+                          № {contract.number}
+                        </span>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-col gap-1">
+                      <ContractStatusBadge status={contract.status} />
+                      <span
+                        className={cn(
+                          'text-xs',
+                          contract.status === 'expired'
+                            ? 'text-destructive'
+                            : 'text-muted-foreground',
+                        )}
+                      >
+                        {remainingLabel(contract.status, contract.daysLeft)}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-1.5">
+                      <ContractFormDialog
+                        mode={{ kind: 'extend', contract }}
+                        trigger={
+                          <Button variant="outline" size="sm">
+                            <CalendarPlus />
+                            Продлить
+                          </Button>
+                        }
+                      />
+                      {contract.terminatedOn === null ? (
+                        <TerminateContractDialog
+                          contract={contract}
+                          trigger={
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-destructive"
+                              aria-label={`Расторгнуть контракт: ${contract.fullName ?? contract.id}`}
+                            >
+                              <XCircle />
+                            </Button>
+                          }
+                        />
+                      ) : null}
+                      <ContractFormDialog
+                        mode={{ kind: 'edit', contract }}
+                        trigger={
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Изменить контракт: ${contract.fullName ?? contract.id}`}
+                          >
+                            <Pencil />
+                          </Button>
+                        }
+                      />
+                      <DeleteContractButton
+                        contract={contract}
+                        trigger={
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-destructive"
+                            aria-label={`Удалить контракт: ${contract.fullName ?? contract.id}`}
+                          >
+                            <Trash2 />
+                          </Button>
+                        }
+                      />
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      {filtered.length > 0 ? (
+        <Pagination
+          page={currentPage}
+          pageCount={pageCount}
+          pageSize={pageSize}
+          rangeStart={start + 1}
+          rangeEnd={Math.min(start + pageSize, filtered.length)}
+          total={filtered.length}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSizeFromStart}
+        />
+      ) : null}
+    </div>
+  )
+}
