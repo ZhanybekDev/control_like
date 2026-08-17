@@ -1,4 +1,6 @@
-export type UserRole = 'admin' | 'user'
+// Зеркало серверного `UserRole`. `hr` («Кадровик») — реестр контрактов и ничего
+// больше: администратор может всё, что может кадровик, но не наоборот.
+export type UserRole = 'admin' | 'hr' | 'user'
 
 export interface SessionUser {
   id: number

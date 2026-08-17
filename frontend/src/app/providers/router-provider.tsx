@@ -22,6 +22,7 @@ import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
 import { ConfigurationPage } from '@/pages/configuration'
+import { ContractsPage } from '@/pages/contracts'
 import { CvPage } from '@/pages/cv'
 import { CvPrintPage } from '@/pages/cv-print'
 import { LoginPage } from '@/pages/login'
@@ -59,6 +60,21 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   if (isPending) return <FullScreenLoader />
   if (!user) return <Navigate to="/login" replace />
   if (user.role !== 'admin') return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+// Реестр контрактов: кадровик и администратор. Отдельный гейт, а не `RequireAdmin`:
+// у кадровика нет прав администратора и не должно появиться. Решение всё равно
+// принимает сервер (@Roles('admin','hr')) — здесь только не показываем страницу,
+// на которой человеку нечего делать.
+function RequireContractsAccess({ children }: { children: ReactNode }) {
+  const { data: user, isPending } = useCurrentUser()
+
+  if (isPending) return <FullScreenLoader />
+  if (!user) return <Navigate to="/login" replace />
+  if (user.role !== 'admin' && user.role !== 'hr') {
+    return <Navigate to="/" replace />
+  }
   return <>{children}</>
 }
 
@@ -171,6 +187,14 @@ export function RouterProvider() {
               <RequireAdmin>
                 <CvPage />
               </RequireAdmin>
+            }
+          />
+          <Route
+            path="/contracts"
+            element={
+              <RequireContractsAccess>
+                <ContractsPage />
+              </RequireContractsAccess>
             }
           />
           <Route path="/about" element={<AboutPage />} />

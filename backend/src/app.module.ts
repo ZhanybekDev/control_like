@@ -12,6 +12,7 @@ import { AuthModule } from './auth/auth.module';
 import { BirthdaysModule } from './birthdays/birthdays.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { ConfigOptionsModule } from './config-options/config-options.module';
+import { ContractsModule } from './contracts/contracts.module';
 import { CvApplicationsModule } from './cv-applications/cv-applications.module';
 import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
@@ -46,6 +47,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     AttendanceModule,
     BirthdaysModule,
     ConfigOptionsModule,
+    ContractsModule,
     CvApplicationsModule,
     FundModule,
     ProposalsModule,

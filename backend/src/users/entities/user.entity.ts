@@ -6,11 +6,16 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-// `admin`: full access. `user`: a regular account. New users default to `user`
-// (least privilege); the seeded admin is promoted to `admin` in the migration.
-// Access rules are not enforced yet — the field is carried through login/session
-// so the frontend and future guards can read it.
-export type UserRole = 'admin' | 'user';
+// `admin`: full access. `hr` («Кадровик»): the contract registry and nothing
+// else — an admin can do everything an `hr` can, but not the other way round.
+// `user`: a regular account. New users default to `user` (least privilege); the
+// seeded admin is promoted to `admin` in the migration.
+//
+// Роль одна, а не набор флагов: `@Roles('admin', 'hr')` перечисляет допущенных
+// явно, и права читаются в месте их применения, а не собираются из булевых
+// колонок. Существующие `@Roles('admin')` от появления `hr` не меняются — он
+// туда и не должен попадать.
+export type UserRole = 'admin' | 'hr' | 'user';
 
 @Entity()
 export class User {

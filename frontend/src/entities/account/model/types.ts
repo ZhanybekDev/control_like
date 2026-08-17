@@ -1,5 +1,6 @@
 // A person's app-login role. Everyone without a login is a regular 'user'.
-export type AccountRole = 'admin' | 'user'
+// `hr` («Кадровик») ведёт реестр контрактов и больше ничего.
+export type AccountRole = 'admin' | 'hr' | 'user'
 
 export interface Account {
   id: number

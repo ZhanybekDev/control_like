@@ -4,10 +4,12 @@ import { Badge, Card, PageContainer, UserAvatar } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib'
 import { useMyProfile, type UserRole } from '@/entities/user'
 import { AccountAvatar, useMyAccount } from '@/entities/account'
+import { MyContractCard } from './my-contract-card'
 import { ProfileCard } from './profile-card'
 
 const ROLE_LABEL: Record<UserRole, string> = {
   admin: 'Администратор',
+  hr: 'Кадровик',
   user: 'Пользователь',
 }
 
@@ -51,7 +53,11 @@ export function AboutMePage() {
           <TriangleAlert className="size-4" /> {error.message}
         </div>
       ) : profile ? (
-        <Card className="overflow-hidden pt-0">
+        <div className="space-y-4">
+          {/* Срок собственного контракта — выше карточки: о его конце не помнит
+              и сам контрактник, поэтому он должен попадаться на глаза первым. */}
+          <MyContractCard />
+          <Card className="overflow-hidden pt-0">
           <div className="flex flex-col items-center gap-4 border-b bg-muted/40 px-6 py-6 text-center sm:flex-row sm:text-left">
             {accountQuery.data ? (
               <AccountAvatar
@@ -101,7 +107,8 @@ export function AboutMePage() {
               </div>
             </dl>
           )}
-        </Card>
+          </Card>
+        </div>
       ) : null}
     </PageContainer>
   )
