@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Check, ImageUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label, PrefixedInput, UserAvatar } from '@/shared/ui'
+import {
+  Button,
+  DatePicker,
+  Input,
+  Label,
+  PrefixedInput,
+  UserAvatar,
+} from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
@@ -9,7 +16,8 @@ import {
   isValidKgPhone,
   normalizeKgPhone,
   filterInstagramInput,
-  isValidPin,
+  pinProblemMessage,
+  pinProblemOf,
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
@@ -128,7 +136,8 @@ export function EditAccountRow({
   // ПИН и дата рождения необязательны при редактировании: у старых аккаунтов их
   // может не быть, и это не должно блокировать правку других полей (напр. логина).
   // Проверяем формат только когда поле заполнено; пустое — оставляем как есть.
-  const pinValid = pin.trim().length === 0 || isValidPin(pin)
+  const pinProblem = pin.trim().length === 0 ? null : pinProblemOf(pin)
+  const pinValid = pinProblem === null
   const birthDateValid =
     birthDate.trim().length === 0 || isValidBirthDate(birthDate)
   const canSave =
@@ -279,20 +288,23 @@ export function EditAccountRow({
           aria-label="ПИН"
           aria-invalid={!pinValid}
         />
-        {!pinValid ? (
-          <p className="text-sm text-destructive">ПИН — ровно 14 цифр.</p>
+        {pinProblem ? (
+          <p className="text-sm text-destructive">
+            {pinProblemMessage(pinProblem)}
+          </p>
         ) : null}
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor={`birthDate-${account.id}`}>Дата рождения</Label>
-        <Input
+        <DatePicker
           id={`birthDate-${account.id}`}
+          className="w-full"
+          allowEmpty
+          ariaLabel="Дата рождения"
+          invalid={birthDate.length > 0 && !birthDateValid}
           value={birthDate}
-          type="date"
-          onChange={(e) => setBirthDate(e.target.value)}
-          aria-label="Дата рождения"
-          aria-invalid={birthDate.length > 0 && !birthDateValid}
+          onChange={setBirthDate}
         />
       </div>
 

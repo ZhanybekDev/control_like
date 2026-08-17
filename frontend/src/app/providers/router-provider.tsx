@@ -13,6 +13,7 @@ import { InstagramConnectionDialog } from '@/features/instagram-connection'
 import { AccountSetupDialog } from '@/features/account-setup'
 import { LeaveProposalButton } from '@/features/leave-proposal'
 import { AccountsPage } from '@/pages/accounts'
+import { ActivityPage } from '@/pages/activity'
 import { MonitoringPage } from '@/pages/monitoring'
 import { MonitoringPostPage } from '@/pages/monitoring-post'
 import { CalendarPage } from '@/pages/calendar'
@@ -26,6 +27,7 @@ import { CvPrintPage } from '@/pages/cv-print'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { ApplyPage } from '@/pages/apply'
+import { CheckinPage } from '@/pages/checkin'
 import { useCurrentUser } from '@/entities/session'
 
 function FullScreenLoader() {
@@ -96,6 +98,10 @@ export function RouterProvider() {
         <Route path="/register" element={<RegisterPage />} />
         {/* Public candidate questionnaire — open to anyone with the link. */}
         <Route path="/apply" element={<ApplyPage />} />
+        {/* Telegram Mini App: отметка рабочего дня. Вне RequireAuth намеренно —
+            сотрудник открывает её из бота и в веб-интерфейс не залогинен, личность
+            подтверждает подпись initData на сервере. */}
+        <Route path="/checkin" element={<CheckinPage />} />
         {/* Printable CV, outside the app shell so the sidebar never prints. */}
         <Route
           path="/cv/:id/print"
@@ -128,6 +134,14 @@ export function RouterProvider() {
             element={
               <RequireAdmin>
                 <MonitoringPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/activity"
+            element={
+              <RequireAdmin>
+                <ActivityPage />
               </RequireAdmin>
             }
           />

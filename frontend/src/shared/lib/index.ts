@@ -26,6 +26,12 @@ export {
   formatPinInput,
   normalizePin,
   isValidPin,
+  parsePin,
+  birthDateFromPin,
+  pinProblemMessage,
+  pinProblemOf,
+  type PinParseResult,
+  type PinProblem,
 } from './pin'
 export {
   BIRTH_DATE_REGEX,
@@ -41,3 +47,17 @@ export {
 } from './image'
 export { pluralDays } from './plural'
 export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'
+export { MONTHS_NOMINATIVE, formatMonthValue, toMonthValue } from './months'
+export {
+  WEEKDAYS_SHORT,
+  toDisplayDate,
+  toDateValue,
+  pad,
+  daysInMonth,
+  leadingBlanks,
+  monthTitle,
+  todayValue,
+  nowTimeValue,
+  formatDateInput,
+  parseDateInput,
+} from './dates'

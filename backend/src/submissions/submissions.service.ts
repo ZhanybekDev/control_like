@@ -19,6 +19,7 @@ import {
   TELEGRAM_SENDER,
   type TelegramSender,
 } from '../telegram/telegram-sender';
+import { birthDateFromPin } from '../common/pin.constants';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
 import {
@@ -155,7 +156,8 @@ export class SubmissionsService {
     submission.pssiName = dto.pssiName;
     submission.position = dto.position;
     submission.pin = dto.pin;
-    submission.birthDate = dto.birthDate;
+    // Validated by `IsPinWithBirthDate`, so the ПИН always yields a date here.
+    submission.birthDate = birthDateFromPin(dto.pin);
     submission.telegramUsername = null;
     submission.instagramUsername = dto.instagramUsername;
     submission.status = 'awaiting_code';
@@ -185,7 +187,8 @@ export class SubmissionsService {
     submission.pssiName = dto.pssiName;
     submission.position = dto.position;
     submission.pin = dto.pin;
-    submission.birthDate = dto.birthDate;
+    // Validated by `IsPinWithBirthDate`, so the ПИН always yields a date here.
+    submission.birthDate = birthDateFromPin(dto.pin);
     submission.telegramUsername = null;
     submission.telegramChatId = null;
     submission.instagramUsername = dto.instagramUsername;

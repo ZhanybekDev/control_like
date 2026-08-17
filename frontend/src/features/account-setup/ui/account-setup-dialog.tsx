@@ -9,6 +9,7 @@ import {
 import { KeyRound, Loader2, TriangleAlert } from 'lucide-react'
 import {
   Button,
+  DatePicker,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -21,9 +22,11 @@ import {
 import {
   caretAfterDigits,
   digitsBeforeCaret,
+  formatBirthDate,
   formatPinInput,
-  isValidPin,
   normalizePin,
+  parsePin,
+  pinProblemMessage,
 } from '@/shared/lib'
 import {
   useCompleteSetup,
@@ -153,7 +156,12 @@ function SetupForm({
   const set = (field: ProfileField, value: string) =>
     setProfile((prev) => ({ ...prev, [field]: value }))
 
-  const pinOk = !needsPin || isValidPin(pin)
+  // ПИН разбирается, а не пересчитывается: цифры 2–9 — это дата рождения, и
+  // сотрудник видит её тут же. Пока ПИН спрашивается, отдельного поля даты нет —
+  // два источника одной даты разошлись бы, и неизвестно, какой из них верный.
+  const parsedPin = parsePin(pin)
+  const pinOk = !needsPin || parsedPin.ok
+  const asksBirthDate = missing.includes('birthDate') && !needsPin
   const passwordOk =
     !needsPassword ||
     (password.length >= MIN_PASSWORD_LENGTH && password === confirm)
@@ -161,7 +169,9 @@ function SetupForm({
   const profileOk = missing.every((field) => {
     const value = profile[field]
     if (value.length === 0) return true
-    if (field === 'birthDate') return BIRTH_DATE_REGEX.test(value)
+    // Скрытое поле даты не держит кнопку: значение могло остаться в черновике с
+    // прошлого раза, когда ПИН ещё не спрашивали.
+    if (field === 'birthDate') return !asksBirthDate || BIRTH_DATE_REGEX.test(value)
     return true
   })
   const canSubmit =
@@ -175,6 +185,10 @@ function SetupForm({
     const filled: Partial<Record<ProfileField, string>> = {}
     for (const field of missing) {
       if (field === 'telegram') continue
+      // Дату рождения при заданном ПИНе выводит сервер из самого ПИНа. Из
+      // черновика тут могло остаться введённое руками значение — отправив его,
+      // мы бы записали дату, противоречащую ПИНу.
+      if (field === 'birthDate' && !asksBirthDate) continue
       if (profile[field].length > 0) filled[field] = profile[field]
     }
 
@@ -238,11 +252,16 @@ function SetupForm({
                 ref={pinRef}
                 value={pin}
                 onChange={onPinChange}
-                aria-invalid={pin.length > 0 && !isValidPin(pin)}
+                aria-invalid={pin.length > 0 && !parsedPin.ok}
               />
-              {pin.length > 0 && !isValidPin(pin) ? (
+              {pin.length > 0 && !parsedPin.ok ? (
                 <p className="text-xs text-destructive">
-                  ПИН — это ровно 14 цифр.
+                  {pinProblemMessage(parsedPin.problem)}
+                </p>
+              ) : null}
+              {parsedPin.ok ? (
+                <p className="text-xs text-muted-foreground">
+                  {`Дата рождения: ${formatBirthDate(parsedPin.birthDate)}`}
                 </p>
               ) : null}
             </div>
@@ -259,14 +278,15 @@ function SetupForm({
             </div>
           ) : null}
 
-          {missing.includes('birthDate') ? (
+          {asksBirthDate ? (
             <div className="space-y-1.5">
               <Label htmlFor="setup-birth-date">Дата рождения</Label>
-              <Input
+              <DatePicker
                 id="setup-birth-date"
-                type="date"
+                className="w-full"
+                allowEmpty
                 value={profile.birthDate}
-                onChange={(event) => set('birthDate', event.target.value)}
+                onChange={(next) => set('birthDate', next)}
               />
             </div>
           ) : null}

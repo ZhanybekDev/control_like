@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { ApiError } from '@/shared/api'
@@ -66,9 +66,6 @@ async function fillValidForm() {
   )
   await user.selectOptions(screen.getByLabelText('Должность'), 'IT специалист')
   await user.type(screen.getByLabelText('ПИН'), '20910200300383')
-  fireEvent.change(screen.getByLabelText('Дата рождения'), {
-    target: { value: '2003-10-09' },
-  })
   await user.type(screen.getByLabelText('Instagram'), 'zhkanybekuulu')
 }
 
@@ -87,6 +84,55 @@ describe('SubmitAccountForm', () => {
     expect(screen.queryByLabelText('Telegram')).toBeNull()
     // The remaining identifier fields are still present.
     expect(screen.getByLabelText('Instagram')).toBeInTheDocument()
+  })
+
+  // The date of birth is not asked for — it is digits 2-9 of the ПИН.
+  it('should_derive_the_birth_date_from_the_pin_instead_of_asking_for_it', async () => {
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+
+    expect(screen.queryByLabelText('Дата рождения')).toBeNull()
+
+    await userEvent.type(screen.getByLabelText('ПИН'), '20910200300383')
+
+    expect(screen.getByText('Дата рождения: 09.10.2003')).toBeInTheDocument()
+  })
+
+  it('should_refuse_a_pin_whose_date_part_is_not_a_real_date', async () => {
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+
+    // 32 as the day: the length is right, the meaning is not.
+    await userEvent.type(screen.getByLabelText('ПИН'), '13210200300383')
+
+    expect(
+      screen.getByText(/Цифры со 2-й по 9-ю/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Отправить заявку/ }),
+    ).toBeDisabled()
+  })
+
+  it('should_refuse_a_pin_that_starts_with_anything_but_1_or_2', async () => {
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+
+    await userEvent.type(screen.getByLabelText('ПИН'), '30910200300383')
+
+    expect(screen.getByText('ПИН начинается с 1 или 2.')).toBeInTheDocument()
+  })
+
+  it('should_send_the_pin_without_a_separate_birth_date', async () => {
+    createMutate.mockImplementation((_payload, opts) => {
+      opts.onSuccess({ token: 'tok123', telegramLink: 'https://t.me/bot' })
+    })
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />)
+    await fillValidForm()
+    await userEvent.click(
+      screen.getByRole('button', { name: /Отправить заявку/ }),
+    )
+
+    const [payload] = createMutate.mock.calls[0] as [Record<string, unknown>]
+    expect(payload).not.toHaveProperty('birthDate')
+    expect(payload.pin).toBe('20910200300383')
   })
 
   it('should_hand_off_to_the_telegram_step_and_confirm_on_pending', async () => {

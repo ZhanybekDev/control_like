@@ -1,5 +1,5 @@
-import { useFieldArray, useFormContext } from 'react-hook-form'
-import { Input, Textarea } from '@/shared/ui'
+import { Controller, useFieldArray, useFormContext } from 'react-hook-form'
+import { DatePicker, Input, Textarea } from '@/shared/ui'
 import { emptyExperienceRow, type CvFormValues } from '../model/schema'
 import {
   Field,
@@ -63,17 +63,33 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                   />
                 </Field>
                 <Field label="Начало">
-                  <Input
-                    type="date"
-                    aria-label="Начало работы"
-                    {...register(`experience.${index}.startDate`)}
+                  <Controller
+                    control={control}
+                    name={`experience.${index}.startDate`}
+                    render={({ field }) => (
+                      <DatePicker
+                        className="w-full"
+                        allowEmpty
+                        ariaLabel="Начало работы"
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
                 </Field>
                 <Field label="Окончание">
-                  <Input
-                    type="date"
-                    aria-label="Окончание работы"
-                    {...register(`experience.${index}.endDate`)}
+                  <Controller
+                    control={control}
+                    name={`experience.${index}.endDate`}
+                    render={({ field }) => (
+                      <DatePicker
+                        className="w-full"
+                        allowEmpty
+                        ariaLabel="Окончание работы"
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
                 </Field>
                 <Field

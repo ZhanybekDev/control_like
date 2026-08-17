@@ -44,17 +44,53 @@ describe('LoginForm', () => {
     )
     renderWithProviders(<LoginForm />)
 
-    await userEvent.type(screen.getByLabelText('ПИН'), '12345678901234')
+    await userEvent.type(screen.getByLabelText('ПИН'), '20910200300383')
     await userEvent.type(screen.getByLabelText('Пароль'), '123456')
     await userEvent.click(screen.getByRole('button', { name: /Войти/ }))
 
     // The wire field stays `username` — the backend decides PIN-vs-username.
     await waitFor(() =>
       expect(posted[0]).toEqual({
-        username: '12345678901234',
+        username: '20910200300383',
         password: '123456',
       }),
     )
+  })
+
+  // Сервер разбирает ПИН строго, поэтому опечатку видно на форме, а не в виде
+  // «неверный ПИН или пароль» — иначе человек пошёл бы менять пароль.
+  it('should_refuse_a_pin_whose_date_part_is_impossible', async () => {
+    const fetchMock = vi.fn(async () => json(SESSION))
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.type(screen.getByLabelText('ПИН'), '12345678901234')
+    await userEvent.type(screen.getByLabelText('Пароль'), '123456')
+
+    expect(screen.getByText(/Цифры со 2-й по 9-ю/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Войти/ })).toBeDisabled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('should_name_the_leading_digit_as_the_problem', async () => {
+    renderWithProviders(<LoginForm />)
+
+    await userEvent.type(screen.getByLabelText('ПИН'), '30910200300383')
+
+    expect(screen.getByText('ПИН начинается с 1 или 2.')).toBeInTheDocument()
+  })
+
+  it('should_not_validate_the_pin_rules_against_a_phone_number', async () => {
+    renderWithProviders(<LoginForm />)
+    await userEvent.click(screen.getByLabelText(BY_PHONE))
+
+    await userEvent.type(
+      screen.getByLabelText('Номер WhatsApp'),
+      '509311322',
+    )
+
+    expect(screen.queryByText(/ПИН начинается/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Цифры со 2-й по 9-ю/)).not.toBeInTheDocument()
   })
 
   it('should_swap_the_field_to_a_whatsapp_number', async () => {
@@ -119,11 +155,11 @@ describe('LoginForm', () => {
   it('should_keep_the_pin_and_the_number_apart', async () => {
     renderWithProviders(<LoginForm />)
 
-    await userEvent.type(screen.getByLabelText('ПИН'), '12345678901234')
+    await userEvent.type(screen.getByLabelText('ПИН'), '20910200300383')
     await userEvent.click(screen.getByLabelText(BY_PHONE))
     expect(screen.getByLabelText('Номер WhatsApp')).toHaveValue('')
 
     await userEvent.click(screen.getByLabelText(BY_PHONE))
-    expect(screen.getByLabelText('ПИН')).toHaveValue('12345678901234')
+    expect(screen.getByLabelText('ПИН')).toHaveValue('20910200300383')
   })
 })

@@ -1,14 +1,19 @@
 import { type ReactNode, useState } from 'react'
 import { Check, Pencil, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input } from '@/shared/ui'
+import {
+  Button,
+  DatePicker,
+  Input,
+} from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import { ChangePasswordButton } from '@/features/change-password'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
   normalizeKgPhone,
-  isValidPin,
+  pinProblemMessage,
+  pinProblemOf,
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
@@ -82,7 +87,8 @@ export function ProfileCard({
   const phoneValid = isValidKgPhone(phone)
   // ПИН и дата рождения необязательны: пустое поле не блокирует сохранение и не
   // отправляется; формат проверяется только когда поле заполнено.
-  const pinValid = pin.trim().length === 0 || isValidPin(pin)
+  const pinProblem = pin.trim().length === 0 ? null : pinProblemOf(pin)
+  const pinValid = pinProblem === null
   const birthDateValid =
     birthDate.trim().length === 0 || isValidBirthDate(birthDate)
   const canSave = pssiValid && phoneValid && pinValid && birthDateValid
@@ -165,7 +171,10 @@ export function ProfileCard({
                 aria-label="ПИН"
                 aria-invalid={!pinValid}
               />
-              <FieldError show={!pinValid} text="ПИН — ровно 14 цифр." />
+              <FieldError
+                show={pinProblem !== null}
+                text={pinProblem ? pinProblemMessage(pinProblem) : ''}
+              />
             </>
           ) : (
             account.pin || DASH
@@ -174,12 +183,13 @@ export function ProfileCard({
 
         <Field label="Дата рождения">
           {editing ? (
-            <Input
+            <DatePicker
+              className="w-full"
+              allowEmpty
+              ariaLabel="Дата рождения"
+              invalid={birthDate.length > 0 && !birthDateValid}
               value={birthDate}
-              type="date"
-              onChange={(e) => setBirthDate(e.target.value)}
-              aria-label="Дата рождения"
-              aria-invalid={birthDate.length > 0 && !birthDateValid}
+              onChange={setBirthDate}
             />
           ) : account.birthDate ? (
             formatBirthDate(account.birthDate)

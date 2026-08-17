@@ -70,12 +70,12 @@ describe('AuthService', () => {
       );
 
       const result = await service.validateCredentials(
-        '12345678901234',
+        '20910200300383',
         '123456',
       );
 
       expect(accounts.findLoginUsernameByPin).toHaveBeenCalledWith(
-        '12345678901234',
+        '20910200300383',
       );
       expect(users.findByUsernameWithPassword).toHaveBeenCalledWith('ivan');
       expect(result).toEqual({
@@ -93,11 +93,27 @@ describe('AuthService', () => {
         buildUser({ username: 'ivan', passwordHash }),
       );
 
-      await service.validateCredentials('1234 5678 9012 34', '123456');
+      await service.validateCredentials('2091 0200 3003 83', '123456');
 
       expect(accounts.findLoginUsernameByPin).toHaveBeenCalledWith(
-        '12345678901234',
+        '20910200300383',
       );
+    });
+
+    // Fourteen digits are not enough to be a ПИН: the leading digit and the
+    // encoded birth date must hold too, and a string that fails them is not
+    // worth a lookup.
+    it.each([
+      ['12345678901234', 'month 45 and year 6789'],
+      ['30910200300383', 'leading digit 3'],
+      ['13202200300383', 'day 32'],
+    ])('should_not_look_up_%s_as_a_pin_(%s)', async (identifier) => {
+      await expect(
+        service.validateCredentials(identifier, '123456'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
+      expect(accounts.findLoginUsernameByPhone).not.toHaveBeenCalled();
     });
 
     it('should_not_leak_password_hash_in_returned_user', async () => {
@@ -108,7 +124,7 @@ describe('AuthService', () => {
       );
 
       const result = await service.validateCredentials(
-        '12345678901234',
+        '20910200300383',
         '123456',
       );
 
@@ -130,7 +146,7 @@ describe('AuthService', () => {
       accounts.findLoginUsernameByPin.mockResolvedValue(null);
 
       await expect(
-        service.validateCredentials('12345678901234', '123456'),
+        service.validateCredentials('20910200300383', '123456'),
       ).rejects.toThrow('Invalid username or password');
       expect(users.findByUsernameWithPassword).not.toHaveBeenCalled();
     });
@@ -143,7 +159,7 @@ describe('AuthService', () => {
       );
 
       await expect(
-        service.validateCredentials('12345678901234', 'wrong'),
+        service.validateCredentials('20910200300383', 'wrong'),
       ).rejects.toThrow('Invalid username or password');
     });
 
@@ -158,7 +174,7 @@ describe('AuthService', () => {
       // Unknown / ambiguous PIN.
       accounts.findLoginUsernameByPin.mockResolvedValueOnce(null);
       await expect(
-        service.validateCredentials('12345678901234', 'x'),
+        service.validateCredentials('20910200300383', 'x'),
       ).rejects.toThrow(message);
 
       // Wrong password.
@@ -168,7 +184,7 @@ describe('AuthService', () => {
         buildUser({ username: 'ivan', passwordHash }),
       );
       await expect(
-        service.validateCredentials('12345678901234', 'wrong'),
+        service.validateCredentials('20910200300383', 'wrong'),
       ).rejects.toThrow(message);
     });
   });
@@ -292,7 +308,7 @@ describe('AuthService', () => {
     it('should_not_ask_once_the_pin_is_set', async () => {
       accounts.findByLoginUsername.mockResolvedValue({
         id: 3,
-        pin: '12345678901234',
+        pin: '20910200300383',
         fullName: 'Иван',
         birthDate: '1990-01-01',
         position: 'Специалист',
@@ -314,7 +330,7 @@ describe('AuthService', () => {
     it('should_count_telegram_as_linked_when_only_the_chat_is_known', async () => {
       accounts.findByLoginUsername.mockResolvedValue({
         id: 3,
-        pin: '12345678901234',
+        pin: '20910200300383',
         fullName: 'Иван',
         birthDate: '1990-01-01',
         position: 'Специалист',
@@ -332,7 +348,7 @@ describe('AuthService', () => {
     it('should_ask_for_telegram_when_the_bot_has_no_chat', async () => {
       accounts.findByLoginUsername.mockResolvedValue({
         id: 3,
-        pin: '12345678901234',
+        pin: '20910200300383',
         fullName: 'Иван',
         birthDate: '1990-01-01',
         position: 'Специалист',
@@ -371,15 +387,43 @@ describe('AuthService', () => {
       accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
 
       await service.completeSetup(current, {
-        pin: '12345678901234',
+        pin: '20910200300383',
         newPassword: 'newpass',
       });
 
-      expect(accounts.setPin).toHaveBeenCalledWith(3, '12345678901234');
+      expect(accounts.setPin).toHaveBeenCalledWith(3, '20910200300383');
       expect(users.changeOwnPassword).toHaveBeenCalledWith(
         7,
         undefined,
         'newpass',
+      );
+    });
+
+    // The wizard stops asking for a date of birth once it asks for a ПИН, so the
+    // date has to come from the ПИН itself — digits 2-9 of it.
+    it('should_write_the_birth_date_the_pin_encodes', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
+
+      await service.completeSetup(current, { pin: '20910200300383' });
+
+      expect(accounts.updateMyProfile).toHaveBeenCalledWith('ivan', {
+        fullName: undefined,
+        birthDate: '2003-10-09',
+        position: undefined,
+      });
+    });
+
+    it('should_prefer_the_pins_date_over_one_sent_alongside_it', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({ id: 3, pin: null });
+
+      await service.completeSetup(current, {
+        pin: '20910200300383',
+        birthDate: '1990-06-15',
+      });
+
+      expect(accounts.updateMyProfile).toHaveBeenCalledWith(
+        'ivan',
+        expect.objectContaining({ birthDate: '2003-10-09' }),
       );
     });
 
@@ -400,7 +444,7 @@ describe('AuthService', () => {
       accounts.findByLoginUsername.mockResolvedValue(null);
 
       await expect(
-        service.completeSetup(current, { pin: '12345678901234' }),
+        service.completeSetup(current, { pin: '20910200300383' }),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(accounts.setPin).not.toHaveBeenCalled();
     });

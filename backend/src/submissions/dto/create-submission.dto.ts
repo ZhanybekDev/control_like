@@ -6,16 +6,8 @@ import {
   PHONE_FORMAT_MESSAGE,
   normalizePhone,
 } from '../../common/phone.constants';
-import {
-  PIN_REGEX,
-  PIN_FORMAT_MESSAGE,
-  normalizePin,
-} from '../../common/pin.constants';
-import {
-  BIRTH_DATE_REGEX,
-  BIRTH_DATE_FORMAT_MESSAGE,
-  normalizeBirthDate,
-} from '../../common/birth-date.constants';
+import { normalizePin } from '../../common/pin.constants';
+import { IsPinWithBirthDate } from '../../common/pin.validator';
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
@@ -48,17 +40,13 @@ export class CreateSubmissionDto {
   @MaxLength(255)
   position: string;
 
-  // Personal ID number ("ПИН") — 14 digits, required.
+  // Personal ID number ("ПИН") — 14 digits that also carry the date of birth in
+  // digits 2-9, which is why the form has no separate date field: the server
+  // derives it (see `birthDateFromPin`) rather than trusting a second input.
   @Transform(normalizePin)
   @IsString()
-  @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })
+  @IsPinWithBirthDate()
   pin: string;
-
-  // Date of birth ("Дата рождения") — ISO YYYY-MM-DD, required.
-  @Transform(normalizeBirthDate)
-  @IsString()
-  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
-  birthDate: string;
 
   @Transform(normalizeUsername)
   @IsString()

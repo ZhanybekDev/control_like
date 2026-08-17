@@ -37,7 +37,7 @@ const account: Account = {
   fullName: 'Иван Иванов',
   pssiName: 'Центральный аппарат',
   position: 'SMM-специалист',
-  pin: '12345678901234',
+  pin: '20910200300383',
   birthDate: '1990-06-15',
   telegramUsername: null,
   telegramChatId: null,
@@ -94,7 +94,7 @@ describe('EditAccountRow', () => {
       username: 'john.doe',
       fullName: 'Пётр Петров',
       pssiName: 'Центральный аппарат',
-      pin: '12345678901234',
+      pin: '20910200300383',
       birthDate: '1990-06-15',
       phone: '+996509311322',
     })

@@ -1,13 +1,20 @@
 import { useState, type FormEvent } from 'react'
 import { Plus, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import {
+  Button,
+  DatePicker,
+  Input,
+  Label,
+  PrefixedInput,
+} from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   isValidKgPhone,
   normalizeKgPhone,
   filterInstagramInput,
-  isValidPin,
+  pinProblemMessage,
+  pinProblemOf,
   normalizePin,
   isValidBirthDate,
   normalizeBirthDate,
@@ -40,7 +47,8 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const phoneValid = isValidKgPhone(phone)
   const phoneTouched = phone.trim().length > 0
   const pssiValid = pssiName.trim().length > 0
-  const pinValid = isValidPin(pin)
+  const pinProblem = pinProblemOf(pin)
+  const pinValid = pinProblem === null
   const pinTouched = pin.trim().length > 0
   const birthDateValid = isValidBirthDate(birthDate)
   const canSubmit =
@@ -146,20 +154,21 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           placeholder="14 цифр"
           aria-invalid={pinTouched && !pinValid}
         />
-        {pinTouched && !pinValid ? (
+        {pinTouched && pinProblem ? (
           <p className="text-sm text-destructive">
-            ПИН — ровно 14 цифр.
+            {pinProblemMessage(pinProblem)}
           </p>
         ) : null}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="birthDate">Дата рождения</Label>
-        <Input
+        <DatePicker
           id="birthDate"
-          type="date"
+          className="w-full"
+          allowEmpty
           value={birthDate}
-          onChange={(e) => setBirthDate(e.target.value)}
-          aria-invalid={birthDate.length > 0 && !birthDateValid}
+          onChange={setBirthDate}
+          invalid={birthDate.length > 0 && !birthDateValid}
         />
       </div>
       <div className="space-y-1.5">

@@ -4,7 +4,7 @@ import {
   CV_RELATIVE_CONVICTION_LABELS,
 } from '@/entities/cv-application'
 import { ageFromBirthDate } from '@/shared/lib'
-import { Input } from '@/shared/ui'
+import { DatePicker, Input } from '@/shared/ui'
 import { emptyFamilyRow, type CvFormValues } from '../model/schema'
 import {
   Field,
@@ -93,11 +93,19 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
                     ) : null
                   }
                 >
-                  <Input
-                    type="date"
-                    aria-label="Дата рождения родственника"
-                    aria-invalid={!!rowErrors?.birthDate}
-                    {...register(`family.${index}.birthDate`)}
+                  <Controller
+                    control={control}
+                    name={`family.${index}.birthDate`}
+                    render={({ field }) => (
+                      <DatePicker
+                        className="w-full"
+                        allowEmpty
+                        ariaLabel="Дата рождения родственника"
+                        invalid={!!rowErrors?.birthDate}
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
                 </Field>
                 <Field

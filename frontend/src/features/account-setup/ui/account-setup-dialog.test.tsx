@@ -70,7 +70,7 @@ describe('AccountSetupDialog', () => {
     const posted = stubSession({ mustSetPin: true, mustChangePassword: true })
     renderWithProviders(<AccountSetupDialog />)
 
-    await userEvent.type(await screen.findByLabelText('ПИН (14 цифр)'), '12345678901234')
+    await userEvent.type(await screen.findByLabelText('ПИН (14 цифр)'), '20910200300383')
     await userEvent.type(screen.getByLabelText('Новый пароль'), 'secret1')
     await userEvent.type(screen.getByLabelText('Повторите пароль'), 'secret1')
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
@@ -78,10 +78,53 @@ describe('AccountSetupDialog', () => {
     await waitFor(() => {
       const setup = posted.find((call) => call.url.includes('/auth/setup'))
       expect(setup?.body).toEqual({
-        pin: '12345678901234',
+        pin: '20910200300383',
         newPassword: 'secret1',
       })
     })
+  })
+
+  // Дата рождения — это цифры 2–9 ПИНа. Пока мастер спрашивает ПИН, отдельного
+  // поля даты нет: два источника одной даты разошлись бы.
+  it('should_show_the_birth_date_the_pin_encodes_instead_of_asking_for_it', async () => {
+    stubSession({
+      mustSetPin: true,
+      mustChangePassword: false,
+      missingProfile: ['birthDate'],
+    })
+    renderWithProviders(<AccountSetupDialog />)
+
+    await userEvent.type(
+      await screen.findByLabelText('ПИН (14 цифр)'),
+      '20910200300383',
+    )
+
+    expect(screen.getByText('Дата рождения: 09.10.2003')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Дата рождения')).not.toBeInTheDocument()
+  })
+
+  it('should_still_ask_for_a_birth_date_when_the_pin_is_already_set', async () => {
+    stubSession({
+      mustSetPin: false,
+      mustChangePassword: false,
+      missingProfile: ['birthDate'],
+    })
+    renderWithProviders(<AccountSetupDialog />)
+
+    expect(await screen.findByLabelText('Дата рождения')).toBeInTheDocument()
+  })
+
+  it('should_refuse_a_pin_whose_date_part_is_impossible', async () => {
+    stubSession({ mustSetPin: true, mustChangePassword: false })
+    renderWithProviders(<AccountSetupDialog />)
+
+    await userEvent.type(
+      await screen.findByLabelText('ПИН (14 цифр)'),
+      '12345678901234',
+    )
+
+    expect(screen.getByText(/Цифры со 2-й по 9-ю/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
   })
 
   // Пробелы люди набирают сами — на сервер ПИН должен уйти цифрами.
@@ -91,13 +134,13 @@ describe('AccountSetupDialog', () => {
 
     await userEvent.type(
       await screen.findByLabelText('ПИН (14 цифр)'),
-      '1234 5678 9012 34',
+      '2091 0200 3003 83',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
     await waitFor(() => {
       const setup = posted.find((call) => call.url.includes('/auth/setup'))
-      expect(setup?.body).toEqual({ pin: '12345678901234' })
+      expect(setup?.body).toEqual({ pin: '20910200300383' })
     })
   })
 
@@ -111,7 +154,7 @@ describe('AccountSetupDialog', () => {
     await userEvent.type(field, '123123112312312312312312312312')
 
     expect(field).toHaveValue('1231 2311 2312 31')
-    expect(screen.queryByText('ПИН — это ровно 14 цифр.')).not.toBeInTheDocument()
+    expect(screen.queryByText('ПИН — ровно 14 цифр.')).not.toBeInTheDocument()
   })
 
   // Форматирование контролируемого поля уводило каретку в конец: исправить
@@ -123,6 +166,8 @@ describe('AccountSetupDialog', () => {
     const field = (await screen.findByLabelText(
       'ПИН (14 цифр)',
     )) as HTMLInputElement
+    // Здесь проверяется каретка, а не смысл ПИНа: цифры взяты по возрастанию,
+    // чтобы в ожидаемой строке было видно, куда встала вставленная девятка.
     await userEvent.type(field, '12345678901234')
     await userEvent.type(field, '9', {
       initialSelectionStart: 2,
@@ -140,7 +185,7 @@ describe('AccountSetupDialog', () => {
     await userEvent.type(await screen.findByLabelText('ПИН (14 цифр)'), '123')
 
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
-    expect(screen.getByText('ПИН — это ровно 14 цифр.')).toBeInTheDocument()
+    expect(screen.getByText('ПИН — ровно 14 цифр.')).toBeInTheDocument()
   })
 
   // Единственное, чего у сотрудников реально нет в базе, — Telegram (39 из 40),
@@ -188,7 +233,7 @@ describe('AccountSetupDialog', () => {
 
     await userEvent.type(
       await screen.findByLabelText('ПИН (14 цифр)'),
-      '12345678901234',
+      '20910200300383',
     )
 
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
@@ -217,7 +262,7 @@ describe('AccountSetupDialog', () => {
 
     await userEvent.type(
       await screen.findByLabelText('ПИН (14 цифр)'),
-      '12345678901234',
+      '20910200300383',
     )
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled()
 
@@ -253,7 +298,7 @@ describe('AccountSetupDialog', () => {
 
     await userEvent.type(
       await screen.findByLabelText('ПИН (14 цифр)'),
-      '12345678901234',
+      '20910200300383',
     )
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
@@ -326,7 +371,7 @@ describe('AccountSetupDialog', () => {
       await screen.findByLabelText('ПИН (14 цифр)')
       await userEvent.type(
         screen.getByLabelText('ПИН (14 цифр)'),
-        '12345678901234',
+        '20910200300383',
       )
       await userEvent.type(screen.getByLabelText('Должность'), 'Оператор')
       first.unmount()
@@ -341,7 +386,7 @@ describe('AccountSetupDialog', () => {
       })
 
       expect(await screen.findByLabelText('ПИН (14 цифр)')).toHaveValue(
-        '1234 5678 9012 34',
+        '2091 0200 3003 83',
       )
       expect(screen.getByLabelText('Должность')).toHaveValue('Оператор')
     })
@@ -410,7 +455,7 @@ describe('AccountSetupDialog', () => {
 
       await userEvent.type(
         await screen.findByLabelText('ПИН (14 цифр)'),
-        '12345678901234',
+        '20910200300383',
       )
       await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 

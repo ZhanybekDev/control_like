@@ -7,7 +7,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AccountsService } from '../accounts/accounts.service';
 import { KYRGYZSTAN_PHONE_REGEX } from '../common/phone.constants';
-import { PIN_REGEX } from '../common/pin.constants';
+import { parsePin, pinProblemMessage } from '../common/pin.constants';
 import { UsersService } from '../users/users.service';
 import { CompleteSetupDto } from './dto/complete-setup.dto';
 import {
@@ -89,11 +89,18 @@ export class AuthService {
   // Resolves the typed identifier to the login it belongs to. Whitespace is
   // stripped first so both spaced forms the app teaches — "1234 5678 9012 34"
   // and "+996 XXX XXX XXX" — are accepted; the login DTO only trims the ends.
-  // Anything that is neither a 14-digit PIN nor a KG number, or that matches 0
-  // or ≥2 accounts, resolves to null → generic 401. There is no username login.
+  // Anything that is neither a PIN nor a KG number, or that matches 0 or ≥2
+  // accounts, resolves to null → generic 401. There is no username login.
+  //
+  // The PIN is checked in full (`parsePin`), not merely counted: a fourteen-digit
+  // string whose leading digit or encoded birth date is impossible is not a PIN
+  // at all, so it is not worth a lookup. The cost is that an account whose stored
+  // PIN predates this rule can no longer be reached by PIN — for those people the
+  // form's "войти по номеру WhatsApp" path still works, and their PIN is fixed
+  // from the profile page.
   private async resolveLogin(identifier: string): Promise<string | null> {
     const cleaned = identifier.replace(/\s/g, '');
-    if (PIN_REGEX.test(cleaned)) {
+    if (parsePin(cleaned).ok) {
       return this.accounts.findLoginUsernameByPin(cleaned);
     }
     if (KYRGYZSTAN_PHONE_REGEX.test(cleaned)) {
@@ -120,9 +127,19 @@ export class AuthService {
     user: AuthenticatedUser,
     dto: CompleteSetupDto,
   ): Promise<void> {
+    // ПИН несёт дату рождения (цифры 2–9), и мастер её отдельно не спрашивает,
+    // когда спрашивает ПИН. Выведенная дата перекрывает присланную: два
+    // источника одной даты разошлись бы, а верен из них только ПИН.
+    const pinParsed = dto.pin ? parsePin(dto.pin) : null;
+    if (pinParsed && !pinParsed.ok) {
+      // Сюда доходит только то, что прошло `IsPinWithBirthDate`. Если проверку
+      // когда-нибудь снимут, честный 400 лучше профиля, записанного без даты.
+      throw new BadRequestException(pinProblemMessage(pinParsed.problem));
+    }
+
     const profile = {
       fullName: dto.fullName,
-      birthDate: dto.birthDate,
+      birthDate: pinParsed?.ok ? pinParsed.birthDate : dto.birthDate,
       position: dto.position,
     };
     const hasProfile = Object.values(profile).some(

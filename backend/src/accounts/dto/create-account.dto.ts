@@ -17,11 +17,8 @@ import {
   TELEGRAM_FORMAT_MESSAGE,
   normalizeTelegramUsername,
 } from '../../common/telegram.constants';
-import {
-  PIN_REGEX,
-  PIN_FORMAT_MESSAGE,
-  normalizePin,
-} from '../../common/pin.constants';
+import { normalizePin } from '../../common/pin.constants';
+import { IsPinWithBirthDate } from '../../common/pin.validator';
 import {
   BIRTH_DATE_REGEX,
   BIRTH_DATE_FORMAT_MESSAGE,
@@ -75,7 +72,7 @@ export class CreateAccountDto {
   @IsOptional()
   @Transform(normalizePin)
   @IsString()
-  @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })
+  @IsPinWithBirthDate()
   pin?: string;
 
   // Date of birth ("Дата рождения") — ISO YYYY-MM-DD when provided.

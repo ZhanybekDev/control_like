@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Plus, TriangleAlert, UserPlus } from 'lucide-react'
 import {
   Button,
+  DatePicker,
   Dialog,
   DialogClose,
   DialogContent,
@@ -159,11 +160,12 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
 
           <div className="space-y-1.5">
             <Label htmlFor="task-deadline">Срок</Label>
-            <Input
+            <DatePicker
               id="task-deadline"
-              type="date"
+              className="w-full"
+              allowEmpty
               value={deadline}
-              onChange={(event) => setDeadline(event.target.value)}
+              onChange={setDeadline}
             />
           </div>
 

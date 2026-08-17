@@ -56,9 +56,11 @@ describe('AccountsPage', () => {
     await user.type(within(dialog).getByLabelText(/username/i), 'john')
     // ПССИ is prefilled with the central-office default; PIN and birth date are
     // required, so the form stays invalid until they are filled.
-    await user.type(within(dialog).getByLabelText(/^ПИН$/i), '12345678901234')
+    await user.type(within(dialog).getByLabelText(/^ПИН$/i), '20910200300383')
+    // Вводим как человек — «15.06.1990»; ниже проверяется, что на сервер уходит
+    // 1990-06-15, то есть преобразование поля работает.
     fireEvent.change(within(dialog).getByLabelText(/дата рождения/i), {
-      target: { value: '1990-06-15' },
+      target: { value: '15.06.1990' },
     })
     await user.type(
       within(dialog).getByLabelText(/телефон|phone/i),
@@ -81,7 +83,7 @@ describe('AccountsPage', () => {
     expect(JSON.parse(postCall?.[1]?.body as string)).toMatchObject({
       username: 'john',
       pssiName: 'Центральный аппарат',
-      pin: '12345678901234',
+      pin: '20910200300383',
       birthDate: '1990-06-15',
       phone: '+996509311322',
     })

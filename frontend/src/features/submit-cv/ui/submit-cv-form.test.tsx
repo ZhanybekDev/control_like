@@ -298,7 +298,8 @@ describe('SubmitCvForm', () => {
     renderWithProviders(<SubmitCvForm />)
 
     const birthDate = await screen.findByLabelText('Дата рождения родственника')
-    await user.type(birthDate, '1975-03-02')
+    // Дата набирается в человеческом формате: поле само расставляет точки.
+    await user.type(birthDate, '02031975')
 
     // Derived, never typed — so it cannot disagree with the date.
     expect(await screen.findByText(/^Возраст: \d+$/)).toBeInTheDocument()

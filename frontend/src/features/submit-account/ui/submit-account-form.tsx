@@ -27,10 +27,11 @@ import {
   normalizeInstagramUsername,
   filterInstagramInput,
   normalizeKgPhone,
-  isValidPin,
   normalizePin,
-  isValidBirthDate,
-  normalizeBirthDate,
+  parsePin,
+  PIN_DIGITS,
+  pinProblemMessage,
+  formatBirthDate,
 } from '@/shared/lib'
 import {
   submissionConflictCode,
@@ -56,7 +57,8 @@ const RESEND_COOLDOWN_MS = 30 * 1000
 // and reloaded on return). Cleared on successful submission.
 // v3: the typed Telegram field was removed (identity is now captured via the bot
 // deep-link handshake), so the key is bumped to avoid loading a stale-shaped draft.
-const DRAFT_KEY = 'control-like:submit-account-draft-v3'
+// v4: the date-of-birth field is gone — it is read out of the ПИН.
+const DRAFT_KEY = 'control-like:submit-account-draft-v4'
 
 type FormDraft = {
   fullName: string
@@ -64,7 +66,6 @@ type FormDraft = {
   pssiName: string
   position: string
   pin: string
-  birthDate: string
   instagram: string
 }
 
@@ -74,7 +75,6 @@ const EMPTY_DRAFT: FormDraft = {
   pssiName: '',
   position: '',
   pin: '',
-  birthDate: '',
   instagram: '',
 }
 
@@ -126,8 +126,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const [handshake, setHandshake] = useState<CreateSubmissionResult | null>(null)
 
   const [form, setForm] = useState<FormDraft>(loadDraft)
-  const { fullName, whatsapp, pssiName, position, pin, birthDate, instagram } =
-    form
+  const { fullName, whatsapp, pssiName, position, pin, instagram } = form
 
   const update =
     (field: keyof FormDraft) => (e: ChangeEvent<HTMLInputElement>) =>
@@ -160,16 +159,17 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const whatsappTouched = whatsapp.trim().length > 0
   const instagramValid = isValidInstagramUsername(instagram)
   const instagramTouched = instagram.trim().length > 0
-  const pinValid = isValidPin(pin)
+  // The ПИН carries the date of birth, so it is parsed rather than merely
+  // counted: the applicant sees the date the server will store, and a typo in
+  // the middle of the number is caught here instead of by an admin later.
+  const parsedPin = parsePin(pin)
   const pinTouched = pin.trim().length > 0
-  const birthDateValid = isValidBirthDate(birthDate)
 
   const canSubmit =
     fullName.trim().length > 0 &&
     pssiName.trim().length > 0 &&
     position.trim().length > 0 &&
-    birthDateValid &&
-    pinValid &&
+    parsedPin.ok &&
     whatsappValid &&
     instagramValid
 
@@ -180,7 +180,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     pssiName: pssiName.trim(),
     position: position.trim(),
     pin: normalizePin(pin),
-    birthDate: normalizeBirthDate(birthDate),
     instagramUsername: username,
   }
 
@@ -317,25 +316,21 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
           inputMode="numeric"
           value={pin}
           onChange={(e) =>
-            setField('pin', e.target.value.replace(/\D/g, '').slice(0, 14))
+            setField('pin', e.target.value.replace(/\D/g, '').slice(0, PIN_DIGITS))
           }
           placeholder="14 цифр"
-          aria-invalid={pinTouched && !pinValid}
+          aria-invalid={pinTouched && !parsedPin.ok}
         />
-        {pinTouched && !pinValid ? (
-          <p className="text-sm text-destructive">ПИН — ровно 14 цифр.</p>
+        {pinTouched && !parsedPin.ok ? (
+          <p className="text-sm text-destructive">
+            {pinProblemMessage(parsedPin.problem)}
+          </p>
         ) : null}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor="birthDate">Дата рождения</Label>
-        <Input
-          id="birthDate"
-          type="date"
-          value={birthDate}
-          onChange={update('birthDate')}
-          aria-invalid={birthDate.length > 0 && !birthDateValid}
-        />
+        {parsedPin.ok ? (
+          <p className="text-sm text-muted-foreground">
+            {`Дата рождения: ${formatBirthDate(parsedPin.birthDate)}`}
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">

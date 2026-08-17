@@ -28,13 +28,14 @@ export type SubmissionConflictCode =
   | 'ALREADY_REGISTERED'
   | 'INSTAGRAM_TAKEN'
 
+// No date of birth: it is encoded in the ПИН (digits 2-9) and derived on the
+// server, so sending it separately could only ever disagree with the ПИН.
 export interface CreateSubmissionPayload {
   fullName: string
   whatsapp: string
   pssiName: string
   position: string
   pin: string
-  birthDate: string
   instagramUsername: string
 }
 

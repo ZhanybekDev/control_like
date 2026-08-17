@@ -1,5 +1,6 @@
 import {
   Activity,
+  CalendarClock,
   CalendarDays,
   ClipboardList,
   FileUser,
@@ -32,6 +33,13 @@ const NAV_ITEMS = [
     to: '/monitoring',
     label: 'Мониторинг',
     icon: Activity,
+    end: false,
+    adminOnly: true,
+  },
+  {
+    to: '/activity',
+    label: 'Активность',
+    icon: CalendarClock,
     end: false,
     adminOnly: true,
   },

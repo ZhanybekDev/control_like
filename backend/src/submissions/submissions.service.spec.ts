@@ -20,8 +20,7 @@ const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
   whatsapp: '+996509311322',
   pssiName: 'Маркетинг',
   position: 'SMM',
-  pin: '12345678901234',
-  birthDate: '1990-06-15',
+  pin: '20910200300383',
   instagramUsername: 'ivan',
   ...over,
 });
@@ -167,6 +166,16 @@ describe('SubmissionsService', () => {
       expect(instagram.resolveUserId).not.toHaveBeenCalled();
     });
 
+    it('should_store_the_birth_date_read_out_of_the_pin', async () => {
+      repo.findOne.mockResolvedValue(null);
+      accounts.findByUsername.mockResolvedValue(null);
+
+      // The form has no date field: digits 2-9 of "20910200300383" are 09.10.2003.
+      await service.createAndAwaitTelegram(dto());
+
+      expect(repo.save.mock.calls[0][0].birthDate).toBe('2003-10-09');
+    });
+
     it('should_409_already_submitted_when_the_pin_never_confirmed_telegram', async () => {
       repo.findOne.mockResolvedValue({ id: 7, status: 'awaiting_telegram' });
 
@@ -181,7 +190,7 @@ describe('SubmissionsService', () => {
     });
 
     it('should_409_already_registered_when_the_pin_has_an_account', async () => {
-      accounts.findByPin.mockResolvedValue({ id: 9, pin: '12345678901234' });
+      accounts.findByPin.mockResolvedValue({ id: 9, pin: '20910200300383' });
 
       await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
         {
@@ -421,8 +430,8 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '12345678901234',
-        birthDate: '1990-06-15',
+        pin: '20910200300383',
+        birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         status: 'pending',
       });
@@ -436,8 +445,8 @@ describe('SubmissionsService', () => {
         phone: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '12345678901234',
-        birthDate: '1990-06-15',
+        pin: '20910200300383',
+        birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
       });
       expect(account.id).toBe(42);
@@ -454,8 +463,8 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '12345678901234',
-        birthDate: '1990-06-15',
+        pin: '20910200300383',
+        birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         telegramChatId: '42',
         status: 'pending',
@@ -475,7 +484,7 @@ describe('SubmissionsService', () => {
       ][];
       const recipient = calls[0][0][0];
       expect(recipient.chatId).toBe('42');
-      expect(recipient.text).toContain('12345678901234'); // their PIN
+      expect(recipient.text).toContain('20910200300383'); // their PIN
       expect(recipient.text).toContain('123456'); // temp password
       expect(recipient.text).toContain('https://ssi-dev.com'); // login link
     });

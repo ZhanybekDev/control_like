@@ -100,6 +100,8 @@ export const apiPost = <T>(path: string, body: unknown, options?: RequestOptions
   request<T>('POST', path, body, options)
 export const apiPatch = <T>(path: string, body: unknown, options?: RequestOptions): Promise<T> =>
   request<T>('PATCH', path, body, options)
+export const apiPut = <T>(path: string, body: unknown, options?: RequestOptions): Promise<T> =>
+  request<T>('PUT', path, body, options)
 export const apiDelete = (path: string, options?: RequestOptions): Promise<void> =>
   request<void>('DELETE', path, undefined, options)
 

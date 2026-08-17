@@ -3,6 +3,7 @@ import { LogIn, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PasswordInput } from '@/shared/ui'
 import { formatKgPhoneInput, isValidKgPhone } from '@/shared/lib/phone'
+import { pinProblemMessage, pinProblemOf } from '@/shared/lib/pin'
 import { useLogin } from '@/entities/session'
 
 export function LoginForm() {
@@ -16,10 +17,13 @@ export function LoginForm() {
 
   const identifier = byPhone ? phone : pin
   // Номер проверяем формой: «+996 509» пропускать в запрос незачем, ответ всё
-  // равно будет 401, но пользователю он ничего не объяснит.
-  const identifierValid = byPhone
-    ? isValidKgPhone(phone)
-    : pin.trim().length > 0
+  // равно будет 401, но пользователю он ничего не объяснит. С ПИНом ровно то же:
+  // сервер разбирает его строго (первая цифра 1 или 2, цифры 2–9 — дата
+  // рождения), и опечатка в середине иначе вернулась бы как «неверный ПИН или
+  // пароль» — человек полез бы менять пароль вместо того, чтобы поправить цифру.
+  const pinProblem = pinProblemOf(pin)
+  const pinTouched = pin.trim().length > 0
+  const identifierValid = byPhone ? isValidKgPhone(phone) : pinProblem === null
   const canSubmit = identifierValid && password.length > 0 && !login.isPending
 
   function onSubmit(e: FormEvent) {
@@ -60,8 +64,14 @@ export function LoginForm() {
             autoFocus
             value={pin}
             onChange={(e) => setPin(e.target.value)}
+            aria-invalid={pinTouched && pinProblem !== null}
           />
         )}
+        {!byPhone && pinTouched && pinProblem ? (
+          <p className="text-sm text-destructive">
+            {pinProblemMessage(pinProblem)}
+          </p>
+        ) : null}
       </div>
 
       <label className="flex items-center gap-2 text-sm text-muted-foreground">

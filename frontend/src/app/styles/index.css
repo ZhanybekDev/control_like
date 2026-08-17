@@ -122,6 +122,12 @@
 }
 
 @layer base {
+  /* Нативные контролы (календарь у type="date", часы у type="time", скроллбары,
+     автозаполнение) браузер рисует по `color-scheme`, а не по нашим переменным. Без
+     этого иконка календаря остаётся чёрной на чёрном фоне и её просто не видно. */
+  :root { color-scheme: light; }
+  .dark { color-scheme: dark; }
+
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground; }
   html { @apply font-sans; }

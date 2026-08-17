@@ -1,38 +1,22 @@
 // Рассылка идёт по бишкекскому дню, а не по UTC: иначе поздравление за 1 число
-// ушло бы 30-го вечером по местному времени. Зеркалит APP_TIME_ZONE фронтенда
-// (frontend/src/shared/lib/datetime.ts).
-export const APP_TIME_ZONE = 'Asia/Bishkek';
+// ушло бы 30-го вечером по местному времени.
+//
+// APP_TIME_ZONE и работа с календарной датой переехали в `common/time.constants.ts`:
+// за ними ходят и `fund`, и учёт рабочего дня, а через модуль поздравлений это
+// делать неправильно. Реэкспорт оставлен, чтобы существующие импорты не менялись —
+// определение при этом одно.
+export {
+  APP_TIME_ZONE,
+  isLeapYear,
+  todayInZone,
+  type CalendarDate,
+} from '../common/time.constants';
+
+import { isLeapYear, type CalendarDate } from '../common/time.constants';
 
 const FEBRUARY = 2;
 const LEAP_DAY = 29;
 const LEAP_DAY_FALLBACK = 28;
-
-export interface CalendarDate {
-  year: number;
-  // Месяц человеческий: 1–12, а не 0–11 как у Date.
-  month: number;
-  day: number;
-}
-
-export function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-}
-
-// Календарная дата момента в заданной зоне. 'en-CA' форматирует как YYYY-MM-DD,
-// поэтому разбирается тем же split.
-export function todayInZone(now: Date, timeZone: string): CalendarDate {
-  const [year, month, day] = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
-    .format(now)
-    .split('-')
-    .map(Number);
-
-  return { year, month, day };
-}
 
 /**
  * Приходится ли день рождения на указанную дату.

@@ -6,7 +6,7 @@ import {
   CV_LANGUAGE_LEVEL_MAX,
 } from '@/entities/cv-application'
 import { formatKgPhoneInput } from '@/shared/lib'
-import { Input } from '@/shared/ui'
+import { DatePicker, Input } from '@/shared/ui'
 import {
   emptyEducationRow,
   emptyLanguageRow,
@@ -100,11 +100,19 @@ export function SectionData({ id, title }: { id: string; title: string }) {
           required
           error={errors.birthDate?.message}
         >
-          <Input
-            id="birthDate"
-            type="date"
-            aria-invalid={!!errors.birthDate}
-            {...register('birthDate')}
+          <Controller
+            control={control}
+            name="birthDate"
+            render={({ field }) => (
+              <DatePicker
+                id="birthDate"
+                className="w-full"
+                allowEmpty
+                invalid={!!errors.birthDate}
+                value={field.value ?? ''}
+                onChange={field.onChange}
+              />
+            )}
           />
         </Field>
 
@@ -334,11 +342,19 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                   required
                   error={rowErrors?.startDate?.message}
                 >
-                  <Input
-                    type="date"
-                    aria-label="Начало обучения"
-                    aria-invalid={!!rowErrors?.startDate}
-                    {...register(`education.${index}.startDate`)}
+                  <Controller
+                    control={control}
+                    name={`education.${index}.startDate`}
+                    render={({ field }) => (
+                      <DatePicker
+                        className="w-full"
+                        allowEmpty
+                        ariaLabel="Начало обучения"
+                        invalid={!!rowErrors?.startDate}
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
                 </Field>
                 <Field
@@ -356,12 +372,20 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                     </label>
                   }
                 >
-                  <Input
-                    type="date"
-                    aria-label="Окончание обучения"
-                    disabled={stillStudying}
-                    aria-invalid={!!rowErrors?.endDate}
-                    {...register(`education.${index}.endDate`)}
+                  <Controller
+                    control={control}
+                    name={`education.${index}.endDate`}
+                    render={({ field }) => (
+                      <DatePicker
+                        className="w-full"
+                        allowEmpty
+                        ariaLabel="Окончание обучения"
+                        disabled={stillStudying}
+                        invalid={!!rowErrors?.endDate}
+                        value={field.value ?? ''}
+                        onChange={field.onChange}
+                      />
+                    )}
                   />
                 </Field>
               </div>

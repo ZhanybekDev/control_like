@@ -7,6 +7,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Bot, type Context, Keyboard } from 'grammy';
 import { TelegramCommandsService } from './telegram-commands.service';
+import { AttendanceConfig } from '../attendance/attendance.config';
+import { AttendanceFollowupService } from '../attendance/attendance-followup.service';
+import * as attendanceTexts from '../attendance/attendance.texts';
 import {
   FundReceiptsService,
   type ReceiptOutcome,
@@ -40,6 +43,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly commands: TelegramCommandsService,
     private readonly fundReceipts: FundReceiptsService,
+    private readonly attendanceConfig: AttendanceConfig,
+    private readonly attendanceFollowup: AttendanceFollowupService,
   ) {}
 
   onModuleInit(): void {
@@ -80,6 +85,44 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     void bot.start();
     this.bot = bot;
     this.logger.log('Telegram bot started (long polling).');
+
+    // Дефолтную кнопку ставим на всякий случай — вреда нет, но полагаться на неё
+    // нельзя (см. комментарий у setAttendanceMenuButton). Рабочая ставится в /start
+    // и /day каждому чату отдельно.
+    void this.setAttendanceMenuButton(bot);
+  }
+
+  /**
+   * Кнопка меню на Mini App учёта дня.
+   *
+   * `chat_id` обязателен. Проверено на живом Bot API: запрос БЕЗ `chat_id` (то есть
+   * установка кнопки «по умолчанию») отвечает `ok: true`, но `getChatMenuButton`
+   * продолжает отдавать `commands` — то есть сотрудник кнопки не увидит. По конкретному
+   * чату кнопка ставится и читается обратно корректно, поэтому ставим её каждому чату,
+   * который взаимодействует с ботом.
+   */
+  private async setAttendanceMenuButton(
+    bot: Bot,
+    chatId?: number,
+  ): Promise<void> {
+    const url = this.attendanceConfig.miniAppUrl;
+    if (!url) {
+      // Причина уже названа в логе AttendanceConfig — здесь не дублируем.
+      return;
+    }
+    try {
+      await bot.api.setChatMenuButton({
+        ...(chatId === undefined ? {} : { chat_id: chatId }),
+        menu_button: {
+          type: 'web_app',
+          text: attendanceTexts.BOT_MENU_BUTTON,
+          web_app: { url },
+        },
+      });
+    } catch (cause) {
+      // Кнопка — удобство, а не обязанность бота: падать из-за неё нельзя.
+      this.logger.warn(`Не удалось поставить кнопку меню: ${String(cause)}`);
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -202,6 +245,10 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // /start открыт для всех в личке: сотрудники регистрируются, поделившись
     // номером (бот запоминает их chat id для рассылки), админам — список команд.
     bot.command('start', async (ctx) => {
+      // Кнопка меню ставится каждому чату: дефолтная Telegram'ом не применяется.
+      if (ctx.chat?.type === 'private') {
+        void this.setAttendanceMenuButton(bot, ctx.chat.id);
+      }
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
       this.logger.log(
@@ -286,6 +333,23 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         reply_markup: keyboard,
       });
     });
+    bot.command('day', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      // Заодно обновляем кнопку: адрес Mini App мог измениться с прошлого раза.
+      void this.setAttendanceMenuButton(bot, ctx.chat.id);
+      const url = this.attendanceConfig.miniAppUrl;
+      if (!url) {
+        await ctx.reply(attendanceTexts.BOT_DAY_PROMPT);
+        return;
+      }
+      const keyboard = new Keyboard()
+        .webApp(attendanceTexts.BOT_MENU_BUTTON, url)
+        .resized();
+      await ctx.reply(attendanceTexts.BOT_DAY_PROMPT, {
+        reply_markup: keyboard,
+      });
+    });
+
     bot.command('help', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
       await ctx.reply(this.commands.helpText());
@@ -328,18 +392,32 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.on('message:text', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
-      if (!from || !this.awaitingLogin.has(from.id)) return;
+      if (!from) return;
       const text = ctx.message.text;
       if (text.startsWith('/')) return;
-      const result = await this.commands.completeRegistration(
-        text,
-        from.id,
-        from.username,
-      );
-      if (result.ok) {
-        this.awaitingLogin.delete(from.id);
+
+      // Регистрация идёт первой: она ждёт конкретного ответа, и перехватывать его
+      // нельзя.
+      if (this.awaitingLogin.has(from.id)) {
+        const result = await this.commands.completeRegistration(
+          text,
+          from.id,
+          from.username,
+        );
+        if (result.ok) {
+          this.awaitingLogin.delete(from.id);
+        }
+        await ctx.reply(result.message);
+        return;
       }
-      await ctx.reply(result.message);
+
+      // Догоняющий отчёт за день, который закрылся автоматически. Проверяется
+      // последним и только при наличии такой смены, поэтому обычные сообщения боту
+      // по-прежнему остаются без ответа, как и раньше.
+      const followup = await this.attendanceFollowup.handleText(from.id, text);
+      if (followup.handled && followup.reply) {
+        await ctx.reply(followup.reply);
+      }
     });
   }
 

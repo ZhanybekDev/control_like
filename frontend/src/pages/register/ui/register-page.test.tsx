@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { fireEvent, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 
 // The option dropdown is covered in its own test; here it is a plain select so
@@ -43,10 +43,7 @@ async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/WhatsApp/i), '509311322')
   await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
   await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
-  await user.type(screen.getByLabelText(/^ПИН$/i), '12345678901234')
-  fireEvent.change(screen.getByLabelText('Дата рождения'), {
-    target: { value: '1990-06-15' },
-  })
+  await user.type(screen.getByLabelText(/^ПИН$/i), '11506199000001')
   await user.type(screen.getByLabelText(/Instagram/i), 'john.doe')
 }
 
@@ -93,12 +90,13 @@ describe('RegisterPage', () => {
       whatsapp: '+996509311322',
       pssiName: 'Маркетинг',
       position: 'SMM',
-      pin: '12345678901234',
-      birthDate: '1990-06-15',
+      pin: '11506199000001',
     })
     expect(JSON.parse(options?.body as string)).not.toHaveProperty(
       'telegramUsername',
     )
+    // The date of birth lives inside the ПИН; the server reads it from there.
+    expect(JSON.parse(options?.body as string)).not.toHaveProperty('birthDate')
   })
 
   it('keeps the submit button disabled until the form is valid', async () => {
@@ -113,10 +111,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText(/WhatsApp/i), '123')
     await user.selectOptions(screen.getByLabelText('Название ПССИ'), 'Маркетинг')
     await user.selectOptions(screen.getByLabelText('Должность'), 'SMM')
-    await user.type(screen.getByLabelText(/^ПИН$/i), '12345678901234')
-    fireEvent.change(screen.getByLabelText('Дата рождения'), {
-      target: { value: '1990-06-15' },
-    })
+    await user.type(screen.getByLabelText(/^ПИН$/i), '11506199000001')
     await user.type(screen.getByLabelText(/Instagram/i), 'john')
 
     expect(

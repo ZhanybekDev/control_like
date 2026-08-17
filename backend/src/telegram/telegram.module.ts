@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
+import { AttendanceModule } from '../attendance/attendance.module';
 import { FundModule } from '../fund/fund.module';
 import { LikesModule } from '../likes/likes.module';
 import { MonitoringModule } from '../monitoring/monitoring.module';
@@ -11,6 +12,7 @@ import { TelegramController } from './telegram.controller';
 @Module({
   imports: [
     AccountsModule,
+    AttendanceModule,
     FundModule,
     LikesModule,
     MonitoringModule,

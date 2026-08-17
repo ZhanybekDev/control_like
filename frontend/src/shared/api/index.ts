@@ -3,6 +3,7 @@ export {
   apiGet,
   apiPost,
   apiPatch,
+  apiPut,
   apiDelete,
   apiUpload,
   setUnauthorizedHandler,

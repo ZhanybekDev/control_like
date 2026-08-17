@@ -11,11 +11,8 @@ import {
   PHONE_FORMAT_MESSAGE,
   normalizePhone,
 } from '../../common/phone.constants';
-import {
-  PIN_REGEX,
-  PIN_FORMAT_MESSAGE,
-  normalizePin,
-} from '../../common/pin.constants';
+import { normalizePin } from '../../common/pin.constants';
+import { IsPinWithBirthDate } from '../../common/pin.validator';
 import {
   BIRTH_DATE_REGEX,
   BIRTH_DATE_FORMAT_MESSAGE,
@@ -61,7 +58,7 @@ export class UpdateAccountDto {
   @IsOptional()
   @Transform(normalizePin)
   @IsString()
-  @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })
+  @IsPinWithBirthDate()
   pin?: string;
 
   @IsOptional()

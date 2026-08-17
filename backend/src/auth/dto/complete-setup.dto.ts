@@ -10,11 +10,8 @@ import {
   BIRTH_DATE_FORMAT_MESSAGE,
   BIRTH_DATE_REGEX,
 } from '../../common/birth-date.constants';
-import {
-  PIN_FORMAT_MESSAGE,
-  PIN_REGEX,
-  normalizePin,
-} from '../../common/pin.constants';
+import { normalizePin } from '../../common/pin.constants';
+import { IsPinWithBirthDate } from '../../common/pin.validator';
 
 // Минимальная длина пароля — та же, что проверяет форма смены пароля.
 const MIN_PASSWORD_LENGTH = 6;
@@ -33,7 +30,7 @@ export class CompleteSetupDto {
   @IsOptional()
   @Transform(normalizePin)
   @IsString()
-  @Matches(PIN_REGEX, { message: PIN_FORMAT_MESSAGE })
+  @IsPinWithBirthDate()
   pin?: string;
 
   @IsOptional()

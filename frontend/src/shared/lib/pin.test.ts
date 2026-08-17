@@ -4,6 +4,9 @@ import {
   digitsBeforeCaret,
   formatPinInput,
   isValidPin,
+  parsePin,
+  birthDateFromPin,
+  pinProblemMessage,
   normalizePin,
 } from './pin'
 
@@ -35,7 +38,7 @@ describe('formatPinInput', () => {
 
   // Формат — только для показа: на сервер ПИН уходит цифрами.
   it('should_still_validate_after_formatting', () => {
-    expect(isValidPin(formatPinInput('12345678901234'))).toBe(true)
+    expect(isValidPin(formatPinInput('20910200300383'))).toBe(true)
     expect(isValidPin(formatPinInput('123'))).toBe(false)
   })
 })
@@ -71,5 +74,55 @@ describe('caret helpers', () => {
     const formatted = formatPinInput(typed)
     expect(formatted).toBe('1293 4567 8901 23')
     expect(caretAfterDigits(formatted, digits)).toBe(3)
+  })
+})
+
+describe('parsePin', () => {
+  // Фиксированное «сегодня»: иначе тест про будущую дату протухнет.
+  const today = new Date('2026-08-14T10:00:00Z')
+
+  it('should_read_the_birth_date_out_of_the_pin', () => {
+    expect(parsePin('20910200300383', today)).toEqual({
+      ok: true,
+      birthDate: '2003-10-09',
+    })
+  })
+
+  it('should_accept_the_pin_as_it_is_typed_with_spaces', () => {
+    expect(birthDateFromPin('2091 0200 3003 83', today)).toBe('2003-10-09')
+  })
+
+  it('should_accept_both_leading_digits', () => {
+    expect(birthDateFromPin('11506199000001', today)).toBe('1990-06-15')
+    expect(birthDateFromPin('21506199000001', today)).toBe('1990-06-15')
+  })
+
+  it.each([
+    ['2091020030038', 'format', 'тринадцать цифр'],
+    ['', 'format', 'пусто'],
+    ['30910200300383', 'leading-digit', 'первая цифра не 1 и не 2'],
+    ['09102003003831', 'leading-digit', 'первая цифра ноль'],
+    ['13202200300383', 'birth-date', 'тридцать второе число'],
+    ['10913200300383', 'birth-date', 'тринадцатый месяц'],
+    ['12902200300383', 'birth-date', '29 февраля в невисокосный год'],
+    ['13104200300383', 'birth-date', '31 апреля'],
+    ['10910189900383', 'birth-date', 'год раньше 1900'],
+    ['10910209900383', 'birth-date', 'дата в будущем'],
+  ])('should_reject_%s_as_%s_(%s)', (value, problem) => {
+    expect(parsePin(value, today)).toEqual({ ok: false, problem })
+  })
+
+  it('should_accept_29_february_in_a_leap_year', () => {
+    expect(birthDateFromPin('12902200000001', today)).toBe('2000-02-29')
+  })
+
+  it('should_explain_every_problem_in_russian', () => {
+    expect(pinProblemMessage('format')).toBe('ПИН — ровно 14 цифр.')
+    expect(pinProblemMessage('leading-digit')).toBe('ПИН начинается с 1 или 2.')
+    expect(pinProblemMessage('birth-date')).toContain('ДДММГГГГ')
+  })
+
+  it('should_return_null_from_birthDateFromPin_for_a_broken_pin', () => {
+    expect(birthDateFromPin('30910200300383', today)).toBeNull()
   })
 })
