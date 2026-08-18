@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/shared/ui'
+import { MONTHS_NOMINATIVE } from './months'
 
 export function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
   const queryClient = new QueryClient({
@@ -39,4 +40,70 @@ export async function pickOption(
 ): Promise<void> {
   await user.click(trigger)
   await user.click(await screen.findByRole('option', { name: optionName }))
+}
+
+/**
+ * Выбор даты в `DatePicker`: открыть календарь и дойти до дня через год и месяц.
+ *
+ * Набрать дату с клавиатуры нельзя — поле только для чтения, — поэтому ни `type`,
+ * ни `fireEvent.change` здесь не работают.
+ */
+export async function pickDate(
+  user: ReturnType<typeof userEvent.setup>,
+  field: HTMLElement,
+  iso: string,
+): Promise<void> {
+  const [year, month, day] = iso.split('-').map(Number)
+
+  await user.click(field)
+
+  // Заголовок ищем по виду, а не по значению: в поле уже может стоять дата, и
+  // тогда календарь открыт на её годе, а не на текущем.
+  //
+  // Сам заголовок из выбора исключаем: он остаётся на экране поверх сетки и
+  // совпадает с ней по подписи — и по году («2026» и там, и там), и по месяцу
+  // («Май» не сокращается до трёх букв).
+  const yearHeader = headerButton(/^\d{4}$/)
+  await user.click(yearHeader)
+  await user.click(gridButton(String(year), yearHeader))
+
+  const monthHeader = headerButton(
+    new RegExp(`^(${MONTHS_NOMINATIVE.join('|')})$`),
+  )
+  await user.click(monthHeader)
+  await user.click(
+    gridButton(MONTHS_NOMINATIVE[month - 1].slice(0, 3), monthHeader),
+  )
+
+  await user.click(screen.getByRole('button', { name: String(day) }))
+}
+
+function gridButton(name: string, exclude: HTMLElement): HTMLElement {
+  const match = screen
+    .getAllByRole('button', { name })
+    .find((button) => button !== exclude)
+  if (!match) throw new Error(`Кнопка календаря не найдена: ${name}`)
+  return match
+}
+
+function headerButton(pattern: RegExp): HTMLElement {
+  const match = screen
+    .getAllByRole('button')
+    .find((button) => pattern.test(button.textContent?.trim() ?? ''))
+  if (!match) throw new Error(`Кнопка заголовка календаря не найдена: ${pattern}`)
+  return match
+}
+
+/**
+ * Очистка даты в `DatePicker` с `allowEmpty`.
+ *
+ * После запрета ручного ввода стереть дату можно только крестиком в календаре —
+ * `userEvent.clear` по полю только для чтения ничего не делает.
+ */
+export async function clearDate(
+  user: ReturnType<typeof userEvent.setup>,
+  field: HTMLElement,
+): Promise<void> {
+  await user.click(field)
+  await user.click(screen.getByRole('button', { name: 'Очистить дату' }))
 }

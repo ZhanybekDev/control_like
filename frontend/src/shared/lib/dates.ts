@@ -47,34 +47,3 @@ export function todayValue(now = new Date()): string {
 export function nowTimeValue(now = new Date()): string {
   return `${pad(now.getHours())}:${pad(now.getMinutes())}`
 }
-
-/**
- * Ввод даты с клавиатуры: цифры превращаются в «дд.мм.гггг» по мере набора.
- *
- * Нужно потому, что дату рождения быстрее напечатать, чем листать календарь на тридцать
- * лет назад. Точки расставляются сами — человек набирает только цифры.
- */
-export function formatDateInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 8)
-  const parts = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(
-    (part) => part !== '',
-  )
-  return parts.join('.')
-}
-
-/**
- * «17.08.2026» → 'ГГГГ-ММ-ДД'. `null`, если дата неполная или несуществующая.
- *
- * Проверяется именно существование: 31.02 отсеивается, иначе в базу уехала бы дата,
- * которой нет, и её потом никто не объяснит.
- */
-export function parseDateInput(display: string): string | null {
-  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(display)
-  if (match === null) return null
-
-  const [, day, month, year] = match.map(Number)
-  if (month < 1 || month > 12) return null
-  if (day < 1 || day > daysInMonth(year, month)) return null
-
-  return toDateValue(year, month, day)
-}

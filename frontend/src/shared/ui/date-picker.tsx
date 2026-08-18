@@ -4,9 +4,7 @@ import {
   MONTHS_NOMINATIVE,
   WEEKDAYS_SHORT,
   daysInMonth,
-  formatDateInput,
   leadingBlanks,
-  parseDateInput,
   toDateValue,
   toDisplayDate,
   todayValue,
@@ -28,10 +26,14 @@ type View = 'days' | 'months' | 'years'
  * Свой вместо `<input type="date">`: нативный в каждом браузере выглядит по-своему,
  * открывается только по маленькой иконке, а его иконку нельзя покрасить под тему.
  *
- * Дату можно **набрать** («17082026» само станет «17.08.2026») или выбрать календарём.
- * Обе возможности обязательны: дату рождения быстрее напечатать, а срок задачи — выбрать
- * глазами. Год и месяц в календаре переключаются нажатием на заголовок, иначе до 1990
- * года пришлось бы листать месяцы четыреста раз.
+ * Дата **только выбирается**, набрать её с клавиатуры нельзя: поле доступно для чтения,
+ * а клик по нему открывает календарь. Набранная дата — это разбор чужого формата и
+ * догадки о неполном вводе; в базу от этого попадали значения, которых человек не имел
+ * в виду. Календарь может ответить только существующей датой.
+ *
+ * Цена решения снята заголовком: год и месяц переключаются нажатием на них, поэтому до
+ * 1990 года — четыре нажатия, а не четыреста прокруток. Без этого запрет на ввод сделал
+ * бы поле даты рождения непригодным.
  *
  * Значение — 'ГГГГ-ММ-ДД' или пустая строка, тот же формат, что у нативного поля.
  */
@@ -58,16 +60,8 @@ export function DatePicker({
 }) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('days')
-  // Текст поля живёт отдельно от значения: пока дата набрана не до конца, наверх отдавать
-  // нечего, но показывать набранное нужно.
-  const [typed, setTyped] = useState(() => (value === '' ? '' : toDisplayDate(value)))
-  const [lastValue, setLastValue] = useState(value)
-  if (value !== lastValue) {
-    // Значение сменилось снаружи (календарь, сброс формы) — подхватываем без эффекта,
-    // чтобы не мигать старым текстом лишний рендер.
-    setLastValue(value)
-    setTyped(value === '' ? '' : toDisplayDate(value))
-  }
+  // Отдельного состояния для текста поля нет: набирать нечего, показываем значение.
+  const shown = value === '' ? '' : toDisplayDate(value)
   const today = todayValue()
   const base = value === '' ? today : value
   const [shownYear, setShownYear] = useState(() => Number(base.slice(0, 4)))
@@ -91,18 +85,27 @@ export function DatePicker({
     setOpen(false)
   }
 
+  // При открытии показываем месяц выбранной даты, а не тот, где пролистали в прошлый
+  // раз и ничего не выбрали. Точка одна, потому что открыть календарь можно и кнопкой,
+  // и самим полем.
+  const syncToValue = () => {
+    const from = value === '' ? today : value
+    setShownYear(Number(from.slice(0, 4)))
+    setShownMonth(Number(from.slice(5, 7)))
+    setView('days')
+  }
+
+  const openCalendar = () => {
+    if (disabled) return
+    syncToValue()
+    setOpen(true)
+  }
+
   return (
     <DropdownMenu
       open={open}
       onOpenChange={(next) => {
-        // При открытии показываем месяц выбранной даты, а не тот, где пролистали в
-        // прошлый раз и ничего не выбрали.
-        if (next) {
-          const from = value === '' ? today : value
-          setShownYear(Number(from.slice(0, 4)))
-          setShownMonth(Number(from.slice(5, 7)))
-          setView('days')
-        }
+        if (next) syncToValue()
         setOpen(next)
       }}
     >
@@ -110,22 +113,22 @@ export function DatePicker({
         <Input
           id={id}
           type="text"
-          inputMode="numeric"
-          placeholder="дд.мм.гггг"
+          readOnly
+          placeholder="Выберите дату"
           aria-label={ariaLabel}
           aria-invalid={invalid}
+          aria-haspopup="dialog"
+          aria-expanded={open}
           disabled={disabled}
-          className="h-10 flex-1"
-          value={typed}
-          onChange={(event) => {
-            const next = formatDateInput(event.target.value)
-            setTyped(next)
-            // Пустое поле — это очистка. Неполную дату наверх не отдаём: она превратилась
-            // бы в мусор в модели или в догадку о пропущенных цифрах.
-            if (next === '') onChange('')
-            else {
-              const parsed = parseDateInput(next)
-              if (parsed !== null) onChange(parsed)
+          className={`h-10 flex-1 ${disabled ? '' : 'cursor-pointer'}`}
+          value={shown}
+          onClick={openCalendar}
+          onKeyDown={(event) => {
+            // Поле только для чтения, но остаётся в порядке обхода клавиатурой: без
+            // этого добраться до календаря можно было бы только мышью.
+            if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+              event.preventDefault()
+              openCalendar()
             }
           }}
         />

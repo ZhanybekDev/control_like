@@ -58,6 +58,4 @@ export {
   monthTitle,
   todayValue,
   nowTimeValue,
-  formatDateInput,
-  parseDateInput,
 } from './dates'

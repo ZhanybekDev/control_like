@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { clearDate, renderWithProviders } from '@/shared/lib/test-utils'
 import type { Task } from '@/entities/task'
 import { EditTaskDialog } from './edit-task-dialog'
 
@@ -66,7 +66,8 @@ describe('EditTaskDialog', () => {
     )
     await open()
 
-    await userEvent.clear(screen.getByLabelText('Срок'))
+    // Поле только для чтения: дату стирают крестиком в календаре.
+    await clearDate(userEvent.setup(), screen.getByLabelText('Срок'))
     await userEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
 
     // Building a Date from an empty string would throw instead of clearing it.

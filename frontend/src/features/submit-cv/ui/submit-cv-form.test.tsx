@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { pickDate, renderWithProviders } from '@/shared/lib/test-utils'
 import { emptyCvForm } from '../model/schema'
 import { SubmitCvForm } from './submit-cv-form'
 
@@ -303,8 +303,8 @@ describe('SubmitCvForm', () => {
     renderWithProviders(<SubmitCvForm />)
 
     const birthDate = await screen.findByLabelText('Дата рождения родственника')
-    // Дата набирается в человеческом формате: поле само расставляет точки.
-    await user.type(birthDate, '02031975')
+    // Дату теперь только выбирают: поле доступно лишь для чтения.
+    await pickDate(user, birthDate, '1975-03-02')
 
     // Derived, never typed — so it cannot disagree with the date.
     expect(await screen.findByText(/^Возраст: \d+$/)).toBeInTheDocument()

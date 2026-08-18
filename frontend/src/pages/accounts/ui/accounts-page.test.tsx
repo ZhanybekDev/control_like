@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { pickDate, renderWithProviders } from '@/shared/lib/test-utils'
 import { AccountsPage } from './accounts-page'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -57,11 +57,8 @@ describe('AccountsPage', () => {
     // ПССИ is prefilled with the central-office default; PIN and birth date are
     // required, so the form stays invalid until they are filled.
     await user.type(within(dialog).getByLabelText(/^ПИН$/i), '20910200300383')
-    // Вводим как человек — «15.06.1990»; ниже проверяется, что на сервер уходит
-    // 1990-06-15, то есть преобразование поля работает.
-    fireEvent.change(within(dialog).getByLabelText(/дата рождения/i), {
-      target: { value: '15.06.1990' },
-    })
+    // Дата только выбирается календарём — набрать её в поле нельзя.
+    await pickDate(user, within(dialog).getByLabelText(/дата рождения/i), '1990-06-15')
     await user.type(
       within(dialog).getByLabelText(/телефон|phone/i),
       '+996509311322',

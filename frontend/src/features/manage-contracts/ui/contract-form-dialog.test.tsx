@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { pickOption, renderWithProviders } from '@/shared/lib/test-utils'
+import { pickDate, pickOption, renderWithProviders } from '@/shared/lib/test-utils'
 import { Button } from '@/shared/ui'
 import type { EmploymentContract } from '@/entities/employment-contract'
 import { ContractFormDialog } from './contract-form-dialog'
@@ -87,7 +87,7 @@ describe('ContractFormDialog', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Оформить' }))
 
-    await user.type(screen.getByLabelText('Действует с'), '01.06.2026')
+    await pickDate(user, screen.getByLabelText('Действует с'), '2026-06-01')
 
     // Молчаливая подстановка означала бы сохранённый трёхмесячный срок там, где
     // кадровик оформлял полугодовой.
@@ -101,7 +101,7 @@ describe('ContractFormDialog', () => {
     )
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Оформить' }))
-    await user.type(screen.getByLabelText('Действует с'), '01.06.2026')
+    await pickDate(user, screen.getByLabelText('Действует с'), '2026-06-01')
 
     await user.click(screen.getByRole('button', { name: '3 мес.' }))
 
@@ -119,8 +119,8 @@ describe('ContractFormDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Оформить' }))
 
     await pickOption(user, screen.getByLabelText('Сотрудник'), /Иван Иванов/)
-    await user.type(screen.getByLabelText('Действует с'), '01.09.2026')
-    await user.type(screen.getByLabelText('по'), '01.08.2026')
+    await pickDate(user, screen.getByLabelText('Действует с'), '2026-09-01')
+    await pickDate(user, screen.getByLabelText('по'), '2026-08-01')
 
     expect(
       screen.getByText('Дата окончания раньше даты начала контракта.'),
@@ -138,7 +138,7 @@ describe('ContractFormDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Оформить' }))
 
     await pickOption(user, screen.getByLabelText('Сотрудник'), /Иван Иванов/)
-    await user.type(screen.getByLabelText('Действует с'), '01.09.2026')
+    await pickDate(user, screen.getByLabelText('Действует с'), '2026-09-01')
     await user.click(screen.getByRole('button', { name: '3 мес.' }))
     await user.click(screen.getByRole('button', { name: /Оформить$/ }))
 
@@ -248,7 +248,7 @@ describe('ContractFormDialog', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Оформить' }))
     await pickOption(user, screen.getByLabelText('Сотрудник'), /Иван Иванов/)
-    await user.type(screen.getByLabelText('Действует с'), '01.09.2026')
+    await pickDate(user, screen.getByLabelText('Действует с'), '2026-09-01')
     await user.click(screen.getByRole('button', { name: '3 мес.' }))
     await user.click(screen.getByRole('button', { name: /Оформить$/ }))
 

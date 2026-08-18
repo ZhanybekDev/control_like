@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   daysInMonth,
-  formatDateInput,
-  parseDateInput,
   leadingBlanks,
   monthTitle,
   nowTimeValue,
@@ -71,49 +69,5 @@ describe('todayValue / nowTimeValue', () => {
 
     expect(todayValue(moment)).toBe('2026-08-17')
     expect(nowTimeValue(moment)).toBe('00:30')
-  })
-})
-
-describe('formatDateInput', () => {
-  it('расставляет точки по мере набора цифр', () => {
-    expect(formatDateInput('1')).toBe('1')
-    expect(formatDateInput('17')).toBe('17')
-    expect(formatDateInput('1708')).toBe('17.08')
-    expect(formatDateInput('17082026')).toBe('17.08.2026')
-  })
-
-  it('игнорирует всё, кроме цифр, и не пускает лишние', () => {
-    expect(formatDateInput('17.08.2026')).toBe('17.08.2026')
-    expect(formatDateInput('17-08-2026abc')).toBe('17.08.2026')
-    expect(formatDateInput('170820261234')).toBe('17.08.2026')
-  })
-
-  it('пустой ввод остаётся пустым', () => {
-    expect(formatDateInput('')).toBe('')
-    expect(formatDateInput('...')).toBe('')
-  })
-})
-
-describe('parseDateInput', () => {
-  it('полную дату превращает в значение для сервера', () => {
-    expect(parseDateInput('17.08.2026')).toBe('2026-08-17')
-    expect(parseDateInput('01.01.1990')).toBe('1990-01-01')
-  })
-
-  it('неполная дата — null, а не догадка', () => {
-    expect(parseDateInput('17.08')).toBeNull()
-    expect(parseDateInput('')).toBeNull()
-  })
-
-  it('несуществующая дата — null', () => {
-    // Иначе в базу уехало бы 31 февраля, и объяснить это потом будет некому.
-    expect(parseDateInput('31.02.2026')).toBeNull()
-    expect(parseDateInput('30.02.2024')).toBeNull()
-    expect(parseDateInput('17.13.2026')).toBeNull()
-    expect(parseDateInput('00.08.2026')).toBeNull()
-  })
-
-  it('29 февраля в високосный год существует', () => {
-    expect(parseDateInput('29.02.2024')).toBe('2024-02-29')
   })
 })
