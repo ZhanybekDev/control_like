@@ -58,3 +58,7 @@ export {
 export { MonthPicker, currentMonthValue } from './month-picker'
 export { TimePicker } from './time-picker'
 export { DatePicker } from './date-picker'
+export {
+  SearchableSelect,
+  type SearchableSelectOption,
+} from './searchable-select'

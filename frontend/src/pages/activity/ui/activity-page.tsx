@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { MonthPicker, PageContainer, currentMonthValue } from '@/shared/ui'
+import {
+  MonthPicker,
+  PageContainer,
+  SearchableSelect,
+  currentMonthValue,
+} from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { fetchActivity, fetchEmployeeCard, type ActivityRow } from '../api/activity-api'
 import { EmployeeCardPanel } from './employee-card-panel'
@@ -133,21 +138,20 @@ export function ActivityPage() {
               />
             ))}
 
-            <select
+            <SearchableSelect
+              className="w-full sm:w-56"
+              ariaLabel="Фильтр по ПССИ"
               value={pssi}
-              onChange={(event) => {
-                setPssi(event.target.value)
+              onChange={(value) => {
+                setPssi(value)
                 reset()
               }}
-              className="rounded-md border bg-background px-2 py-1 text-sm"
-            >
-              <option value="all">Все ПССИ ({all.length})</option>
-              {pssiOptions(all).map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              searchPlaceholder="Поиск по ПССИ"
+              options={[
+                { value: 'all', label: `Все ПССИ (${all.length})` },
+                ...pssiOptions(all).map((name) => ({ value: name, label: name })),
+              ]}
+            />
 
             <input
               type="search"

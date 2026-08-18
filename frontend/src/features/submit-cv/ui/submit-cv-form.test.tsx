@@ -229,15 +229,20 @@ describe('SubmitCvForm', () => {
     stubApi()
     renderWithProviders(<SubmitCvForm />)
 
-    const city = await screen.findByLabelText(/Город \/ регион проживания/)
-    // The list arrives from GET /config-options, so the option appears a tick
-    // after the select itself renders.
+    const user = userEvent.setup()
+
+    // Список приезжает из GET /config-options, поэтому вариант появляется на
+    // такт позже самого поля. Поле — комбобокс с поиском: варианты видны, когда
+    // список раскрыт, а не внутри закрытого элемента.
+    await user.click(await screen.findByLabelText(/Город \/ регион проживания/))
     expect(
-      await within(city).findByRole('option', { name: 'Бишкек' }),
+      await screen.findByRole('option', { name: 'Бишкек' }),
     ).toBeInTheDocument()
-    const vacancy = screen.getByLabelText(/Вакантная должность/)
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByLabelText(/Вакантная должность/))
     expect(
-      await within(vacancy).findByRole('option', {
+      await screen.findByRole('option', {
         name: 'Специалист контакт-центра',
       }),
     ).toBeInTheDocument()

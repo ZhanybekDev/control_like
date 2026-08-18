@@ -11,14 +11,13 @@ import {
   DialogTrigger,
   Input,
   Label,
+  SearchableSelect,
   Textarea,
 } from '@/shared/ui'
 import { useCurrentUser } from '@/entities/session'
 import { useAssignableUsers } from '@/entities/user'
 import { fromDateInputValue, useCreateTask } from '@/entities/task'
 
-const selectClass =
-  'h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 dark:bg-input/30'
 
 // The two directions a task can be created in. They differ only in which side
 // the picked person occupies, so one component covers both rather than two
@@ -109,22 +108,20 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="task-person">{copy.personLabel}</Label>
-            <select
+            <SearchableSelect
               id="task-person"
-              className={selectClass}
               value={personId}
-              disabled={people.isLoading || candidates.length === 0}
-              onChange={(event) => setPersonId(event.target.value)}
-            >
-              <option value="">
-                {people.isLoading ? 'Загрузка…' : 'Выберите человека'}
-              </option>
-              {candidates.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.fullName ?? user.username}
-                </option>
-              ))}
-            </select>
+              onChange={setPersonId}
+              disabled={candidates.length === 0}
+              loading={people.isLoading}
+              placeholder="Выберите человека"
+              searchPlaceholder="Поиск по имени"
+              emptyMessage="Никого не нашлось"
+              options={candidates.map((user) => ({
+                value: String(user.id),
+                label: user.fullName ?? user.username,
+              }))}
+            />
             {people.isError ? (
               <p className="text-xs text-destructive">
                 Не удалось загрузить список людей.

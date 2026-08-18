@@ -12,6 +12,8 @@ import {
   DialogTrigger,
   Input,
   Label,
+  SearchableSelect,
+  type SearchableSelectOption,
   Textarea,
 } from '@/shared/ui'
 import { toDisplayDate } from '@/shared/lib'
@@ -31,8 +33,6 @@ const PRESET_MONTHS = [3, 6, 12] as const
 const NUMBER_MAX_LENGTH = 64
 const NOTE_MAX_LENGTH = 1000
 
-const selectClass =
-  'h-9 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 dark:bg-input/30'
 
 // Три роли одной формы. Различаются только тем, что уже известно на входе, —
 // два почти одинаковых диалога разъехались бы через месяц.
@@ -41,19 +41,17 @@ type Mode =
   | { kind: 'edit'; contract: EmploymentContract }
   | { kind: 'extend'; contract: EmploymentContract }
 
-function employeeLabel(account: Account): string {
-  const name = account.fullName ?? account.username
-  return account.position ? `${name} — ${account.position}` : name
-}
-
-function matchesQuery(account: Account, query: string): boolean {
-  const needle = query.trim().toLowerCase()
-  if (needle === '') return true
-  return (
-    (account.fullName ?? '').toLowerCase().includes(needle) ||
-    account.username.toLowerCase().includes(needle) ||
-    (account.pin ?? '').includes(needle)
-  )
+// Подпись — имя, подсказка — должность, ПССИ и ПИН. Подсказка не украшение:
+// `SearchableSelect` ищет и по ней, поэтому кадровик находит человека по ПИН, а
+// однофамильцы различаются подразделением прямо в списке.
+function employeeOption(account: Account): SearchableSelectOption {
+  return {
+    value: String(account.id),
+    label: account.fullName ?? account.username,
+    hint: [account.position, account.pssiName, account.pin]
+      .filter(Boolean)
+      .join(' · '),
+  }
 }
 
 export function ContractFormDialog({
@@ -68,7 +66,6 @@ export function ContractFormDialog({
   const updateContract = useUpdateContract()
 
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
   const [accountId, setAccountId] = useState(() => initialAccountId(mode))
   const [startDate, setStartDate] = useState(() => initialStart(mode))
   const [endDate, setEndDate] = useState(() => initialEnd(mode))
@@ -89,11 +86,9 @@ export function ContractFormDialog({
     () =>
       (accounts.data ?? [])
         .filter((account) => account.isActive)
-        .filter((account) => matchesQuery(account, query))
-        .sort((first, second) =>
-          employeeLabel(first).localeCompare(employeeLabel(second), 'ru'),
-        ),
-    [accounts.data, query],
+        .map(employeeOption)
+        .sort((first, second) => first.label.localeCompare(second.label, 'ru')),
+    [accounts.data],
   )
 
   const datesOutOfOrder =
@@ -106,7 +101,6 @@ export function ContractFormDialog({
     !mutation.isPending
 
   function reset() {
-    setQuery('')
     setAccountId(initialAccountId(mode))
     setStartDate(initialStart(mode))
     setEndDate(initialEnd(mode))
@@ -198,37 +192,19 @@ export function ContractFormDialog({
           ) : (
             <div className="space-y-1.5">
               <Label htmlFor="contract-employee">Сотрудник</Label>
-              <Input
-                aria-label="Поиск сотрудника"
-                placeholder="Поиск по ФИО или ПИН"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              <select
+              <SearchableSelect
                 id="contract-employee"
-                className={selectClass}
                 value={accountId}
-                disabled={accounts.isLoading}
-                onChange={(event) => setAccountId(event.target.value)}
-              >
-                <option value="">
-                  {accounts.isLoading ? 'Загрузка…' : 'Выберите сотрудника'}
-                </option>
-                {candidates.map((account) => (
-                  <option key={account.id} value={account.id}>
-                    {employeeLabel(account)}
-                  </option>
-                ))}
-              </select>
+                onChange={setAccountId}
+                loading={accounts.isLoading}
+                placeholder="Выберите сотрудника"
+                searchPlaceholder="Поиск по ФИО или ПИН"
+                emptyMessage="Никого не нашлось. Сотрудника сначала заводят в разделе «Пользователи»"
+                options={candidates}
+              />
               {accounts.isError ? (
                 <p className="text-xs text-destructive">
                   Не удалось загрузить список сотрудников.
-                </p>
-              ) : null}
-              {!accounts.isLoading && !accounts.isError && candidates.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Никого не нашлось. Сотрудника сначала заводят в разделе
-                  «Пользователи».
                 </p>
               ) : null}
             </div>

@@ -1,13 +1,14 @@
-import { cn } from '@/shared/lib'
+import { SearchableSelect } from '@/shared/ui'
 import { useConfigOptions } from '../model/queries'
 import type { ConfigCategory } from '../model/types'
-
-const selectClass =
-  'h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 aria-invalid:border-destructive dark:bg-input/30'
 
 // A dropdown backed by the editable option list for a category. Any stored value
 // that is no longer in the list (a legacy or since-deleted option) is still shown
 // and selectable, so editing an existing record never silently drops its value.
+//
+// Со списком работает `SearchableSelect`: подразделений и должностей десятки, и
+// в нативном `<select>` нужную строку можно найти только прокруткой. API поля не
+// изменился, поэтому все восемь мест, где оно стоит, получили поиск без правок.
 export function ConfigOptionSelect({
   id,
   category,
@@ -38,27 +39,19 @@ export function ConfigOptionSelect({
     value && !options.includes(value) ? [value, ...options] : options
 
   return (
-    <select
+    <SearchableSelect
       id={id}
-      aria-label={ariaLabel}
-      aria-invalid={invalid}
-      className={cn(selectClass, className)}
+      ariaLabel={ariaLabel}
+      className={className}
       value={value}
-      disabled={disabled || isLoading}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="" disabled>
-        {isLoading
-          ? 'Загрузка…'
-          : isError
-            ? 'Не удалось загрузить список'
-            : placeholder}
-      </option>
-      {values.map((option) => (
-        <option key={option} value={option}>
-          {option}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      disabled={disabled}
+      invalid={invalid}
+      loading={isLoading}
+      options={values.map((option) => ({ value: option, label: option }))}
+      placeholder={isError ? 'Не удалось загрузить список' : placeholder}
+      searchPlaceholder="Поиск…"
+      emptyMessage="Ничего не найдено"
+    />
   )
 }

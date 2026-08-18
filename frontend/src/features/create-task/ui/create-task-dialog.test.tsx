@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { pickOption, renderWithProviders } from '@/shared/lib/test-utils'
 import { CreateTaskDialog } from './create-task-dialog'
 
 const ME = { id: 1, username: 'anna', role: 'user', mustChangePassword: false }
@@ -33,7 +33,11 @@ function stubFetch() {
 }
 
 async function fillAndSubmit(submitLabel: string) {
-  await userEvent.selectOptions(await screen.findByLabelText(/Исполнитель|Кто выдал/), '2')
+  await pickOption(
+    userEvent.setup(),
+    await screen.findByLabelText(/Исполнитель|Кто выдал/),
+    'Иван Иванов',
+  )
   await userEvent.type(screen.getByLabelText('Название'), 'Собрать отчёт')
   await userEvent.click(screen.getByRole('button', { name: submitLabel }))
 }
@@ -76,11 +80,14 @@ describe('CreateTaskDialog', () => {
     renderWithProviders(<CreateTaskDialog mode="given" />)
     await userEvent.click(screen.getByRole('button', { name: /Создать задание/ }))
 
-    const select = await screen.findByLabelText('Исполнитель')
-    expect(select).not.toHaveTextContent('anna')
+    await userEvent.click(await screen.findByLabelText('Исполнитель'))
+
+    expect(screen.queryByRole('option', { name: /anna/ })).not.toBeInTheDocument()
     // Shows the person's full name, never their Instagram login.
-    expect(select).toHaveTextContent('Иван Иванов')
-    expect(select).not.toHaveTextContent('ivan')
+    expect(
+      screen.getByRole('option', { name: 'Иван Иванов' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'ivan' })).not.toBeInTheDocument()
   })
 
   it('should_fall_back_to_the_login_when_a_person_has_no_full_name', async () => {
@@ -99,8 +106,8 @@ describe('CreateTaskDialog', () => {
       screen.getByRole('button', { name: /Создать задание/ }),
     )
 
-    const select = await screen.findByLabelText('Исполнитель')
-    expect(select).toHaveTextContent('ivan')
+    await userEvent.click(await screen.findByLabelText('Исполнитель'))
+    expect(screen.getByRole('option', { name: 'ivan' })).toBeInTheDocument()
   })
 
   it('should_keep_submit_disabled_until_a_person_and_a_title_are_set', async () => {
@@ -111,7 +118,7 @@ describe('CreateTaskDialog', () => {
     const submit = await screen.findByRole('button', { name: 'Выдать' })
     expect(submit).toBeDisabled()
 
-    await userEvent.selectOptions(screen.getByLabelText('Исполнитель'), '2')
+    await pickOption(userEvent.setup(), screen.getByLabelText('Исполнитель'), 'Иван Иванов')
     expect(submit).toBeDisabled()
 
     await userEvent.type(screen.getByLabelText('Название'), 'Что-то')
