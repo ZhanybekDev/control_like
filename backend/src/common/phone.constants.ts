@@ -9,3 +9,11 @@ export const PHONE_FORMAT_MESSAGE =
 // stored in canonical form. Used as a class-transformer @Transform callback.
 export const normalizePhone = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.replace(/[\s()-]/g, '') : value;
+
+// Номер из «поделиться контактом» Telegram приходит то с «+», то без него.
+// Приводим к тому же виду «+996XXXXXXXXX», в котором номера лежат в базе, —
+// иначе поиск по номеру не находит ничего, хотя человек есть.
+export function normalizeTelegramPhone(raw: string): string {
+  const cleaned = raw.replace(/[\s()-]/g, '');
+  return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
+}

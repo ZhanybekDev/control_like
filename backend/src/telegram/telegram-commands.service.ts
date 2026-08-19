@@ -8,6 +8,7 @@ import {
   INSTAGRAM_USERNAME_REGEX,
 } from '../common/instagram.constants';
 import { KYRGYZSTAN_PHONE_REGEX } from '../common/phone.constants';
+import { normalizeTelegramPhone } from '../common/phone.constants';
 import {
   TELEGRAM_USERNAME_REGEX,
   normalizeTelegramUsername,
@@ -49,6 +50,10 @@ export interface PostNotification {
   // Ярлыки активных аккаунтов, которым нельзя написать (не нажали /start).
   notRegistered: string[];
 }
+
+const LINKED_BY_PHONE_MESSAGE =
+  '✅ Готово! Telegram привязан — можно вернуться на сайт. ' +
+  'Теперь вам будут приходить напоминания.';
 
 @Injectable()
 export class TelegramCommandsService {
@@ -160,7 +165,7 @@ export class TelegramCommandsService {
 
   // Шаг 1 регистрации: просим поделиться номером (кнопка — на уровне бота).
   startPromptText(): string {
-    return 'Здравствуйте! Регистрация в 2 шага.\nШаг 1 — поделитесь своим номером телефона кнопкой ниже 👇';
+    return 'Здравствуйте! Чтобы привязать Telegram, поделитесь своим номером телефона кнопкой ниже 👇';
   }
 
   // /link — тот же путь, что и регистрация, но вызванный осознанно: сменить
@@ -168,12 +173,13 @@ export class TelegramCommandsService {
   // он показывает справку). Без этой команды у них нет способа задать Telegram
   // вообще: полей для ручного ввода в интерфейсе больше нет.
   linkPromptText(): string {
-    return 'Привязка Telegram к профилю, 2 шага.\nШаг 1 — поделитесь своим номером телефона кнопкой ниже 👇';
+    return 'Привязка Telegram к профилю.\nПоделитесь своим номером телефона кнопкой ниже 👇';
   }
 
-  // Шаг 2 регистрации: после номера просим Instagram-логин.
+  // Запасной путь: номер не нашёлся в списке — тогда ищем по Instagram-логину.
+  // В обычном случае этот вопрос не задаётся вовсе (см. linkByPhone).
   loginPromptText(): string {
-    return 'Шаг 2 — отправьте свой логин в Instagram (например, john.doe), чтобы мы нашли вас в списке.';
+    return 'Этот номер не нашёлся в списке сотрудников. Отправьте свой логин в Instagram (например, john.doe) — попробуем найти по нему.';
   }
 
   // Завершает регистрацию: по введённому Instagram-логину находит аккаунт и
@@ -206,6 +212,35 @@ export class TelegramCommandsService {
       ok: true,
       message:
         '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.',
+    };
+  }
+
+  /**
+   * Привязка Telegram по одному лишь номеру, без вопроса про Instagram.
+   *
+   * Номер приходит кнопкой, а не набором руками, и однозначно указывает на
+   * сотрудника — по нему же человек входит в систему. Instagram-логин на этом
+   * шаге спрашивали зря: его надо вспомнить и написать без опечатки, а при
+   * промахе бот отвечал «логин не найден», и человек застревал.
+   *
+   * `null` — по номеру никого не нашли (или нашли двоих): тогда вызывающий код
+   * возвращается к старому пути и спрашивает Instagram.
+   */
+  async linkByPhone(
+    phone: string,
+    chatId: number,
+    telegramUsername?: string,
+  ): Promise<{ ok: boolean; message: string } | null> {
+    const account = await this.accounts.linkTelegramChatByPhone(
+      normalizeTelegramPhone(phone),
+      String(chatId),
+      telegramUsername,
+    );
+    if (!account) return null;
+
+    return {
+      ok: true,
+      message: LINKED_BY_PHONE_MESSAGE,
     };
   }
 

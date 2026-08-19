@@ -20,6 +20,7 @@ import {
   type TelegramSender,
 } from '../telegram/telegram-sender';
 import { birthDateFromPin } from '../common/pin.constants';
+import { normalizeTelegramPhone } from '../common/phone.constants';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
 import {
@@ -37,13 +38,6 @@ const REISSUE_COOLDOWN_MS = 30 * 1000;
 // 24 random bytes → 48 hex chars, well within Telegram's 64-char start-payload
 // limit and its allowed charset.
 const DEEP_LINK_TOKEN_BYTES = 24;
-
-// Telegram's shared contact number may arrive without a leading "+"; canonicalise
-// it to the "+996XXXXXXXXX" form the rest of the app stores.
-function normalizeTelegramPhone(raw: string): string {
-  const cleaned = raw.replace(/[\s()-]/g, '');
-  return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
-}
 
 // @nestjs/common has no TooManyRequestsException in this version.
 const tooManyRequests = (message: string): HttpException =>

@@ -243,8 +243,9 @@ export function ProfileCard({
               }
             />
             <p className="w-full text-sm font-normal text-muted-foreground">
-              В боте отправьте команду <code>/link</code> — он спросит номер и
-              логин Instagram и привяжет этот Telegram к вашему профилю.
+              В боте отправьте команду <code>/link</code> и поделитесь номером
+              кнопкой — по номеру бот сам найдёт вас и привяжет этот Telegram к
+              вашему профилю.
             </p>
           </div>
         </Field>

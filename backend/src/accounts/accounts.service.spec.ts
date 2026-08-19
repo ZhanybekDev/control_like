@@ -235,6 +235,49 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('linkTelegramChatByPhone', () => {
+    it('should_bind_the_chat_to_the_only_account_with_that_number', async () => {
+      const acc = buildAccount({ username: 'jane', phone: '+996509311322' });
+      repository.find.mockResolvedValue([acc]);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.linkTelegramChatByPhone(
+        '+996509311322',
+        '12345',
+        '@Jane_TG',
+      );
+
+      expect(result?.telegramChatId).toBe('12345');
+      expect(result?.telegramUsername).toBe('jane_tg');
+    });
+
+    it('should_refuse_when_the_number_belongs_to_nobody', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await expect(
+        service.linkTelegramChatByPhone('+996500000000', '12345'),
+      ).resolves.toBeNull();
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_when_two_people_share_the_number', async () => {
+      // Уникальность номера — свойство данных, а не схемы: на `phone` нет
+      // уникального индекса. Выбрать одного наугад значит привязать чужой
+      // Telegram к чужому профилю, поэтому не привязываем вовсе.
+      repository.find.mockResolvedValue([
+        buildAccount({ username: 'jane' }),
+        buildAccount({ username: 'john' }),
+      ]);
+
+      await expect(
+        service.linkTelegramChatByPhone('+996509311322', '12345'),
+      ).resolves.toBeNull();
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findOne', () => {
     it('should_return_account_when_found', async () => {
       const account = buildAccount();

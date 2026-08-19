@@ -311,6 +311,28 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         });
         return;
       }
+      // Номер уже однозначно указывает на сотрудника — по нему же человек
+      // входит в систему. Спрашивать сверх этого Instagram-логин незачем: его
+      // надо вспомнить и написать без опечатки, а при промахе бот отвечал
+      // «логин не найден», и привязка не доходила до конца.
+      const byPhone = await this.commands.linkByPhone(
+        contact.phone_number,
+        from.id,
+        from.username,
+      );
+      if (byPhone) {
+        this.logger.log(
+          `linked by phone id=${from.id} phone=${contact.phone_number}`,
+        );
+        await ctx.reply(byPhone.message, {
+          reply_markup: { remove_keyboard: true },
+        });
+        return;
+      }
+
+      // Номер не нашёлся (или нашёлся у двоих) — спрашиваем Instagram, как
+      // раньше. Запасной путь обязателен: без него человек с незаполненным
+      // номером остался бы без привязки вообще.
       this.awaitingLogin.add(from.id);
       this.logger.log(
         `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number} — awaiting login`,

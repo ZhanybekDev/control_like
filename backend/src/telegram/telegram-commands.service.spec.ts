@@ -27,6 +27,7 @@ describe('TelegramCommandsService', () => {
     findAll: jest.fn(),
     remove: jest.fn(),
     linkTelegramChatByUsername: jest.fn(),
+    linkTelegramChatByPhone: jest.fn(),
   };
   const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
@@ -399,6 +400,47 @@ describe('TelegramCommandsService', () => {
       );
       expect(result.recipients[0].text).toContain('Jane');
       expect(result.notRegistered).toEqual(['@bob_tg']);
+    });
+  });
+
+  describe('linkByPhone', () => {
+    it('should_link_by_the_shared_number_without_asking_for_instagram', async () => {
+      accountsService.linkTelegramChatByPhone.mockResolvedValue(
+        account({ id: 7 }),
+      );
+
+      const result = await service.linkByPhone('+996509311322', 555, 'ivan_tg');
+
+      expect(accountsService.linkTelegramChatByPhone).toHaveBeenCalledWith(
+        '+996509311322',
+        '555',
+        'ivan_tg',
+      );
+      expect(result?.ok).toBe(true);
+    });
+
+    it('should_canonicalise_a_number_that_arrives_without_a_plus', async () => {
+      // Telegram отдаёт номер то с «+», то без; в базе он всегда с «+», и без
+      // приведения поиск не находил бы никого при живом сотруднике.
+      accountsService.linkTelegramChatByPhone.mockResolvedValue(account({}));
+
+      await service.linkByPhone('996 509 311 322', 555);
+
+      expect(accountsService.linkTelegramChatByPhone).toHaveBeenCalledWith(
+        '+996509311322',
+        '555',
+        undefined,
+      );
+    });
+
+    it('should_give_up_so_the_bot_can_fall_back_to_instagram', async () => {
+      // null — не ошибка, а сигнал «по номеру не вышло»: бот тогда спрашивает
+      // Instagram, как раньше, и человек не остаётся без привязки.
+      accountsService.linkTelegramChatByPhone.mockResolvedValue(null);
+
+      await expect(
+        service.linkByPhone('+996500000000', 555),
+      ).resolves.toBeNull();
     });
   });
 });

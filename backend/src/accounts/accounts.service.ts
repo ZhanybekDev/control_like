@@ -329,9 +329,41 @@ export class AccountsService {
     telegramUsername?: string,
   ): Promise<Account | null> {
     const account = await this.findByUsername(username);
-    if (!account) {
+    return account === null
+      ? null
+      : this.linkTelegramChat(account, chatId, telegramUsername);
+  }
+
+  /**
+   * Привязка Telegram по номеру телефона.
+   *
+   * Номер приходит кнопкой «поделиться контактом», то есть без ввода руками, и
+   * этого достаточно: по нему же человек входит в систему. Спрашивать сверх
+   * этого Instagram-логин — лишний шаг, на котором ошибаются в написании.
+   *
+   * Fail-closed на 0 и на ≥2 совпадениях, тем же правилом, что и вход по номеру
+   * (`findLoginUsernameByPhone`). Уникальность номера — свойство данных, а не
+   * схемы: в таблице на `phone` нет уникального индекса, поэтому при двойнике
+   * привязку не делаем вовсе, а не выбираем наугад чужой аккаунт.
+   */
+  async linkTelegramChatByPhone(
+    phone: string,
+    chatId: string,
+    telegramUsername?: string,
+  ): Promise<Account | null> {
+    const matches = await this.accountsRepository.find({ where: { phone } });
+    if (matches.length !== 1) {
       return null;
     }
+    return this.linkTelegramChat(matches[0], chatId, telegramUsername);
+  }
+
+  private async linkTelegramChat(
+    account: Account,
+    chatId: string,
+    telegramUsername?: string,
+  ): Promise<Account> {
+    // Ключ логина считается ДО правок: в него входит `telegramUsername`.
     const previousLogin = this.loginUsernameFor(account);
     account.telegramChatId = chatId;
     if (telegramUsername) {
