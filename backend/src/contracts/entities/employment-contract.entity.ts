@@ -72,6 +72,12 @@ export class EmploymentContract {
   @Column({ type: 'int', nullable: true })
   lastNotifiedDaysLeft: number | null;
 
+  // То же самое, но для адресного предупреждения кадровику. Отдельная колонка, а
+  // не общая: сотрудника и кадровика предупреждают на разных порогах, и одна
+  // отметка на двоих гасила бы одно из двух сообщений.
+  @Column({ type: 'int', nullable: true })
+  hrNotifiedDaysLeft: number | null;
+
   // Кто оформил. SET NULL, а не CASCADE: уход кадровика из организации не повод
   // стирать контракты, которые он завёл.
   @Column({ type: 'int', nullable: true })

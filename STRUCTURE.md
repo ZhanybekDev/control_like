@@ -296,7 +296,8 @@ backend/src/contracts/
 ├── contracts.texts.ts                      русские тексты сотруднику и сводки кадровику
 ├── dto/                                    create / update / terminate + emptyToNull
 ├── contracts.service.ts                    CRUD, запрет пересечения периодов, findMine
-├── contract-notifications.service.ts       @Cron 10:00 в APP_TIME_ZONE: личные пороги + сводка
+├── contract-notifications.service.ts       @Cron 10:00 в APP_TIME_ZONE: личные пороги сотруднику,
+│                                           адресное предупреждение кадровику за 5 дней, сводка
 ├── contracts.controller.ts                 @Roles('admin','hr') на КЛАССЕ + POST /notify (admin)
 └── my-contract.controller.ts               GET /contracts/my — БЕЗ классового @Roles
 

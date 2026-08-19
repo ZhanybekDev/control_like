@@ -110,13 +110,17 @@ export function rangesOverlap(
  * человек с просроченным контрактом получил бы «сегодня последний день».
  *
  * `null` — напоминать ещё рано (остаток больше самого дальнего порога).
+ *
+ * Набор порогов приходит аргументом: у сотрудника он свой, у кадровика свой, а
+ * правило «самый тесный из достигнутых» и догон пропущенного дня — общие.
  */
-export function thresholdFor(daysLeft: number): number | null {
+export function thresholdFor(
+  daysLeft: number,
+  thresholds: readonly number[] = REMINDER_DAYS_BEFORE,
+): number | null {
   if (daysLeft < 0) return EXPIRED_NOTICE_THRESHOLD;
 
-  const reached = REMINDER_DAYS_BEFORE.filter(
-    (threshold) => threshold >= daysLeft,
-  );
+  const reached = thresholds.filter((threshold) => threshold >= daysLeft);
   return reached.length === 0 ? null : Math.min(...reached);
 }
 

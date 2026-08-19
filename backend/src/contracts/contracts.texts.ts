@@ -57,6 +57,33 @@ export function employeeReminder(daysLeft: number, endDate: string): string {
   );
 }
 
+/**
+ * Адресное предупреждение кадровику по конкретному человеку.
+ *
+ * Отдельно от сводки намеренно: сводка отвечает на вопрос «что на горизонте»,
+ * а это — «по этому человеку пора действовать». Одной строкой в общем списке
+ * такое сообщение теряется ровно тогда, когда список длинный.
+ */
+export function hrContractAlert(
+  daysLeft: number,
+  employee: {
+    fullName: string | null;
+    pssiName: string;
+    position: string | null;
+  },
+  endDate: string,
+): string {
+  const who = employee.fullName ?? 'Сотрудник';
+  const position = employee.position ? `, ${employee.position}` : '';
+
+  return (
+    `⚠️ Через ${daysPhrase(daysLeft)} заканчивается контракт.\n\n` +
+    `${who} (${employee.pssiName}${position})\n` +
+    `Срок до ${displayDate(endDate)}.\n\n` +
+    'Нужно продлить или оформить расторжение — раздел «Контракты».'
+  );
+}
+
 export interface DigestLine {
   fullName: string;
   pssiName: string;

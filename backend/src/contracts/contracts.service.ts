@@ -156,6 +156,7 @@ export class ContractsService {
           terminatedOn: null,
           terminationReason: null,
           lastNotifiedDaysLeft: null,
+          hrNotifiedDaysLeft: null,
           createdByUserId,
         }),
       );
@@ -198,12 +199,14 @@ export class ContractsService {
       if (dto.number !== undefined) contract.number = dto.number;
       if (dto.note !== undefined) contract.note = dto.note;
 
-      // Перенос срока обнуляет память о напоминаниях. Без этого продление
-      // ломало бы рассылку молча: контракту, которому оставался день, записан
-      // порог «1», и после переноса на три месяца ни один следующий порог уже
-      // не был бы меньше — человек не получил бы ни одного напоминания.
+      // Перенос срока обнуляет память о напоминаниях — и сотруднику, и
+      // кадровику. Без этого продление ломало бы рассылку молча: контракту,
+      // которому оставался день, записан порог «1», и после переноса на три
+      // месяца ни один следующий порог уже не был бы меньше — ни один из двоих
+      // не получил бы ни одного напоминания по новому сроку.
       if (datesChanged) {
         contract.lastNotifiedDaysLeft = null;
+        contract.hrNotifiedDaysLeft = null;
       }
 
       return repository.save(contract);

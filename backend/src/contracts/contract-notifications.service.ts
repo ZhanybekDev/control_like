@@ -16,8 +16,16 @@ import {
   thresholdFor,
   todayIsoInZone,
 } from './contract-status';
-import { EXPIRING_SOON_DAYS } from './contracts.constants';
-import { employeeReminder, hrDigest, type DigestLine } from './contracts.texts';
+import {
+  EXPIRING_SOON_DAYS,
+  HR_ALERT_DAYS_BEFORE,
+} from './contracts.constants';
+import {
+  employeeReminder,
+  hrContractAlert,
+  hrDigest,
+  type DigestLine,
+} from './contracts.texts';
 import { EmploymentContract } from './entities/employment-contract.entity';
 
 // Десять утра, а не девять: в 09:00 уходят поздравления с днём рождения, в 09:30 —
@@ -35,7 +43,13 @@ export const LAST_SENT_SETTING_KEY = 'contract_notifications_last_sent_on';
 const DIGEST_ROLES = ['hr', 'admin'];
 
 export type NotifyOutcome =
-  | { kind: 'sent'; employees: number; digests: number; failed: number }
+  | {
+      kind: 'sent';
+      employees: number;
+      hrAlerts: number;
+      digests: number;
+      failed: number;
+    }
   | { kind: 'nothing-to-report' }
   | { kind: 'telegram-disabled' };
 
@@ -94,8 +108,9 @@ export class ContractNotificationsService {
     const live = open.filter((contract) => contract.account?.isActive);
 
     const employees = await this.notifyEmployees(live, today);
+    const hrAlerts = await this.alertHr(live, today);
     const digests = await this.sendDigest(live, today);
-    const failed = employees.failed + digests.failed;
+    const failed = employees.failed + hrAlerts.failed + digests.failed;
 
     // «Не о чем сообщать» — это именно отсутствие поводов, а не молчание после
     // неудачных отправок: `failed` проверяется явно, чтобы провал никогда не
@@ -103,6 +118,7 @@ export class ContractNotificationsService {
     if (
       !digests.hadContent &&
       employees.sent === 0 &&
+      hrAlerts.sent === 0 &&
       digests.sent === 0 &&
       failed === 0
     ) {
@@ -112,6 +128,7 @@ export class ContractNotificationsService {
     return {
       kind: 'sent',
       employees: employees.sent,
+      hrAlerts: hrAlerts.sent,
       digests: digests.sent,
       failed,
     };
@@ -152,6 +169,78 @@ export class ContractNotificationsService {
         );
         sent += result.sent;
       }
+      failed += result.failed;
+    }
+
+    return { sent, failed };
+  }
+
+  /**
+   * Адресное предупреждение кадровикам: по этому человеку срок на исходе.
+   *
+   * Отдельно от сводки, потому что отвечает на другой вопрос. Сводка — обзор
+   * всего, что на горизонте тридцати дней; здесь — «пора действовать вот по
+   * нему», и такое сообщение обязано быть отдельным, иначе теряется строкой в
+   * длинном списке.
+   *
+   * Порог берётся тем же правилом «самый тесный из достигнутых», что и у
+   * сотрудника, и отмечается своей колонкой `hrNotifiedDaysLeft`. Сравнение на
+   * равенство (`daysLeft === 5`) молча съело бы предупреждение, если крон не
+   * отработал ровно в тот день, — а это единственный день, ради которого оно и
+   * существует.
+   */
+  private async alertHr(
+    contracts: EmploymentContract[],
+    today: string,
+  ): Promise<{ sent: number; failed: number }> {
+    const due = contracts.filter((contract) => {
+      const daysLeft = daysLeftOf(contract, today);
+      // Только предупреждение ДО конца срока. Просроченные сюда не попадают:
+      // `thresholdFor` отдаёт для них сигнальное значение, и текст получился бы
+      // «через -7 дней заканчивается контракт». О просроченных кадровик и так
+      // узнаёт из сводки, причём каждый день, пока их не закроют.
+      if (daysLeft < 0) return false;
+
+      const threshold = thresholdFor(daysLeft, HR_ALERT_DAYS_BEFORE);
+      return shouldNotify(threshold, contract.hrNotifiedDaysLeft);
+    });
+    if (due.length === 0) return { sent: 0, failed: 0 };
+
+    let sent = 0;
+    let failed = 0;
+
+    for (const contract of due) {
+      const daysLeft = daysLeftOf(contract, today);
+      const threshold = thresholdFor(daysLeft, HR_ALERT_DAYS_BEFORE);
+      if (threshold === null) continue;
+
+      const text = hrContractAlert(
+        daysLeft,
+        {
+          fullName: contract.account?.fullName ?? null,
+          pssiName: contract.account?.pssiName ?? '',
+          position: contract.account?.position ?? null,
+        },
+        contract.endDate,
+      );
+      const recipients = await this.digestRecipients(text);
+      if (recipients.length === 0) {
+        this.logger.warn(
+          'Срок контракта на исходе, но ни у одного кадровика нет Telegram',
+        );
+        return { sent, failed };
+      }
+
+      const result = await this.telegram.sendReminders(recipients);
+      // Отмечаем только после успешной отправки хотя бы одному: иначе упавшая
+      // рассылка выглядела бы доставленной и назавтра не повторилась.
+      if (result.sent > 0) {
+        await this.contracts.update(
+          { id: contract.id },
+          { hrNotifiedDaysLeft: threshold },
+        );
+      }
+      sent += result.sent;
       failed += result.failed;
     }
 

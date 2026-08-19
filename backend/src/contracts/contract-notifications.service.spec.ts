@@ -12,6 +12,11 @@ import {
 import { EXPIRED_NOTICE_THRESHOLD } from './contracts.constants';
 import { EmploymentContract } from './entities/employment-contract.entity';
 
+interface Recipient {
+  chatId: string;
+  text: string;
+}
+
 // 12:00 UTC 17 августа = 18:00 того же дня в Бишкеке. Момент фиксирован, потому
 // что все проверки порогов считаются от него.
 const NOW = new Date('2026-08-17T12:00:00Z');
@@ -40,6 +45,7 @@ const contract = (overrides: Partial<EmploymentContract> = {}) =>
     endDate: '2026-08-31',
     terminatedOn: null,
     lastNotifiedDaysLeft: null,
+    hrNotifiedDaysLeft: null,
     account: account(),
     ...overrides,
   }) as EmploymentContract;
@@ -59,11 +65,20 @@ describe('ContractNotificationsService', () => {
       .filter((recipient) => recipient.chatId === '100')
       .map((recipient) => recipient.text);
 
-  const digestMessages = (): string[] =>
-    telegram.sendReminders.mock.calls
-      .flatMap((call: [{ chatId: string; text: string }[]]) => call[0])
+  // Кадровику уходит два разных сообщения — сводка и адресное предупреждение.
+  // Хелперы различают их по началу текста, иначе тесты сводки ловят предупреждение.
+  const sentBatches = (): Recipient[][] =>
+    telegram.sendReminders.mock.calls.map((call: [Recipient[]]) => call[0]);
+
+  const messagesToHr = (marker: string): string[] =>
+    sentBatches()
+      .flat()
       .filter((recipient) => recipient.chatId === '900')
-      .map((recipient) => recipient.text);
+      .map((recipient) => recipient.text)
+      .filter((text) => text.includes(marker));
+
+  const digestMessages = (): string[] => messagesToHr('Контракты сотрудников');
+  const hrAlerts = (): string[] => messagesToHr('заканчивается контракт');
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -212,6 +227,130 @@ describe('ContractNotificationsService', () => {
       await service.notifyForToday(NOW);
 
       expect(contractsRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('адресное предупреждение кадровику за 5 дней', () => {
+    it('should_warn_hr_when_five_days_are_left', async () => {
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-22', lastNotifiedDaysLeft: 7 }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      const [alert] = hrAlerts();
+      expect(alert).toContain('Через 5 дней заканчивается контракт');
+      expect(alert).toContain('Иван Иванов');
+      expect(alert).toContain('22.08.2026');
+      expect(contractsRepo.update).toHaveBeenCalledWith(
+        { id: 10 },
+        { hrNotifiedDaysLeft: 5 },
+      );
+    });
+
+    it('should_stay_quiet_while_more_than_five_days_are_left', async () => {
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-24', lastNotifiedDaysLeft: 7 }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      expect(hrAlerts()).toEqual([]);
+      expect(contractsRepo.update).not.toHaveBeenCalledWith(
+        { id: 10 },
+        { hrNotifiedDaysLeft: 5 },
+      );
+    });
+
+    it('should_never_warn_about_an_already_expired_contract', async () => {
+      // Иначе кадровик получает «через -7 дней заканчивается контракт». О
+      // просроченных он узнаёт из сводки, и там они повторяются каждый день.
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-10', lastNotifiedDaysLeft: 0 }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      expect(hrAlerts()).toEqual([]);
+      expect(contractsRepo.update).not.toHaveBeenCalledWith(
+        { id: 10 },
+        { hrNotifiedDaysLeft: 5 },
+      );
+      // При этом в сводке он есть — просрочку никто не прячет.
+      expect(digestMessages()[0]).toContain('ПРОСРОЧЕНЫ');
+    });
+
+    it('should_not_warn_hr_twice_about_the_same_contract', async () => {
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-22', hrNotifiedDaysLeft: 5 }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      expect(hrAlerts()).toEqual([]);
+    });
+
+    it('should_catch_up_a_missed_day_and_name_the_real_days_left', async () => {
+      // Крон не отработал в день порога: остаток уже 3, а предупреждение всё
+      // равно обязано уйти — это единственный день, ради которого оно есть.
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-20', lastNotifiedDaysLeft: 3 }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      const [alert] = hrAlerts();
+      expect(alert).toContain('Через 3 дня заканчивается контракт');
+      expect(contractsRepo.update).toHaveBeenCalledWith(
+        { id: 10 },
+        { hrNotifiedDaysLeft: 5 },
+      );
+    });
+
+    it('should_not_record_a_warning_that_failed_to_send', async () => {
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-22', lastNotifiedDaysLeft: 7 }),
+      ]);
+      telegram.sendReminders.mockResolvedValue({ sent: 0, failed: 1 });
+
+      await service.notifyForToday(NOW);
+
+      expect(contractsRepo.update).not.toHaveBeenCalledWith(
+        { id: 10 },
+        { hrNotifiedDaysLeft: 5 },
+      );
+    });
+
+    it('should_send_the_warning_to_every_personnel_officer', async () => {
+      accountsRepo.query.mockResolvedValue([
+        { chatId: '900' },
+        { chatId: '901' },
+      ]);
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-22', lastNotifiedDaysLeft: 7 }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      const alertBatch = sentBatches().find((batch) =>
+        batch[0]?.text.includes('заканчивается контракт'),
+      );
+      expect(alertBatch?.map((recipient) => recipient.chatId)).toEqual([
+        '900',
+        '901',
+      ]);
+    });
+
+    it('should_survive_having_no_reachable_personnel_officer', async () => {
+      accountsRepo.query.mockResolvedValue([]);
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-22', lastNotifiedDaysLeft: 7 }),
+      ]);
+
+      await expect(service.notifyForToday(NOW)).resolves.toMatchObject({
+        kind: 'sent',
+        hrAlerts: 0,
+      });
     });
   });
 
