@@ -113,6 +113,12 @@ describe('AboutMePage', () => {
           })
         if (url.endsWith('/telegram/bot'))
           return jsonResponse({ link: 'https://t.me/control_like_bot' })
+        // Своя кнопка берёт персональную ссылку с токеном: по ней бот сразу
+        // знает, кого привязывать.
+        if (url.endsWith('/telegram/link'))
+          return jsonResponse({
+            link: 'https://t.me/control_like_bot?start=tok123',
+          })
         return jsonResponse({}, 404)
       }),
     )

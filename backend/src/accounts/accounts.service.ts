@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { InstagramService } from '../instagram/instagram.service';
@@ -29,6 +30,13 @@ export type AccountWithRole = Account & { role: UserRole; hasAvatar: boolean };
 // An account plus its avatar flag — the shape the self-service profile endpoint
 // returns (role comes from /users/me, not the account).
 export type AccountWithAvatarFlag = Account & { hasAvatar: boolean };
+
+// 24 байта → 48 hex-символов: столько же, сколько у токена заявки, и это
+// укладывается в лимит payload'а Telegram (64 символа).
+const TELEGRAM_LINK_TOKEN_BYTES = 24;
+// Получаса хватает дойти до бота и нажать «Старт», но ссылка не остаётся в
+// переписке действующей навсегда.
+const TELEGRAM_LINK_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 @Injectable()
 export class AccountsService {
@@ -356,6 +364,67 @@ export class AccountsService {
       return null;
     }
     return this.linkTelegramChat(matches[0], chatId, telegramUsername);
+  }
+
+  /**
+   * Одноразовая ссылка «привязать Telegram» для авторизованного сотрудника.
+   *
+   * Человек уже вошёл в систему — значит система знает, кто он, и спрашивать об
+   * этом ещё раз (номером, а раньше и логином Instagram) незачем: токен в
+   * ссылке отвечает на вопрос «кого привязывать» сам.
+   *
+   * Живой токен переиспользуется, а не выдаётся заново на каждый показ формы:
+   * иначе открытая во второй вкладке страница обесценивала бы ссылку из первой.
+   */
+  async issueTelegramLinkToken(
+    loginUsername: string,
+    now = new Date(),
+  ): Promise<string | null> {
+    const account = await this.findByLoginUsername(loginUsername);
+    if (!account) return null;
+
+    const alive =
+      account.telegramLinkToken !== null &&
+      account.telegramLinkTokenExpiresAt !== null &&
+      account.telegramLinkTokenExpiresAt > now;
+    if (alive) return account.telegramLinkToken;
+
+    account.telegramLinkToken = randomBytes(TELEGRAM_LINK_TOKEN_BYTES).toString(
+      'hex',
+    );
+    account.telegramLinkTokenExpiresAt = new Date(
+      now.getTime() + TELEGRAM_LINK_TOKEN_TTL_MS,
+    );
+    await this.accountsRepository.save(account);
+    return account.telegramLinkToken;
+  }
+
+  /**
+   * Привязка по токену из ссылки. `null` — токен неизвестен или просрочен.
+   *
+   * Токен гасится тем же сохранением: ссылка одноразовая, иначе она осталась бы
+   * в переписке действующим ключом к чужому профилю.
+   */
+  async linkTelegramChatByToken(
+    token: string,
+    chatId: string,
+    telegramUsername?: string,
+    now = new Date(),
+  ): Promise<Account | null> {
+    const account = await this.accountsRepository.findOne({
+      where: { telegramLinkToken: token },
+    });
+    if (
+      !account ||
+      account.telegramLinkTokenExpiresAt === null ||
+      account.telegramLinkTokenExpiresAt <= now
+    ) {
+      return null;
+    }
+
+    account.telegramLinkToken = null;
+    account.telegramLinkTokenExpiresAt = null;
+    return this.linkTelegramChat(account, chatId, telegramUsername);
   }
 
   private async linkTelegramChat(

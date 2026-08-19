@@ -28,6 +28,7 @@ describe('TelegramCommandsService', () => {
     remove: jest.fn(),
     linkTelegramChatByUsername: jest.fn(),
     linkTelegramChatByPhone: jest.fn(),
+    linkTelegramChatByToken: jest.fn(),
   };
   const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
@@ -441,6 +442,31 @@ describe('TelegramCommandsService', () => {
       await expect(
         service.linkByPhone('+996500000000', 555),
       ).resolves.toBeNull();
+    });
+  });
+
+  describe('linkByToken', () => {
+    it('should_link_straight_from_the_personal_link', async () => {
+      // Ссылку получает уже вошедший сотрудник, поэтому бот ничего не
+      // переспрашивает: ни номера, ни логина.
+      accountsService.linkTelegramChatByToken.mockResolvedValue(account({}));
+
+      const result = await service.linkByToken('tok123', 555, 'ivan_tg');
+
+      expect(accountsService.linkTelegramChatByToken).toHaveBeenCalledWith(
+        'tok123',
+        '555',
+        'ivan_tg',
+      );
+      expect(result?.ok).toBe(true);
+    });
+
+    it('should_step_aside_for_the_application_token', async () => {
+      // Токенов два вида и по виду они неразличимы; `null` означает «не мой»,
+      // и бот идёт прежним путём заявки с сайта.
+      accountsService.linkTelegramChatByToken.mockResolvedValue(null);
+
+      await expect(service.linkByToken('tok123', 555)).resolves.toBeNull();
     });
   });
 });

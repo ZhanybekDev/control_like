@@ -260,6 +260,25 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       // when the contact arrives (see the message:contact handler).
       const token = ctx.match?.trim();
       if (token && from) {
+        // Сначала пробуем токен персональной ссылки: его выдают уже вошедшему
+        // сотруднику, поэтому спрашивать в боте, кто он, незачем — привязываем
+        // сразу. Токенов два вида, и различать их по виду нельзя (оба hex той
+        // же длины), поэтому просто пробуем по очереди.
+        const linked = await this.commands.linkByToken(
+          token,
+          from.id,
+          from.username,
+        );
+        if (linked) {
+          this.logger.log(`linked by token id=${from.id}`);
+          await ctx.reply(linked.message, {
+            reply_markup: { remove_keyboard: true },
+          });
+          return;
+        }
+
+        // Не персональная ссылка — значит заявка с сайта: там номер ещё и
+        // становится контактом заявителя, поэтому его спрашиваем.
         this.pendingHandshake.set(from.id, token);
         const keyboard = new Keyboard()
           .requestContact('📱 Поделиться номером')

@@ -200,7 +200,9 @@ describe('AccountSetupDialog', () => {
     })
     renderWithProviders(<AccountSetupDialog />)
 
-    expect(await screen.findByText(/отправьте команду \/link/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/в боте нажмите «Старт»/),
+    ).toBeInTheDocument()
     expect(screen.queryByLabelText('Telegram')).not.toBeInTheDocument()
   })
 
@@ -215,7 +217,7 @@ describe('AccountSetupDialog', () => {
     })
     renderWithProviders(<AccountSetupDialog />)
 
-    await screen.findByText(/отправьте команду \/link/)
+    await screen.findByText(/в боте нажмите «Старт»/)
     expect(
       screen.queryByRole('button', { name: 'Заполню позже' }),
     ).not.toBeInTheDocument()

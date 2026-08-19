@@ -235,6 +235,110 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('персональная ссылка привязки', () => {
+    it('should_issue_a_token_for_the_logged_in_employee', async () => {
+      const acc = buildAccount({ username: 'jane' });
+      repository.findOne.mockResolvedValue(acc);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const token = await service.issueTelegramLinkToken('jane');
+
+      expect(token).toMatch(/^[0-9a-f]{48}$/);
+      expect(acc.telegramLinkTokenExpiresAt).not.toBeNull();
+    });
+
+    it('should_reuse_a_live_token_instead_of_invalidating_the_open_link', async () => {
+      // Иначе страница, открытая во второй вкладке, обесценивала бы ссылку из
+      // первой — человек нажал бы на мёртвую.
+      const now = new Date('2026-08-19T10:00:00Z');
+      const acc = buildAccount({
+        telegramLinkToken: 'live-token',
+        telegramLinkTokenExpiresAt: new Date('2026-08-19T10:20:00Z'),
+      });
+      repository.findOne.mockResolvedValue(acc);
+
+      await expect(service.issueTelegramLinkToken('jane', now)).resolves.toBe(
+        'live-token',
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_replace_an_expired_token', async () => {
+      const now = new Date('2026-08-19T10:00:00Z');
+      const acc = buildAccount({
+        telegramLinkToken: 'stale',
+        telegramLinkTokenExpiresAt: new Date('2026-08-19T09:00:00Z'),
+      });
+      repository.findOne.mockResolvedValue(acc);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const token = await service.issueTelegramLinkToken('jane', now);
+
+      expect(token).not.toBe('stale');
+    });
+
+    it('should_give_no_token_to_a_login_without_an_account', async () => {
+      // Служебный admin: привязывать нечего, и кнопки быть не должно.
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(service.issueTelegramLinkToken('admin')).resolves.toBeNull();
+    });
+  });
+
+  describe('linkTelegramChatByToken', () => {
+    it('should_link_and_burn_the_token', async () => {
+      const now = new Date('2026-08-19T10:00:00Z');
+      const acc = buildAccount({
+        username: 'jane',
+        telegramLinkToken: 'tok',
+        telegramLinkTokenExpiresAt: new Date('2026-08-19T10:20:00Z'),
+      });
+      repository.findOne.mockResolvedValue(acc);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.linkTelegramChatByToken(
+        'tok',
+        '999',
+        '@Jane_TG',
+        now,
+      );
+
+      expect(result?.telegramChatId).toBe('999');
+      // Ссылка одноразовая: иначе она остаётся в переписке ключом к профилю.
+      expect(result?.telegramLinkToken).toBeNull();
+      expect(result?.telegramLinkTokenExpiresAt).toBeNull();
+    });
+
+    it('should_refuse_an_expired_token', async () => {
+      const now = new Date('2026-08-19T10:00:00Z');
+      repository.findOne.mockResolvedValue(
+        buildAccount({
+          telegramLinkToken: 'tok',
+          telegramLinkTokenExpiresAt: new Date('2026-08-19T09:59:00Z'),
+        }),
+      );
+
+      await expect(
+        service.linkTelegramChatByToken('tok', '999', undefined, now),
+      ).resolves.toBeNull();
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_an_unknown_token_so_the_bot_falls_back_to_the_application_flow', async () => {
+      repository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.linkTelegramChatByToken('nope', '999'),
+      ).resolves.toBeNull();
+    });
+  });
+
   describe('linkTelegramChatByPhone', () => {
     it('should_bind_the_chat_to_the_only_account_with_that_number', async () => {
       const acc = buildAccount({ username: 'jane', phone: '+996509311322' });

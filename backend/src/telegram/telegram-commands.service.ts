@@ -51,6 +51,9 @@ export interface PostNotification {
   notRegistered: string[];
 }
 
+const LINKED_BY_TOKEN_MESSAGE =
+  '✅ Telegram привязан. Можно вернуться на сайт — поле заполнится само.';
+
 const LINKED_BY_PHONE_MESSAGE =
   '✅ Готово! Telegram привязан — можно вернуться на сайт. ' +
   'Теперь вам будут приходить напоминания.';
@@ -213,6 +216,31 @@ export class TelegramCommandsService {
       message:
         '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.',
     };
+  }
+
+  /**
+   * Привязка по токену персональной ссылки — самый короткий путь.
+   *
+   * Ссылку получает уже авторизованный сотрудник, поэтому токен и есть ответ на
+   * вопрос «кого привязывать»: ни номера, ни логина не спрашиваем, привязка
+   * проходит одним нажатием «Старт».
+   *
+   * `null` — токен не наш (или просрочен): вызывающий код тогда идёт прежним
+   * путём заявки с сайта.
+   */
+  async linkByToken(
+    token: string,
+    chatId: number,
+    telegramUsername?: string,
+  ): Promise<{ ok: boolean; message: string } | null> {
+    const account = await this.accounts.linkTelegramChatByToken(
+      token,
+      String(chatId),
+      telegramUsername,
+    );
+    if (!account) return null;
+
+    return { ok: true, message: LINKED_BY_TOKEN_MESSAGE };
   }
 
   /**

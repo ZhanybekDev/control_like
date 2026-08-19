@@ -70,6 +70,15 @@ export class Account {
   @Column()
   phone: string;
 
+  // Одноразовый токен для ссылки «привязать Telegram», выдаваемой уже
+  // авторизованному сотруднику. Гасится сразу после привязки: ссылка, которая
+  // работает второй раз, остаётся в переписке ключом к чужому профилю.
+  @Column({ type: 'varchar', nullable: true, unique: true })
+  telegramLinkToken: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  telegramLinkTokenExpiresAt: Date | null;
+
   @Column({ default: true })
   isActive: boolean;
 
