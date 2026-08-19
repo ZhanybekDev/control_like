@@ -232,6 +232,67 @@ describe('SearchableSelect', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
 
+  it('should_escape_a_clipping_parent_by_rendering_in_a_portal', async () => {
+    // Карточки форм (`Card`) скрывают всё за своим краем — внутри такого
+    // родителя список обрезался ровно по нижней границе карточки.
+    const { container } = render(
+      <div className="overflow-hidden">
+        <SearchableSelect
+          value=""
+          onChange={() => {}}
+          options={PEOPLE}
+          ariaLabel="Сотрудник"
+        />
+      </div>,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByLabelText('Сотрудник'))
+
+    const list = screen.getByRole('listbox')
+    expect(list).toBeInTheDocument()
+    // Панель уехала из обрезающего родителя в body.
+    expect(container.contains(list)).toBe(false)
+    expect(document.body.contains(list)).toBe(true)
+  })
+
+  it('should_stay_in_place_inside_a_dialog', async () => {
+    // В диалоге портал в body неприменим: Radix держит там ловушку фокуса и
+    // гасит указатель, а обрезать внутри диалога некому.
+    const { container } = render(
+      <div role="dialog">
+        <SearchableSelect
+          value=""
+          onChange={() => {}}
+          options={PEOPLE}
+          ariaLabel="Сотрудник"
+        />
+      </div>,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByLabelText('Сотрудник'))
+
+    expect(container.contains(screen.getByRole('listbox'))).toBe(true)
+  })
+
+  it('should_still_be_pickable_inside_a_dialog', async () => {
+    const onChange = vi.fn()
+    render(
+      <div role="dialog">
+        <SearchableSelect
+          value=""
+          onChange={onChange}
+          options={PEOPLE}
+          ariaLabel="Сотрудник"
+        />
+      </div>,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByLabelText('Сотрудник'))
+    await user.click(screen.getByRole('option', { name: /Пётр Петров/ }))
+
+    expect(onChange).toHaveBeenCalledWith('2')
+  })
+
   it('should_not_open_when_disabled', async () => {
     render(
       <SearchableSelect
