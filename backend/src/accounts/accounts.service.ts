@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -40,6 +41,8 @@ const TELEGRAM_LINK_TOKEN_TTL_MS = 30 * 60 * 1000;
 
 @Injectable()
 export class AccountsService {
+  private readonly logger = new Logger(AccountsService.name);
+
   constructor(
     @InjectRepository(Account)
     private readonly accountsRepository: Repository<Account>,
@@ -197,17 +200,34 @@ export class AccountsService {
   // fallback is guarded by `telegramUsername IS NULL` so an account whose
   // Instagram login coincides with this handle but whose Telegram is a different
   // handle (its real login) is NOT mis-resolved.
+  //
+  // Fail-closed на нескольких совпадениях, тем же правилом, что и поиск по ПИНу
+  // и по номеру. `telegramUsername` уникальным не объявлен, и `findOne` брал
+  // первый попавшийся — то есть при двойнике система молча работала не с тем
+  // человеком. На проде так и вышло: тестовая карточка села на чужой Telegram, и
+  // персональная ссылка привязки уходила ей, а не владельцу профиля. Отказ здесь
+  // виден («профиль не привязан») и чинится, а тихая подмена — нет.
   async findByLoginUsername(login: string): Promise<Account | null> {
     const handle = login.trim().toLowerCase();
-    const byTelegram = await this.accountsRepository.findOne({
+    const byTelegram = await this.accountsRepository.find({
       where: { telegramUsername: handle },
     });
-    if (byTelegram) {
-      return byTelegram;
+    if (byTelegram.length > 1) {
+      this.logger.error(
+        `Логин «${handle}» указывает на несколько аккаунтов (${byTelegram
+          .map((account) => account.id)
+          .join(', ')}) — разрешить нельзя, нужен разбор вручную`,
+      );
+      return null;
     }
-    return this.accountsRepository.findOne({
+    if (byTelegram.length === 1) {
+      return byTelegram[0];
+    }
+
+    const byUsername = await this.accountsRepository.find({
       where: { username: handle, telegramUsername: IsNull() },
     });
+    return byUsername.length === 1 ? byUsername[0] : null;
   }
 
   // Looks up the employee behind a PIN. `pin` is unique (UQ_account_pin), so the

@@ -238,7 +238,7 @@ describe('AccountsService', () => {
   describe('персональная ссылка привязки', () => {
     it('should_issue_a_token_for_the_logged_in_employee', async () => {
       const acc = buildAccount({ username: 'jane' });
-      repository.findOne.mockResolvedValue(acc);
+      repository.find.mockResolvedValue([acc]);
       repository.save.mockImplementation((data: Account) =>
         Promise.resolve(data),
       );
@@ -257,7 +257,7 @@ describe('AccountsService', () => {
         telegramLinkToken: 'live-token',
         telegramLinkTokenExpiresAt: new Date('2026-08-19T10:20:00Z'),
       });
-      repository.findOne.mockResolvedValue(acc);
+      repository.find.mockResolvedValue([acc]);
 
       await expect(service.issueTelegramLinkToken('jane', now)).resolves.toBe(
         'live-token',
@@ -271,7 +271,7 @@ describe('AccountsService', () => {
         telegramLinkToken: 'stale',
         telegramLinkTokenExpiresAt: new Date('2026-08-19T09:00:00Z'),
       });
-      repository.findOne.mockResolvedValue(acc);
+      repository.find.mockResolvedValue([acc]);
       repository.save.mockImplementation((data: Account) =>
         Promise.resolve(data),
       );
@@ -283,7 +283,7 @@ describe('AccountsService', () => {
 
     it('should_give_no_token_to_a_login_without_an_account', async () => {
       // Служебный admin: привязывать нечего, и кнопки быть не должно.
-      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([]);
 
       await expect(service.issueTelegramLinkToken('admin')).resolves.toBeNull();
     });
@@ -454,6 +454,7 @@ describe('AccountsService', () => {
     it('should_remove_existing_account', async () => {
       const account = buildAccount();
       repository.findOne.mockResolvedValue(account);
+      repository.find.mockResolvedValue([]);
       repository.remove.mockResolvedValue(account);
 
       await service.remove(1);
@@ -468,9 +469,9 @@ describe('AccountsService', () => {
         username: 'ivan',
         telegramUsername: null,
       });
-      repository.findOne
-        .mockResolvedValueOnce(account) // findOne(id)
-        .mockResolvedValue(null); // findByLoginUsername → логин больше ничей
+      repository.findOne.mockResolvedValueOnce(account); // findOne(id)
+      // findByLoginUsername → логин больше ничей
+      repository.find.mockResolvedValue([]);
       repository.remove.mockResolvedValue(account);
 
       await service.remove(1);
@@ -488,9 +489,9 @@ describe('AccountsService', () => {
         username: 'petr',
         telegramUsername: 'boss',
       });
-      repository.findOne
-        .mockResolvedValueOnce(account) // findOne(id)
-        .mockResolvedValueOnce(other); // findByLoginUsername → занят другим
+      repository.findOne.mockResolvedValueOnce(account); // findOne(id)
+      // findByLoginUsername → логин занят другим живым аккаунтом
+      repository.find.mockResolvedValue([other]);
       repository.remove.mockResolvedValue(account);
 
       await service.remove(1);
@@ -708,11 +709,11 @@ describe('AccountsService', () => {
   describe('findByLoginUsername', () => {
     it('should_resolve_by_telegram_username_first', async () => {
       const account = buildAccount({ telegramUsername: 'john_tg' });
-      repository.findOne.mockResolvedValueOnce(account);
+      repository.find.mockResolvedValueOnce([account]);
 
       const result = await service.findByLoginUsername('John_TG');
 
-      expect(repository.findOne).toHaveBeenCalledWith({
+      expect(repository.find).toHaveBeenCalledWith({
         where: { telegramUsername: 'john_tg' },
       });
       expect(result).toBe(account);
@@ -723,32 +724,56 @@ describe('AccountsService', () => {
         username: 'john',
         telegramUsername: null,
       });
-      repository.findOne
-        .mockResolvedValueOnce(null) // no telegram match
-        .mockResolvedValueOnce(account); // instagram + telegram IS NULL
+      repository.find
+        .mockResolvedValueOnce([]) // no telegram match
+        .mockResolvedValueOnce([account]); // instagram + telegram IS NULL
 
       const result = await service.findByLoginUsername('john');
 
       // The fallback MUST guard on telegramUsername IS NULL so an account whose
       // Instagram coincides with this handle but whose real login is a different
       // Telegram handle is not mis-resolved.
-      expect(repository.findOne).toHaveBeenLastCalledWith({
+      expect(repository.find).toHaveBeenLastCalledWith({
         where: { username: 'john', telegramUsername: IsNull() },
       });
       expect(result).toBe(account);
     });
 
-    it('should_return_null_when_nothing_matches', async () => {
-      repository.findOne.mockResolvedValue(null);
+    it('should_refuse_when_the_handle_points_at_two_accounts', async () => {
+      // Так и случилось на проде: тестовая карточка села на чужой Telegram, и
+      // персональная ссылка привязки уходила ей, а не владельцу профиля. Отказ
+      // виден человеку и чинится; тихая подмена — нет.
+      repository.find.mockResolvedValueOnce([
+        buildAccount({ id: 7, telegramUsername: 'john_tg' }),
+        buildAccount({ id: 52, telegramUsername: 'john_tg' }),
+      ]);
+
+      await expect(service.findByLoginUsername('john_tg')).resolves.toBeNull();
+    });
+
+    it('should_refuse_when_the_instagram_fallback_is_ambiguous_too', async () => {
+      repository.find
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          buildAccount({ id: 1, username: 'john' }),
+          buildAccount({ id: 2, username: 'john' }),
+        ]);
+
+      await expect(service.findByLoginUsername('john')).resolves.toBeNull();
+    });
+
+    it('should_return_null_when_nobody_matches', async () => {
+      repository.find.mockResolvedValue([]);
+
       await expect(service.findByLoginUsername('ghost')).resolves.toBeNull();
     });
   });
 
   describe('getMyProfile', () => {
     it('should_enrich_with_hasAvatar_true_when_a_photo_is_set', async () => {
-      repository.findOne.mockResolvedValueOnce(
+      repository.find.mockResolvedValueOnce([
         buildAccount({ telegramUsername: 'john_tg', avatarMime: 'image/jpeg' }),
-      );
+      ]);
 
       const result = await service.getMyProfile('john_tg');
 
@@ -756,9 +781,9 @@ describe('AccountsService', () => {
     });
 
     it('should_report_hasAvatar_false_when_no_photo', async () => {
-      repository.findOne.mockResolvedValueOnce(
+      repository.find.mockResolvedValueOnce([
         buildAccount({ telegramUsername: 'john_tg', avatarMime: null }),
-      );
+      ]);
 
       const result = await service.getMyProfile('john_tg');
 
@@ -766,7 +791,7 @@ describe('AccountsService', () => {
     });
 
     it('should_return_null_when_the_login_has_no_account', async () => {
-      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([]);
       await expect(service.getMyProfile('admin')).resolves.toBeNull();
     });
   });
@@ -774,7 +799,7 @@ describe('AccountsService', () => {
   describe('updateMyProfile', () => {
     it('should_apply_only_safe_personal_fields', async () => {
       const account = buildAccount({ telegramUsername: 'john_tg' });
-      repository.findOne.mockResolvedValueOnce(account);
+      repository.find.mockResolvedValueOnce([account]);
       repository.save.mockImplementation((a: Account) => Promise.resolve(a));
 
       await service.updateMyProfile('john_tg', {
@@ -803,7 +828,7 @@ describe('AccountsService', () => {
     });
 
     it('should_404_when_the_login_has_no_account', async () => {
-      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([]);
 
       await expect(
         service.updateMyProfile('admin', { fullName: 'X' }),
