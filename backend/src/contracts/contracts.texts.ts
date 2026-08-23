@@ -22,42 +22,6 @@ export function daysPhrase(days: number): string {
 }
 
 /**
- * Сообщение сотруднику о его собственном сроке.
- *
- * Разные остатки — разные слова: «остался 1 день» и «истекает через 30 дней»
- * требуют разной срочности, а один шаблон на все случаи читался бы как спам.
- *
- * Считает по **фактическому остатку**, а не по порогу напоминания. Порог — это
- * учёт «что уже отправляли», и с остатком он совпадает лишь пока крон
- * отрабатывает каждый день. Ровно ради пропущенных дней догоняющий механизм и
- * заведён: после суток простоя остаток в 5 дней подберёт порог 7, и человек
- * прочёл бы «осталось 7 дней», имея пять. Сообщение о сроке, называющее не тот
- * срок, хуже отсутствия сообщения — по нему планируют.
- */
-export function employeeReminder(daysLeft: number, endDate: string): string {
-  const end = displayDate(endDate);
-
-  if (daysLeft < 0) {
-    return (
-      `❗️ Срок вашего контракта истёк ${end}.\n\n` +
-      'Обратитесь в отдел кадров — работать по истёкшему контракту нельзя.'
-    );
-  }
-
-  if (daysLeft === 0) {
-    return (
-      `❗️ Сегодня последний день вашего контракта (до ${end}).\n\n` +
-      'Если продление не оформлено — обратитесь в отдел кадров сегодня.'
-    );
-  }
-
-  return (
-    `⏳ Ваш контракт заканчивается ${end} — осталось ${daysPhrase(daysLeft)}.\n\n` +
-    'Если планируете продолжать работу, заранее решите вопрос продления в отделе кадров.'
-  );
-}
-
-/**
  * Адресное предупреждение кадровику по конкретному человеку.
  *
  * Отдельно от сводки намеренно: сводка отвечает на вопрос «что на горизонте»,
@@ -66,19 +30,20 @@ export function employeeReminder(daysLeft: number, endDate: string): string {
  */
 export function hrContractAlert(
   daysLeft: number,
-  employee: {
-    fullName: string | null;
-    pssiName: string;
+  person: {
+    fullName: string;
+    district: string | null;
     position: string | null;
   },
   endDate: string,
 ): string {
-  const who = employee.fullName ?? 'Сотрудник';
-  const position = employee.position ? `, ${employee.position}` : '';
+  // Район и должность заполнены не у всех: пустая скобка читалась бы как
+  // ошибка, поэтому строка собирается из того, что есть.
+  const details = [person.district, person.position].filter(Boolean).join(', ');
 
   return (
     `⚠️ Через ${daysPhrase(daysLeft)} заканчивается контракт.\n\n` +
-    `${who} (${employee.pssiName}${position})\n` +
+    `${person.fullName}${details ? ` (${details})` : ''}\n` +
     `Срок до ${displayDate(endDate)}.\n\n` +
     'Нужно продлить или оформить расторжение — раздел «Контракты».'
   );
@@ -86,10 +51,15 @@ export function hrContractAlert(
 
 export interface DigestLine {
   fullName: string;
-  pssiName: string;
+  district: string | null;
   endDate: string;
   daysLeft: number;
 }
+
+// Район печатается только когда он заполнен: у перенесённых из кадрового списка
+// строк его нет, и «Иванов () — истёк …» читалось бы как ошибка.
+const withDistrict = (line: DigestLine): string =>
+  line.district ? `${line.fullName} (${line.district})` : line.fullName;
 
 /**
  * Сколько строк показывать в одном блоке сводки.
@@ -139,7 +109,7 @@ export function hrDigest(
     const rows = digestRows(
       expired,
       (line) =>
-        `• ${line.fullName} (${line.pssiName}) — истёк ${displayDate(line.endDate)}, ` +
+        `• ${withDistrict(line)} — истёк ${displayDate(line.endDate)}, ` +
         `просрочка ${daysPhrase(Math.abs(line.daysLeft))}`,
     );
     blocks.push(`❗️ ПРОСРОЧЕНЫ — требуется решение:\n${rows}`);
@@ -149,7 +119,7 @@ export function hrDigest(
     const rows = digestRows(
       expiring,
       (line) =>
-        `• ${line.fullName} (${line.pssiName}) — до ${displayDate(line.endDate)}, ` +
+        `• ${withDistrict(line)} — до ${displayDate(line.endDate)}, ` +
         `осталось ${daysPhrase(line.daysLeft)}`,
     );
     blocks.push(`⏳ Скоро заканчиваются:\n${rows}`);

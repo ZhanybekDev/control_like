@@ -26,27 +26,17 @@ const NOW = new Date('2026-08-17T12:00:00Z');
 // зашитая литералом, протухла бы в первую же полночь по Бишкеку.
 const todayForCron = (): string => todayIsoInZone(new Date(), APP_TIME_ZONE);
 
-const account = (overrides: Partial<Account> = {}) =>
-  ({
-    id: 1,
-    username: 'ivanov',
-    fullName: 'Иван Иванов',
-    pssiName: 'Центральный аппарат',
-    isActive: true,
-    telegramChatId: '100',
-    ...overrides,
-  }) as Account;
-
 const contract = (overrides: Partial<EmploymentContract> = {}) =>
   ({
     id: 10,
-    accountId: 1,
+    fullName: 'Иван Иванов',
+    pin: '20910200300383',
+    position: 'Специалист',
+    district: 'Центральный аппарат',
     startDate: '2026-06-01',
     endDate: '2026-08-31',
     terminatedOn: null,
-    lastNotifiedDaysLeft: null,
     hrNotifiedDaysLeft: null,
-    account: account(),
     ...overrides,
   }) as EmploymentContract;
 
@@ -58,18 +48,11 @@ describe('ContractNotificationsService', () => {
   const settings = { get: jest.fn(), set: jest.fn() };
   const telegram = { isConfigured: jest.fn(), sendReminders: jest.fn() };
 
-  // Единственное сообщение, отправленное на chatId сотрудника.
-  const employeeMessages = (): string[] =>
-    telegram.sendReminders.mock.calls
-      .flatMap((call: [{ chatId: string; text: string }[]]) => call[0])
-      .filter((recipient) => recipient.chatId === '100')
-      .map((recipient) => recipient.text);
-
-  // Кадровику уходит два разных сообщения — сводка и адресное предупреждение.
-  // Хелперы различают их по началу текста, иначе тесты сводки ловят предупреждение.
   const sentBatches = (): Recipient[][] =>
     telegram.sendReminders.mock.calls.map((call: [Recipient[]]) => call[0]);
 
+  // Кадровику уходит два разных сообщения — сводка и адресное предупреждение.
+  // Хелперы различают их по началу текста, иначе тесты сводки ловят предупреждение.
   const messagesToHr = (marker: string): string[] =>
     sentBatches()
       .flat()
@@ -101,133 +84,6 @@ describe('ContractNotificationsService', () => {
       ],
     }).compile();
     service = module.get(ContractNotificationsService);
-  });
-
-  describe('пороги напоминания сотруднику', () => {
-    it.each([
-      ['2026-09-16', 30],
-      ['2026-08-31', 14],
-      ['2026-08-24', 7],
-      ['2026-08-20', 3],
-      ['2026-08-18', 1],
-      ['2026-08-17', 0],
-    ])(
-      'should_notify_at_the_threshold_for_end_%s',
-      async (endDate, threshold) => {
-        contractsRepo.find.mockResolvedValue([contract({ endDate })]);
-
-        await service.notifyForToday(NOW);
-
-        expect(contractsRepo.update).toHaveBeenCalledWith(
-          { id: 10 },
-          { lastNotifiedDaysLeft: threshold },
-        );
-      },
-    );
-
-    it('should_stay_silent_before_the_first_threshold', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-12-31' }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(employeeMessages()).toEqual([]);
-      expect(contractsRepo.update).not.toHaveBeenCalled();
-    });
-
-    it('should_not_repeat_a_threshold_already_sent', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-08-24', lastNotifiedDaysLeft: 7 }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(employeeMessages()).toEqual([]);
-    });
-
-    it('should_catch_up_a_missed_day_instead_of_skipping_the_threshold', async () => {
-      // Крон не отработал на пороге «7», остаток уже 3 дня. Сравнение на
-      // равенство здесь промолчало бы — именно этот режим отказа и опасен.
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-08-20', lastNotifiedDaysLeft: 14 }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(contractsRepo.update).toHaveBeenCalledWith(
-        { id: 10 },
-        { lastNotifiedDaysLeft: 3 },
-      );
-    });
-
-    it('should_name_the_real_days_left_after_a_missed_day_not_the_threshold', async () => {
-      // Догоняющий порог здесь 7, а остаток — 5. Сообщение о сроке, называющее
-      // не тот срок, хуже отсутствия сообщения: по нему планируют.
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-08-22', lastNotifiedDaysLeft: 14 }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(employeeMessages()[0]).toContain('осталось 5 дней');
-      expect(employeeMessages()[0]).not.toContain('осталось 7 дней');
-      // Учёт при этом ведётся по порогу — иначе следующий день напомнил бы снова.
-      expect(contractsRepo.update).toHaveBeenCalledWith(
-        { id: 10 },
-        { lastNotifiedDaysLeft: 7 },
-      );
-    });
-
-    it('should_send_an_expiry_notice_not_a_last_day_message_after_the_end', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-08-10', lastNotifiedDaysLeft: 0 }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(employeeMessages()[0]).toContain('Срок вашего контракта истёк');
-      expect(employeeMessages()[0]).not.toContain('последний день');
-      expect(contractsRepo.update).toHaveBeenCalledWith(
-        { id: 10 },
-        { lastNotifiedDaysLeft: EXPIRED_NOTICE_THRESHOLD },
-      );
-    });
-
-    it('should_nag_an_expired_employee_only_once', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({
-          endDate: '2026-08-10',
-          lastNotifiedDaysLeft: EXPIRED_NOTICE_THRESHOLD,
-        }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(employeeMessages()).toEqual([]);
-    });
-
-    it('should_skip_an_employee_the_bot_cannot_reach', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({ account: account({ telegramChatId: null }) }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      expect(employeeMessages()).toEqual([]);
-      expect(contractsRepo.update).not.toHaveBeenCalled();
-    });
-
-    it('should_not_record_a_threshold_that_failed_to_send', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-08-24' }),
-      ]);
-      telegram.sendReminders.mockResolvedValue({ sent: 0, failed: 1 });
-
-      await service.notifyForToday(NOW);
-
-      expect(contractsRepo.update).not.toHaveBeenCalled();
-    });
   });
 
   describe('адресное предупреждение кадровику за 5 дней', () => {
@@ -360,7 +216,7 @@ describe('ContractNotificationsService', () => {
         contract({
           id: 1,
           endDate: '2026-08-10',
-          lastNotifiedDaysLeft: EXPIRED_NOTICE_THRESHOLD,
+          hrNotifiedDaysLeft: EXPIRED_NOTICE_THRESHOLD,
         }),
       ]);
 
@@ -391,12 +247,8 @@ describe('ContractNotificationsService', () => {
           contract({
             id: index + 1,
             endDate: '2026-08-10',
-            lastNotifiedDaysLeft: EXPIRED_NOTICE_THRESHOLD,
-            account: account({
-              id: index + 1,
-              fullName: `Сотрудник Номер ${index + 1}`,
-              telegramChatId: null,
-            }),
+            fullName: `Сотрудник Номер ${index + 1}`,
+            hrNotifiedDaysLeft: EXPIRED_NOTICE_THRESHOLD,
           }),
         ),
       );
@@ -448,11 +300,12 @@ describe('ContractNotificationsService', () => {
       ]);
       accountsRepo.query.mockResolvedValue([]);
 
+      // Сводку отправить некому, но предупреждение по контракту всё равно
+      // считается обработанным — падать из-за отсутствия адресата нельзя.
       await expect(service.notifyForToday(NOW)).resolves.toMatchObject({
         kind: 'sent',
         digests: 0,
       });
-      expect(employeeMessages()).toHaveLength(1);
     });
   });
 
@@ -464,19 +317,6 @@ describe('ContractNotificationsService', () => {
         { where: { terminatedOn: unknown } },
       ];
       expect(options.where.terminatedOn).toBeDefined();
-    });
-
-    it('should_skip_contracts_of_deactivated_accounts', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({
-          endDate: '2026-08-20',
-          account: account({ isActive: false }),
-        }),
-      ]);
-
-      await expect(service.notifyForToday(NOW)).resolves.toEqual({
-        kind: 'nothing-to-report',
-      });
     });
 
     it('should_report_a_missing_bot_token_instead_of_pretending_to_send', async () => {

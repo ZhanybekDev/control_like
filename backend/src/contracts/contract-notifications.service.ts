@@ -20,12 +20,7 @@ import {
   EXPIRING_SOON_DAYS,
   HR_ALERT_DAYS_BEFORE,
 } from './contracts.constants';
-import {
-  employeeReminder,
-  hrContractAlert,
-  hrDigest,
-  type DigestLine,
-} from './contracts.texts';
+import { hrContractAlert, hrDigest, type DigestLine } from './contracts.texts';
 import { EmploymentContract } from './entities/employment-contract.entity';
 
 // Десять утра, а не девять: в 09:00 уходят поздравления с днём рождения, в 09:30 —
@@ -45,7 +40,6 @@ const DIGEST_ROLES = ['hr', 'admin'];
 export type NotifyOutcome =
   | {
       kind: 'sent';
-      employees: number;
       hrAlerts: number;
       digests: number;
       failed: number;
@@ -103,21 +97,17 @@ export class ContractNotificationsService {
     // решением человека, и напоминать о нём некому и незачем.
     const open = await this.contracts.find({
       where: { terminatedOn: IsNull() },
-      relations: { account: true },
     });
-    const live = open.filter((contract) => contract.account?.isActive);
 
-    const employees = await this.notifyEmployees(live, today);
-    const hrAlerts = await this.alertHr(live, today);
-    const digests = await this.sendDigest(live, today);
-    const failed = employees.failed + hrAlerts.failed + digests.failed;
+    const hrAlerts = await this.alertHr(open, today);
+    const digests = await this.sendDigest(open, today);
+    const failed = hrAlerts.failed + digests.failed;
 
     // «Не о чем сообщать» — это именно отсутствие поводов, а не молчание после
     // неудачных отправок: `failed` проверяется явно, чтобы провал никогда не
     // отчитался как спокойный день.
     if (
       !digests.hadContent &&
-      employees.sent === 0 &&
       hrAlerts.sent === 0 &&
       digests.sent === 0 &&
       failed === 0
@@ -127,52 +117,10 @@ export class ContractNotificationsService {
 
     return {
       kind: 'sent',
-      employees: employees.sent,
       hrAlerts: hrAlerts.sent,
       digests: digests.sent,
       failed,
     };
-  }
-
-  /**
-   * Личные напоминания сотрудникам.
-   *
-   * Отправленный порог запоминается сразу после успешной отправки, по одному
-   * контракту за раз: одна общая отметка в конце потеряла бы всё, упади рассылка
-   * на середине, и назавтра люди получили бы те же сообщения повторно.
-   */
-  private async notifyEmployees(
-    contracts: EmploymentContract[],
-    today: string,
-  ): Promise<{ sent: number; failed: number }> {
-    let sent = 0;
-    let failed = 0;
-
-    for (const contract of contracts) {
-      const chatId = contract.account?.telegramChatId;
-      if (!chatId) continue;
-
-      const daysLeft = daysLeftOf(contract, today);
-      const threshold = thresholdFor(daysLeft);
-      if (!shouldNotify(threshold, contract.lastNotifiedDaysLeft)) continue;
-
-      // Порог решает, отправлять ли; в тексте стоит фактический остаток. После
-      // пропущенного дня они расходятся, и человеку нужен настоящий срок.
-      const result = await this.telegram.sendReminders([
-        { chatId, text: employeeReminder(daysLeft, contract.endDate) },
-      ]);
-
-      if (result.sent > 0) {
-        await this.contracts.update(
-          { id: contract.id },
-          { lastNotifiedDaysLeft: threshold },
-        );
-        sent += result.sent;
-      }
-      failed += result.failed;
-    }
-
-    return { sent, failed };
   }
 
   /**
@@ -217,9 +165,9 @@ export class ContractNotificationsService {
       const text = hrContractAlert(
         daysLeft,
         {
-          fullName: contract.account?.fullName ?? null,
-          pssiName: contract.account?.pssiName ?? '',
-          position: contract.account?.position ?? null,
+          fullName: contract.fullName,
+          district: contract.district,
+          position: contract.position,
         },
         contract.endDate,
       );
@@ -267,9 +215,8 @@ export class ContractNotificationsService {
       if (daysLeft > EXPIRING_SOON_DAYS) continue;
 
       const line: DigestLine = {
-        fullName:
-          contract.account?.fullName ?? contract.account?.username ?? '—',
-        pssiName: contract.account?.pssiName ?? '',
+        fullName: contract.fullName,
+        district: contract.district,
         endDate: contract.endDate,
         daysLeft,
       };

@@ -6,7 +6,6 @@ import type { UserRole } from '../users/entities/user.entity';
 import { ContractNotificationsService } from './contract-notifications.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsService } from './contracts.service';
-import { MyContractController } from './my-contract.controller';
 
 type Handler = (...args: never[]) => unknown;
 
@@ -35,7 +34,6 @@ const contextFor = (
 describe('Права доступа к контрактам', () => {
   let guard: RolesGuard;
   let contracts: ContractsController;
-  let mine: MyContractController;
 
   // Мок держим в переменной этого блока, а не достаём из контроллера обратно:
   // ссылка на метод настоящего класса — это ровно то, что запрещает
@@ -46,13 +44,12 @@ describe('Права доступа к контрактам', () => {
     update: jest.fn(),
     terminate: jest.fn(),
     remove: jest.fn(),
-    findMine: jest.fn(),
   };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
-      controllers: [ContractsController, MyContractController],
+      controllers: [ContractsController],
       providers: [
         RolesGuard,
         Reflector,
@@ -66,7 +63,6 @@ describe('Права доступа к контрактам', () => {
 
     guard = module.get(RolesGuard);
     contracts = module.get(ContractsController);
-    mine = module.get(MyContractController);
   });
 
   const registryHandlers = (): Handler[] =>
@@ -102,31 +98,6 @@ describe('Права доступа к контрактам', () => {
     expect(() =>
       guard.canActivate(contextFor(ContractsController, handler, 'hr')),
     ).toThrow(ForbiddenException);
-  });
-
-  it('should_let_a_regular_user_read_their_own_contract', () => {
-    // Ровно то, что ломалось бы, положи мы этот маршрут в реестр: у метода нет
-    // своих @Roles, и классовое правило соседнего контроллера дало бы 403.
-    expect(
-      guard.canActivate(
-        contextFor(
-          MyContractController,
-          handlerOf(MyContractController, 'findMine'),
-          'user',
-        ),
-      ),
-    ).toBe(true);
-  });
-
-  it('should_ask_the_service_for_the_login_from_the_token_not_from_a_parameter', async () => {
-    await mine.findMine({
-      id: 3,
-      username: 'ivanov',
-      role: 'user',
-      mustChangePassword: false,
-    });
-
-    expect(service.findMine).toHaveBeenCalledWith('ivanov');
   });
 
   it('should_pass_the_author_id_from_the_token_when_creating', async () => {

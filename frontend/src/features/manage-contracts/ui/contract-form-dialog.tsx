@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPlus, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -12,12 +12,16 @@ import {
   DialogTrigger,
   Input,
   Label,
-  SearchableSelect,
-  type SearchableSelectOption,
   Textarea,
 } from '@/shared/ui'
-import { toDisplayDate } from '@/shared/lib'
-import { useAccounts, type Account } from '@/entities/account'
+import {
+  formatPinInput,
+  isValidPin,
+  normalizePin,
+  pinProblemMessage,
+  pinProblemOf,
+  toDisplayDate,
+} from '@/shared/lib'
 import {
   useCreateContract,
   useUpdateContract,
@@ -25,14 +29,13 @@ import {
 } from '@/entities/employment-contract'
 import { addDays, contractEndAfterMonths } from '../lib/contract-dates'
 
-// Типовая длительность контракта в организации. Кнопка, а не автоподстановка:
+// Типовые сроки контракта в организации. Кнопка, а не автоподстановка:
 // молчаливо заполненная дата окончания означала бы сохранённый трёхмесячный
 // срок там, где кадровик оформлял полугодовой.
 const PRESET_MONTHS = [3, 6, 12] as const
 
 const NUMBER_MAX_LENGTH = 64
 const NOTE_MAX_LENGTH = 1000
-
 
 // Три роли одной формы. Различаются только тем, что уже известно на входе, —
 // два почти одинаковых диалога разъехались бы через месяц.
@@ -41,19 +44,11 @@ type Mode =
   | { kind: 'edit'; contract: EmploymentContract }
   | { kind: 'extend'; contract: EmploymentContract }
 
-// Подпись — имя, подсказка — должность, ПССИ и ПИН. Подсказка не украшение:
-// `SearchableSelect` ищет и по ней, поэтому кадровик находит человека по ПИН, а
-// однофамильцы различаются подразделением прямо в списке.
-function employeeOption(account: Account): SearchableSelectOption {
-  return {
-    value: String(account.id),
-    label: account.fullName ?? account.username,
-    hint: [account.position, account.pssiName, account.pin]
-      .filter(Boolean)
-      .join(' · '),
-  }
-}
-
+/**
+ * Данные человека кадровик вводит руками, а не выбирает из списка: контрактник
+ * в системе не заводится, доступа к приложению у него нет, и выбирать было бы
+ * не из кого.
+ */
 export function ContractFormDialog({
   mode,
   trigger,
@@ -61,51 +56,46 @@ export function ContractFormDialog({
   mode: Mode
   trigger: ReactNode
 }) {
-  const accounts = useAccounts()
   const createContract = useCreateContract()
   const updateContract = useUpdateContract()
 
   const [open, setOpen] = useState(false)
-  const [accountId, setAccountId] = useState(() => initialAccountId(mode))
+  const [fullName, setFullName] = useState(() => initial(mode, 'fullName'))
+  const [pin, setPin] = useState(() => initial(mode, 'pin'))
+  const [position, setPosition] = useState(() => initial(mode, 'position'))
+  const [district, setDistrict] = useState(() => initial(mode, 'district'))
   const [startDate, setStartDate] = useState(() => initialStart(mode))
   const [endDate, setEndDate] = useState(() => initialEnd(mode))
-  const [number, setNumber] = useState(() => initialNumber(mode))
-  const [note, setNote] = useState(() => initialNote(mode))
+  const [number, setNumber] = useState(() => initial(mode, 'number'))
+  const [note, setNote] = useState(() => initial(mode, 'note'))
 
   const mutation = mode.kind === 'edit' ? updateContract : createContract
 
-  // Сотрудник выбирается только при оформлении с нуля: перевесить срок на
-  // другого человека — это не правка, а новый контракт.
-  const employeeLocked = mode.kind !== 'create'
-  const lockedEmployee =
-    mode.kind === 'create'
-      ? null
-      : `${mode.contract.fullName ?? '—'} (${mode.contract.pssiName})`
-
-  const candidates = useMemo(
-    () =>
-      (accounts.data ?? [])
-        .filter((account) => account.isActive)
-        .map(employeeOption)
-        .sort((first, second) => first.label.localeCompare(second.label, 'ru')),
-    [accounts.data],
-  )
-
+  const pinDigits = normalizePin(pin)
+  const pinProblem = pinDigits === '' ? null : pinProblemOf(pinDigits)
+  const pinValid = isValidPin(pinDigits)
   const datesOutOfOrder =
     startDate !== '' && endDate !== '' && endDate < startDate
+
   const canSubmit =
-    (employeeLocked || accountId !== '') &&
+    fullName.trim() !== '' &&
+    pinValid &&
+    position.trim() !== '' &&
+    district.trim() !== '' &&
     startDate !== '' &&
     endDate !== '' &&
     !datesOutOfOrder &&
     !mutation.isPending
 
   function reset() {
-    setAccountId(initialAccountId(mode))
+    setFullName(initial(mode, 'fullName'))
+    setPin(initial(mode, 'pin'))
+    setPosition(initial(mode, 'position'))
+    setDistrict(initial(mode, 'district'))
     setStartDate(initialStart(mode))
     setEndDate(initialEnd(mode))
-    setNumber(initialNumber(mode))
-    setNote(initialNote(mode))
+    setNumber(initial(mode, 'number'))
+    setNote(initial(mode, 'note'))
     createContract.reset()
     updateContract.reset()
   }
@@ -122,34 +112,25 @@ export function ContractFormDialog({
     }
     const trimmedNumber = number.trim()
     const trimmedNote = note.trim()
+    const payload = {
+      fullName: fullName.trim(),
+      pin: pinDigits,
+      position: position.trim(),
+      district: district.trim(),
+      startDate,
+      endDate,
+      number: trimmedNumber === '' ? null : trimmedNumber,
+      note: trimmedNote === '' ? null : trimmedNote,
+    }
 
     if (mode.kind === 'edit') {
       updateContract.mutate(
-        {
-          id: mode.contract.id,
-          payload: {
-            startDate,
-            endDate,
-            number: trimmedNumber === '' ? null : trimmedNumber,
-            note: trimmedNote === '' ? null : trimmedNote,
-          },
-        },
+        { id: mode.contract.id, payload },
         closeOnSuccess,
       )
       return
     }
-
-    createContract.mutate(
-      {
-        accountId:
-          mode.kind === 'extend' ? mode.contract.accountId : Number(accountId),
-        startDate,
-        endDate,
-        number: trimmedNumber === '' ? null : trimmedNumber,
-        note: trimmedNote === '' ? null : trimmedNote,
-      },
-      closeOnSuccess,
-    )
+    createContract.mutate(payload, closeOnSuccess)
   }
 
   const title =
@@ -182,33 +163,53 @@ export function ContractFormDialog({
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
-          {employeeLocked ? (
-            <div className="space-y-1.5">
-              <Label>Сотрудник</Label>
-              <p className="rounded-lg border border-input px-3 py-2 text-sm">
-                {lockedEmployee}
+          <div className="space-y-1.5">
+            <Label htmlFor="contract-name">ФИО</Label>
+            <Input
+              id="contract-name"
+              value={fullName}
+              maxLength={200}
+              placeholder="Иванов И.И."
+              onChange={(event) => setFullName(event.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="contract-pin">ПИН</Label>
+            <Input
+              id="contract-pin"
+              value={pin}
+              inputMode="numeric"
+              placeholder="14 цифр"
+              aria-invalid={pinProblem !== null}
+              onChange={(event) => setPin(formatPinInput(event.target.value))}
+            />
+            {pinProblem !== null ? (
+              <p className="text-xs text-destructive">
+                {pinProblemMessage(pinProblem)}
               </p>
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <Label htmlFor="contract-employee">Сотрудник</Label>
-              <SearchableSelect
-                id="contract-employee"
-                value={accountId}
-                onChange={setAccountId}
-                loading={accounts.isLoading}
-                placeholder="Выберите сотрудника"
-                searchPlaceholder="Поиск по ФИО или ПИН"
-                emptyMessage="Никого не нашлось. Сотрудника сначала заводят в разделе «Пользователи»"
-                options={candidates}
-              />
-              {accounts.isError ? (
-                <p className="text-xs text-destructive">
-                  Не удалось загрузить список сотрудников.
-                </p>
-              ) : null}
-            </div>
-          )}
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="contract-position">Должность</Label>
+            <Input
+              id="contract-position"
+              value={position}
+              maxLength={300}
+              onChange={(event) => setPosition(event.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="contract-district">Район</Label>
+            <Input
+              id="contract-district"
+              value={district}
+              maxLength={200}
+              onChange={(event) => setDistrict(event.target.value)}
+            />
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -300,8 +301,20 @@ export function ContractFormDialog({
   )
 }
 
-function initialAccountId(mode: Mode): string {
-  return mode.kind === 'create' ? '' : String(mode.contract.accountId)
+/**
+ * Значение поля на входе.
+ *
+ * При правке — то, что уже записано. При продлении — то же, кроме дат: человек
+ * тот же, меняется только срок, и перебивать ФИО с ПИНом заново незачем.
+ */
+function initial(
+  mode: Mode,
+  field: 'fullName' | 'pin' | 'position' | 'district' | 'number' | 'note',
+): string {
+  if (mode.kind === 'create') return ''
+  // Номер договора у продления свой — прежний относится к прежнему сроку.
+  if (mode.kind === 'extend' && field === 'number') return ''
+  return mode.contract[field] ?? ''
 }
 
 function initialStart(mode: Mode): string {
@@ -316,12 +329,4 @@ function initialStart(mode: Mode): string {
 
 function initialEnd(mode: Mode): string {
   return mode.kind === 'edit' ? mode.contract.endDate : ''
-}
-
-function initialNumber(mode: Mode): string {
-  return mode.kind === 'edit' ? (mode.contract.number ?? '') : ''
-}
-
-function initialNote(mode: Mode): string {
-  return mode.kind === 'edit' ? (mode.contract.note ?? '') : ''
 }

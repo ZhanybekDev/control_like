@@ -45,7 +45,7 @@ function matchesQuery(contract: EmploymentContract, query: string): boolean {
   if (!query) return true
   return [
     contract.fullName,
-    contract.pssiName,
+    contract.district,
     contract.position,
     contract.pin,
     contract.number,
@@ -54,6 +54,22 @@ function matchesQuery(contract: EmploymentContract, query: string): boolean {
     .join(' ')
     .toLowerCase()
     .includes(query.toLowerCase())
+}
+
+/**
+ * Пробел в перенесённой из кадрового списка строке.
+ *
+ * Прочерк выглядел бы как «здесь ничего и не должно быть», а поле обязательное:
+ * пока оно пусто, человека нельзя отличить от однофамильца и нельзя проверить
+ * пересечение сроков. Пометка превращает реестр в список того, что надо
+ * дозаполнить.
+ */
+function MissingField({ label }: { label: string }) {
+  return (
+    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-300">
+      {label}
+    </span>
+  )
 }
 
 export function ContractsTable() {
@@ -99,7 +115,7 @@ export function ContractsTable() {
           <Input
             value={query}
             onChange={(event) => setQueryFromStart(event.target.value)}
-            placeholder="Поиск: ФИО, ПССИ, должность, ПИН, номер договора…"
+            placeholder="Поиск: ФИО, район, должность, ПИН, номер договора…"
             className="pl-8"
             aria-label="Поиск по контрактам"
           />
@@ -124,7 +140,7 @@ export function ContractsTable() {
           <TableHeader>
             <TableRow>
               <TableHead>Сотрудник</TableHead>
-              <TableHead>ПССИ</TableHead>
+              <TableHead>Район</TableHead>
               <TableHead>ПИН</TableHead>
               <TableHead>Срок</TableHead>
               <TableHead>Осталось</TableHead>
@@ -156,20 +172,17 @@ export function ContractsTable() {
                 <TableRow key={contract.id}>
                   <TableCell>
                     <div className="flex flex-col">
-                      <span className="font-medium">
-                        {contract.fullName ?? '—'}
-                      </span>
+                      <span className="font-medium">{contract.fullName}</span>
                       <span className="text-xs text-muted-foreground">
                         {contract.position ?? 'Должность не указана'}
-                        {contract.isAccountActive ? '' : ' · отключён'}
                       </span>
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {contract.pssiName}
+                    {contract.district ?? <MissingField label="нет района" />}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">
-                    {contract.pin ?? '—'}
+                    {contract.pin ?? <MissingField label="нет ПИН" />}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="flex flex-col">

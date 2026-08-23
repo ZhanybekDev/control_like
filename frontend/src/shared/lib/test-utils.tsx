@@ -1,5 +1,10 @@
 import type { ReactElement, ReactNode } from 'react'
-import { render, screen, type RenderOptions } from '@testing-library/react'
+import {
+  render,
+  screen,
+  within,
+  type RenderOptions,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -56,6 +61,10 @@ export async function pickDate(
   const [year, month, day] = iso.split('-').map(Number)
 
   await user.click(field)
+  // Ищем строго внутри самого календаря. По всему документу искать нельзя: рядом
+  // может быть раскрыт список с поиском — он рисуется в портале и приносит в
+  // body свои кнопки, а «2026» и «Май» там ничем не отличаются от календарных.
+  const calendar: Queries = within(await screen.findByRole('menu'))
 
   // Заголовок ищем по виду, а не по значению: в поле уже может стоять дата, и
   // тогда календарь открыт на её годе, а не на текущем.
@@ -63,33 +72,45 @@ export async function pickDate(
   // Сам заголовок из выбора исключаем: он остаётся на экране поверх сетки и
   // совпадает с ней по подписи — и по году («2026» и там, и там), и по месяцу
   // («Май» не сокращается до трёх букв).
-  const yearHeader = headerButton(/^\d{4}$/)
+  const yearHeader = headerButton(calendar, /^\d{4}$/)
   await user.click(yearHeader)
-  await user.click(gridButton(String(year), yearHeader))
+  await user.click(gridButton(calendar, String(year), yearHeader))
 
   const monthHeader = headerButton(
+    calendar,
     new RegExp(`^(${MONTHS_NOMINATIVE.join('|')})$`),
   )
   await user.click(monthHeader)
   await user.click(
-    gridButton(MONTHS_NOMINATIVE[month - 1].slice(0, 3), monthHeader),
+    gridButton(calendar, MONTHS_NOMINATIVE[month - 1].slice(0, 3), monthHeader),
   )
 
-  await user.click(screen.getByRole('button', { name: String(day) }))
+  await user.click(calendar.getByRole('button', { name: String(day) }))
 }
 
-function gridButton(name: string, exclude: HTMLElement): HTMLElement {
-  const match = screen
+type Queries = ReturnType<typeof within>
+
+function gridButton(
+  scope: Queries,
+  name: string,
+  exclude: HTMLElement,
+): HTMLElement {
+  const match = scope
     .getAllByRole('button', { name })
-    .find((button) => button !== exclude)
+    .find((button: HTMLElement) => button !== exclude)
   if (!match) throw new Error(`Кнопка календаря не найдена: ${name}`)
   return match
 }
 
-function headerButton(pattern: RegExp): HTMLElement {
-  const match = screen
+function headerButton(
+  scope: Queries,
+  pattern: RegExp,
+): HTMLElement {
+  const match = scope
     .getAllByRole('button')
-    .find((button) => pattern.test(button.textContent?.trim() ?? ''))
+    .find((button: HTMLElement) =>
+      pattern.test(button.textContent?.trim() ?? ''),
+    )
   if (!match) throw new Error(`Кнопка заголовка календаря не найдена: ${pattern}`)
   return match
 }

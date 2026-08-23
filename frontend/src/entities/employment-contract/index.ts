@@ -10,7 +10,7 @@ export {
   CONTRACT_STATUS_LABELS,
   remainingLabel,
 } from './lib/contract-status'
-export { contractKeys, useContracts, useMyContract } from './model/queries'
+export { contractKeys, useContracts } from './model/queries'
 export {
   useCreateContract,
   useDeleteContract,

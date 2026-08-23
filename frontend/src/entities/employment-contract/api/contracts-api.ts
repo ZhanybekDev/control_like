@@ -10,9 +10,6 @@ export const contractsApi = {
   // Реестр — только кадровик и администратор.
   list: (signal?: AbortSignal): Promise<EmploymentContract[]> =>
     apiGet<EmploymentContract[]>('/contracts', { signal }),
-  // Свой контракт — любому авторизованному; сотрудник берётся из токена.
-  mine: (signal?: AbortSignal): Promise<EmploymentContract | null> =>
-    apiGet<EmploymentContract | null>('/contracts/my', { signal }),
   create: (payload: CreateContractPayload): Promise<EmploymentContract> =>
     apiPost<EmploymentContract>('/contracts', payload),
   update: (
