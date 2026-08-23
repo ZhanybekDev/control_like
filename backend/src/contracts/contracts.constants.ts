@@ -29,5 +29,8 @@ export const DEFAULT_CONTRACT_MONTHS = 3;
 
 // Ограничения длин текстовых полей — граница валидации, а не украшение формы.
 export const CONTRACT_NUMBER_MAX_LENGTH = 64;
+export const FULL_NAME_MAX_LENGTH = 200;
+export const POSITION_MAX_LENGTH = 300;
+export const DISTRICT_MAX_LENGTH = 200;
 export const CONTRACT_NOTE_MAX_LENGTH = 1000;
 export const TERMINATION_REASON_MAX_LENGTH = 500;

@@ -289,7 +289,8 @@ frontend/src/pages/activity/   страница администратора (м
 
 ```
 backend/src/contracts/
-├── entities/employment-contract.entity.ts  срок + номер + расторжение + lastNotifiedDaysLeft
+├── entities/employment-contract.entity.ts  ФИО/ПИН/должность/район + срок + расторжение
+│                                           + hrNotifiedDaysLeft (связи с account НЕТ)
 ├── contracts.constants.ts                  пороги напоминаний, EXPIRING_SOON_DAYS, лимиты длин
 ├── contract-status.ts                      чистые функции: статус, daysLeft, пересечения,
 │                                           todayIsoInZone, thresholdFor/shouldNotify
@@ -299,7 +300,6 @@ backend/src/contracts/
 ├── contract-notifications.service.ts       @Cron 10:00 в APP_TIME_ZONE: личные пороги сотруднику,
 │                                           адресное предупреждение кадровику за 5 дней, сводка
 ├── contracts.controller.ts                 @Roles('admin','hr') на КЛАССЕ + POST /notify (admin)
-└── my-contract.controller.ts               GET /contracts/my — БЕЗ классового @Roles
 
 backend/src/common/iso-date.constants.ts    ISO_DATE_REGEX + isRealIsoDate (round-trip через UTC)
 backend/src/common/iso-date.validator.ts    @IsIsoDate() — форма И существование даты

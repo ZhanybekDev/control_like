@@ -10,14 +10,13 @@ export type ContractStatus =
 
 export interface EmploymentContract {
   id: number
-  accountId: number
-  // Данные сотрудника подставлены сервером из его карточки, а не скопированы в
-  // контракт: переименование сотрудника видно здесь сразу.
-  fullName: string | null
+  // Данные человека — собственные поля контракта, а не ссылка на сотрудника:
+  // контрактника в системе нет. ПИН и район пусты у строк, перенесённых из
+  // кадрового списка, — в нём их не было.
+  fullName: string
   pin: string | null
   position: string | null
-  pssiName: string
-  isAccountActive: boolean
+  district: string | null
   number: string | null
   startDate: string
   endDate: string
@@ -31,7 +30,10 @@ export interface EmploymentContract {
 }
 
 export interface CreateContractPayload {
-  accountId: number
+  fullName: string
+  pin: string
+  position: string
+  district: string
   startDate: string
   endDate: string
   number?: string | null
@@ -39,6 +41,10 @@ export interface CreateContractPayload {
 }
 
 export interface UpdateContractPayload {
+  fullName?: string
+  pin?: string
+  position?: string
+  district?: string
   startDate?: string
   endDate?: string
   number?: string | null

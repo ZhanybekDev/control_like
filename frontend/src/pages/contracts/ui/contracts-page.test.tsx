@@ -16,12 +16,10 @@ const contract = (
   overrides: Partial<EmploymentContract> = {},
 ): EmploymentContract => ({
   id: 1,
-  accountId: 1,
   fullName: 'Иван Иванов',
   pin: '20910200300383',
   position: 'Специалист',
-  pssiName: 'Центральный аппарат',
-  isAccountActive: true,
+  district: 'Центральный аппарат',
   number: 'К-1',
   startDate: '2026-06-01',
   endDate: '2026-08-31',
@@ -125,11 +123,14 @@ describe('ContractsPage', () => {
     expect(screen.queryByText('Пётр Петров')).not.toBeInTheDocument()
   })
 
-  it('should_mark_a_contract_of_a_deactivated_employee', async () => {
-    stubApi([contract({ isAccountActive: false })])
+  it('should_mark_a_row_imported_without_pin_and_district', async () => {
+    // Перенесённые из кадрового списка строки без ПИНа и района — рабочий
+    // список на дозаполнение, а не ошибка: прочерк это бы не показал.
+    stubApi([contract({ pin: null, district: null })])
     renderWithProviders(<ContractsPage />)
 
-    expect(await screen.findByText(/отключён/)).toBeInTheDocument()
+    expect(await screen.findByText('нет ПИН')).toBeInTheDocument()
+    expect(screen.getByText('нет района')).toBeInTheDocument()
   })
 
   it('should_not_offer_to_terminate_an_already_terminated_contract', async () => {

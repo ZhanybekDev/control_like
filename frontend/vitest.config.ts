@@ -12,6 +12,11 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
+    // Тесты, которые водят по настоящему календарю и заполняют большие формы,
+    // укладываются в пять секунд по умолчанию не всегда: под параллельной
+    // нагрузкой воркеры делят процессор, и клики через userEvent идут медленнее.
+    // Это запас на планировщик, а не на медленный код — сам прогон занимает ~15с.
+    testTimeout: 20000,
     css: false,
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     exclude: ['e2e/**', 'node_modules/**'],
