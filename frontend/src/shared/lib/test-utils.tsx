@@ -11,7 +11,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/shared/ui'
 import { MONTHS_NOMINATIVE } from './months'
 
-export function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
+// `route` задаёт стартовый адрес роутера — без него проверка перехода «была на
+// одной странице, оказалась на другой» невозможна: MemoryRouter всегда начинал
+// бы с «/».
+export function renderWithProviders(
+  ui: ReactElement,
+  options?: RenderOptions & { route?: string },
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -19,12 +25,17 @@ export function renderWithProviders(ui: ReactElement, options?: RenderOptions) {
     return (
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <MemoryRouter>{children}</MemoryRouter>
+          <MemoryRouter initialEntries={[options?.route ?? '/']}>
+            {children}
+          </MemoryRouter>
         </TooltipProvider>
       </QueryClientProvider>
     )
   }
-  return render(ui, { wrapper: Wrapper, ...options })
+  // `route` читает Wrapper; в render он не идёт — это не опция RTL.
+  const renderOptions = { ...options }
+  delete renderOptions.route
+  return render(ui, { wrapper: Wrapper, ...renderOptions })
 }
 
 // Every answer of an object-shaped group set to null, derived from the group

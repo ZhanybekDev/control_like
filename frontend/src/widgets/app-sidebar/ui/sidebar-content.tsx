@@ -7,16 +7,13 @@ import {
   FileUser,
   Home,
   Info,
-  LogOut,
   Settings,
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { cn } from '@/shared/lib'
-import { Button, UserAvatar } from '@/shared/ui'
-import { useCurrentUser, useLogout, type UserRole } from '@/entities/session'
-import { useMyAccount } from '@/entities/account'
+import { useCurrentUser, type UserRole } from '@/entities/session'
 
 // `end` marks routes that must match exactly (Главная), so it doesn't stay
 // highlighted on every nested path. Others match their sub-routes too, e.g.
@@ -88,26 +85,13 @@ const NAV_ITEMS: readonly {
 // Inner content of the sidebar, shared by the desktop rail and the mobile
 // drawer. `onNavigate` lets the drawer close itself when a link is tapped.
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const navigate = useNavigate()
   const { data: user } = useCurrentUser()
-  const { data: account } = useMyAccount()
-  const logout = useLogout()
-
-  // Prefer the person's full name; fall back to the login (e.g. a bare admin
-  // with no linked account).
-  const displayName = account?.fullName || user?.username
 
   const navItems = NAV_ITEMS.filter(
     (item) =>
       item.roles === undefined ||
       (user !== undefined && user !== null && item.roles.includes(user.role)),
   )
-
-  function onLogout() {
-    logout.mutate(undefined, {
-      onSuccess: () => navigate('/login', { replace: true }),
-    })
-  }
 
   return (
     <div className="flex h-full flex-col">
@@ -141,30 +125,6 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </NavLink>
         ))}
       </nav>
-
-      <div className="mt-auto border-t border-border/70 p-2">
-        {user ? (
-          <div className="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <UserAvatar
-              name={displayName ?? user.username}
-              className="size-6 text-[10px]"
-            />
-            <span className="truncate font-medium">
-              {displayName ?? user.username}
-            </span>
-          </div>
-        ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start text-destructive hover:text-destructive"
-          onClick={onLogout}
-          disabled={logout.isPending}
-        >
-          <LogOut />
-          Выйти
-        </Button>
-      </div>
     </div>
   )
 }

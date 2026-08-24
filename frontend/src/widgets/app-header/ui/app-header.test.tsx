@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
+import { Route, Routes } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { AppHeader } from './app-header'
+
+const FULL_NAME = 'Иванов Иван Иванович'
 
 function stubApi(account: { fullName: string } | null) {
   vi.stubGlobal(
@@ -20,17 +23,24 @@ function stubApi(account: { fullName: string } | null) {
   )
 }
 
+async function openProfileMenu() {
+  await userEvent.click(
+    await screen.findByRole('button', { name: `Меню профиля: ${FULL_NAME}` }),
+  )
+  return within(await screen.findByRole('menu'))
+}
+
 describe('AppHeader', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('should_show_full_name_when_account_is_linked', async () => {
-    stubApi({ fullName: 'Иванов Иван Иванович' })
+    stubApi({ fullName: FULL_NAME })
 
     renderWithProviders(<AppHeader onMenu={() => {}} />)
 
     expect(
-      await screen.findByRole('link', { name: /Иванов Иван Иванович/ }),
-    ).toHaveAttribute('href', '/')
+      await screen.findByRole('button', { name: `Меню профиля: ${FULL_NAME}` }),
+    ).toBeInTheDocument()
   })
 
   it('should_fall_back_to_login_when_account_is_missing', async () => {
@@ -38,11 +48,55 @@ describe('AppHeader', () => {
 
     renderWithProviders(<AppHeader onMenu={() => {}} />)
 
-    expect(await screen.findByRole('link', { name: /ivanov/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: 'Меню профиля: ivanov' }),
+    ).toBeInTheDocument()
+  })
+
+  it('should_offer_profile_and_logout_in_the_profile_menu', async () => {
+    stubApi({ fullName: FULL_NAME })
+
+    renderWithProviders(<AppHeader onMenu={() => {}} />)
+    const menu = await openProfileMenu()
+
+    expect(menu.getByRole('menuitem', { name: 'Мой профиль' })).toBeVisible()
+    expect(menu.getByRole('menuitem', { name: 'Выйти' })).toBeVisible()
+  })
+
+  it('should_go_to_the_profile_page_when_the_menu_item_is_chosen', async () => {
+    stubApi({ fullName: FULL_NAME })
+
+    renderWithProviders(
+      <>
+        <AppHeader onMenu={() => {}} />
+        <Routes>
+          <Route path="/" element={<p>Обо мне</p>} />
+          <Route path="/contracts" element={<p>Контракты</p>} />
+        </Routes>
+      </>,
+      { route: '/contracts' },
+    )
+    const menu = await openProfileMenu()
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Мой профиль' }))
+
+    expect(await screen.findByText('Обо мне')).toBeInTheDocument()
+  })
+
+  it('should_log_out_when_the_menu_item_is_chosen', async () => {
+    stubApi({ fullName: FULL_NAME })
+
+    renderWithProviders(<AppHeader onMenu={() => {}} />)
+    const menu = await openProfileMenu()
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Выйти' }))
+
+    expect(vi.mocked(fetch).mock.calls.some(([url, init]) => {
+      const method = (init as RequestInit | undefined)?.method
+      return String(url).includes('/auth/logout') && method === 'POST'
+    })).toBe(true)
   })
 
   it('should_open_the_proposal_dialog_from_the_header', async () => {
-    stubApi({ fullName: 'Иванов Иван Иванович' })
+    stubApi({ fullName: FULL_NAME })
 
     renderWithProviders(<AppHeader onMenu={() => {}} />)
     await userEvent.click(
