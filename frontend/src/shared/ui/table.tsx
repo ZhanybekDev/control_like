@@ -55,7 +55,14 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+        // Чередование фона: сплошное полотно из тридцати одинаковых строк глаз
+        // теряет, и взгляд соскальзывает на соседнюю. Оттенок нарочно едва
+        // заметный — он должен помогать вести строку, а не рябить.
+        //
+        // Зебра стоит на самой строке, а не селектором из `tbody`: там она
+        // получила бы специфичность выше, чем `hover`, и подсветка на чётных
+        // строках перестала бы срабатывать.
+        "border-b transition-colors even:bg-muted/25 hover:bg-muted/60 data-[state=selected]:bg-muted",
         className
       )}
       {...props}
@@ -102,8 +109,49 @@ function TableCaption({
   )
 }
 
+/**
+ * Заголовок колонки с номером строки.
+ *
+ * Отдельные компоненты, а не набор классов в каждой таблице: номер выглядит
+ * одинаково в пяти реестрах, и править его вид приходилось бы в пяти местах.
+ */
+function TableRowNumberHead({
+  className,
+  ...props
+}: React.ComponentProps<"th">) {
+  return (
+    <TableHead
+      className={cn("w-12 border-r text-center", className)}
+      {...props}
+    >
+      №
+    </TableHead>
+  )
+}
+
+/** Ячейка с номером строки: по центру и отделена от данных линией. */
+function TableRowNumberCell({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"td">) {
+  return (
+    <TableCell
+      className={cn(
+        "border-r text-center tabular-nums text-muted-foreground",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </TableCell>
+  )
+}
+
 export {
   Table,
+  TableRowNumberHead,
+  TableRowNumberCell,
   TableHeader,
   TableBody,
   TableFooter,

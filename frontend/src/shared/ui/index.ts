@@ -42,6 +42,8 @@ export {
   TableRow,
   TableCell,
   TableCaption,
+  TableRowNumberHead,
+  TableRowNumberCell,
 } from './table'
 export { Skeleton } from './skeleton'
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs'

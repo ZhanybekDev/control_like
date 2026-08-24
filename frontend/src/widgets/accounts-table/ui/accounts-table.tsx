@@ -12,6 +12,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowNumberCell,
+  TableRowNumberHead,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -96,7 +98,7 @@ export function AccountsTable() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-12 text-right">№</TableHead>
+              <TableRowNumberHead />
               <TableHead>Пользователь</TableHead>
               <TableHead>ПССИ</TableHead>
               <TableHead>Должность</TableHead>
@@ -133,9 +135,7 @@ export function AccountsTable() {
                   {/* Сквозной по выборке, а не по странице: «1, 2, 3» на каждой
                       странице не даёт ни сослаться на строку, ни понять, сколько
                       уже просмотрено. */}
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {start + index + 1}
-                  </TableCell>
+                  <TableRowNumberCell>{start + index + 1}</TableRowNumberCell>
                   <TableCell>
                     <button
                       type="button"

@@ -12,6 +12,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowNumberCell,
+  TableRowNumberHead,
 } from '@/shared/ui'
 import { cn, toDisplayDate } from '@/shared/lib'
 import {
@@ -139,7 +141,7 @@ export function ContractsTable() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-12 text-right">№</TableHead>
+              <TableRowNumberHead />
               <TableHead>Сотрудник</TableHead>
               <TableHead>Район</TableHead>
               <TableHead>ПИН</TableHead>
@@ -174,9 +176,7 @@ export function ContractsTable() {
                   {/* Номер сквозной по выборке, а не по странице: на второй
                       странице «1, 2, 3» ничего не сообщает — по нему нельзя ни
                       сослаться на строку, ни понять, сколько уже просмотрено. */}
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {start + index + 1}
-                  </TableCell>
+                  <TableRowNumberCell>{start + index + 1}</TableRowNumberCell>
                   <TableCell>
                     <div className="flex flex-col">
                       <span className="font-medium">{contract.fullName}</span>

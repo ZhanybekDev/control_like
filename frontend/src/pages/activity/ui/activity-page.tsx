@@ -180,7 +180,10 @@ export function ActivityPage() {
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50">
                     <tr>
-                      <th scope="col" className="px-3 py-2 text-right font-medium">
+                      <th
+                        scope="col"
+                        className="w-12 border-r px-3 py-2 text-center font-medium"
+                      >
                         №
                       </th>
                       {COLUMNS.map((column) => (
@@ -212,12 +215,17 @@ export function ActivityPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    {/* Чередование фона и здесь: таблица нативная, и общий
+                        `TableRow` со своей зеброй сюда не достаёт. */}
                     {view.items.map((row, index) => (
-                      <tr key={row.accountId} className="border-t">
+                      <tr
+                        key={row.accountId}
+                        className="border-t even:bg-muted/25 hover:bg-muted/60"
+                      >
                         {/* `from` — номер первой строки страницы в общей
                             выборке, поэтому нумерация не начинается заново на
                             каждой странице. */}
-                        <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                        <td className="border-r px-3 py-2 text-center tabular-nums text-muted-foreground">
                           {view.from + index}
                         </td>
                         <td className="px-3 py-2">

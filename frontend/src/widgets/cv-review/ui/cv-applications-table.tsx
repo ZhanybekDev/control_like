@@ -25,6 +25,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowNumberCell,
+  TableRowNumberHead,
 } from '@/shared/ui'
 import { CvDetail } from './cv-detail'
 import { CvStatusSelect } from './cv-status-select'
@@ -115,7 +117,7 @@ export function CvApplicationsTable() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-12 text-right">№</TableHead>
+              <TableRowNumberHead />
               <TableHead>Кандидат</TableHead>
               <TableHead>Вакансия</TableHead>
               <TableHead>Город</TableHead>
@@ -149,9 +151,7 @@ export function CvApplicationsTable() {
                 <TableRow key={cv.id}>
                   {/* Сквозной номер по выборке, а не по странице: иначе на
                       каждой странице снова «1, 2, 3». */}
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {start + index + 1}
-                  </TableCell>
+                  <TableRowNumberCell>{start + index + 1}</TableRowNumberCell>
                   <TableCell>
                     <button
                       type="button"

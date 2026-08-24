@@ -31,6 +31,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableRowNumberCell,
+  TableRowNumberHead,
 } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useInstagramModalStore } from '@/shared/store'
@@ -188,7 +190,7 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-12 text-right">№</TableHead>
+                <TableRowNumberHead />
                 <TableHead>Пользователь</TableHead>
                 <TableHead className="w-36 text-right">Лайк</TableHead>
               </TableRow>
@@ -311,9 +313,7 @@ function ParticipantRow({
   return (
     <TableRow>
       {/* Список не разбит на страницы, поэтому номер и есть позиция в нём. */}
-      <TableCell className="text-right tabular-nums text-muted-foreground">
-        {number}
-      </TableCell>
+      <TableRowNumberCell>{number}</TableRowNumberCell>
       <TableCell>
         <div className="flex flex-col">
           <span className="font-medium">@{item.username}</span>
