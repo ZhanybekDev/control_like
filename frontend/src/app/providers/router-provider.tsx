@@ -8,10 +8,10 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom'
-import { AppSidebar, SidebarMobileHeader } from '@/widgets/app-sidebar'
+import { AppSidebar } from '@/widgets/app-sidebar'
+import { AppHeader } from '@/widgets/app-header'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
 import { AccountSetupDialog } from '@/features/account-setup'
-import { LeaveProposalButton } from '@/features/leave-proposal'
 import { AccountsPage } from '@/pages/accounts'
 import { ActivityPage } from '@/pages/activity'
 import { MonitoringPage } from '@/pages/monitoring'
@@ -87,7 +87,7 @@ function AppLayout() {
     <div className="min-h-screen bg-background text-foreground">
       <AppSidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       <div className="lg:pl-64">
-        <SidebarMobileHeader onMenu={() => setMobileNavOpen(true)} />
+        <AppHeader onMenu={() => setMobileNavOpen(true)} />
         {/* Full-width content with minimal side gutters — pages fill the space
             next to the sidebar instead of being capped and centered. */}
         <main className="px-4 py-6 sm:px-6">
@@ -99,8 +99,6 @@ function AppLayout() {
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
       <AccountSetupDialog />
-      {/* App-wide «Оставить предложение» button, available on every page. */}
-      <LeaveProposalButton />
     </div>
   )
 }

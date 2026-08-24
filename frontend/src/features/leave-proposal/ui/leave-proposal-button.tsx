@@ -12,9 +12,19 @@ import {
 } from '@/shared/ui'
 import { useCreateProposal } from '@/entities/proposal'
 
-// App-wide floating button (bottom-right on every authenticated page) that opens
-// the «Предложение» modal — one description field submitted to the admin queue.
-export function LeaveProposalButton() {
+// Кнопка «Оставить предложение» и её модалка — одно поле описания, уходящее в
+// очередь администратора.
+//
+// Раньше кнопка висела плавающей в правом нижнем углу и закрывала собой угол
+// таблицы. Теперь её место — общая шапка, поэтому позиционирование ушло из
+// компонента наружу: где стоять, решает раскладка, а не сама кнопка.
+export function LeaveProposalButton({
+  className,
+  variant = 'outline',
+}: {
+  className?: string
+  variant?: 'default' | 'outline' | 'ghost'
+} = {}) {
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(false)
   const [description, setDescription] = useState('')
@@ -45,11 +55,19 @@ export function LeaveProposalButton() {
     <>
       <Button
         type="button"
+        variant={variant}
+        size="sm"
         onClick={() => setOpen(true)}
-        className="fixed bottom-5 right-5 z-40 shadow-lg"
+        aria-label="Оставить предложение"
+        className={className}
       >
         <Lightbulb />
-        Оставить предложение
+        {/* Подпись скрыта на узком экране: рядом ещё профиль и кнопка меню, и
+            полный текст вытесняет их за край. Имя кнопки для скринридера при
+            этом не меняется — оно задано aria-label. */}
+        <span className="hidden sm:inline" aria-hidden="true">
+          Оставить предложение
+        </span>
       </Button>
 
       <Dialog open={open} onOpenChange={onOpenChange}>
