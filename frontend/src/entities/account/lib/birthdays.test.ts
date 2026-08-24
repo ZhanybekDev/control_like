@@ -5,6 +5,7 @@ import {
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
+  birthdayTimeline,
   monthBirthdays,
   todayInAppZone,
   turningAge,
@@ -304,5 +305,85 @@ describe('birthdayDaysByMonth', () => {
     )
 
     expect(days[1].has(28)).toBe(true)
+  })
+})
+
+describe('birthdayTimeline', () => {
+  it('should_order_events_from_recent_past_to_upcoming', () => {
+    const timeline = birthdayTimeline(
+      [
+        account({ id: 1, fullName: 'Через неделю', birthDate: '1990-07-23' }),
+        account({ id: 2, fullName: 'Сегодня', birthDate: '1985-07-16' }),
+        account({ id: 3, fullName: 'Неделю назад', birthDate: '1992-07-09' }),
+      ],
+      SCOPE,
+    )
+
+    expect(timeline.map((event) => event.account.fullName)).toEqual([
+      'Неделю назад',
+      'Сегодня',
+      'Через неделю',
+    ])
+    expect(timeline.map((event) => event.daysUntil)).toEqual([-7, 0, 7])
+  })
+
+  it('should_show_a_long_past_birthday_as_next_year_occurrence', () => {
+    // 1 марта прошло почти пять месяцев назад — как «138 дней назад» такая
+    // карточка бесполезна, интересно следующее наступление.
+    const [event] = birthdayTimeline(
+      [account({ id: 1, birthDate: '1990-03-01' })],
+      SCOPE,
+    )
+
+    expect(event.date).toEqual({ year: 2027, month: 3, day: 1 })
+    expect(event.daysUntil).toBeGreaterThan(0)
+    expect(event.turningAge).toBe(37)
+  })
+
+  it('should_give_the_age_the_person_turns_on_that_occurrence', () => {
+    const [event] = birthdayTimeline(
+      [account({ id: 1, birthDate: '1990-07-23' })],
+      SCOPE,
+    )
+
+    expect(event.turningAge).toBe(36)
+  })
+
+  it('should_move_february_29_to_the_28th_in_a_non_leap_year', () => {
+    const [event] = birthdayTimeline(
+      [account({ id: 1, birthDate: '2000-02-29' })],
+      SCOPE,
+    )
+
+    // 2027-й не високосный: карточка встаёт на 28 февраля.
+    expect(event.date).toEqual({ year: 2027, month: 2, day: 28 })
+  })
+
+  it('should_skip_other_pssi_inactive_and_undated_accounts', () => {
+    const timeline = birthdayTimeline(
+      [
+        account({ id: 1, pssiName: 'Ошский ПССИ', birthDate: '1990-07-20' }),
+        account({ id: 2, isActive: false, birthDate: '1990-07-20' }),
+        account({ id: 3, birthDate: null }),
+      ],
+      SCOPE,
+    )
+
+    expect(timeline).toEqual([])
+  })
+
+  it('should_break_ties_by_name_so_the_order_is_stable', () => {
+    const timeline = birthdayTimeline(
+      [
+        account({ id: 1, fullName: 'Ямаев', birthDate: '1990-07-20' }),
+        account({ id: 2, fullName: 'Абдиев', birthDate: '1991-07-20' }),
+      ],
+      SCOPE,
+    )
+
+    expect(timeline.map((event) => event.account.fullName)).toEqual([
+      'Абдиев',
+      'Ямаев',
+    ])
   })
 })

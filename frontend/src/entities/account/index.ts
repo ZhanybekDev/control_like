@@ -22,11 +22,13 @@ export type {
   CalendarDate,
   CalendarScope,
   MonthBirthday,
+  TimelineBirthday,
 } from './lib/birthdays'
 export {
   birthdayCountsByMonth,
   birthdayDaysByMonth,
   birthdaysByDay,
+  birthdayTimeline,
   monthBirthdays,
   todayInAppZone,
   turningAge,

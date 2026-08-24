@@ -1,17 +1,14 @@
 import { PageContainer } from '@/shared/ui'
+import { BirthdayCarousel } from '@/widgets/birthday-carousel'
 
 /**
- * Главная. Раньше здесь была карточка «Обо мне» — она переехала на `/profile`,
- * куда ведёт меню профиля в шапке.
- *
- * Страница намеренно пустая: чем её занять, ещё не решено, а совсем убирать
- * пункт из меню рано. Пустой экран с подписью читается как «здесь пока ничего
- * нет», а не как сломавшаяся загрузка.
+ * Главная. Карточка «Обо мне» отсюда уехала на `/profile`, а на её место встала
+ * лента дней рождения коллег по своему ПССИ.
  */
 export function HomePage() {
   return (
     <PageContainer title="Главная">
-      <p className="py-8 text-muted-foreground">Здесь пока ничего нет.</p>
+      <BirthdayCarousel />
     </PageContainer>
   )
 }

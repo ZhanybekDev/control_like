@@ -2,6 +2,10 @@ import { APP_TIME_ZONE, BIRTH_DATE_REGEX } from '@/shared/lib'
 import type { Account } from '../model/types'
 
 const MS_PER_DAY = 86_400_000
+// Насколько далеко назад лента показывает уже прошедшие дни рождения. Всё, что
+// старше, показывается как следующее наступление — иначе в декабре январские
+// дни рождения читались бы как «330 дней назад» вместо «через 20 дней».
+const TIMELINE_PAST_DAYS = 60
 const MONTHS_IN_YEAR = 12
 const FEBRUARY = 2
 const LEAP_DAY = 29
@@ -31,6 +35,15 @@ export interface BirthdayEvent {
   // Исходная дата из БД, как есть — в диалоге подробностей показывается она.
   birthDate: string
   turningAge: number
+}
+
+// Событие ленты: у каждого сотрудника ровно одно ближайшее к сегодняшнему дню
+// наступление дня рождения.
+export interface TimelineBirthday extends BirthdayEvent {
+  // Дата наступления, которую показывает карточка.
+  date: CalendarDate
+  // Знаковая разница с сегодня: отрицательная — уже прошёл, 0 — сегодня.
+  daysUntil: number
 }
 
 export interface MonthBirthday extends BirthdayEvent {
@@ -242,4 +255,48 @@ export function birthdayDaysByMonth(
   }
 
   return days
+}
+
+// Лента дней рождения вокруг сегодняшнего дня: недавно прошедшие, сегодняшние,
+// затем предстоящие — по одному событию на человека, по возрастанию `daysUntil`.
+// Для тех, чей день рождения в этом году прошёл давно, берётся наступление в
+// следующем году, поэтому лента непрерывна в любой день года.
+export function birthdayTimeline(
+  accounts: Account[],
+  scope: CalendarScope,
+): TimelineBirthday[] {
+  const todayDays = toUtcDays(scope.today)
+  const result: TimelineBirthday[] = []
+
+  for (const account of accounts) {
+    const birth = usableBirthDate(account, scope)
+    if (birth === null) continue
+
+    let year = scope.today.year
+    let day = displayDay(birth, year)
+    let daysUntil = toUtcDays({ year, month: birth.month, day }) - todayDays
+
+    if (daysUntil < -TIMELINE_PAST_DAYS) {
+      year += 1
+      day = displayDay(birth, year)
+      daysUntil = toUtcDays({ year, month: birth.month, day }) - todayDays
+    }
+
+    result.push({
+      account,
+      monthDay: monthDayKey(birth.month, day),
+      birthDate: birth.iso,
+      turningAge: year - birth.year,
+      date: { year, month: birth.month, day },
+      daysUntil,
+    })
+  }
+
+  result.sort((a, b) =>
+    a.daysUntil !== b.daysUntil
+      ? a.daysUntil - b.daysUntil
+      : compareAccounts(a.account, b.account),
+  )
+
+  return result
 }

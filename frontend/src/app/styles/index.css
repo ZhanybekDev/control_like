@@ -177,3 +177,39 @@
     print-color-adjust: exact;
   }
 }
+
+/* Карусель дней рождения на главной: карточка растёт и проясняется по мере
+   подхода к середине ленты. Прогресс берётся прямо у скролла
+   (`animation-timeline: view(inline)`) — без обработчиков scroll и без
+   измерений в JS, поэтому эффект идёт в такт пальцу и не отстаёт от инерции.
+
+   Под `@supports`: там, где scroll-driven анимации не поддержаны, лента
+   остаётся обычной прокручиваемой полосой карточек одного размера — это
+   работоспособный вид, а не поломка. Сегодняшний день рождения выделен цветом
+   и рамкой, а не масштабом, поэтому и без анимации он виден. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .birthday-track {
+      /* Обрезка по краям: без неё соседние карточки уезжают за границу блока
+         уже уменьшенными, и лента выглядит обрубленной. */
+      overflow-y: clip;
+    }
+
+    .birthday-slide {
+      animation: birthday-focus linear both;
+      animation-timeline: view(inline);
+    }
+
+    @keyframes birthday-focus {
+      0%,
+      100% {
+        scale: 0.86;
+        opacity: 0.5;
+      }
+      50% {
+        scale: 1;
+        opacity: 1;
+      }
+    }
+  }
+}
