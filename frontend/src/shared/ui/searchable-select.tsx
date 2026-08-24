@@ -107,6 +107,7 @@ export function SearchableSelect({
   invalid = false,
   loading = false,
   loadingMessage = 'Загрузка…',
+  size = 'default',
   className,
 }: {
   id?: string
@@ -121,6 +122,8 @@ export function SearchableSelect({
   invalid?: boolean
   loading?: boolean
   loadingMessage?: string
+  /** `sm` — для плотных мест вроде подвала таблицы, где рядом стоят кнопки 28px. */
+  size?: 'default' | 'sm'
   className?: string
 }) {
   const reactId = useId()
@@ -389,7 +392,8 @@ export function SearchableSelect({
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm outline-none transition-colors',
+          'flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent text-left text-sm outline-none transition-colors',
+          size === 'sm' ? 'h-8 px-2' : 'h-9 px-3',
           'focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
           'disabled:opacity-60 aria-invalid:border-destructive dark:bg-input/30',
         )}

@@ -123,6 +123,28 @@ describe('ContractsPage', () => {
     expect(screen.queryByText('Пётр Петров')).not.toBeInTheDocument()
   })
 
+  it('should_number_rows_continuously_across_pages', async () => {
+    // Нумерация по выборке, а не по странице: «1, 2, 3» на каждой странице не
+    // даёт ни сослаться на строку, ни понять, сколько уже просмотрено.
+    stubApi(
+      Array.from({ length: 30 }, (_, index) =>
+        contract({ id: index + 1, fullName: `Сотрудник ${index + 1}` }),
+      ),
+    )
+    renderWithProviders(<ContractsPage />)
+    const user = userEvent.setup()
+
+    await screen.findByText('Сотрудник 1')
+    const firstPage = screen.getAllByRole('row')
+    // Первая строка данных идёт сразу за заголовком.
+    expect(within(firstPage[1]).getByText('1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Следующая страница' }))
+
+    const secondPage = screen.getAllByRole('row')
+    expect(within(secondPage[1]).getByText('26')).toBeInTheDocument()
+  })
+
   it('should_mark_a_row_imported_without_pin_and_district', async () => {
     // Перенесённые из кадрового списка строки без ПИНа и района — рабочий
     // список на дозаполнение, а не ошибка: прочерк это бы не показал.

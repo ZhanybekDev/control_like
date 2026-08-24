@@ -46,7 +46,8 @@ export function AccountsTable() {
   const { data: me } = useCurrentUser()
   // Base columns: Пользователь / ПССИ / Должность / Дата рождения. Admins also
   // get Роль + Действия.
-  const columnCount = isAdmin ? 6 : 4
+  // +1 — колонка с номером строки.
+  const columnCount = (isAdmin ? 6 : 4) + 1
   const { data: accounts, isLoading } = useAccounts()
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
@@ -95,6 +96,7 @@ export function AccountsTable() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-12 text-right">№</TableHead>
               <TableHead>Пользователь</TableHead>
               <TableHead>ПССИ</TableHead>
               <TableHead>Должность</TableHead>
@@ -126,8 +128,14 @@ export function AccountsTable() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((account) => (
+              rows.map((account, index) => (
                 <TableRow key={account.id}>
+                  {/* Сквозной по выборке, а не по странице: «1, 2, 3» на каждой
+                      странице не даёт ни сослаться на строку, ни понять, сколько
+                      уже просмотрено. */}
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {start + index + 1}
+                  </TableCell>
                   <TableCell>
                     <button
                       type="button"

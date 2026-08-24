@@ -29,7 +29,8 @@ import {
 import { CvDetail } from './cv-detail'
 import { CvStatusSelect } from './cv-status-select'
 
-const COLUMN_COUNT = 6
+// 6 колонок данных + колонка с номером строки.
+const COLUMN_COUNT = 7
 const ANY = 'any'
 
 const selectClass =
@@ -114,6 +115,7 @@ export function CvApplicationsTable() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-12 text-right">№</TableHead>
               <TableHead>Кандидат</TableHead>
               <TableHead>Вакансия</TableHead>
               <TableHead>Город</TableHead>
@@ -143,8 +145,13 @@ export function CvApplicationsTable() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((cv) => (
+              rows.map((cv, index) => (
                 <TableRow key={cv.id}>
+                  {/* Сквозной номер по выборке, а не по странице: иначе на
+                      каждой странице снова «1, 2, 3». */}
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {start + index + 1}
+                  </TableCell>
                   <TableCell>
                     <button
                       type="button"

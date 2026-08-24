@@ -180,6 +180,9 @@ export function ActivityPage() {
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50">
                     <tr>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">
+                        №
+                      </th>
                       {COLUMNS.map((column) => (
                         <th
                           key={column.key}
@@ -209,8 +212,14 @@ export function ActivityPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {view.items.map((row) => (
+                    {view.items.map((row, index) => (
                       <tr key={row.accountId} className="border-t">
+                        {/* `from` — номер первой строки страницы в общей
+                            выборке, поэтому нумерация не начинается заново на
+                            каждой странице. */}
+                        <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                          {view.from + index}
+                        </td>
                         <td className="px-3 py-2">
                           <button
                             type="button"

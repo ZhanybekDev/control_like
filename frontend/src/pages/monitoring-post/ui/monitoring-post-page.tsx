@@ -188,13 +188,14 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-12 text-right">№</TableHead>
                 <TableHead>Пользователь</TableHead>
                 <TableHead className="w-36 text-right">Лайк</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {post.results.map((item) => (
-                <ParticipantRow key={item.id} item={item} />
+              {post.results.map((item, index) => (
+                <ParticipantRow key={item.id} item={item} number={index + 1} />
               ))}
             </TableBody>
           </Table>
@@ -298,11 +299,21 @@ const STATUS_META: Record<
   },
 }
 
-function ParticipantRow({ item }: { item: MonitoredPostResultItem }) {
+function ParticipantRow({
+  item,
+  number,
+}: {
+  item: MonitoredPostResultItem
+  number: number
+}) {
   const meta = STATUS_META[item.status]
   const Icon = meta.icon
   return (
     <TableRow>
+      {/* Список не разбит на страницы, поэтому номер и есть позиция в нём. */}
+      <TableCell className="text-right tabular-nums text-muted-foreground">
+        {number}
+      </TableCell>
       <TableCell>
         <div className="flex flex-col">
           <span className="font-medium">@{item.username}</span>

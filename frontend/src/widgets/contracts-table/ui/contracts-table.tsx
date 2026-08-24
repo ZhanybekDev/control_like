@@ -39,7 +39,7 @@ const FILTERS: { value: ContractStatus | 'all'; label: string }[] = [
   { value: 'terminated', label: CONTRACT_STATUS_LABELS.terminated },
 ]
 
-const COLUMN_COUNT = 6
+const COLUMN_COUNT = 7
 
 function matchesQuery(contract: EmploymentContract, query: string): boolean {
   if (!query) return true
@@ -139,6 +139,7 @@ export function ContractsTable() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-12 text-right">№</TableHead>
               <TableHead>Сотрудник</TableHead>
               <TableHead>Район</TableHead>
               <TableHead>ПИН</TableHead>
@@ -168,8 +169,14 @@ export function ContractsTable() {
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((contract) => (
+              rows.map((contract, index) => (
                 <TableRow key={contract.id}>
+                  {/* Номер сквозной по выборке, а не по странице: на второй
+                      странице «1, 2, 3» ничего не сообщает — по нему нельзя ни
+                      сослаться на строку, ни понять, сколько уже просмотрено. */}
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {start + index + 1}
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-col">
                       <span className="font-medium">{contract.fullName}</span>
