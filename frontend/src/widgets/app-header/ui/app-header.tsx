@@ -92,7 +92,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onSelect={() => navigate('/')}>
+            <DropdownMenuItem onSelect={() => navigate('/profile')}>
               <UserRound />
               Мой профиль
             </DropdownMenuItem>

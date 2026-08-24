@@ -70,11 +70,11 @@ describe('AppHeader', () => {
       <>
         <AppHeader onMenu={() => {}} />
         <Routes>
-          <Route path="/" element={<p>Обо мне</p>} />
-          <Route path="/contracts" element={<p>Контракты</p>} />
+          <Route path="/profile" element={<p>Обо мне</p>} />
+          <Route path="/" element={<p>Главная</p>} />
         </Routes>
       </>,
-      { route: '/contracts' },
+      { route: '/' },
     )
     const menu = await openProfileMenu()
     await userEvent.click(menu.getByRole('menuitem', { name: 'Мой профиль' }))

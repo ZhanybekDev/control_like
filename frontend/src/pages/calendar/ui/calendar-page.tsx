@@ -192,7 +192,7 @@ export function CalendarPage() {
         <p className="py-8 text-muted-foreground">
           Ваш логин не привязан к профилю сотрудника, поэтому ПССИ неизвестно.
           Календарь показывает дни рождения коллег по вашему подразделению —{' '}
-          <Link to="/" className="font-medium text-primary hover:underline">
+          <Link to="/profile" className="font-medium text-primary hover:underline">
             откройте профиль
           </Link>
           , чтобы проверить данные.

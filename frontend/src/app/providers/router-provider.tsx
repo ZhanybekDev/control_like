@@ -21,6 +21,7 @@ import { TasksPage } from '@/pages/tasks'
 import { TaskPage } from '@/pages/task'
 import { AboutPage } from '@/pages/about'
 import { AboutMePage } from '@/pages/about-me'
+import { HomePage } from '@/pages/home'
 import { ConfigurationPage } from '@/pages/configuration'
 import { ContractsPage } from '@/pages/contracts'
 import { CvPage } from '@/pages/cv'
@@ -132,8 +133,9 @@ export function RouterProvider() {
             </RequireAuth>
           }
         >
-          {/* The home page is the user's own profile ("Обо мне"). */}
-          <Route path="/" element={<AboutMePage />} />
+          <Route path="/" element={<HomePage />} />
+          {/* Своя карточка сотрудника — открывается из меню профиля в шапке. */}
+          <Route path="/profile" element={<AboutMePage />} />
           {/* Admin-only sections. */}
           <Route
             path="/accounts"
