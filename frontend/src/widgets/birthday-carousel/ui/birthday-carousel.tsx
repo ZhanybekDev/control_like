@@ -15,9 +15,10 @@ import {
   useMyAccount,
   type Account,
   type CalendarScope,
+  type TimelineBirthday,
 } from '@/entities/account'
 import { AccountDetailsDialog } from '@/features/account-details'
-import { BirthdayCard } from './birthday-card'
+import { BirthdayCard, NoBirthdayTodayCard } from './birthday-card'
 
 // Смещение, на которое нужно подвинуть ленту, чтобы карточка встала в середину.
 // Считается по прямоугольникам, а не по `offsetLeft`: смещение отсчитывается от
@@ -82,8 +83,20 @@ export function BirthdayCarousel() {
   )
 
   // Первое неотрицательное `daysUntil` — сегодняшний день рождения либо
-  // ближайший предстоящий. Лента отсортирована, поэтому findIndex достаточно.
-  const focusIndex = events.findIndex((event) => event.daysUntil >= 0)
+  // ближайший предстоящий. Лента отсортирована, поэтому findIndex достаточно;
+  // -1 означает, что все дни рождения уже прошли — граница «сегодня» тогда в
+  // самом конце.
+  const upcomingIndex = events.findIndex((event) => event.daysUntil >= 0)
+  const todayIndex = upcomingIndex === -1 ? events.length : upcomingIndex
+  const hasBirthdayToday = events.some((event) => event.daysUntil === 0)
+
+  // Карточка-заглушка встаёт ровно на границу прошедших и предстоящих, и лента
+  // открывается на ней: иначе в день без праздников центр ленты занимала бы
+  // чужая дата, и «сегодня» приходилось бы вычислять глазами.
+  const slides: (TimelineBirthday | null)[] = hasBirthdayToday
+    ? events
+    : [...events.slice(0, todayIndex), null, ...events.slice(todayIndex)]
+  const focusIndex = todayIndex
 
   useEffect(() => {
     const track = scrollerRef.current
@@ -196,16 +209,20 @@ export function BirthdayCarousel() {
           // в фокусе ленты.
           className="birthday-track flex snap-x snap-mandatory gap-4 overflow-x-auto px-[50%] py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {events.map((event, index) => (
+          {slides.map((slide, index) => (
             <li
-              key={event.account.id}
+              key={slide === null ? 'today' : slide.account.id}
               ref={index === focusIndex ? focusRef : undefined}
               className="birthday-slide w-44 shrink-0 snap-center"
             >
-              <BirthdayCard
-                event={event}
-                onSelect={() => setViewing(event.account)}
-              />
+              {slide === null ? (
+                <NoBirthdayTodayCard />
+              ) : (
+                <BirthdayCard
+                  event={slide}
+                  onSelect={() => setViewing(slide.account)}
+                />
+              )}
             </li>
           ))}
         </ul>

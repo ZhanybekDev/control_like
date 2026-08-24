@@ -1,4 +1,4 @@
-import { Cake } from 'lucide-react'
+import { Cake, CalendarOff } from 'lucide-react'
 import { cn, pluralDays } from '@/shared/lib'
 import { AccountAvatar, type TimelineBirthday } from '@/entities/account'
 
@@ -93,5 +93,22 @@ export function BirthdayCard({
         </span>
       </span>
     </button>
+  )
+}
+
+// Заглушка на месте сегодняшнего дня, когда праздновать некому. Стоит ровно на
+// границе прошедших и предстоящих, поэтому лента открывается на ней и «сегодня»
+// в ней читается, а не подразумевается пустотой между карточками.
+export function NoBirthdayTodayCard() {
+  return (
+    <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/70 p-5 text-center">
+      <CalendarOff className="size-8 text-muted-foreground" />
+      <span className="block space-y-1">
+        <span className="block text-sm font-medium">Сегодня</span>
+        <span className="block text-xs text-muted-foreground">
+          Никто не празднует день рождения
+        </span>
+      </span>
+    </div>
   )
 }

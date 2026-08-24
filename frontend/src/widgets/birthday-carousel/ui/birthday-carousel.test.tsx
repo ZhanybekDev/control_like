@@ -206,6 +206,57 @@ describe('BirthdayCarousel', () => {
     ).toHaveAttribute('href', '/profile')
   })
 
+  it('should_show_a_placeholder_in_the_middle_when_nobody_celebrates_today', async () => {
+    stubApi([
+      account({ id: 1, fullName: 'Прошедший Пётр', birthDate: '1990-07-09' }),
+      account({ id: 2, fullName: 'Будущий Борис', birthDate: '1994-07-23' }),
+    ])
+
+    renderWithProviders(<BirthdayCarousel />)
+
+    expect(
+      await screen.findByText('Никто не празднует день рождения'),
+    ).toBeInTheDocument()
+    // Заглушка стоит между прошедшим и предстоящим, а не с краю.
+    const track = await findTrack()
+    const label = (slide: Element) => {
+      const text = slide.textContent ?? ''
+      if (text.includes('Никто не празднует')) return 'сегодня'
+      // В начало текста попадают инициалы аватара, поэтому ищем вхождением.
+      return text.includes('Прошедший Пётр') ? 'прошедший' : 'будущий'
+    }
+
+    expect(Array.from(track.children).map(label)).toEqual([
+      'прошедший',
+      'сегодня',
+      'будущий',
+    ])
+  })
+
+  it('should_omit_the_placeholder_when_someone_celebrates_today', async () => {
+    stubApi(COLLEAGUES)
+
+    renderWithProviders(<BirthdayCarousel />)
+    await screen.findByText('Сегодня')
+
+    expect(
+      screen.queryByText('Никто не празднует день рождения'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('should_put_the_placeholder_last_when_every_birthday_has_passed', async () => {
+    stubApi([
+      account({ id: 1, fullName: 'Прошедший Пётр', birthDate: '1990-07-09' }),
+    ])
+
+    renderWithProviders(<BirthdayCarousel />)
+    await screen.findByText('Никто не празднует день рождения')
+
+    const track = await findTrack()
+    expect(track.children).toHaveLength(2)
+    expect(track.children[1].textContent).toContain('Никто не празднует')
+  })
+
   it('should_say_so_when_nobody_has_a_birth_date', async () => {
     stubApi([account({ id: 1, fullName: 'Без даты' })])
 
