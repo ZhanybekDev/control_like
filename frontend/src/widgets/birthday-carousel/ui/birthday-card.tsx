@@ -1,23 +1,7 @@
 import { Cake, CalendarOff } from 'lucide-react'
 import { cn, pluralDays } from '@/shared/lib'
 import { AccountAvatar, type TimelineBirthday } from '@/entities/account'
-
-// Родительный падеж — «15 июня», а не «15 июнь». Именительные формы живут в
-// shared/lib/months: это разные слова, и одной таблицей их не покрыть.
-const MONTHS_GENITIVE = [
-  'января',
-  'февраля',
-  'марта',
-  'апреля',
-  'мая',
-  'июня',
-  'июля',
-  'августа',
-  'сентября',
-  'октября',
-  'ноября',
-  'декабря',
-]
+import { dayLabel } from '../lib/date-label'
 
 const TOMORROW = 1
 const YESTERDAY = -1
@@ -32,6 +16,29 @@ function relativeLabel(daysUntil: number): string {
 
   const passed = Math.abs(daysUntil)
   return `${passed} ${pluralDays(passed)} назад`
+}
+
+// Шапка карточки: дата дня рождения. Отдельной строкой сверху, чтобы дату было
+// видно, не читая карточку целиком.
+function CardHeader({
+  children,
+  isToday,
+}: {
+  children: React.ReactNode
+  isToday: boolean
+}) {
+  return (
+    <span
+      className={cn(
+        'block border-b px-3 py-2 text-center text-sm font-semibold tabular-nums',
+        isToday
+          ? 'border-primary/40 bg-primary/15 text-primary'
+          : 'border-border/70 bg-muted/40',
+      )}
+    >
+      {children}
+    </span>
+  )
 }
 
 export function BirthdayCard({
@@ -50,38 +57,37 @@ export function BirthdayCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        'flex h-full w-full flex-col items-center gap-3 rounded-2xl border p-5 text-center transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+        // `overflow-hidden` прижимает шапку и фото к скруглённым углам —
+        // иначе их прямые углы торчат из рамки.
+        'flex h-full w-full flex-col overflow-hidden rounded-2xl border text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         isToday
-          ? 'border-primary/60 bg-primary/10 hover:bg-primary/15'
+          ? 'border-primary/60 bg-primary/5 hover:bg-primary/10'
           : 'border-border/70 bg-card hover:bg-muted/60',
         // Прошедшие приглушены — лента читается слева направо как «было → будет».
         isPast && 'opacity-70',
       )}
     >
+      <CardHeader isToday={isToday}>
+        {dayLabel(event.date.day, event.date.month)}
+      </CardHeader>
+
+      {/* Квадрат во всю ширину: фотографии сотрудников — главное в карточке,
+          а не подпись к имени, поэтому это не аватарка-кружок. */}
       <AccountAvatar
         account={event.account}
-        className={cn(
-          'size-16 shrink-0 text-lg',
-          isToday && 'ring-2 ring-primary ring-offset-2 ring-offset-background',
-        )}
+        className="aspect-square w-full rounded-none text-4xl"
       />
 
-      <span className="block w-full space-y-1">
+      <span className="flex flex-1 flex-col gap-1 p-3 text-center">
         <span className="block truncate text-sm font-medium">{name}</span>
         {event.account.position === null ? null : (
           <span className="block truncate text-xs text-muted-foreground">
             {event.account.position}
           </span>
         )}
-      </span>
-
-      <span className="mt-auto block w-full space-y-1">
-        <span className="block text-sm font-medium tabular-nums">
-          {event.date.day} {MONTHS_GENITIVE[event.date.month - 1]}
-        </span>
         <span
           className={cn(
-            'flex items-center justify-center gap-1 text-xs font-medium',
+            'mt-auto flex items-center justify-center gap-1 pt-1 text-xs font-medium',
             isToday ? 'text-primary' : 'text-muted-foreground',
           )}
         >
@@ -99,14 +105,17 @@ export function BirthdayCard({
 // Заглушка на месте сегодняшнего дня, когда праздновать некому. Стоит ровно на
 // границе прошедших и предстоящих, поэтому лента открывается на ней и «сегодня»
 // в ней читается, а не подразумевается пустотой между карточками.
-export function NoBirthdayTodayCard() {
+export function NoBirthdayTodayCard({ today }: { today: string }) {
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/70 p-5 text-center">
-      <CalendarOff className="size-8 text-muted-foreground" />
-      <span className="block space-y-1">
-        <span className="block text-sm font-medium">Сегодня</span>
-        <span className="block text-xs text-muted-foreground">
-          Никто не празднует день рождения
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-dashed border-border/70">
+      <CardHeader isToday={false}>{today}</CardHeader>
+      <span className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-center">
+        <CalendarOff className="size-10 text-muted-foreground" />
+        <span className="block space-y-1">
+          <span className="block text-sm font-medium">Сегодня</span>
+          <span className="block text-xs text-muted-foreground">
+            Никто не празднует день рождения
+          </span>
         </span>
       </span>
     </div>

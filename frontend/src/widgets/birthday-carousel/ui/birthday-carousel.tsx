@@ -18,6 +18,7 @@ import {
   type TimelineBirthday,
 } from '@/entities/account'
 import { AccountDetailsDialog } from '@/features/account-details'
+import { dayLabel } from '../lib/date-label'
 import { BirthdayCard, NoBirthdayTodayCard } from './birthday-card'
 
 // Смещение, на которое нужно подвинуть ленту, чтобы карточка встала в середину.
@@ -97,6 +98,7 @@ export function BirthdayCarousel() {
     ? events
     : [...events.slice(0, todayIndex), null, ...events.slice(todayIndex)]
   const focusIndex = todayIndex
+  const todayLabel = dayLabel(today.day, today.month)
 
   useEffect(() => {
     const track = scrollerRef.current
@@ -213,10 +215,10 @@ export function BirthdayCarousel() {
             <li
               key={slide === null ? 'today' : slide.account.id}
               ref={index === focusIndex ? focusRef : undefined}
-              className="birthday-slide w-44 shrink-0 snap-center"
+              className="birthday-slide w-52 shrink-0 snap-center"
             >
               {slide === null ? (
-                <NoBirthdayTodayCard />
+                <NoBirthdayTodayCard today={todayLabel} />
               ) : (
                 <BirthdayCard
                   event={slide}
