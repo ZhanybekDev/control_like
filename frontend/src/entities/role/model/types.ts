@@ -1,23 +1,4 @@
-// Право — строка вида `{раздел}.{операция}`. Список приходит с сервера
-// (GET /api/roles/permissions), а не дублируется здесь: каталог живёт в коде
-// бэкенда, и вторая его копия на фронте рано или поздно разошлась бы с первой.
-export type Permission = string
-
-// Именованная операция сверх пары «просмотр/изменение». Нужна там, где двух
-// операций не хватает: рассылку по контрактам запускает администратор, но не
-// кадровик, хотя реестр кадровик ведёт.
-export interface ExtraOperation {
-  code: string
-  name: string
-  hint: string
-}
-
-export interface PermissionSection {
-  code: string
-  name: string
-  hint: string
-  extras: ExtraOperation[]
-}
+import type { Permission } from '@/shared/model'
 
 export interface Role {
   id: number

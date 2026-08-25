@@ -15,7 +15,7 @@ import {
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/shared/lib'
 import { useCurrentUser } from '@/entities/session'
-import type { Permission } from '@/entities/role'
+import type { Permission } from '@/shared/model'
 
 // `end` marks routes that must match exactly (Главная), so it doesn't stay
 // highlighted on every nested path. Others match their sub-routes too, e.g.

@@ -3,7 +3,7 @@
 // можно, решает не код роли, а список прав ниже. См. docs/ROLES.md.
 export type UserRole = string
 
-import type { Permission } from '@/entities/role'
+import type { Permission } from '@/shared/model'
 
 export interface SessionUser {
   id: number

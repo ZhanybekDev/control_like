@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import {
   ALL_PERMISSIONS,
@@ -53,6 +53,12 @@ export class RolesService {
   // Права спрашиваются на каждый авторизованный запрос, а строк здесь — десятки.
   // Держим их в памяти процесса и сбрасываем на любой записи; Redis для такого
   // объёма был бы лишней инфраструктурой.
+  //
+  // Два следствия, о которые легко споткнуться:
+  //   1. Правка ролей напрямую в SQL кэш не сбрасывает — нужен перезапуск.
+  //   2. Кэш процессный. Появится вторая реплика бэкенда — снятое право
+  //      подействует только на той, что приняла запись; тогда сброс придётся
+  //      вынести во внешнее хранилище. Сейчас реплика одна (docker-compose.yml).
   private cache: Map<string, RoleAccess> | null = null;
 
   constructor(
@@ -186,6 +192,16 @@ export class RolesService {
         `Нельзя дать «изменение» без «просмотра»: ${orphanManage.join(', ')}`,
       );
     }
+    // Третий путь к тому же обрыву, что и смена роли сотрудника: роль теряет
+    // право раздавать доступы. Если она была последней способной, вернуть
+    // право станет некому.
+    if (
+      role.permissions?.some((row) => row.permission === ROLES_MANAGE) !==
+        false &&
+      !requested.includes(ROLES_MANAGE)
+    ) {
+      await this.assertSomebodyElseManagesRoles(role.code);
+    }
 
     // Полная замена набора в одной транзакции: частично применённые права —
     // это дыра, которая живёт до следующего сохранения.
@@ -215,7 +231,10 @@ export class RolesService {
   }
 
   private async getOrThrow(id: number): Promise<Role> {
-    const role = await this.roles.findOne({ where: { id } });
+    const role = await this.roles.findOne({
+      where: { id },
+      relations: { permissions: true },
+    });
     if (!role) {
       throw new NotFoundException(`Роль #${id} не найдена`);
     }
@@ -272,18 +291,49 @@ export class RolesService {
     this.cache = null;
   }
 
+  // Коды ролей, чьи носители умеют раздавать доступы. `excludedRoleCode` —
+  // роль, которая прямо сейчас это право теряет: считаем по состоянию ПОСЛЕ
+  // изменения, иначе проверка всегда находила бы саму себя и ничего не ловила.
+  private async roleCodesThatManageRoles(
+    excludedRoleCode: string | null = null,
+  ): Promise<string[]> {
+    const roles = await this.roles.find({ relations: { permissions: true } });
+    return roles
+      .filter(
+        (role) =>
+          role.code !== excludedRoleCode &&
+          (role.isSuperuser ||
+            role.permissions.some((row) => row.permission === ROLES_MANAGE)),
+      )
+      .map((role) => role.code);
+  }
+
+  // Снятие `roles.manage` с роли: убеждаемся, что кто-то другой раздавать
+  // доступы всё ещё может.
+  private async assertSomebodyElseManagesRoles(
+    losingRoleCode: string,
+  ): Promise<void> {
+    const capable = await this.roleCodesThatManageRoles(losingRoleCode);
+    if (capable.length === 0) {
+      throw new ConflictException(
+        'Это последняя роль, которая может управлять ролями — сняв с неё это право, вернуть его будет некому',
+      );
+    }
+    const holders = await this.users.count({
+      where: capable.map((code) => ({ role: code, disabledAt: IsNull() })),
+    });
+    if (holders === 0) {
+      throw new ConflictException(
+        'Это единственная роль с живыми носителями, способная управлять ролями — сняв с неё это право, вернуть его будет некому',
+      );
+    }
+  }
+
   // Роль, потеряв это право, оставила бы приложение без единого человека,
   // способного раздавать доступы. Проверяется и при смене роли сотрудника, и
   // при снятии права — вернуть его было бы уже некому.
   async assertNotLastRoleManager(excludedUserId: number | null): Promise<void> {
-    const roles = await this.roles.find({ relations: { permissions: true } });
-    const capable = roles
-      .filter(
-        (role) =>
-          role.isSuperuser ||
-          role.permissions.some((row) => row.permission === ROLES_MANAGE),
-      )
-      .map((role) => role.code);
+    const capable = await this.roleCodesThatManageRoles();
     if (capable.length === 0) {
       throw new ConflictException(
         'Ни у одной роли не осталось права управлять ролями',

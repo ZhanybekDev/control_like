@@ -1,0 +1,25 @@
+// Право — строка вида `{раздел}.{операция}`, например `contracts.manage`.
+// Каталог живёт в коде бэкенда (backend/src/auth/permissions.ts) и приезжает
+// на фронт запросом GET /api/roles/permissions: вторая копия списка здесь
+// рано или поздно разошлась бы с первой. См. docs/ROLES.md.
+//
+// Тип лежит в shared, а не в entities/role, потому что им пользуются оба
+// слайса — и `role` (матрица прав), и `session` (права текущего человека).
+// Держать его в одном из них значило бы связать слайсы одного слоя по кругу.
+export type Permission = string
+
+// Именованная операция сверх пары «просмотр/изменение». Нужна там, где двух
+// операций не хватает: рассылку по контрактам запускает администратор, но не
+// кадровик, хотя реестр кадровик ведёт.
+export interface ExtraOperation {
+  code: string
+  name: string
+  hint: string
+}
+
+export interface PermissionSection {
+  code: string
+  name: string
+  hint: string
+  extras: ExtraOperation[]
+}

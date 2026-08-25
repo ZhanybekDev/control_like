@@ -102,7 +102,15 @@ export function RolesList({
                   size="icon"
                   aria-label={`Удалить роль ${role.name}`}
                   disabled={remove.isPending}
-                  onClick={() => remove.mutate(role.id)}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Удалить роль «${role.name}»? Действие необратимо.`,
+                      )
+                    ) {
+                      remove.mutate(role.id)
+                    }
+                  }}
                 >
                   <Trash2 className="size-4" />
                 </Button>

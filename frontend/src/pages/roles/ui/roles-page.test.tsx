@@ -108,6 +108,30 @@ describe('RolesPage', () => {
     ).not.toBeInTheDocument()
   })
 
+  // Удаление необратимо, поэтому спрашиваем — как и остальные удаления в проекте.
+  it('should_delete_a_role_only_after_the_confirmation_is_accepted', async () => {
+    const requests: string[] = []
+    stubApi(['roles.view', 'roles.manage'], (url, options) => {
+      if (options?.method === 'DELETE') requests.push(url)
+    })
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    renderWithProviders(<RolesPage />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Удалить роль Бухгалтер' }),
+    )
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(requests).toHaveLength(0)
+
+    confirmSpy.mockReturnValue(true)
+    await user.click(
+      screen.getByRole('button', { name: 'Удалить роль Бухгалтер' }),
+    )
+    await waitFor(() => expect(requests).toHaveLength(1))
+    confirmSpy.mockRestore()
+  })
+
   it('should_show_the_matrix_of_the_role_that_is_selected', async () => {
     stubApi(['roles.view', 'roles.manage'])
     renderWithProviders(<RolesPage />)

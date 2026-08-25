@@ -31,7 +31,7 @@ import { RegisterPage } from '@/pages/register'
 import { ApplyPage } from '@/pages/apply'
 import { CheckinPage } from '@/pages/checkin'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
-import type { Permission } from '@/entities/role'
+import type { Permission } from '@/shared/model'
 import { RolesPage } from '@/pages/roles'
 
 function FullScreenLoader() {

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Loader2, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui'
+import type { Permission } from '@/shared/model'
 import {
   usePermissionCatalog,
   useSetRolePermissions,
-  type Permission,
   type Role,
 } from '@/entities/role'
 

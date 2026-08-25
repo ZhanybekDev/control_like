@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api'
 import { sessionApi } from '../api/session-api'
-import type { Permission } from '@/entities/role'
+import type { Permission } from '@/shared/model'
 import type { SessionUser } from './types'
 
 export const sessionKeys = {

@@ -1,10 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/shared/api'
-import type {
-  CreateRolePayload,
-  Permission,
-  PermissionSection,
-  Role,
-} from '../model/types'
+import type { Permission, PermissionSection } from '@/shared/model'
+import type { CreateRolePayload, Role } from '../model/types'
 
 export const rolesApi = {
   list: (signal?: AbortSignal): Promise<Role[]> =>

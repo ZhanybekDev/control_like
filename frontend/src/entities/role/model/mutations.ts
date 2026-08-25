@@ -2,7 +2,8 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { sessionKeys } from '@/entities/session'
 import { rolesApi } from '../api/roles-api'
 import { roleKeys } from './queries'
-import type { CreateRolePayload, Permission, Role } from './types'
+import type { Permission } from '@/shared/model'
+import type { CreateRolePayload, Role } from './types'
 
 // Права сервер читает из базы на каждый запрос, но сессия на фронте лежит в
 // кэше: без сброса `sessionKeys` администратор, поправивший собственную роль,

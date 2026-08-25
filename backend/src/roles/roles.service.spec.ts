@@ -185,6 +185,68 @@ describe('RolesService', () => {
       expect(transaction).not.toHaveBeenCalled();
     });
 
+    // Третий путь к self-lockout: роль теряет право раздавать доступы. Смена
+    // роли сотрудника уже прикрыта — этот путь долгое время не был.
+    it('should_block_dropping_roles_manage_from_the_last_capable_role', async () => {
+      const lastManager = role({
+        code: 'director',
+        permissions: [{ permission: 'roles.manage' }],
+      });
+      roles.findOne.mockResolvedValue(lastManager);
+      // Других способных ролей в системе нет.
+      roles.find.mockResolvedValue([lastManager]);
+
+      await expect(
+        service.setPermissions(1, { permissions: [] }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('should_block_dropping_roles_manage_when_the_other_capable_role_has_nobody_alive', async () => {
+      const lastManager = role({
+        code: 'director',
+        permissions: [{ permission: 'roles.manage' }],
+      });
+      roles.findOne.mockResolvedValue(lastManager);
+      // Роль администратора существует, но живых носителей у неё нет.
+      roles.find.mockResolvedValue([
+        lastManager,
+        role({ id: 9, code: 'admin', isSuperuser: true }),
+      ]);
+      users.count.mockResolvedValue(0);
+
+      await expect(
+        service.setPermissions(1, { permissions: [] }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('should_allow_dropping_roles_manage_while_somebody_else_still_has_it', async () => {
+      const oneOfTwo = role({
+        code: 'director',
+        permissions: [{ permission: 'roles.manage' }],
+      });
+      roles.findOne.mockResolvedValue(oneOfTwo);
+      roles.find.mockResolvedValue([
+        oneOfTwo,
+        role({ id: 9, code: 'admin', isSuperuser: true }),
+      ]);
+      users.count.mockResolvedValue(2);
+
+      await service.setPermissions(1, { permissions: [] });
+
+      expect(transaction).toHaveBeenCalledTimes(1);
+    });
+
+    // Роль без этого права не может его потерять — лишней проверки быть не должно.
+    it('should_not_run_the_lockout_check_for_a_role_that_never_had_roles_manage', async () => {
+      roles.findOne.mockResolvedValue(role({ permissions: [] }));
+
+      await service.setPermissions(1, { permissions: ['fund.view'] });
+
+      expect(transaction).toHaveBeenCalledTimes(1);
+    });
+
     it('should_refuse_to_edit_the_permissions_of_a_superuser_role', async () => {
       roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
 
