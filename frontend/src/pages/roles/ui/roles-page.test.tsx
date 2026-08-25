@@ -148,6 +148,21 @@ describe('RolesPage', () => {
     ).toBeInTheDocument()
   })
 
+  // Форма живёт в модалке: список ролей читают часто, а заводят новую редко.
+  it('should_keep_the_new_role_form_behind_the_dialog', async () => {
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+
+    expect(await screen.findByText('Кадровик')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Название')).not.toBeInTheDocument()
+
+    await userEvent.setup().click(
+      screen.getByRole('button', { name: /создать роль/i }),
+    )
+
+    expect(await screen.findByLabelText('Название')).toBeInTheDocument()
+  })
+
   it('should_create_a_role_with_a_transliterated_code', async () => {
     let created: unknown
     stubApi(['roles.view', 'roles.manage'], (_url, options) => {
@@ -156,17 +171,37 @@ describe('RolesPage', () => {
     renderWithProviders(<RolesPage />)
     const user = userEvent.setup()
 
-    await user.type(
-      await screen.findByPlaceholderText(/название/i),
-      'Главный бухгалтер',
+    await user.click(
+      await screen.findByRole('button', { name: /создать роль/i }),
     )
-    await user.click(screen.getByRole('button', { name: /создать роль/i }))
+    await user.type(await screen.findByLabelText('Название'), 'Главный бухгалтер')
+    // Кнопка в модалке — вторая с тем же именем: первая открыла её.
+    const submit = screen
+      .getAllByRole('button', { name: /создать роль/i })
+      .at(-1)
+    await user.click(submit as HTMLElement)
 
     await waitFor(() => expect(created).toBeDefined())
     expect(created).toEqual({
       name: 'Главный бухгалтер',
       code: 'glavnyy_buhgalter',
     })
+  })
+
+  // Черновик не переживает закрытие: вернувшись, человек ожидает пустую форму.
+  it('should_clear_the_draft_when_the_dialog_is_closed', async () => {
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('button', { name: /создать роль/i }),
+    )
+    await user.type(await screen.findByLabelText('Название'), 'Черновик')
+    await user.click(screen.getByRole('button', { name: /отмена/i }))
+
+    await user.click(screen.getByRole('button', { name: /создать роль/i }))
+    expect(await screen.findByLabelText('Название')).toHaveValue('')
   })
 
   // Право на чтение открывает страницу, право на изменение — органы управления.
@@ -176,6 +211,7 @@ describe('RolesPage', () => {
     renderWithProviders(<RolesPage />)
 
     expect(await screen.findByText('Кадровик')).toBeInTheDocument()
+    // Кнопки, открывающей модалку, у наблюдателя нет вовсе.
     expect(
       screen.queryByRole('button', { name: /создать роль/i }),
     ).not.toBeInTheDocument()

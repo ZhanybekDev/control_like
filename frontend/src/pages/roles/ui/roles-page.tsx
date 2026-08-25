@@ -3,7 +3,11 @@ import { Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer } from '@/shared/ui'
 import { useRoles } from '@/entities/role'
 import { useHasPermission } from '@/entities/session'
-import { PermissionMatrix, RolesList } from '@/features/manage-roles'
+import {
+  CreateRoleDialog,
+  PermissionMatrix,
+  RolesList,
+} from '@/features/manage-roles'
 
 // Управление ролями: слева список, справа матрица прав выбранной роли.
 // Право `roles.view` открывает страницу на чтение, `roles.manage` — правку;
@@ -48,6 +52,9 @@ export function RolesPage() {
     <PageContainer
       title="Роли и доступы"
       description="Роль отвечает на вопрос «что человеку можно нажать в системе». Это не должность: должность — кадровый атрибут и на доступ не влияет."
+      actions={
+        canManage ? <CreateRoleDialog onCreated={setSelectedId} /> : undefined
+      }
     >
       {list.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
