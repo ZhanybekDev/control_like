@@ -195,11 +195,13 @@ export class RolesService {
     // Третий путь к тому же обрыву, что и смена роли сотрудника: роль теряет
     // право раздавать доступы. Если она была последней способной, вернуть
     // право станет некому.
-    if (
-      role.permissions?.some((row) => row.permission === ROLES_MANAGE) !==
-        false &&
-      !requested.includes(ROLES_MANAGE)
-    ) {
+    //
+    // `permissions` не загружены — считаем, что право было: пропустить проверку
+    // из-за незагруженной связи хуже, чем лишний раз её выполнить.
+    const hadRolesManage =
+      role.permissions === undefined ||
+      role.permissions.some((row) => row.permission === ROLES_MANAGE);
+    if (hadRolesManage && !requested.includes(ROLES_MANAGE)) {
       await this.assertSomebodyElseManagesRoles(role.code);
     }
 
