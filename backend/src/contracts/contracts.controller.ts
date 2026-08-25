@@ -9,12 +9,10 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   ContractNotificationsService,
   type NotifyOutcome,
@@ -32,8 +30,7 @@ import { UpdateContractDto } from './dto/update-contract.dto';
  * метод без своих метаданных унаследовал бы классовое правило, и человек получил
  * бы 403 на собственный срок.
  */
-@UseGuards(RolesGuard)
-@Roles('admin', 'hr')
+@RequirePermission('contracts.view')
 @Controller('contracts')
 export class ContractsController {
   constructor(
@@ -53,13 +50,14 @@ export class ContractsController {
    * Исход разобран на варианты, а не сведён к нулям: «никого не нужно
    * предупреждать» и «бот не настроен» — разные новости для администратора.
    */
-  @Roles('admin')
+  @RequirePermission('contracts.notify')
   @Post('notify')
   @HttpCode(HttpStatus.OK)
   notify(): Promise<NotifyOutcome> {
     return this.notifications.notifyForToday(new Date());
   }
 
+  @RequirePermission('contracts.manage')
   @Post()
   @HttpCode(HttpStatus.CREATED)
   create(
@@ -69,6 +67,7 @@ export class ContractsController {
     return this.contracts.create(dto, user.id);
   }
 
+  @RequirePermission('contracts.manage')
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -77,6 +76,7 @@ export class ContractsController {
     return this.contracts.update(id, dto);
   }
 
+  @RequirePermission('contracts.manage')
   @Post(':id/terminate')
   terminate(
     @Param('id', ParseIntPipe) id: number,
@@ -85,6 +85,7 @@ export class ContractsController {
     return this.contracts.terminate(id, dto);
   }
 
+  @RequirePermission('contracts.manage')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {

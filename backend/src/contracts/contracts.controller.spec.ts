@@ -1,8 +1,7 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
-import { RolesGuard } from '../auth/guards/roles.guard';
-import type { UserRole } from '../users/entities/user.entity';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { ContractNotificationsService } from './contract-notifications.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsService } from './contracts.service';
@@ -15,24 +14,39 @@ type Handler = (...args: never[]) => unknown;
 const handlerOf = (controller: { prototype: object }, name: string): Handler =>
   (controller.prototype as Record<string, Handler>)[name];
 
+// Права кадровика ровно те, что засеяны миграцией CreateRoles: реестр — да,
+// веерная рассылка — нет.
+const HR_PERMISSIONS = ['contracts.view', 'contracts.manage'];
+
 // Гвард спрашивают ровно так же, как это делает Nest: метаданные берутся с
 // метода и с класса контроллера. Проверять права «мысленно» здесь нельзя — вся
 // суть находки в том, что классовое правило наследуется методом.
 const contextFor = (
   controller: object,
   handler: Handler,
-  role: UserRole,
+  permissions: readonly string[],
+  isSuperuser = false,
 ): ExecutionContext =>
   ({
     getHandler: () => handler,
     getClass: () => controller,
     switchToHttp: () => ({
-      getRequest: () => ({ user: { id: 1, username: 'kadry', role } }),
+      getRequest: () => ({
+        user: {
+          id: 1,
+          username: 'kadry',
+          role: 'hr',
+          roleName: 'Кадровик',
+          permissions,
+          isSuperuser,
+          mustChangePassword: false,
+        },
+      }),
     }),
   }) as unknown as ExecutionContext;
 
 describe('Права доступа к контрактам', () => {
-  let guard: RolesGuard;
+  let guard: PermissionsGuard;
   let contracts: ContractsController;
 
   // Мок держим в переменной этого блока, а не достаём из контроллера обратно:
@@ -51,7 +65,7 @@ describe('Права доступа к контрактам', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ContractsController],
       providers: [
-        RolesGuard,
+        PermissionsGuard,
         Reflector,
         { provide: ContractsService, useValue: service },
         {
@@ -61,7 +75,7 @@ describe('Права доступа к контрактам', () => {
       ],
     }).compile();
 
-    guard = module.get(RolesGuard);
+    guard = module.get(PermissionsGuard);
     contracts = module.get(ContractsController);
   });
 
@@ -70,33 +84,55 @@ describe('Права доступа к контрактам', () => {
       handlerOf(ContractsController, name),
     );
 
-  it('should_let_hr_and_admin_into_every_registry_route', () => {
+  it('should_let_hr_and_superuser_into_every_registry_route', () => {
     for (const handler of registryHandlers()) {
-      for (const role of ['admin', 'hr'] as const) {
-        expect(
-          guard.canActivate(contextFor(ContractsController, handler, role)),
-        ).toBe(true);
-      }
+      expect(
+        guard.canActivate(
+          contextFor(ContractsController, handler, HR_PERMISSIONS),
+        ),
+      ).toBe(true);
+      expect(
+        guard.canActivate(contextFor(ContractsController, handler, [], true)),
+      ).toBe(true);
     }
   });
 
-  it('should_refuse_a_regular_user_on_every_registry_route', () => {
+  it('should_refuse_a_role_without_contract_permissions_on_every_registry_route', () => {
     for (const handler of registryHandlers()) {
       expect(() =>
-        guard.canActivate(contextFor(ContractsController, handler, 'user')),
+        guard.canActivate(contextFor(ContractsController, handler, [])),
       ).toThrow(ForbiddenException);
     }
   });
 
-  it('should_keep_the_manual_broadcast_admin_only', () => {
+  it('should_refuse_editing_to_a_role_that_may_only_view', () => {
+    for (const name of ['create', 'update', 'terminate', 'remove']) {
+      expect(() =>
+        guard.canActivate(
+          contextFor(
+            ContractsController,
+            handlerOf(ContractsController, name),
+            ['contracts.view'],
+          ),
+        ),
+      ).toThrow(ForbiddenException);
+    }
+  });
+
+  it('should_keep_the_manual_broadcast_out_of_contracts_manage', () => {
     const handler = handlerOf(ContractsController, 'notify');
 
     expect(
-      guard.canActivate(contextFor(ContractsController, handler, 'admin')),
+      guard.canActivate(
+        contextFor(ContractsController, handler, ['contracts.notify']),
+      ),
     ).toBe(true);
-    // Кадровик ведёт реестр, но веерная рассылка по организации — не его кнопка.
+    // Кадровик ведёт реестр, но веерная рассылка по организации — не его кнопка,
+    // и `contracts.manage` её не открывает.
     expect(() =>
-      guard.canActivate(contextFor(ContractsController, handler, 'hr')),
+      guard.canActivate(
+        contextFor(ContractsController, handler, HR_PERMISSIONS),
+      ),
     ).toThrow(ForbiddenException);
   });
 
@@ -108,7 +144,15 @@ describe('Права доступа к контрактам', () => {
     };
 
     await contracts.create(
-      { id: 42, username: 'kadry', role: 'hr', mustChangePassword: false },
+      {
+        id: 42,
+        username: 'kadry',
+        role: 'hr',
+        roleName: 'Кадровик',
+        permissions: HR_PERMISSIONS,
+        isSuperuser: false,
+        mustChangePassword: false,
+      },
       dto,
     );
 

@@ -1,0 +1,101 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { ALL_PERMISSIONS, PERMISSION_SECTIONS } from './permissions';
+
+const SRC_ROOT = join(__dirname, '..');
+
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((entry) => {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) return sourceFiles(full);
+    return full.endsWith('.ts') && !full.endsWith('.spec.ts') ? [full] : [];
+  });
+
+const controllers = (): string[] =>
+  sourceFiles(SRC_ROOT).filter((file) => file.endsWith('.controller.ts'));
+
+const permissionsUsedIn = (file: string): string[] => {
+  const source = readFileSync(file, 'utf8');
+  return [...source.matchAll(/@RequirePermission\(([^)]*)\)/g)].flatMap(
+    (match) => [...match[1].matchAll(/'([^']+)'/g)].map((inner) => inner[1]),
+  );
+};
+
+// Каталог прав и код обязаны сходиться в обе стороны. Право, которого нет ни на
+// одном маршруте, — пустая галочка в матрице; декоратор со строкой, которой нет
+// в каталоге, — маршрут, закрытый навсегда, потому что выдать это право неоткуда.
+// Ошибиться здесь легко: прав семнадцать, а мест их применения — полсотни.
+describe('Каталог прав и его применение в коде', () => {
+  const used = new Set(controllers().flatMap(permissionsUsedIn));
+
+  it('should_only_reference_permissions_that_exist_in_the_catalog', () => {
+    const unknown = [...used].filter(
+      (permission) => !ALL_PERMISSIONS.includes(permission),
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  it('should_use_every_permission_the_catalog_offers', () => {
+    const unused = ALL_PERMISSIONS.filter(
+      (permission) => !used.has(permission),
+    );
+    expect(unused).toEqual([]);
+  });
+
+  // Прежний RolesGuard подключался вручную и молча не работал без @UseGuards.
+  // Если декоратор @Roles где-то уцелел, маршрут остался без всякой защиты.
+  it('should_not_leave_any_route_on_the_removed_roles_decorator', () => {
+    const leftovers = sourceFiles(SRC_ROOT).filter((file) =>
+      /^\s*@Roles\(/m.test(readFileSync(file, 'utf8')),
+    );
+    expect(leftovers).toEqual([]);
+  });
+
+  // Список закрытых маршрутов до перехода на права. Снят grep'ом с рабочего
+  // кода и зафиксирован здесь: тест падает, если маршрут потерял защиту при
+  // замене полусотни декораторов вручную.
+  it('should_keep_every_route_that_was_guarded_before_the_migration', () => {
+    const expected: Record<string, number> = {
+      'accounts/accounts.controller.ts': 7,
+      'users/users.controller.ts': 4,
+      'submissions/submissions.controller.ts': 3,
+      'monitoring/monitoring.controller.ts': 6,
+      'instagram/instagram.controller.ts': 6,
+      'scraper/scraper.controller.ts': 1,
+      'attendance/attendance-admin.controller.ts': 10,
+      // Классовое право плюс четыре пишущих маршрута и ручная рассылка: раньше
+      // классовый @Roles закрывал их скопом.
+      'contracts/contracts.controller.ts': 6,
+      'cv-applications/cv-applications.controller.ts': 6,
+      'config-options/config-options.controller.ts': 3,
+      'proposals/proposals.controller.ts': 2,
+      'fund/fund.controller.ts': 5,
+    };
+
+    const actual = Object.fromEntries(
+      Object.keys(expected).map((relative) => [
+        relative,
+        permissionsUsedIn(join(SRC_ROOT, relative)).length,
+      ]),
+    );
+    expect(actual).toEqual(expected);
+  });
+
+  it('should_expose_view_and_manage_for_every_section', () => {
+    for (const section of PERMISSION_SECTIONS) {
+      expect(ALL_PERMISSIONS).toContain(`${section.code}.view`);
+      expect(ALL_PERMISSIONS).toContain(`${section.code}.manage`);
+    }
+  });
+
+  it('should_describe_every_section_and_extra_operation_in_russian', () => {
+    for (const section of PERMISSION_SECTIONS) {
+      expect(section.name.length).toBeGreaterThan(2);
+      expect(section.hint.length).toBeGreaterThan(10);
+      for (const extra of section.extras) {
+        expect(extra.name.length).toBeGreaterThan(2);
+        expect(extra.hint.length).toBeGreaterThan(10);
+      }
+    }
+  });
+});

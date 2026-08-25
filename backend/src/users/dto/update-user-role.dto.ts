@@ -1,9 +1,10 @@
-import { IsIn } from 'class-validator';
+import { IsString } from 'class-validator';
 import type { UserRole } from '../entities/user.entity';
 
-const USER_ROLES: readonly UserRole[] = ['admin', 'user'];
-
+// Списка допустимых ролей здесь нет намеренно: роли — данные, и перечислять их
+// в DTO значило бы возвращать хардкод через заднюю дверь. Существование роли
+// проверяет UsersService через RolesService, по базе.
 export class UpdateUserRoleDto {
-  @IsIn(USER_ROLES)
+  @IsString()
   role: UserRole;
 }

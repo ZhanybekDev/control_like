@@ -15,13 +15,11 @@ import {
   Query,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { ListContributionsQuery } from './dto/list-contributions.query';
 import { UpdateFundSettingDto } from './dto/update-fund-setting.dto';
 import {
@@ -48,11 +46,11 @@ interface UploadedImage {
   size: number;
 }
 
-// Весь сбор администрируется с дашборда мониторинга, который сам admin-only, —
-// поэтому и чтение, и изменение здесь под @Roles('admin'). Рядовому сотруднику
-// эти данные не нужны: сумму и QR он получает от бота в личке.
-@UseGuards(RolesGuard)
-@Roles('admin')
+// Весь сбор администрируется с дашборда мониторинга, поэтому чтение здесь под
+// `fund.view` на классе, а всё, что меняет деньги и QR, — под `fund.manage`.
+// Рядовому сотруднику эти данные не нужны: сумму и QR он получает от бота в
+// личке.
+@RequirePermission('fund.view')
 @Controller('fund')
 export class FundController {
   constructor(
@@ -64,6 +62,7 @@ export class FundController {
   // Ручная рассылка. Отметку периода, в отличие от крона, не проверяет: письмо
   // уходит только тем, кто ещё не скинулся, поэтому повторное нажатие никого не
   // потревожит дважды за один взнос.
+  @RequirePermission('fund.manage')
   @Post('notify')
   @HttpCode(HttpStatus.OK)
   notify(): Promise<NotifyOutcome> {
@@ -76,11 +75,13 @@ export class FundController {
     return this.settings.get();
   }
 
+  @RequirePermission('fund.manage')
   @Patch('settings')
   updateSettings(@Body() dto: UpdateFundSettingDto): Promise<FundSettingView> {
     return this.settings.setAmount(dto.amount);
   }
 
+  @RequirePermission('fund.manage')
   @Post('settings/qr')
   @UseInterceptors(FileInterceptor('file'))
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -98,6 +99,7 @@ export class FundController {
     await this.settings.setQr(file.buffer, file.mimetype);
   }
 
+  @RequirePermission('fund.manage')
   @Delete('settings/qr')
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeQr(): Promise<void> {

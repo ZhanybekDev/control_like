@@ -13,13 +13,11 @@ import {
   Query,
   Res,
   StreamableFile,
-  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   ActivityService,
   type ActivityRow,
@@ -47,7 +45,6 @@ const CSV_BOM = '﻿';
  * Здесь обычная авторизация Control Like — JWT и роль admin, а не подпись Telegram:
  * руководитель работает в веб-интерфейсе под своим логином.
  */
-@UseGuards(RolesGuard)
 @Controller('attendance/activity')
 export class AttendanceAdminController {
   constructor(
@@ -61,7 +58,7 @@ export class AttendanceAdminController {
    * Правка смены. Помечает её флагом «правил администратор»: исправленная смена не
    * должна выглядеть как записанная сотрудником.
    */
-  @Roles('admin')
+  @RequirePermission('attendance.manage')
   @Patch('shift/:shiftId')
   async editShift(
     @Param('shiftId', ParseIntPipe) shiftId: number,
@@ -76,7 +73,7 @@ export class AttendanceAdminController {
   }
 
   /** Удаление смены вместе с кадром: файл без строки никому не нужен. */
-  @Roles('admin')
+  @RequirePermission('attendance.manage')
   @Delete('shift/:shiftId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteShift(
@@ -86,7 +83,7 @@ export class AttendanceAdminController {
   }
 
   /** Графики смен по подразделениям — редактируются на странице конфигурации. */
-  @Roles('admin')
+  @RequirePermission('attendance.view')
   @Get('schedules')
   async listSchedules(): Promise<ShiftSchedule[]> {
     return this.schedules.findAll();
@@ -94,7 +91,7 @@ export class AttendanceAdminController {
 
   // PUT по названию подразделения: строка либо создаётся, либо обновляется. Отдельный
   // POST не нужен — у графика нет своей личности помимо подразделения.
-  @Roles('admin')
+  @RequirePermission('attendance.manage')
   @Put('schedules/:subdivision')
   async saveSchedule(
     @Param('subdivision') subdivision: string,
@@ -103,7 +100,7 @@ export class AttendanceAdminController {
     return this.schedules.upsert(subdivision, dto);
   }
 
-  @Roles('admin')
+  @RequirePermission('attendance.manage')
   @Delete('schedules/:subdivision')
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeSchedule(
@@ -112,7 +109,7 @@ export class AttendanceAdminController {
     await this.schedules.remove(subdivision);
   }
 
-  @Roles('admin')
+  @RequirePermission('attendance.view')
   @Get()
   async summary(
     @Query('month') month?: string,
@@ -120,7 +117,7 @@ export class AttendanceAdminController {
     return this.activity.monthSummary(month ?? this.currentMonth());
   }
 
-  @Roles('admin')
+  @RequirePermission('attendance.view')
   @Get('day')
   async day(
     @Query('day') day?: string,
@@ -133,7 +130,7 @@ export class AttendanceAdminController {
     };
   }
 
-  @Roles('admin')
+  @RequirePermission('attendance.view')
   @Get('export.csv')
   async exportCsv(
     @Res({ passthrough: true }) response: Response,
@@ -182,7 +179,7 @@ export class AttendanceAdminController {
     return CSV_BOM + lines.join('\r\n') + '\r\n';
   }
 
-  @Roles('admin')
+  @RequirePermission('attendance.view')
   @Get('employee/:accountId')
   async employee(
     @Param('accountId', ParseIntPipe) accountId: number,
@@ -192,7 +189,7 @@ export class AttendanceAdminController {
   }
 
   /** Кадр прихода. Отдаётся только администратору: это фотографии людей. */
-  @Roles('admin')
+  @RequirePermission('attendance.view')
   @Get('photo/:shiftId')
   async photo(
     @Param('shiftId', ParseIntPipe) shiftId: number,

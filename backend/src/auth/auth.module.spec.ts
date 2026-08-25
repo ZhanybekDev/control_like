@@ -3,6 +3,8 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
+import { RolePermission } from '../roles/entities/role-permission.entity';
+import { Role } from '../roles/entities/role.entity';
 import { AppSetting } from '../settings/entities/app-setting.entity';
 import { User } from '../users/entities/user.entity';
 import { AuthModule } from './auth.module';
@@ -40,6 +42,10 @@ describe('AuthModule wiring', () => {
       .overrideProvider(getRepositoryToken(User))
       .useValue({})
       .overrideProvider(getRepositoryToken(AppSetting))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(Role))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(RolePermission))
       .useValue({})
       .compile();
   });

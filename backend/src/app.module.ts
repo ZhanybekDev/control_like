@@ -11,11 +11,13 @@ import { AttendanceModule } from './attendance/attendance.module';
 import { AuthModule } from './auth/auth.module';
 import { BirthdaysModule } from './birthdays/birthdays.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { ConfigOptionsModule } from './config-options/config-options.module';
 import { ContractsModule } from './contracts/contracts.module';
 import { CvApplicationsModule } from './cv-applications/cv-applications.module';
 import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
+import { RolesModule } from './roles/roles.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { SubmissionsModule } from './submissions/submissions.module';
@@ -51,6 +53,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     CvApplicationsModule,
     FundModule,
     ProposalsModule,
+    RolesModule,
     LikesModule,
     MonitoringModule,
     SubmissionsModule,
@@ -64,6 +67,11 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     AppService,
     // Every route is protected by JWT unless explicitly marked @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Права проверяются глобально: маршрут без @RequirePermission открыт любому
+    // авторизованному, с декоратором — только владельцу права. Guard намеренно
+    // не подключается по контроллерам: забытая строка @UseGuards молча оставила
+    // бы маршрут без защиты.
+    { provide: APP_GUARD, useClass: PermissionsGuard },
     // Per-IP rate limiting; routes opt into tighter limits via @Throttle.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],

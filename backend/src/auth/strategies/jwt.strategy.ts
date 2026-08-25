@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { RolesService } from '../../roles/roles.service';
 import { UsersService } from '../../users/users.service';
 import { ACCESS_TOKEN_COOKIE } from '../auth.constants';
 import { AuthenticatedUser, JwtPayload } from '../auth.types';
@@ -18,6 +19,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     config: ConfigService,
     private readonly users: UsersService,
+    private readonly roles: RolesService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([cookieExtractor]),
@@ -30,15 +32,23 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   // halves matter: deleting an employee disables their login rather than
   // removing it (tasks reference it), and without the `disabledAt` check their
   // already-issued cookie would keep working until it expired.
+  //
+  // Права роли подтягиваются здесь же, из кэша в памяти процесса: администратор
+  // снял галочку — следующий запрос сотрудника уже получает 403, а не ждёт
+  // истечения куки.
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
     const user = await this.users.findById(payload.sub);
     if (!user || user.disabledAt !== null) {
       throw new UnauthorizedException();
     }
+    const access = await this.roles.accessFor(user.role);
     return {
       id: user.id,
       username: user.username,
       role: user.role,
+      roleName: access.name,
+      permissions: [...access.permissions],
+      isSuperuser: access.isSuperuser,
       mustChangePassword: user.mustChangePassword,
     };
   }

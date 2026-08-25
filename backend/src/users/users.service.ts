@@ -9,6 +9,7 @@ import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Account } from '../accounts/entities/account.entity';
 import { isUniqueViolation } from '../common/db.constants';
+import { RolesService } from '../roles/roles.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User, UserRole } from './entities/user.entity';
 
@@ -35,6 +36,7 @@ export class UsersService {
     private readonly users: Repository<User>,
     @InjectRepository(Account)
     private readonly accounts: Repository<Account>,
+    private readonly roles: RolesService,
   ) {}
 
   // passwordHash is `select: false`, so it must be requested explicitly.
@@ -106,6 +108,7 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto): Promise<User> {
+    await this.roles.assertRoleExists(dto.role);
     const username = dto.username.trim().toLowerCase();
     const existing = await this.users.findOne({ where: { username } });
     if (existing) {
@@ -133,6 +136,11 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`Пользователь #${id} не найден`);
     }
+    await this.roles.assertRoleExists(role);
+    // Снятие роли с последнего человека, который может раздавать доступы,
+    // оставило бы приложение без администратора — и вернуть право было бы
+    // некому.
+    await this.roles.assertNotLastRoleManager(user.id);
     user.role = role;
     return this.users.save(user);
   }
@@ -167,7 +175,7 @@ export class UsersService {
         { id: existing.id },
         {
           passwordHash: await bcrypt.hash(DEFAULT_PASSWORD, BCRYPT_ROUNDS),
-          role: 'user',
+          role: await this.roles.defaultRoleCode(),
           mustChangePassword: true,
           disabledAt: null,
         },
@@ -179,7 +187,7 @@ export class UsersService {
     const user = this.users.create({
       username,
       passwordHash,
-      role: 'user',
+      role: await this.roles.defaultRoleCode(),
       mustChangePassword: true,
     });
     try {
@@ -234,6 +242,7 @@ export class UsersService {
   // doesn't exist yet (shared default password, must be changed on first login).
   // Used when an admin assigns a role to a tracked person who never logged in.
   async setRoleByUsername(rawUsername: string, role: UserRole): Promise<User> {
+    await this.roles.assertRoleExists(role);
     const username = rawUsername.trim().toLowerCase();
     const existing = await this.users.findOne({ where: { username } });
     if (existing) {

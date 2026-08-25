@@ -12,15 +12,13 @@ import {
   Post,
   Res,
   UploadedFiles,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   CV_DOCUMENT_KINDS,
   CV_DOCUMENT_MIME,
@@ -107,7 +105,6 @@ function collectDocuments(files: UploadedFileMap): IncomingDocument[] {
 
 // Submitting is public (candidates have no account); everything else is
 // admin-only, because a CV is personal data of someone outside the company.
-@UseGuards(RolesGuard)
 @Controller('cv-applications')
 export class CvApplicationsController {
   constructor(private readonly applications: CvApplicationsService) {}
@@ -132,19 +129,19 @@ export class CvApplicationsController {
     );
   }
 
-  @Roles('admin')
+  @RequirePermission('cv.view')
   @Get()
   findAll(): Promise<CvApplicationSummary[]> {
     return this.applications.findAll();
   }
 
-  @Roles('admin')
+  @RequirePermission('cv.view')
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number): Promise<CvApplicationDetail> {
     return this.applications.findOne(id);
   }
 
-  @Roles('admin')
+  @RequirePermission('cv.view')
   @Get(':id/photo')
   async photo(
     @Param('id', ParseIntPipe) id: number,
@@ -156,7 +153,7 @@ export class CvApplicationsController {
     res.send(photo.buffer);
   }
 
-  @Roles('admin')
+  @RequirePermission('cv.view')
   @Get(':id/documents/:kind')
   async document(
     @Param('id', ParseIntPipe) id: number,
@@ -180,7 +177,7 @@ export class CvApplicationsController {
     res.send(file.buffer);
   }
 
-  @Roles('admin')
+  @RequirePermission('cv.manage')
   @Patch(':id/status')
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
@@ -189,7 +186,7 @@ export class CvApplicationsController {
     return this.applications.updateStatus(id, dto);
   }
 
-  @Roles('admin')
+  @RequirePermission('cv.manage')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {

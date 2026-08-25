@@ -12,6 +12,7 @@ import { Account } from './entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { UsersService } from '../users/users.service';
+import { RolesService } from '../roles/roles.service';
 
 type MockRepository = {
   create: jest.Mock;
@@ -66,6 +67,14 @@ describe('AccountsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AccountsService,
+        {
+          provide: RolesService,
+          useValue: {
+            assertRoleExists: jest.fn().mockResolvedValue(undefined),
+            assertNotLastRoleManager: jest.fn().mockResolvedValue(undefined),
+            defaultRoleCode: jest.fn().mockResolvedValue('user'),
+          },
+        },
         { provide: getRepositoryToken(Account), useValue: repository },
         { provide: InstagramService, useValue: instagram },
         { provide: SettingsService, useValue: settings },

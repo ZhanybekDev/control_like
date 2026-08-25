@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import { AccountsService } from '../accounts/accounts.service';
 import { KYRGYZSTAN_PHONE_REGEX } from '../common/phone.constants';
 import { parsePin, pinProblemMessage } from '../common/pin.constants';
+import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
 import { CompleteSetupDto } from './dto/complete-setup.dto';
 import {
@@ -41,6 +42,7 @@ export class AuthService {
     private readonly users: UsersService,
     private readonly accounts: AccountsService,
     private readonly jwt: JwtService,
+    private readonly roles: RolesService,
   ) {}
 
   // Verifies credentials. `identifier` is either the employee's 14-digit PIN or
@@ -65,7 +67,7 @@ export class AuthService {
     // Отдельной проверки «логин отключён» здесь нет и быть не должно: сюда не
     // дойти без живого аккаунта (шаг выше ищет ПИН/номер именно в нём), а если
     // аккаунт с таким ключом снова существует — значит человека завели заново, и
-    // логин обязан ожить (с нуля: новый временный пароль, роль `user`).
+    // логин обязан ожить (с нуля: новый временный пароль, роль по умолчанию).
     await this.users.ensureLoginUser(login);
 
     const user = await this.users.findByUsernameWithPassword(login);
@@ -78,10 +80,14 @@ export class AuthService {
       throw new UnauthorizedException('Invalid username or password');
     }
 
+    const access = await this.roles.accessFor(user.role);
     return {
       id: user.id,
       username: user.username,
       role: user.role,
+      roleName: access.name,
+      permissions: [...access.permissions],
+      isSuperuser: access.isSuperuser,
       mustChangePassword: user.mustChangePassword,
     };
   }

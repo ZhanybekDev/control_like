@@ -6,16 +6,14 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-// `admin`: full access. `hr` («Кадровик»): the contract registry and nothing
-// else — an admin can do everything an `hr` can, but not the other way round.
-// `user`: a regular account. New users default to `user` (least privilege); the
-// seeded admin is promoted to `admin` in the migration.
+// Код роли — внешний ключ на `role.code` (FK_user_role_code). Это строка, а не
+// union-тип, намеренно: роли заводит администратор из интерфейса, и новая роль
+// не должна требовать правки кода. Какие роли существуют и что каждая может —
+// спрашивают у RolesService, а не у компилятора. См. docs/ROLES.md.
 //
-// Роль одна, а не набор флагов: `@Roles('admin', 'hr')` перечисляет допущенных
-// явно, и права читаются в месте их применения, а не собираются из булевых
-// колонок. Существующие `@Roles('admin')` от появления `hr` не меняются — он
-// туда и не должен попадать.
-export type UserRole = 'admin' | 'hr' | 'user';
+// Роль у логина ровно одна. Комбинация вроде «кадровик и касса» делается новой
+// ролью с нужными галочками, а не списком ролей на пользователе.
+export type UserRole = string;
 
 @Entity()
 export class User {

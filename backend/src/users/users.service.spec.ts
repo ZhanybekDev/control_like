@@ -10,6 +10,7 @@ import { IsNull } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
+import { RolesService } from '../roles/roles.service';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -41,6 +42,14 @@ describe('UsersService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         UsersService,
+        {
+          provide: RolesService,
+          useValue: {
+            assertRoleExists: jest.fn().mockResolvedValue(undefined),
+            assertNotLastRoleManager: jest.fn().mockResolvedValue(undefined),
+            defaultRoleCode: jest.fn().mockResolvedValue('user'),
+          },
+        },
         { provide: getRepositoryToken(User), useValue: repo },
         { provide: getRepositoryToken(Account), useValue: accountRepo },
       ],

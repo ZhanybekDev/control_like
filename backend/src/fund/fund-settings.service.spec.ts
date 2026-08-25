@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ROLES_KEY } from '../auth/auth.constants';
+import { PERMISSIONS_KEY } from '../auth/auth.constants';
 import { FundSetting, FUND_SETTING_ID } from './entities/fund-setting.entity';
 import { FundSettingsService } from './fund-settings.service';
 import { FundController } from './fund.controller';
@@ -119,11 +119,24 @@ describe('FundSettingsService', () => {
 
 // Guard'ы в контроллерных спеках не выполняются (контроллер создаётся напрямую),
 // поэтому проверяем не 403, а то, что декоратор на месте: настоящая ошибка —
-// забыть @Roles('admin'), а поведение самого guard'а покрыто roles.guard.spec.ts.
-describe('FundController roles metadata', () => {
-  // Весь сбор администрируется с admin-only дашборда мониторинга, поэтому
-  // ограничение стоит на классе и покрывает все методы разом.
-  it('should restrict the whole controller to admins', () => {
-    expect(Reflect.getMetadata(ROLES_KEY, FundController)).toEqual(['admin']);
+// забыть @RequirePermission, а поведение guard'а покрыто permissions.guard.spec.ts.
+describe('FundController permissions metadata', () => {
+  // Чтение закрыто на классе и покрывает все методы разом; всё, что меняет
+  // деньги или QR, объявляет своё право и перекрывает классовое.
+  it('should_gate_the_whole_controller_behind_fund_view', () => {
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, FundController)).toEqual([
+      'fund.view',
+    ]);
+  });
+
+  it('should_gate_every_mutating_route_behind_fund_manage', () => {
+    for (const method of ['notify', 'updateSettings', 'uploadQr', 'removeQr']) {
+      const handler = (FundController.prototype as Record<string, unknown>)[
+        method
+      ];
+      expect(Reflect.getMetadata(PERMISSIONS_KEY, handler as object)).toEqual([
+        'fund.manage',
+      ]);
+    }
   });
 });

@@ -1,11 +1,9 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsString, MaxLength, MinLength } from 'class-validator';
 import type { UserRole } from '../entities/user.entity';
 
 const normalizeUsername = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
-
-const USER_ROLES: readonly UserRole[] = ['admin', 'user'];
 
 export class CreateUserDto {
   // Stored normalized (trimmed, lowercased) to match how login looks users up.
@@ -20,6 +18,8 @@ export class CreateUserDto {
   @MaxLength(128)
   password: string;
 
-  @IsIn(USER_ROLES)
+  // Существование роли проверяет UsersService по базе — перечислять коды
+  // здесь значило бы вернуть хардкод.
+  @IsString()
   role: UserRole;
 }

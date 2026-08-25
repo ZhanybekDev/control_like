@@ -11,6 +11,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
+import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
 import { UserRole } from '../users/entities/user.entity';
 import { CreateAccountDto } from './dto/create-account.dto';
@@ -49,6 +50,7 @@ export class AccountsService {
     private readonly instagram: InstagramService,
     private readonly settings: SettingsService,
     private readonly users: UsersService,
+    private readonly roles: RolesService,
   ) {}
 
   private normalizeUsername(username: string): string {
@@ -148,6 +150,10 @@ export class AccountsService {
     const existingLogin = await this.users.findByUsername(loginUsername);
     if (existingLogin && existingLogin.id === actingUserId) {
       throw new BadRequestException('Нельзя изменить свою роль');
+    }
+    await this.roles.assertRoleExists(role);
+    if (existingLogin) {
+      await this.roles.assertNotLastRoleManager(existingLogin.id);
     }
     await this.users.setRoleByUsername(loginUsername, role);
     return { ...account, role, hasAvatar: Boolean(account.avatarMime) };

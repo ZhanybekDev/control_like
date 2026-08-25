@@ -11,11 +11,9 @@ import {
   Post,
   ServiceUnavailableException,
   Sse,
-  UseGuards,
 } from '@nestjs/common';
 import { map, type Observable } from 'rxjs';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   InstagramService,
   type InstagramConnectionStatus,
@@ -38,7 +36,6 @@ import type { InstagramCookieValues } from './instagram.cookies';
 // indicator needs it. Everything that exposes or changes the session (raw
 // cookies, stored credentials) is admin-only: the cookie values are a working
 // Instagram session in plain text.
-@UseGuards(RolesGuard)
 @Controller('instagram')
 export class InstagramController {
   private readonly logger = new Logger(InstagramController.name);
@@ -75,14 +72,14 @@ export class InstagramController {
   }
 
   // Current session values, used to prefill the update form.
-  @Roles('admin')
+  @RequirePermission('monitoring.view')
   @Get('cookies')
   getCookies(): InstagramCookieValues {
     return this.instagram.getCookieValues();
   }
 
   // Persist new session values, then report the resulting connection status.
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Patch('cookies')
   async updateCookies(
     @Body() dto: UpdateInstagramCookiesDto,
@@ -92,13 +89,13 @@ export class InstagramController {
   }
 
   // Whether each credential is configured — never the values themselves.
-  @Roles('admin')
+  @RequirePermission('monitoring.view')
   @Get('credentials')
   getCredentials(): InstagramCredentialsStatus {
     return this.credentials.getStatus();
   }
 
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Patch('credentials')
   async updateCredentials(
     @Body() dto: UpdateInstagramCredentialsDto,
@@ -114,7 +111,7 @@ export class InstagramController {
   // Starts a login and answers immediately; progress travels on the SSE stream
   // below. Admin-only: a login runs against the single shared account and the
   // stream carries the Instagram username.
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Post('login')
   @HttpCode(HttpStatus.ACCEPTED)
   startLogin(): { attemptId: string } {
@@ -130,7 +127,7 @@ export class InstagramController {
   // X-Accel-Buffering disables proxy buffering for this response even where the
   // nginx config has not been reloaded — without it the checklist arrives in one
   // lump when the attempt ends instead of step by step.
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Sse('login/events')
   @Header('X-Accel-Buffering', 'no')
   loginEvents(): Observable<{ data: LoginEvent }> {

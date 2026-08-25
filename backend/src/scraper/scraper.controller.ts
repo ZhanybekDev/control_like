@@ -6,11 +6,9 @@ import {
   ParseIntPipe,
   Post,
   Query,
-  UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { ScraperService } from './scraper.service';
 import { CreateScrapeTaskDto } from './dto/create-scrape-task.dto';
 import { ScrapeTask } from './entities/scrape-task.entity';
@@ -18,12 +16,11 @@ import { ScrapedVideo } from './entities/scraped-video.entity';
 
 // Reads are open to any authenticated user; creating a scrape (which hits the
 // shared Instagram session) is admin-only.
-@UseGuards(RolesGuard)
 @Controller('scraper')
 export class ScraperController {
   constructor(private readonly scraper: ScraperService) {}
 
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('tasks')
   create(@Body() dto: CreateScrapeTaskDto): Promise<ScrapeTask> {

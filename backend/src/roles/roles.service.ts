@@ -1,0 +1,307 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from '../users/entities/user.entity';
+import {
+  ALL_PERMISSIONS,
+  ROLES_MANAGE,
+  findManageWithoutView,
+  isPermission,
+} from '../auth/permissions';
+import { CreateRoleDto } from './dto/create-role.dto';
+import { SetRolePermissionsDto } from './dto/set-role-permissions.dto';
+import { UpdateRoleDto } from './dto/update-role.dto';
+import { RolePermission } from './entities/role-permission.entity';
+import { Role } from './entities/role.entity';
+
+// Роль вместе с тем, что нужно интерфейсу для показа и для защиты от глупостей:
+// сколько людей на ней сидит (роль с людьми не удаляется) и какие права выданы.
+export interface RoleView {
+  id: number;
+  code: string;
+  name: string;
+  isSystem: boolean;
+  isSuperuser: boolean;
+  isDefault: boolean;
+  permissions: string[];
+  memberCount: number;
+}
+
+// Разрешение на доступ, каким его видит guard. `isSuperuser` отвечает «да» на
+// любое право, включая то, которое появится в каталоге завтра.
+export interface RoleAccess {
+  name: string;
+  isSuperuser: boolean;
+  permissions: ReadonlySet<string>;
+}
+
+// COUNT(*) приходит из Postgres строкой, а не числом — отсюда Number() ниже.
+interface MemberCountRow {
+  role: string;
+  count: string;
+}
+
+const CODE_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
+
+@Injectable()
+export class RolesService {
+  // Права спрашиваются на каждый авторизованный запрос, а строк здесь — десятки.
+  // Держим их в памяти процесса и сбрасываем на любой записи; Redis для такого
+  // объёма был бы лишней инфраструктурой.
+  private cache: Map<string, RoleAccess> | null = null;
+
+  constructor(
+    @InjectRepository(Role)
+    private readonly roles: Repository<Role>,
+    @InjectRepository(RolePermission)
+    private readonly rolePermissions: Repository<RolePermission>,
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+  ) {}
+
+  async findAll(): Promise<RoleView[]> {
+    const roles = await this.roles.find({
+      relations: { permissions: true },
+      order: { name: 'ASC' },
+    });
+    const counts = await this.memberCounts();
+    return roles.map((role) => this.toView(role, counts.get(role.code) ?? 0));
+  }
+
+  // Доступ роли для guard'а. Отсутствие роли — не «нет прав», а поломанные
+  // данные: внешний ключ user.role → role.code делает это невозможным, и если
+  // такое случилось, тихо отвечать «403» значит прятать порчу базы.
+  async accessFor(roleCode: string): Promise<RoleAccess> {
+    const cache = await this.ensureCache();
+    const access = cache.get(roleCode);
+    if (!access) {
+      throw new NotFoundException(
+        `Роль "${roleCode}" не найдена, хотя на неё ссылается пользователь`,
+      );
+    }
+    return access;
+  }
+
+  async defaultRoleCode(): Promise<string> {
+    const role = await this.roles.findOne({ where: { isDefault: true } });
+    if (!role) {
+      throw new NotFoundException(
+        'Не задана роль по умолчанию — новому логину нечего присвоить',
+      );
+    }
+    return role.code;
+  }
+
+  async assertRoleExists(code: string): Promise<void> {
+    const exists = await this.roles.exists({ where: { code } });
+    if (!exists) {
+      throw new BadRequestException(`Роль "${code}" не существует`);
+    }
+  }
+
+  async create(dto: CreateRoleDto): Promise<RoleView> {
+    const code = dto.code.trim().toLowerCase();
+    const name = dto.name.trim();
+    if (!CODE_PATTERN.test(code)) {
+      throw new BadRequestException(
+        'Код роли: латинские буквы в нижнем регистре, цифры и подчёркивание, от 2 до 32 символов, начиная с буквы',
+      );
+    }
+    if (await this.roles.exists({ where: { code } })) {
+      throw new ConflictException(`Роль с кодом "${code}" уже есть`);
+    }
+    if (await this.roles.exists({ where: { name } })) {
+      throw new ConflictException(`Роль с названием «${name}» уже есть`);
+    }
+
+    const saved = await this.roles.save(
+      this.roles.create({
+        code,
+        name,
+        isSystem: false,
+        isSuperuser: false,
+        isDefault: false,
+      }),
+    );
+    this.invalidate();
+    return this.toView({ ...saved, permissions: [] }, 0);
+  }
+
+  async update(id: number, dto: UpdateRoleDto): Promise<RoleView> {
+    const role = await this.getOrThrow(id);
+    const name = dto.name.trim();
+    const duplicate = await this.roles.findOne({ where: { name } });
+    if (duplicate && duplicate.id !== role.id) {
+      throw new ConflictException(`Роль с названием «${name}» уже есть`);
+    }
+    role.name = name;
+    await this.roles.save(role);
+    this.invalidate();
+    return this.findOneView(role.id);
+  }
+
+  async remove(id: number): Promise<void> {
+    const role = await this.getOrThrow(id);
+    if (role.isSystem) {
+      throw new ConflictException(
+        `Роль «${role.name}» системная: на ней держится вход в приложение, удалить её нельзя`,
+      );
+    }
+    const members = await this.users.count({ where: { role: role.code } });
+    if (members > 0) {
+      throw new ConflictException(
+        `На роли «${role.name}» ${members} чел. Сначала переведите их на другую роль`,
+      );
+    }
+    await this.roles.delete(role.id);
+    this.invalidate();
+  }
+
+  async setPermissions(
+    id: number,
+    dto: SetRolePermissionsDto,
+  ): Promise<RoleView> {
+    const role = await this.getOrThrow(id);
+    if (role.isSuperuser) {
+      throw new BadRequestException(
+        `У роли «${role.name}» полный доступ по определению — отдельные права ей не выдаются и не снимаются`,
+      );
+    }
+
+    const requested = [...new Set(dto.permissions)];
+    const unknown = requested.filter((permission) => !isPermission(permission));
+    if (unknown.length > 0) {
+      throw new BadRequestException(
+        `Неизвестные права: ${unknown.join(', ')}. Допустимые перечислены в GET /api/roles/permissions`,
+      );
+    }
+    const orphanManage = findManageWithoutView(requested);
+    if (orphanManage.length > 0) {
+      throw new BadRequestException(
+        `Нельзя дать «изменение» без «просмотра»: ${orphanManage.join(', ')}`,
+      );
+    }
+
+    // Полная замена набора в одной транзакции: частично применённые права —
+    // это дыра, которая живёт до следующего сохранения.
+    await this.roles.manager.transaction(async (manager) => {
+      await manager.delete(RolePermission, { roleId: role.id });
+      if (requested.length > 0) {
+        await manager.insert(
+          RolePermission,
+          requested.map((permission) => ({ roleId: role.id, permission })),
+        );
+      }
+    });
+    this.invalidate();
+    return this.findOneView(role.id);
+  }
+
+  private async findOneView(id: number): Promise<RoleView> {
+    const role = await this.roles.findOne({
+      where: { id },
+      relations: { permissions: true },
+    });
+    if (!role) {
+      throw new NotFoundException(`Роль #${id} не найдена`);
+    }
+    const counts = await this.memberCounts();
+    return this.toView(role, counts.get(role.code) ?? 0);
+  }
+
+  private async getOrThrow(id: number): Promise<Role> {
+    const role = await this.roles.findOne({ where: { id } });
+    if (!role) {
+      throw new NotFoundException(`Роль #${id} не найдена`);
+    }
+    return role;
+  }
+
+  private async memberCounts(): Promise<Map<string, number>> {
+    const rows: MemberCountRow[] = await this.users
+      .createQueryBuilder('user')
+      .select('user.role', 'role')
+      .addSelect('COUNT(*)', 'count')
+      .where('user.disabledAt IS NULL')
+      .groupBy('user.role')
+      .getRawMany<MemberCountRow>();
+    return new Map(rows.map((row) => [row.role, Number(row.count)]));
+  }
+
+  private toView(
+    role: Role & { permissions?: RolePermission[] },
+    memberCount: number,
+  ): RoleView {
+    return {
+      id: role.id,
+      code: role.code,
+      name: role.name,
+      isSystem: role.isSystem,
+      isSuperuser: role.isSuperuser,
+      isDefault: role.isDefault,
+      permissions: role.isSuperuser
+        ? [...ALL_PERMISSIONS]
+        : (role.permissions ?? []).map((row) => row.permission).sort(),
+      memberCount,
+    };
+  }
+
+  private async ensureCache(): Promise<Map<string, RoleAccess>> {
+    if (this.cache) {
+      return this.cache;
+    }
+    const roles = await this.roles.find({ relations: { permissions: true } });
+    const cache = new Map<string, RoleAccess>();
+    for (const role of roles) {
+      cache.set(role.code, {
+        name: role.name,
+        isSuperuser: role.isSuperuser,
+        permissions: new Set(role.permissions.map((row) => row.permission)),
+      });
+    }
+    this.cache = cache;
+    return cache;
+  }
+
+  private invalidate(): void {
+    this.cache = null;
+  }
+
+  // Роль, потеряв это право, оставила бы приложение без единого человека,
+  // способного раздавать доступы. Проверяется и при смене роли сотрудника, и
+  // при снятии права — вернуть его было бы уже некому.
+  async assertNotLastRoleManager(excludedUserId: number | null): Promise<void> {
+    const roles = await this.roles.find({ relations: { permissions: true } });
+    const capable = roles
+      .filter(
+        (role) =>
+          role.isSuperuser ||
+          role.permissions.some((row) => row.permission === ROLES_MANAGE),
+      )
+      .map((role) => role.code);
+    if (capable.length === 0) {
+      throw new ConflictException(
+        'Ни у одной роли не осталось права управлять ролями',
+      );
+    }
+    const holders = await this.users
+      .createQueryBuilder('user')
+      .where('user.role IN (:...codes)', { codes: capable })
+      .andWhere('user.disabledAt IS NULL')
+      .andWhere(
+        excludedUserId === null ? '1 = 1' : 'user.id != :excludedUserId',
+        { excludedUserId: excludedUserId ?? 0 },
+      )
+      .getCount();
+    if (holders === 0) {
+      throw new ConflictException(
+        'Это последний человек, который может управлять ролями — иначе доступы станет некому раздавать',
+      );
+    }
+  }
+}

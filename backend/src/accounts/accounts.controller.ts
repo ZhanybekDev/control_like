@@ -14,15 +14,13 @@ import {
   Post,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   AccountsService,
   type AccountWithRole,
@@ -45,12 +43,11 @@ const MAX_AVATAR_BYTES = 3 * 1024 * 1024;
 const AVATAR_MIME = /^image\/(jpeg|png|webp|gif)$/;
 
 // Reads are open to any authenticated user; every mutation is admin-only.
-@UseGuards(RolesGuard)
 @Controller('accounts')
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Post()
   create(@Body() dto: CreateAccountDto): Promise<Account> {
     return this.accountsService.create(dto);
@@ -86,7 +83,7 @@ export class AccountsController {
     return this.accountsService.findOne(id);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Patch(':id')
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -97,7 +94,7 @@ export class AccountsController {
 
   // Assigns a role to the person behind an account. Creates their login on first
   // promotion (they can then sign in with the shared default password).
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Patch(':id/role')
   setRole(
     @Param('id', ParseIntPipe) id: number,
@@ -109,7 +106,7 @@ export class AccountsController {
 
   // Avatar photo: an admin uploads/replaces or removes it; any authenticated
   // user can view it via GET (used by the avatar components).
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Post(':id/avatar')
   @UseInterceptors(FileInterceptor('file'))
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -128,7 +125,7 @@ export class AccountsController {
     await this.accountsService.setAvatar(id, file.buffer, file.mimetype);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Delete(':id/avatar')
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeAvatar(@Param('id', ParseIntPipe) id: number): Promise<void> {
@@ -150,14 +147,14 @@ export class AccountsController {
     res.send(avatar.buffer);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Post(':id/subscription/refresh')
   @HttpCode(HttpStatus.OK)
   refreshSubscription(@Param('id', ParseIntPipe) id: number): Promise<Account> {
     return this.accountsService.refreshSubscription(id);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {

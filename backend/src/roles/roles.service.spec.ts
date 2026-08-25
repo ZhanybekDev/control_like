@@ -1,0 +1,295 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { User } from '../users/entities/user.entity';
+import { ALL_PERMISSIONS } from '../auth/permissions';
+import { RolePermission } from './entities/role-permission.entity';
+import { Role } from './entities/role.entity';
+import { RolesService } from './roles.service';
+
+type RoleRow = Partial<Role> & { permissions?: { permission: string }[] };
+
+const role = (over: RoleRow = {}): RoleRow => ({
+  id: 1,
+  code: 'hr',
+  name: 'Кадровик',
+  isSystem: false,
+  isSuperuser: false,
+  isDefault: false,
+  permissions: [],
+  ...over,
+});
+
+describe('RolesService', () => {
+  let service: RolesService;
+
+  const transaction = jest.fn(
+    async (run: (manager: unknown) => Promise<void>) =>
+      run({ delete: jest.fn(), insert: jest.fn() }),
+  );
+  const roles = {
+    find: jest.fn(),
+    findOne: jest.fn(),
+    exists: jest.fn(),
+    create: jest.fn((data: RoleRow) => data),
+    save: jest.fn((data: RoleRow) => Promise.resolve({ id: 1, ...data })),
+    delete: jest.fn(),
+    manager: { transaction },
+  };
+  const rolePermissions = { delete: jest.fn(), insert: jest.fn() };
+  const memberQuery = {
+    select: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    groupBy: jest.fn().mockReturnThis(),
+    getRawMany: jest.fn().mockResolvedValue([]),
+    getCount: jest.fn().mockResolvedValue(1),
+  };
+  const users = {
+    count: jest.fn().mockResolvedValue(0),
+    createQueryBuilder: jest.fn(() => memberQuery),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    memberQuery.getRawMany.mockResolvedValue([]);
+    memberQuery.getCount.mockResolvedValue(1);
+    users.count.mockResolvedValue(0);
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        RolesService,
+        { provide: getRepositoryToken(Role), useValue: roles },
+        {
+          provide: getRepositoryToken(RolePermission),
+          useValue: rolePermissions,
+        },
+        { provide: getRepositoryToken(User), useValue: users },
+      ],
+    }).compile();
+    service = module.get(RolesService);
+  });
+
+  describe('findAll', () => {
+    it('should_report_how_many_people_sit_on_each_role', async () => {
+      roles.find.mockResolvedValue([role({ code: 'hr' })]);
+      memberQuery.getRawMany.mockResolvedValue([{ role: 'hr', count: '3' }]);
+
+      const [view] = await service.findAll();
+
+      expect(view.memberCount).toBe(3);
+    });
+
+    // Полный доступ — это не пустой список галочек, а все права разом: матрица
+    // должна показывать роль такой, какая она есть.
+    it('should_show_a_superuser_role_as_holding_every_permission', async () => {
+      roles.find.mockResolvedValue([
+        role({ code: 'admin', isSuperuser: true, permissions: [] }),
+      ]);
+
+      const [view] = await service.findAll();
+
+      expect(view.permissions).toEqual([...ALL_PERMISSIONS]);
+    });
+  });
+
+  describe('create', () => {
+    it('should_reject_a_code_that_is_not_a_machine_name', async () => {
+      await expect(
+        service.create({ code: 'Главный Бухгалтер', name: 'Бухгалтер' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(roles.save).not.toHaveBeenCalled();
+    });
+
+    it('should_reject_a_duplicate_code', async () => {
+      roles.exists.mockResolvedValueOnce(true);
+
+      await expect(
+        service.create({ code: 'hr', name: 'Кадровик 2' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('should_reject_a_duplicate_name', async () => {
+      roles.exists.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+      await expect(
+        service.create({ code: 'hr2', name: 'Кадровик' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('should_create_a_plain_role_with_no_privileges_of_its_own', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({
+        code: 'buhgalter',
+        name: 'Бухгалтер',
+      });
+
+      expect(created).toMatchObject({
+        code: 'buhgalter',
+        name: 'Бухгалтер',
+        isSystem: false,
+        isSuperuser: false,
+        isDefault: false,
+        permissions: [],
+      });
+    });
+  });
+
+  describe('remove', () => {
+    it('should_refuse_to_delete_a_system_role', async () => {
+      roles.findOne.mockResolvedValue(role({ isSystem: true }));
+
+      await expect(service.remove(1)).rejects.toBeInstanceOf(ConflictException);
+      expect(roles.delete).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_to_delete_a_role_that_still_has_people_on_it', async () => {
+      roles.findOne.mockResolvedValue(role());
+      users.count.mockResolvedValue(2);
+
+      await expect(service.remove(1)).rejects.toBeInstanceOf(ConflictException);
+      expect(roles.delete).not.toHaveBeenCalled();
+    });
+
+    it('should_delete_an_empty_non_system_role', async () => {
+      roles.findOne.mockResolvedValue(role());
+
+      await service.remove(1);
+
+      expect(roles.delete).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('setPermissions', () => {
+    it('should_reject_a_permission_that_is_not_in_the_catalog', async () => {
+      roles.findOne.mockResolvedValue(role());
+
+      await expect(
+        service.setPermissions(1, { permissions: ['contracts.destroy'] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    // Сервер не дописывает `view` молча — он отказывает. Галочку ставит форма.
+    it('should_reject_manage_without_view_instead_of_adding_view_itself', async () => {
+      roles.findOne.mockResolvedValue(role());
+
+      await expect(
+        service.setPermissions(1, { permissions: ['contracts.manage'] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_to_edit_the_permissions_of_a_superuser_role', async () => {
+      roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
+
+      await expect(
+        service.setPermissions(1, { permissions: [] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('should_replace_the_whole_set_in_one_transaction', async () => {
+      roles.findOne.mockResolvedValue(role());
+
+      await service.setPermissions(1, {
+        permissions: ['contracts.view', 'contracts.manage'],
+      });
+
+      expect(transaction).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('accessFor', () => {
+    it('should_expose_the_permissions_and_the_superuser_flag_of_a_role', async () => {
+      roles.find.mockResolvedValue([
+        role({ permissions: [{ permission: 'contracts.view' }] }),
+      ]);
+
+      const access = await service.accessFor('hr');
+
+      expect(access.isSuperuser).toBe(false);
+      expect(access.permissions.has('contracts.view')).toBe(true);
+    });
+
+    // Внешний ключ user.role → role.code делает это невозможным. Если всё же
+    // случилось — это порча данных, и молчаливый 403 её бы спрятал.
+    it('should_fail_loudly_when_a_user_points_at_a_role_that_is_gone', async () => {
+      roles.find.mockResolvedValue([]);
+
+      await expect(service.accessFor('ghost')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    it('should_serve_repeat_lookups_from_cache_without_touching_the_database', async () => {
+      roles.find.mockResolvedValue([role()]);
+
+      await service.accessFor('hr');
+      await service.accessFor('hr');
+
+      expect(roles.find).toHaveBeenCalledTimes(1);
+    });
+
+    it('should_refresh_the_cache_after_permissions_change', async () => {
+      roles.find.mockResolvedValue([role()]);
+      await service.accessFor('hr');
+      roles.findOne.mockResolvedValue(role());
+
+      await service.setPermissions(1, { permissions: ['fund.view'] });
+      await service.accessFor('hr');
+
+      // Второе чтение из базы и есть доказательство сброса: без него повторный
+      // accessFor обслужился бы кэшем и find остался бы вызванным один раз.
+      expect(roles.find).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('defaultRoleCode', () => {
+    it('should_return_the_role_new_logins_get', async () => {
+      roles.findOne.mockResolvedValue(role({ code: 'user', isDefault: true }));
+
+      await expect(service.defaultRoleCode()).resolves.toBe('user');
+    });
+
+    it('should_fail_loudly_when_no_default_role_is_configured', async () => {
+      roles.findOne.mockResolvedValue(null);
+
+      await expect(service.defaultRoleCode()).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('assertNotLastRoleManager', () => {
+    it('should_pass_while_somebody_else_can_still_manage_roles', async () => {
+      roles.find.mockResolvedValue([role({ isSuperuser: true })]);
+      memberQuery.getCount.mockResolvedValue(2);
+
+      await expect(
+        service.assertNotLastRoleManager(5),
+      ).resolves.toBeUndefined();
+    });
+
+    it('should_block_removing_the_last_person_who_can_manage_roles', async () => {
+      roles.find.mockResolvedValue([role({ isSuperuser: true })]);
+      memberQuery.getCount.mockResolvedValue(0);
+
+      await expect(service.assertNotLastRoleManager(5)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+
+    it('should_block_when_no_role_can_manage_roles_at_all', async () => {
+      roles.find.mockResolvedValue([role({ permissions: [] })]);
+
+      await expect(
+        service.assertNotLastRoleManager(null),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+});

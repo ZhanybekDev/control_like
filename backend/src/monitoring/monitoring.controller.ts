@@ -8,11 +8,9 @@ import {
   ParseIntPipe,
   Post,
   Res,
-  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { AddPostDto } from './dto/add-post.dto';
 import {
   MonitoringService,
@@ -25,19 +23,18 @@ import {
 } from './monitoring.service';
 
 // Reads are open to any authenticated user; every mutation is admin-only.
-@UseGuards(RolesGuard)
 @Controller('monitoring')
 export class MonitoringController {
   constructor(private readonly service: MonitoringService) {}
 
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Post()
   create(@Body() dto: AddPostDto): Promise<MonitoredPostDetail> {
     return this.service.create(dto.postUrl);
   }
 
   // Imports the org account's latest posts/reels from Instagram into monitoring.
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Post('sync')
   @HttpCode(200)
   sync(): Promise<SyncResult> {
@@ -61,14 +58,14 @@ export class MonitoringController {
     return this.service.history(id);
   }
 
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Post(':id/refresh')
   @HttpCode(200)
   refresh(@Param('id', ParseIntPipe) id: number): Promise<MonitoredPostDetail> {
     return this.service.refresh(id);
   }
 
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Post(':id/remind')
   @HttpCode(200)
   remind(@Param('id', ParseIntPipe) id: number): Promise<RemindResult> {
@@ -77,7 +74,7 @@ export class MonitoringController {
 
   // Напоминание только тем, кто не оставил комментарий. Считается по последнему
   // снимку — в Instagram запрос не ходит, свежесть даёт «Обновить».
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Post(':id/remind-comments')
   @HttpCode(200)
   remindComments(
@@ -86,7 +83,7 @@ export class MonitoringController {
     return this.service.remindNonCommenters(id);
   }
 
-  @Roles('admin')
+  @RequirePermission('monitoring.manage')
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('id', ParseIntPipe) id: number): Promise<void> {

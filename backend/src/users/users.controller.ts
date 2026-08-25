@@ -11,12 +11,10 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  UseGuards,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { Roles } from '../auth/decorators/roles.decorator';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
@@ -49,7 +47,6 @@ function toProfile(user: User): UserProfile {
   };
 }
 
-@UseGuards(RolesGuard)
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
@@ -87,21 +84,21 @@ export class UsersController {
     );
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.view')
   @Get()
   async findAll(): Promise<UserProfile[]> {
     const users = await this.users.findAll();
     return users.map(toProfile);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Post()
   async create(@Body() dto: CreateUserDto): Promise<UserProfile> {
     const user = await this.users.create(dto);
     return toProfile(user);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Patch(':id/role')
   async updateRole(
     @Param('id', ParseIntPipe) id: number,
@@ -117,7 +114,7 @@ export class UsersController {
     return toProfile(user);
   }
 
-  @Roles('admin')
+  @RequirePermission('accounts.manage')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(

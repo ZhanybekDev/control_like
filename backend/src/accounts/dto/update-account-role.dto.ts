@@ -1,9 +1,9 @@
-import { IsIn } from 'class-validator';
+import { IsString } from 'class-validator';
 import type { UserRole } from '../../users/entities/user.entity';
 
-const USER_ROLES: readonly UserRole[] = ['admin', 'hr', 'user'];
-
+// Роли — данные, а не литералы: существование роли проверяется по базе в
+// AccountsService.setRole. См. docs/ROLES.md.
 export class UpdateAccountRoleDto {
-  @IsIn(USER_ROLES)
+  @IsString()
   role: UserRole;
 }

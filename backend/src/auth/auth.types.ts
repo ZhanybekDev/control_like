@@ -1,5 +1,3 @@
-import { UserRole } from '../users/entities/user.entity';
-
 // Shape of the JWT payload we sign and later read back from the token.
 // Role is deliberately NOT stored here — JwtStrategy re-reads the user from the
 // DB on every request, so the role is always current and can't go stale in a
@@ -13,7 +11,16 @@ export interface JwtPayload {
 export interface AuthenticatedUser {
   id: number;
   username: string;
-  role: UserRole;
+  // Код роли — то же значение, что лежит в user.role и в role.code.
+  role: string;
+  // Человеческое название роли для интерфейса («Кадровик»).
+  roleName: string;
+  // Права роли на момент запроса. Собираются в JwtStrategy из БД, а не из
+  // токена: снятое право должно действовать сразу, а не после истечения куки.
+  permissions: string[];
+  // Роль с полным доступом отвечает «да» на любое право, включая те, что
+  // появятся в каталоге позже. Guard проверяет флаг раньше списка.
+  isSuperuser: boolean;
   // True until the user has set their own password (forces the change dialog).
   mustChangePassword: boolean;
 }

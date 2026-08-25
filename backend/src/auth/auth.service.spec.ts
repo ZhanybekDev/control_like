@@ -6,6 +6,7 @@ import { AccountsService } from '../accounts/accounts.service';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
 import { AuthService } from './auth.service';
+import { RolesService } from '../roles/roles.service';
 
 const buildUser = (overrides: Partial<User> = {}): User => ({
   id: 1,
@@ -52,6 +53,16 @@ describe('AuthService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
+        {
+          provide: RolesService,
+          useValue: {
+            accessFor: jest.fn().mockResolvedValue({
+              name: 'Сотрудник',
+              isSuperuser: false,
+              permissions: new Set<string>(),
+            }),
+          },
+        },
         { provide: UsersService, useValue: users },
         { provide: AccountsService, useValue: accounts },
         { provide: JwtService, useValue: jwt },
@@ -82,6 +93,9 @@ describe('AuthService', () => {
         id: 7,
         username: 'ivan',
         role: 'user',
+        roleName: 'Сотрудник',
+        permissions: [],
+        isSuperuser: false,
         mustChangePassword: false,
       });
     });
