@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ApiError } from '@/shared/api'
 import { sessionApi } from '../api/session-api'
+import type { Permission } from '@/entities/role'
 import type { SessionUser } from './types'
 
 export const sessionKeys = {
@@ -26,17 +27,14 @@ export function useCurrentUser() {
   })
 }
 
-// Whether the current user may perform mutations. Only admins can; regular
-// users get a read-only UI (and the backend rejects their writes with 403).
-// Остаётся строгим: появление роли `hr` прав администратора никому не добавляет.
-export function useIsAdmin(): boolean {
-  return useCurrentUser().data?.role === 'admin'
-}
-
-// Доступ к реестру контрактов: кадровик и администратор. Тот же список ролей,
-// что и в `@Roles('admin', 'hr')` на сервере — здесь он только прячет пункт
-// меню, решение принимает бэкенд.
-export function useCanManageContracts(): boolean {
-  const role = useCurrentUser().data?.role
-  return role === 'admin' || role === 'hr'
+// Есть ли у текущего пользователя право. Роль с полным доступом отвечает «да»
+// на любое, включая права, которых ещё нет в каталоге, — так же, как это делает
+// PermissionsGuard на сервере.
+//
+// Прятать по праву — это удобство, а не защита: решение принимает сервер, и
+// маршрут остаётся закрытым, даже если кнопку показать. См. docs/ROLES.md.
+export function useHasPermission(permission: Permission): boolean {
+  const user = useCurrentUser().data
+  if (!user) return false
+  return user.isSuperuser || user.permissions.includes(permission)
 }

@@ -1,6 +1,7 @@
-// A person's app-login role. Everyone without a login is a regular 'user'.
-// `hr` («Кадровик») ведёт реестр контрактов и больше ничего.
-export type AccountRole = 'admin' | 'hr' | 'user'
+// Код роли логина — строка, а не перечисление: роли заводит администратор на
+// странице «Роли и доступы». Что роль позволяет, решают её права. См.
+// docs/ROLES.md.
+export type AccountRole = string
 
 export interface Account {
   id: number

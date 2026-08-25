@@ -3,7 +3,7 @@ import { Loader2, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button, Input } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useInstagramModalStore } from '@/shared/store'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { isInstagramSessionExpired } from '@/entities/instagram'
 import {
   MonitoredPostCard,
@@ -23,7 +23,7 @@ const TABS: { key: MonitoredPostMediaType; label: string }[] = [
 // and a one-click import of the org account's latest posts (admin), plus the
 // tracked media split into «Посты» / «Reels» tabs.
 export function MonitoredPosts() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('monitoring.manage')
   const [url, setUrl] = useState('')
   const [tab, setTab] = useState<MonitoredPostMediaType>('post')
   const posts = useMonitoredPosts()

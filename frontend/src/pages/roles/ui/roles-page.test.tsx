@@ -1,0 +1,162 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
+import { RolesPage } from './roles-page'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const ROLES = [
+  {
+    id: 1,
+    code: 'admin',
+    name: 'Администратор',
+    isSystem: true,
+    isSuperuser: true,
+    isDefault: false,
+    permissions: [],
+    memberCount: 3,
+  },
+  {
+    id: 2,
+    code: 'hr',
+    name: 'Кадровик',
+    isSystem: false,
+    isSuperuser: false,
+    isDefault: false,
+    permissions: ['contracts.view', 'contracts.manage'],
+    memberCount: 1,
+  },
+  {
+    id: 3,
+    code: 'buhgalter',
+    name: 'Бухгалтер',
+    isSystem: false,
+    isSuperuser: false,
+    isDefault: false,
+    permissions: [],
+    memberCount: 0,
+  },
+]
+
+const CATALOG = [
+  {
+    code: 'contracts',
+    name: 'Контракты',
+    hint: 'Реестр трудовых договоров: сроки, продление, расторжение.',
+    extras: [],
+  },
+]
+
+function stubApi(
+  permissions: string[],
+  onRequest?: (url: string, options?: RequestInit) => void,
+) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, options?: RequestInit) => {
+      const path = String(url)
+      onRequest?.(path, options)
+      if (path.endsWith('/auth/me')) {
+        return jsonResponse(sessionFixture({ permissions }))
+      }
+      if (path.endsWith('/roles/permissions')) return jsonResponse(CATALOG)
+      if (options?.method === 'DELETE') return new Response(null, { status: 204 })
+      return jsonResponse(ROLES)
+    }),
+  )
+}
+
+describe('RolesPage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('should_list_every_role_with_its_code_and_headcount', async () => {
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+
+    expect(await screen.findByText('Кадровик')).toBeInTheDocument()
+    expect(screen.getByText('Бухгалтер')).toBeInTheDocument()
+    expect(screen.getByText('buhgalter')).toBeInTheDocument()
+  })
+
+  it('should_mark_a_system_role_so_nobody_hunts_for_the_delete_button', async () => {
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+
+    expect(await screen.findByText('системная')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить роль Администратор' }),
+    ).not.toBeInTheDocument()
+  })
+
+  // Сервер откажет удалить роль, на которой сидят люди. Кнопку не показываем,
+  // чтобы не звать на заведомый отказ.
+  it('should_offer_deletion_only_for_an_empty_non_system_role', async () => {
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+
+    expect(
+      await screen.findByRole('button', { name: 'Удалить роль Бухгалтер' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Удалить роль Кадровик' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('should_show_the_matrix_of_the_role_that_is_selected', async () => {
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+
+    // Первая роль выбирается сама: пустая правая колонка выглядела бы поломкой.
+    expect(
+      await screen.findByText('Права роли «Администратор»'),
+    ).toBeInTheDocument()
+
+    await userEvent.setup().click(screen.getByText('Кадровик'))
+
+    expect(
+      await screen.findByText('Права роли «Кадровик»'),
+    ).toBeInTheDocument()
+  })
+
+  it('should_create_a_role_with_a_transliterated_code', async () => {
+    let created: unknown
+    stubApi(['roles.view', 'roles.manage'], (_url, options) => {
+      if (options?.method === 'POST') created = JSON.parse(String(options.body))
+    })
+    renderWithProviders(<RolesPage />)
+    const user = userEvent.setup()
+
+    await user.type(
+      await screen.findByPlaceholderText(/название/i),
+      'Главный бухгалтер',
+    )
+    await user.click(screen.getByRole('button', { name: /создать роль/i }))
+
+    await waitFor(() => expect(created).toBeDefined())
+    expect(created).toEqual({
+      name: 'Главный бухгалтер',
+      code: 'glavnyy_buhgalter',
+    })
+  })
+
+  // Право на чтение открывает страницу, право на изменение — органы управления.
+  // Прятать их — удобство: сервер откажет независимо от того, что показал фронт.
+  it('should_hide_the_editing_controls_without_roles_manage', async () => {
+    stubApi(['roles.view'])
+    renderWithProviders(<RolesPage />)
+
+    expect(await screen.findByText('Кадровик')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /создать роль/i }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/нужно право «Роли и доступы: изменение»/i),
+    ).toBeInTheDocument()
+  })
+})

@@ -1,105 +1,114 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import userEvent from '@testing-library/user-event'
-import { screen, waitFor } from '@testing-library/react'
-import { renderWithProviders } from '@/shared/lib/test-utils'
-import { SubmissionsReview } from './submissions-review'
+import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { screen, waitFor } from "@testing-library/react";
+import { renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
+import { SubmissionsReview } from "./submissions-review";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 const submission = {
   id: 7,
-  fullName: 'Иванов Иван',
-  whatsapp: '+996509311322',
-  pssiName: 'Маркетинг',
-  position: 'SMM',
-  pin: '12345678901234',
-  birthDate: '1990-06-15',
-  telegramUsername: 'ivan_tg',
-  instagramUsername: 'john.doe',
-  status: 'pending',
-  createdAt: '2026-06-18T09:00:00.000Z',
-  updatedAt: '2026-06-18T09:00:00.000Z',
-}
+  fullName: "Иванов Иван",
+  whatsapp: "+996509311322",
+  pssiName: "Маркетинг",
+  position: "SMM",
+  pin: "12345678901234",
+  birthDate: "1990-06-15",
+  telegramUsername: "ivan_tg",
+  instagramUsername: "john.doe",
+  status: "pending",
+  createdAt: "2026-06-18T09:00:00.000Z",
+  updatedAt: "2026-06-18T09:00:00.000Z",
+};
 
-describe('SubmissionsReview', () => {
-  afterEach(() => vi.unstubAllGlobals())
+// Модерация заявок закрыта правом accounts.manage: без него виджет показал бы
+// список без кнопок, и проверять было бы нечего.
+const ADMIN_SESSION = sessionFixture({
+  role: "admin",
+  roleName: "Администратор",
+  isSuperuser: true,
+});
 
-  it('should render a pending submission with all fields', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse([submission])))
-    renderWithProviders(<SubmissionsReview />)
+describe("SubmissionsReview", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-    expect(await screen.findByText('Иванов Иван')).toBeInTheDocument()
-    expect(screen.getByText('@john.doe')).toBeInTheDocument()
-    expect(screen.getByText('+996509311322')).toBeInTheDocument()
-    expect(screen.getByText('Маркетинг')).toBeInTheDocument()
-    expect(screen.getByText('SMM')).toBeInTheDocument()
-    expect(screen.getByText('12345678901234')).toBeInTheDocument()
-    expect(screen.getByText('15.06.1990')).toBeInTheDocument()
-    expect(screen.getByText('@ivan_tg')).toBeInTheDocument()
-    expect(screen.getByText(/на модерации/i)).toBeInTheDocument()
-  })
+  it("should render a pending submission with all fields", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/auth/me") ? jsonResponse(ADMIN_SESSION) : jsonResponse([submission]),
+      ),
+    );
+    renderWithProviders(<SubmissionsReview />);
 
-  it('should let an admin moderate a request that never confirmed Telegram', async () => {
+    expect(await screen.findByText("Иванов Иван")).toBeInTheDocument();
+    expect(screen.getByText("@john.doe")).toBeInTheDocument();
+    expect(screen.getByText("+996509311322")).toBeInTheDocument();
+    expect(screen.getByText("Маркетинг")).toBeInTheDocument();
+    expect(screen.getByText("SMM")).toBeInTheDocument();
+    expect(screen.getByText("12345678901234")).toBeInTheDocument();
+    expect(screen.getByText("15.06.1990")).toBeInTheDocument();
+    expect(screen.getByText("@ivan_tg")).toBeInTheDocument();
+    expect(screen.getByText(/на модерации/i)).toBeInTheDocument();
+  });
+
+  it("should let an admin moderate a request that never confirmed Telegram", async () => {
     const unconfirmed = {
       ...submission,
       id: 9,
-      status: 'awaiting_telegram',
+      status: "awaiting_telegram",
       telegramUsername: null,
-    }
+    };
     const fetchMock = vi.fn(async (url: string) => {
-      if (String(url).endsWith('/auth/me')) {
-        return jsonResponse({ id: 1, username: 'admin', role: 'admin' })
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(ADMIN_SESSION);
       }
-      return jsonResponse([unconfirmed])
-    })
-    vi.stubGlobal('fetch', fetchMock)
+      return jsonResponse([unconfirmed]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
-    renderWithProviders(<SubmissionsReview />)
+    renderWithProviders(<SubmissionsReview />);
 
-    expect(await screen.findByText('Без Telegram')).toBeInTheDocument()
-    expect(
-      screen.getByText(/не подтвердил Telegram/i),
-    ).toBeInTheDocument()
+    expect(await screen.findByText("Без Telegram")).toBeInTheDocument();
+    expect(screen.getByText(/не подтвердил Telegram/i)).toBeInTheDocument();
     // Actionable: the applicant was told their request is being reviewed.
-    expect(
-      await screen.findByRole('button', { name: /принять/i }),
-    ).toBeInTheDocument()
-  })
+    expect(await screen.findByRole("button", { name: /принять/i })).toBeInTheDocument();
+  });
 
-  it('should approve a submission via the approve endpoint', async () => {
+  it("should approve a submission via the approve endpoint", async () => {
     const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
       // Moderation actions only render for admins.
-      if (String(url).endsWith('/auth/me')) {
-        return jsonResponse({ id: 1, username: 'admin', role: 'admin' })
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(ADMIN_SESSION);
       }
-      if (String(url).endsWith('/submissions/7/approve')) {
-        return jsonResponse({ id: 42, username: 'john.doe' })
+      if (String(url).endsWith("/submissions/7/approve")) {
+        return jsonResponse({ id: 42, username: "john.doe" });
       }
-      if ((options?.method ?? 'GET') === 'GET') {
-        return jsonResponse([submission])
+      if ((options?.method ?? "GET") === "GET") {
+        return jsonResponse([submission]);
       }
-      return jsonResponse({})
-    })
-    vi.stubGlobal('fetch', fetchMock)
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
-    renderWithProviders(<SubmissionsReview />)
-    const user = userEvent.setup()
+    renderWithProviders(<SubmissionsReview />);
+    const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: /принять/i }))
+    await user.click(await screen.findByRole("button", { name: /принять/i }));
 
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
           ([url, opts]) =>
-            String(url).endsWith('/submissions/7/approve') &&
-            (opts as RequestInit | undefined)?.method === 'POST',
+            String(url).endsWith("/submissions/7/approve") &&
+            (opts as RequestInit | undefined)?.method === "POST",
         ),
       ).toBe(true),
-    )
-  })
-})
+    );
+  });
+});

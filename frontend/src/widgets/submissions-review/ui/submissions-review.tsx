@@ -25,7 +25,7 @@ import {
   Pagination,
 } from '@/shared/ui'
 import { accountKeys } from '@/entities/account'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import {
   useApproveSubmission,
   useDeleteSubmission,
@@ -77,7 +77,7 @@ function formatReceivedAt(iso: string): string {
 // incoming user registration requests with admin approve/reject/delete actions.
 export function SubmissionsReview() {
   const qc = useQueryClient()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('accounts.manage')
   const submissions = useSubmissions()
   const approve = useApproveSubmission()
   const reject = useRejectSubmission()

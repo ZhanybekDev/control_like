@@ -1,6 +1,6 @@
 import { Briefcase, Building2, CalendarClock, Lightbulb } from 'lucide-react'
 import { DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { useConfigOptions } from '@/entities/config-option'
 import { useProposals } from '@/entities/proposal'
 import { ConfigCategoryEditor } from '@/features/manage-config-options'
@@ -79,7 +79,7 @@ function ConfigurationTiles() {
 }
 
 export function ConfigurationPage() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('configuration.manage')
 
   return (
     <PageContainer

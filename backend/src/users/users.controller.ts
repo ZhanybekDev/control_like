@@ -19,6 +19,7 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { User, UserRole } from './entities/user.entity';
+import { RolesService } from '../roles/roles.service';
 import { UsersService } from './users.service';
 
 // Public-facing user shape — deliberately omits passwordHash, which stays in the
@@ -27,6 +28,10 @@ interface UserProfile {
   id: number;
   username: string;
   role: UserRole;
+  // Человеческое название роли и признак полного доступа: интерфейсу нужно
+  // показать «Кадровик», а не `hr`, и он не должен знать, какие коды бывают.
+  roleName: string;
+  isSuperuser: boolean;
   createdAt: Date;
 }
 
@@ -38,18 +43,27 @@ interface AssignableUser {
   fullName: string | null;
 }
 
-function toProfile(user: User): UserProfile {
+async function toProfile(
+  user: User,
+  roles: RolesService,
+): Promise<UserProfile> {
+  const access = await roles.accessFor(user.role);
   return {
     id: user.id,
     username: user.username,
     role: user.role,
+    roleName: access.name,
+    isSuperuser: access.isSuperuser,
     createdAt: user.createdAt,
   };
 }
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly roles: RolesService,
+  ) {}
 
   // The caller's own profile — available to any authenticated user.
   @Get('me')
@@ -58,7 +72,7 @@ export class UsersController {
     if (!user) {
       throw new NotFoundException('Пользователь не найден');
     }
-    return toProfile(user);
+    return toProfile(user, this.roles);
   }
 
   // Candidates for giving or receiving a task. No @Roles → any authenticated
@@ -88,14 +102,14 @@ export class UsersController {
   @Get()
   async findAll(): Promise<UserProfile[]> {
     const users = await this.users.findAll();
-    return users.map(toProfile);
+    return Promise.all(users.map((user) => toProfile(user, this.roles)));
   }
 
   @RequirePermission('accounts.manage')
   @Post()
   async create(@Body() dto: CreateUserDto): Promise<UserProfile> {
     const user = await this.users.create(dto);
-    return toProfile(user);
+    return toProfile(user, this.roles);
   }
 
   @RequirePermission('accounts.manage')
@@ -111,7 +125,7 @@ export class UsersController {
       throw new BadRequestException('Нельзя изменить свою роль');
     }
     const user = await this.users.changeRole(id, dto.role);
-    return toProfile(user);
+    return toProfile(user, this.roles);
   }
 
   @RequirePermission('accounts.manage')

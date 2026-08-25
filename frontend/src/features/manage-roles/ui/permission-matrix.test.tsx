@@ -1,0 +1,185 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import type { Role } from '@/entities/role'
+import { PermissionMatrix } from './permission-matrix'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const CATALOG = [
+  {
+    code: 'contracts',
+    name: 'Контракты',
+    hint: 'Реестр трудовых договоров: сроки, продление, расторжение.',
+    extras: [
+      {
+        code: 'notify',
+        name: 'Ручная рассылка',
+        hint: 'Разослать предупреждения об истекающих контрактах прямо сейчас.',
+      },
+    ],
+  },
+  {
+    code: 'fund',
+    name: 'Касса',
+    hint: 'Сбор на подарки: сумма, QR, взносы и чеки.',
+    extras: [],
+  },
+]
+
+const role = (over: Partial<Role> = {}): Role => ({
+  id: 2,
+  code: 'hr',
+  name: 'Кадровик',
+  isSystem: false,
+  isSuperuser: false,
+  isDefault: false,
+  permissions: [],
+  memberCount: 1,
+  ...over,
+})
+
+function stubApi(onSave?: (body: unknown) => void) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) => {
+      if (options?.method === 'PUT') {
+        onSave?.(JSON.parse(String(options.body)))
+        return jsonResponse(role())
+      }
+      return jsonResponse(CATALOG)
+    }),
+  )
+}
+
+describe('PermissionMatrix', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('should_render_a_row_per_section_and_a_block_for_extra_operations', async () => {
+    stubApi()
+    renderWithProviders(<PermissionMatrix role={role()} />)
+
+    expect(await screen.findByText('Контракты')).toBeInTheDocument()
+    expect(screen.getByText('Касса')).toBeInTheDocument()
+    expect(
+      screen.getByRole('checkbox', { name: 'Контракты: Ручная рассылка' }),
+    ).toBeInTheDocument()
+  })
+
+  it('should_check_the_boxes_the_role_already_holds', async () => {
+    stubApi()
+    renderWithProviders(
+      <PermissionMatrix
+        role={role({ permissions: ['contracts.view', 'contracts.manage'] })}
+      />,
+    )
+
+    expect(
+      await screen.findByRole('checkbox', { name: 'Контракты: просмотр' }),
+    ).toBeChecked()
+    expect(
+      screen.getByRole('checkbox', { name: 'Касса: просмотр' }),
+    ).not.toBeChecked()
+  })
+
+  // Сервер отклонит «изменение» без «просмотра». Ставим парную галочку сами,
+  // чтобы человек не упирался в ошибку, которую всё равно исправлять ему.
+  it('should_tick_view_automatically_when_manage_is_ticked', async () => {
+    stubApi()
+    renderWithProviders(<PermissionMatrix role={role()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Касса: изменение' }),
+    )
+
+    expect(screen.getByRole('checkbox', { name: 'Касса: просмотр' })).toBeChecked()
+  })
+
+  // Обратная сторона того же правила: снятый просмотр не оставляет висеть
+  // изменение, которого сервер всё равно не примет.
+  it('should_untick_manage_when_view_is_unticked', async () => {
+    stubApi()
+    renderWithProviders(
+      <PermissionMatrix role={role({ permissions: ['fund.view', 'fund.manage'] })} />,
+    )
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Касса: просмотр' }),
+    )
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Касса: изменение' }),
+    ).not.toBeChecked()
+  })
+
+  it('should_send_the_whole_set_on_save', async () => {
+    let sent: unknown
+    stubApi((body) => {
+      sent = body
+    })
+    renderWithProviders(<PermissionMatrix role={role()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Касса: изменение' }),
+    )
+    await user.click(screen.getByRole('button', { name: /сохранить права/i }))
+
+    await waitFor(() => expect(sent).toBeDefined())
+    expect(sent).toEqual({
+      permissions: expect.arrayContaining(['fund.manage', 'fund.view']),
+    })
+  })
+
+  it('should_keep_save_disabled_until_something_actually_changes', async () => {
+    stubApi()
+    renderWithProviders(<PermissionMatrix role={role()} />)
+
+    expect(
+      await screen.findByRole('button', { name: /сохранить права/i }),
+    ).toBeDisabled()
+  })
+
+  // Роль с полным доступом не редактируется: снять с неё право означало бы
+  // однажды остаться без единого человека, способного его вернуть.
+  it('should_explain_instead_of_editing_a_superuser_role', async () => {
+    stubApi()
+    renderWithProviders(<PermissionMatrix role={role({ isSuperuser: true })} />)
+
+    expect(await screen.findByText('Полный доступ')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
+  it('should_surface_a_server_refusal_instead_of_failing_silently', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options?: RequestInit) =>
+        options?.method === 'PUT'
+          ? jsonResponse(
+              { message: 'Нельзя дать «изменение» без «просмотра»: Касса' },
+              400,
+            )
+          : jsonResponse(CATALOG),
+      ),
+    )
+    renderWithProviders(<PermissionMatrix role={role()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Касса: просмотр' }),
+    )
+    await user.click(screen.getByRole('button', { name: /сохранить права/i }))
+
+    expect(
+      await screen.findByText(/нельзя дать «изменение» без «просмотра»/i),
+    ).toBeInTheDocument()
+  })
+})

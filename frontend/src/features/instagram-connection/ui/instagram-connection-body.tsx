@@ -1,14 +1,14 @@
 import { KeyRound } from 'lucide-react'
 import { Button, DialogClose } from '@/shared/ui'
 import { useInstagramModalStore } from '@/shared/store'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { useInstagramStatus } from '@/entities/instagram'
 
 // Instagram status block (modal body on the monitoring dashboard): the full
 // status text and an admin "Обновить cookie" button. The cookie-update modal
 // itself is mounted app-wide in AppLayout — opening it closes this dialog.
 export function InstagramConnectionBody() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('monitoring.manage')
   const status = useInstagramStatus()
   const openCookieModal = useInstagramModalStore((state) => state.setOpen)
   const kind = status.data?.status

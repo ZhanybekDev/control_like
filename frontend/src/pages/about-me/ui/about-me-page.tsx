@@ -2,15 +2,9 @@ import { type ReactNode } from 'react'
 import { Loader2, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react'
 import { Badge, Card, PageContainer, UserAvatar } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib'
-import { useMyProfile, type UserRole } from '@/entities/user'
+import { useMyProfile } from '@/entities/user'
 import { AccountAvatar, useMyAccount } from '@/entities/account'
 import { ProfileCard } from './profile-card'
-
-const ROLE_LABEL: Record<UserRole, string> = {
-  admin: 'Администратор',
-  hr: 'Кадровик',
-  user: 'Пользователь',
-}
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('ru-RU', {
@@ -72,11 +66,11 @@ export function AboutMePage() {
                 </p>
               ) : null}
               <Badge
-                variant={profile.role === 'admin' ? 'secondary' : 'outline'}
+                variant={profile.isSuperuser ? 'secondary' : 'outline'}
                 className="font-normal"
               >
-                {profile.role === 'admin' ? <ShieldCheck /> : <UserRound />}
-                {ROLE_LABEL[profile.role]}
+                {profile.isSuperuser ? <ShieldCheck /> : <UserRound />}
+                {profile.roleName}
               </Badge>
             </div>
           </div>
@@ -84,13 +78,13 @@ export function AboutMePage() {
           {accountQuery.data ? (
             <ProfileCard
               account={accountQuery.data}
-              roleLabel={ROLE_LABEL[profile.role]}
+              roleLabel={profile.roleName}
               joinedAtLabel={formatDate(profile.createdAt)}
             />
           ) : (
             <dl className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-3">
               <ProfileStat label="Логин" value={profile.username} />
-              <ProfileStat label="Роль" value={ROLE_LABEL[profile.role]} />
+              <ProfileStat label="Роль" value={profile.roleName} />
               <ProfileStat
                 label="В системе с"
                 value={formatDate(profile.createdAt)}

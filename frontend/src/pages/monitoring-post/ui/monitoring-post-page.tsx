@@ -36,7 +36,7 @@ import {
 } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useInstagramModalStore } from '@/shared/store'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { isInstagramSessionExpired } from '@/entities/instagram'
 import {
   formatCheckedAt,
@@ -53,7 +53,7 @@ export function MonitoringPostPage() {
   const id = Number(params.id)
   const post = useMonitoredPost(id)
   const refresh = useRefreshMonitoredPost()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('monitoring.manage')
   const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
 
   function onRefresh() {

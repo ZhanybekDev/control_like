@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import { Loader2, TriangleAlert } from 'lucide-react'
+import { PageContainer } from '@/shared/ui'
+import { useRoles } from '@/entities/role'
+import { useHasPermission } from '@/entities/session'
+import { PermissionMatrix, RolesList } from '@/features/manage-roles'
+
+// Управление ролями: слева список, справа матрица прав выбранной роли.
+// Право `roles.view` открывает страницу на чтение, `roles.manage` — правку;
+// решение всё равно принимает сервер, здесь мы только не показываем органы
+// управления тому, кто ими всё равно не воспользуется.
+export function RolesPage() {
+  const { data: roles, isLoading, isError, error } = useRoles()
+  const canManage = useHasPermission('roles.manage')
+  // null означает «человек ещё ничего не выбирал» — тогда показываем первую
+  // роль. Это выводится из состояния, а не проставляется эффектом: эффект дал
+  // бы лишний проход рендера с пустой правой колонкой, которая читается как
+  // поломка.
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+
+  if (isLoading) {
+    return (
+      <PageContainer title="Роли и доступы">
+        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          Загружаем роли…
+        </div>
+      </PageContainer>
+    )
+  }
+
+  if (isError) {
+    return (
+      <PageContainer title="Роли и доступы">
+        <div className="flex items-center gap-2 py-16 text-sm text-destructive">
+          <TriangleAlert className="size-4 shrink-0" />
+          {error.message}
+        </div>
+      </PageContainer>
+    )
+  }
+
+  const list = roles ?? []
+  const selected =
+    list.find((role) => role.id === selectedId) ?? list[0] ?? null
+
+  return (
+    <PageContainer
+      title="Роли и доступы"
+      description="Роль отвечает на вопрос «что человеку можно нажать в системе». Это не должность: должность — кадровый атрибут и на доступ не влияет."
+    >
+      {list.length === 0 ? (
+        <p className="py-16 text-center text-sm text-muted-foreground">
+          Ролей пока нет.
+        </p>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
+          <section aria-label="Список ролей">
+            {canManage ? (
+              <RolesList
+                roles={list}
+                selectedId={selected?.id ?? null}
+                onSelect={setSelectedId}
+              />
+            ) : (
+              <ul className="space-y-2">
+                {list.map((role) => (
+                  <li key={role.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(role.id)}
+                      className="w-full cursor-pointer rounded-lg border border-border p-3 text-left text-sm hover:bg-muted/50"
+                    >
+                      {role.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-label="Права роли" className="min-w-0">
+            {selected ? (
+              <>
+                <h2 className="mb-4 text-lg font-medium">
+                  Права роли «{selected.name}»
+                </h2>
+                {canManage ? (
+                  <PermissionMatrix role={selected} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Для изменения прав нужно право «Роли и доступы: изменение».
+                  </p>
+                )}
+              </>
+            ) : null}
+          </section>
+        </div>
+      )}
+    </PageContainer>
+  )
+}

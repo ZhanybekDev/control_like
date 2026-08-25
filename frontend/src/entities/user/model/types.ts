@@ -1,5 +1,5 @@
-// `hr` («Кадровик») — реестр контрактов и ничего больше.
-export type UserRole = 'admin' | 'hr' | 'user'
+// Код роли логина. Строка, а не перечисление: роли — данные, см. docs/ROLES.md.
+export type UserRole = string
 
 // A managed application user (login account), as returned by /users*. Never
 // carries a password hash.
@@ -7,6 +7,10 @@ export interface AppUser {
   id: number
   username: string
   role: UserRole
+  // Человеческое название роли для показа («Кадровик»), и признак полного
+  // доступа — интерфейсу незачем знать, какие коды ролей бывают.
+  roleName: string
+  isSuperuser: boolean
   createdAt: string
 }
 

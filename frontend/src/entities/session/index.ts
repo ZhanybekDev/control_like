@@ -5,12 +5,7 @@ export type {
   CompleteSetupPayload,
   ProfileField,
 } from './model/types'
-export {
-  sessionKeys,
-  useCurrentUser,
-  useIsAdmin,
-  useCanManageContracts,
-} from './model/queries'
+export { sessionKeys, useCurrentUser, useHasPermission } from './model/queries'
 export {
   useLogin,
   useLogout,

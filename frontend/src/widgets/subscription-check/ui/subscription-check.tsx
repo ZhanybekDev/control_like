@@ -1,6 +1,6 @@
 import { Skeleton } from '@/shared/ui'
 import { AccountAvatar, useAccounts } from '@/entities/account'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { AccountSubscription } from '@/features/account-subscription'
 import { CopyNonSubscribersButton } from '@/features/subscribe-reminder'
 
@@ -9,7 +9,7 @@ import { CopyNonSubscribersButton } from '@/features/subscribe-reminder'
 // the non-subscribers reminder. Checks hit Instagram per user, so they are manual.
 export function SubscriptionCheck() {
   const { data: accounts, isLoading } = useAccounts()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('accounts.manage')
   const active = (accounts ?? []).filter((account) => account.isActive)
 
   return (

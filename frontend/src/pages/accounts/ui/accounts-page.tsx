@@ -8,14 +8,14 @@ import {
   PageContainer,
 } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { AddAccountDialog } from '@/features/add-account'
 import { AccountsTable } from '@/widgets/accounts-table'
 import { SubmissionsDialog } from '@/widgets/submissions-review'
 
 export function AccountsPage() {
   const { data: accounts } = useAccounts()
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('accounts.manage')
 
   return (
     <PageContainer

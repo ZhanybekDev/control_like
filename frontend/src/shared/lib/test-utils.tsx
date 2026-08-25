@@ -11,6 +11,39 @@ import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/shared/ui'
 import { MONTHS_NOMINATIVE } from './months'
 
+// Сессия, какой её отдаёт /auth/me. Тесты собирают её через этот помощник, а не
+// литералом: у сессии семь полей, и `permissions` среди них — забытое поле
+// роняет любой компонент, который спрашивает право.
+//
+// По умолчанию — сотрудник без единого права. Нужны права — передайте их;
+// нужен полный доступ — `{ isSuperuser: true }`.
+export function sessionFixture(
+  over: {
+    id?: number
+    username?: string
+    role?: string
+    roleName?: string
+    permissions?: string[]
+    isSuperuser?: boolean
+    mustChangePassword?: boolean
+    mustSetPin?: boolean
+    missingProfile?: string[]
+  } = {},
+) {
+  return {
+    id: 1,
+    username: 'u',
+    role: 'user',
+    roleName: 'Сотрудник',
+    permissions: [],
+    isSuperuser: false,
+    mustChangePassword: false,
+    mustSetPin: false,
+    missingProfile: [],
+    ...over,
+  }
+}
+
 // `route` задаёт стартовый адрес роутера — без него проверка перехода «была на
 // одной странице, оказалась на другой» невозможна: MemoryRouter всегда начинал
 // бы с «/».

@@ -1,33 +1,33 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { renderWithProviders } from '@/shared/lib/test-utils'
-import { ConfigOptionSelect } from './config-option-select'
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithProviders } from "@/shared/lib/test-utils";
+import { ConfigOptionSelect } from "./config-option-select";
 
 const OPTIONS = [
-  { id: 1, category: 'subdivision', value: 'Аппарат' },
-  { id: 2, category: 'subdivision', value: 'Отдел' },
-  { id: 3, category: 'position', value: 'Инспектор' },
-]
+  { id: 1, category: "subdivision", value: "Аппарат" },
+  { id: 2, category: "subdivision", value: "Отдел" },
+  { id: 3, category: "position", value: "Инспектор" },
+];
 
 function stubList(body: unknown = OPTIONS) {
   vi.stubGlobal(
-    'fetch',
+    "fetch",
     vi.fn(
       async () =>
         new Response(JSON.stringify(body), {
           status: 200,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { "Content-Type": "application/json" },
         }),
     ),
-  )
+  );
 }
 
-describe('ConfigOptionSelect', () => {
-  afterEach(() => vi.unstubAllGlobals())
+describe("ConfigOptionSelect", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('should_offer_only_the_options_for_its_category', async () => {
-    stubList()
+  it("should_offer_only_the_options_for_its_category", async () => {
+    stubList();
     renderWithProviders(
       <ConfigOptionSelect
         category="subdivision"
@@ -35,20 +35,18 @@ describe('ConfigOptionSelect', () => {
         onChange={() => {}}
         ariaLabel="Подразделение"
       />,
-    )
-    const user = userEvent.setup()
-    await user.click(await screen.findByLabelText('Подразделение'))
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Подразделение"));
 
-    expect(screen.getByRole('option', { name: 'Аппарат' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Отдел' })).toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Аппарат" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Отдел" })).toBeInTheDocument();
     // A different category's option must not leak in.
-    expect(
-      screen.queryByRole('option', { name: 'Инспектор' }),
-    ).not.toBeInTheDocument()
-  })
+    expect(screen.queryByRole("option", { name: "Инспектор" })).not.toBeInTheDocument();
+  });
 
-  it('should_keep_a_stored_value_that_is_no_longer_in_the_list', async () => {
-    stubList()
+  it("should_keep_a_stored_value_that_is_no_longer_in_the_list", async () => {
+    stubList();
     renderWithProviders(
       <ConfigOptionSelect
         category="subdivision"
@@ -56,23 +54,21 @@ describe('ConfigOptionSelect', () => {
         onChange={() => {}}
         ariaLabel="Подразделение"
       />,
-    )
+    );
 
     // Значение показано на самом поле, а не потеряно молча при правке записи.
-    expect(await screen.findByLabelText('Подразделение')).toHaveTextContent(
-      'Расформированный отдел',
-    )
+    expect(await screen.findByLabelText("Подразделение")).toHaveTextContent(
+      "Расформированный отдел",
+    );
 
-    const user = userEvent.setup()
-    await user.click(screen.getByLabelText('Подразделение'))
-    expect(
-      screen.getByRole('option', { name: 'Расформированный отдел' }),
-    ).toBeInTheDocument()
-  })
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Подразделение"));
+    expect(screen.getByRole("option", { name: "Расформированный отдел" })).toBeInTheDocument();
+  });
 
-  it('should_report_the_picked_value_to_the_caller', async () => {
-    stubList()
-    const onChange = vi.fn()
+  it("should_report_the_picked_value_to_the_caller", async () => {
+    stubList();
+    const onChange = vi.fn();
     renderWithProviders(
       <ConfigOptionSelect
         category="subdivision"
@@ -80,24 +76,24 @@ describe('ConfigOptionSelect', () => {
         onChange={onChange}
         ariaLabel="Подразделение"
       />,
-    )
-    const user = userEvent.setup()
-    await user.click(await screen.findByLabelText('Подразделение'))
-    await user.click(screen.getByRole('option', { name: 'Отдел' }))
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Подразделение"));
+    await user.click(screen.getByRole("option", { name: "Отдел" }));
 
-    expect(onChange).toHaveBeenCalledWith('Отдел')
-  })
+    expect(onChange).toHaveBeenCalledWith("Отдел");
+  });
 
-  it('should_show_a_search_box_once_the_list_grows_long', async () => {
+  it("should_show_a_search_box_once_the_list_grows_long", async () => {
     // Порог, а не всегда: строка поиска над тремя пунктами — лишний элемент
     // управления на пути к цели.
     stubList(
       Array.from({ length: 12 }, (_, index) => ({
         id: index + 1,
-        category: 'subdivision',
+        category: "subdivision",
         value: `Подразделение ${index + 1}`,
       })),
-    )
+    );
     renderWithProviders(
       <ConfigOptionSelect
         category="subdivision"
@@ -105,23 +101,19 @@ describe('ConfigOptionSelect', () => {
         onChange={() => {}}
         ariaLabel="Подразделение"
       />,
-    )
-    const user = userEvent.setup()
-    await user.click(await screen.findByLabelText('Подразделение'))
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Подразделение"));
 
-    const search = screen.getByLabelText('Поиск…')
-    await user.type(search, 'ние 7')
+    const search = screen.getByLabelText("Поиск…");
+    await user.type(search, "ние 7");
 
-    expect(
-      screen.getByRole('option', { name: 'Подразделение 7' }),
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('option', { name: 'Подразделение 3' }),
-    ).not.toBeInTheDocument()
-  })
+    expect(screen.getByRole("option", { name: "Подразделение 7" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Подразделение 3" })).not.toBeInTheDocument();
+  });
 
-  it('should_not_show_a_search_box_for_a_short_list', async () => {
-    stubList()
+  it("should_not_show_a_search_box_for_a_short_list", async () => {
+    stubList();
     renderWithProviders(
       <ConfigOptionSelect
         category="subdivision"
@@ -129,10 +121,10 @@ describe('ConfigOptionSelect', () => {
         onChange={() => {}}
         ariaLabel="Подразделение"
       />,
-    )
-    const user = userEvent.setup()
-    await user.click(await screen.findByLabelText('Подразделение'))
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Подразделение"));
 
-    expect(screen.queryByLabelText('Поиск…')).not.toBeInTheDocument()
-  })
-})
+    expect(screen.queryByLabelText("Поиск…")).not.toBeInTheDocument();
+  });
+});

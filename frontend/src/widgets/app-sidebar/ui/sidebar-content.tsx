@@ -8,31 +8,32 @@ import {
   Home,
   Info,
   Settings,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/shared/lib'
-import { useCurrentUser, type UserRole } from '@/entities/session'
+import { useCurrentUser } from '@/entities/session'
+import type { Permission } from '@/entities/role'
 
 // `end` marks routes that must match exactly (Главная), so it doesn't stay
 // highlighted on every nested path. Others match their sub-routes too, e.g.
 // /monitoring stays active on /monitoring/:id.
 //
-// `roles` перечисляет, кому пункт виден; его отсутствие — «видно всем
-// авторизованным». Раньше здесь стоял булев `adminOnly`, но пункт «виден
-// администратору И кадровику» в него не ложится, а второй флаг рядом с первым
-// превратил бы видимость в комбинаторику флагов вместо ролей. Скрытый пункт —
-// только удобство: доступ решает сервер (@Roles).
-const ADMIN_ONLY: readonly UserRole[] = ['admin']
-const CONTRACTS_ROLES: readonly UserRole[] = ['admin', 'hr']
-
+// `permission` — право, без которого пункт не показывается; его отсутствие
+// означает «видно всем авторизованным». Раньше здесь перечислялись роли, но
+// роли теперь заводит администратор, и список в коде разошёлся бы с базой на
+// первой же новой роли.
+//
+// Скрытый пункт — только удобство: доступ решает сервер (@RequirePermission),
+// и прямая ссылка на страницу без права всё равно ведёт на главную.
 const NAV_ITEMS: readonly {
   to: string
   label: string
   icon: LucideIcon
   end: boolean
-  roles?: readonly UserRole[]
+  permission?: Permission
 }[] = [
   { to: '/', label: 'Главная', icon: Home, end: true },
   {
@@ -40,21 +41,21 @@ const NAV_ITEMS: readonly {
     label: 'Пользователи',
     icon: Users,
     end: false,
-    roles: ADMIN_ONLY,
+    permission: 'accounts.view',
   },
   {
     to: '/monitoring',
     label: 'Мониторинг',
     icon: Activity,
     end: false,
-    roles: ADMIN_ONLY,
+    permission: 'monitoring.view',
   },
   {
     to: '/activity',
     label: 'Активность',
     icon: CalendarClock,
     end: false,
-    roles: ADMIN_ONLY,
+    permission: 'attendance.view',
   },
   { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
   {
@@ -62,22 +63,29 @@ const NAV_ITEMS: readonly {
     label: 'Контракты',
     icon: FileSignature,
     end: false,
-    roles: CONTRACTS_ROLES,
+    permission: 'contracts.view',
   },
   {
     to: '/cv',
     label: 'Анкеты',
     icon: FileUser,
     end: false,
-    roles: ADMIN_ONLY,
+    permission: 'cv.view',
   },
   { to: '/calendar', label: 'Календарь', icon: CalendarDays, end: false },
+  {
+    to: '/roles',
+    label: 'Роли и доступы',
+    icon: ShieldCheck,
+    end: false,
+    permission: 'roles.view',
+  },
   {
     to: '/configuration',
     label: 'Конфигурация',
     icon: Settings,
     end: false,
-    roles: ADMIN_ONLY,
+    permission: 'configuration.view',
   },
   { to: '/about', label: 'О программе', icon: Info, end: false },
 ]
@@ -89,8 +97,9 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   const navItems = NAV_ITEMS.filter(
     (item) =>
-      item.roles === undefined ||
-      (user !== undefined && user !== null && item.roles.includes(user.role)),
+      item.permission === undefined ||
+      (user != null &&
+        (user.isSuperuser || user.permissions.includes(item.permission))),
   )
 
   return (

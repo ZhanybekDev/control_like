@@ -10,7 +10,7 @@ import {
   TabsTrigger,
 } from '@/shared/ui'
 import { useInstagramModalStore } from '@/shared/store'
-import { useIsAdmin } from '@/entities/session'
+import { useHasPermission } from '@/entities/session'
 import { InstagramCookiesForm } from './instagram-cookies-form'
 import { InstagramCredentialsForm } from './instagram-credentials-form'
 import { InstagramLoginPanel } from './instagram-login-panel'
@@ -18,7 +18,7 @@ import { InstagramLoginPanel } from './instagram-login-panel'
 export function InstagramConnectionDialog() {
   const open = useInstagramModalStore((state) => state.open)
   const setOpen = useInstagramModalStore((state) => state.setOpen)
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('monitoring.manage')
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

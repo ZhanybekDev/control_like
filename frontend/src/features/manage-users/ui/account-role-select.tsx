@@ -1,3 +1,4 @@
+import { useRoles } from '@/entities/role'
 import {
   useSetAccountRole,
   type Account,
@@ -7,9 +8,12 @@ import {
 const selectClass =
   'h-8 rounded-lg border border-input bg-transparent px-2 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60 dark:bg-input/30'
 
-// Role editor for a row in the «Пользователи» table. Every person is a regular
-// «Пользователь» by default; promoting to «Администратор» provisions their login
-// on the backend. Editing your own role is blocked (the backend rejects it too).
+// Редактор роли в строке таблицы «Пользователи». Список вариантов приходит с
+// сервера: роли заводит администратор на странице «Роли и доступы», и жёсткий
+// перечень здесь разошёлся бы с базой на первой же новой роли.
+//
+// Свою роль менять нельзя — сервер откажет, и выпадающий список заблокирован,
+// чтобы человек не упирался в отказ.
 export function AccountRoleSelect({
   account,
   currentUsername,
@@ -18,9 +22,14 @@ export function AccountRoleSelect({
   currentUsername: string | undefined
 }) {
   const setRole = useSetAccountRole()
+  const roles = useRoles()
   const loginUsername = account.telegramUsername ?? account.username
   const isSelf = currentUsername != null && loginUsername === currentUsername
-  const role: AccountRole = account.role ?? 'user'
+  const options = roles.data ?? []
+  // Роль аккаунта без логина не задана — показываем ту, что назначается новым
+  // логинам, потому что именно её человек и получит, когда логин появится.
+  const role: AccountRole =
+    account.role ?? options.find((item) => item.isDefault)?.code ?? ''
 
   return (
     <div className="flex flex-col gap-1">
@@ -28,18 +37,20 @@ export function AccountRoleSelect({
         className={selectClass}
         aria-label={`Роль: ${account.fullName || account.username}`}
         value={role}
-        disabled={isSelf || setRole.isPending}
+        disabled={isSelf || setRole.isPending || roles.isLoading}
         title={isSelf ? 'Нельзя изменить свою роль' : 'Роль'}
         onChange={(event) =>
           setRole.mutate({
             id: account.id,
-            role: event.target.value as AccountRole,
+            role: event.target.value,
           })
         }
       >
-        <option value="user">Пользователь</option>
-        <option value="hr">Кадровик</option>
-        <option value="admin">Администратор</option>
+        {options.map((item) => (
+          <option key={item.id} value={item.code}>
+            {item.name}
+          </option>
+        ))}
       </select>
       {setRole.isError ? (
         <span className="text-xs text-destructive">

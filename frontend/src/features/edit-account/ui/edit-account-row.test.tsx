@@ -1,22 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import userEvent from '@testing-library/user-event'
-import { screen } from '@testing-library/react'
-import { renderWithProviders } from '@/shared/lib/test-utils'
-import type { Account } from '@/entities/account'
+import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { screen } from "@testing-library/react";
+import { renderWithProviders } from "@/shared/lib/test-utils";
+import type { Account } from "@/entities/account";
 
 // The option dropdown has its own test; stub it to a plain select so these save
 // tests don't see its extra /config-options fetch in their call counts.
-vi.mock('@/entities/config-option', () => ({
+vi.mock("@/entities/config-option", () => ({
   ConfigOptionSelect: ({
     id,
     value,
     ariaLabel,
     onChange,
   }: {
-    id?: string
-    value: string
-    ariaLabel?: string
-    onChange: (value: string) => void
+    id?: string;
+    value: string;
+    ariaLabel?: string;
+    onChange: (value: string) => void;
   }) => (
     <select
       id={id}
@@ -27,142 +27,132 @@ vi.mock('@/entities/config-option', () => ({
       <option value={value}>{value}</option>
     </select>
   ),
-}))
+}));
 
-import { EditAccountRow } from './edit-account-row'
+import { EditAccountRow } from "./edit-account-row";
 
 const account: Account = {
   id: 7,
-  username: 'john.doe',
-  fullName: 'Иван Иванов',
-  pssiName: 'Центральный аппарат',
-  position: 'SMM-специалист',
-  pin: '20910200300383',
-  birthDate: '1990-06-15',
+  username: "john.doe",
+  fullName: "Иван Иванов",
+  pssiName: "Центральный аппарат",
+  position: "SMM-специалист",
+  pin: "20910200300383",
+  birthDate: "1990-06-15",
   telegramUsername: null,
   telegramChatId: null,
-  phone: '+996509311322',
+  phone: "+996509311322",
   isActive: true,
   isSubscribed: null,
   subscriptionCheckedAt: null,
-  createdAt: '2026-01-01T00:00:00.000Z',
-  updatedAt: '2026-01-01T00:00:00.000Z',
-}
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+};
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
-describe('EditAccountRow', () => {
-  afterEach(() => vi.unstubAllGlobals())
+describe("EditAccountRow", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-  it('prefills the phone in the +996 XXX XXX XXX display format', () => {
-    vi.stubGlobal('fetch', vi.fn())
-    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />)
+  it("prefills the phone in the +996 XXX XXX XXX display format", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
 
-    expect(screen.getByLabelText('Телефон')).toHaveValue('+996 509 311 322')
-  })
+    expect(screen.getByLabelText("Телефон")).toHaveValue("+996 509 311 322");
+  });
 
-  it('saves the normalized payload and calls onDone', async () => {
-    const fetchMock = vi.fn<
-      (url: string, options?: RequestInit) => Promise<Response>
-    >(async () => jsonResponse({ ...account, fullName: 'Пётр Петров' }))
-    vi.stubGlobal('fetch', fetchMock)
-    const onDone = vi.fn()
+  it("saves the normalized payload and calls onDone", async () => {
+    const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () =>
+      jsonResponse({ ...account, fullName: "Пётр Петров" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onDone = vi.fn();
 
-    renderWithProviders(<EditAccountRow account={account} onDone={onDone} />)
-    const user = userEvent.setup()
+    renderWithProviders(<EditAccountRow account={account} onDone={onDone} />);
+    const user = userEvent.setup();
 
-    const name = screen.getByLabelText('Имя')
-    await user.clear(name)
-    await user.type(name, 'Пётр Петров')
-    await user.click(screen.getByRole('button', { name: /сохранить/i }))
+    const name = screen.getByLabelText("Имя");
+    await user.clear(name);
+    await user.type(name, "Пётр Петров");
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
 
     // Ищем именно сохранение, а не «единственный запрос»: форма попутно тянет
     // ссылку на бота, и счётчик всех вызовов ломался бы от любой такой мелочи.
-    const save = fetchMock.mock.calls.find(
-      ([, options]) => options?.method === 'PATCH',
-    )
-    if (!save) throw new Error('no PATCH request was made')
-    const [url, options] = save
-    expect(String(url)).toMatch(/\/accounts\/7$/)
-    expect(options?.method).toBe('PATCH')
+    const save = fetchMock.mock.calls.find(([, options]) => options?.method === "PATCH");
+    if (!save) throw new Error("no PATCH request was made");
+    const [url, options] = save;
+    expect(String(url)).toMatch(/\/accounts\/7$/);
+    expect(options?.method).toBe("PATCH");
     expect(JSON.parse(options?.body as string)).toMatchObject({
-      username: 'john.doe',
-      fullName: 'Пётр Петров',
-      pssiName: 'Центральный аппарат',
-      pin: '20910200300383',
-      birthDate: '1990-06-15',
-      phone: '+996509311322',
-    })
-    expect(onDone).toHaveBeenCalledTimes(1)
-  })
+      username: "john.doe",
+      fullName: "Пётр Петров",
+      pssiName: "Центральный аппарат",
+      pin: "20910200300383",
+      birthDate: "1990-06-15",
+      phone: "+996509311322",
+    });
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
 
-  it('lets a legacy account (no PIN / birth date) save a login change', async () => {
-    const legacy: Account = { ...account, pin: null, birthDate: null }
-    const fetchMock = vi.fn<
-      (url: string, options?: RequestInit) => Promise<Response>
-    >(async () => jsonResponse({ ...legacy, username: 'new.login' }))
-    vi.stubGlobal('fetch', fetchMock)
-    const onDone = vi.fn()
+  it("lets a legacy account (no PIN / birth date) save a login change", async () => {
+    const legacy: Account = { ...account, pin: null, birthDate: null };
+    const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () =>
+      jsonResponse({ ...legacy, username: "new.login" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onDone = vi.fn();
 
-    renderWithProviders(<EditAccountRow account={legacy} onDone={onDone} />)
-    const user = userEvent.setup()
+    renderWithProviders(<EditAccountRow account={legacy} onDone={onDone} />);
+    const user = userEvent.setup();
 
-    const username = screen.getByLabelText('Username')
-    await user.clear(username)
-    await user.type(username, 'new.login')
+    const username = screen.getByLabelText("Username");
+    await user.clear(username);
+    await user.type(username, "new.login");
 
-    const save = screen.getByRole('button', { name: /сохранить/i })
-    expect(save).toBeEnabled()
-    await user.click(save)
+    const save = screen.getByRole("button", { name: /сохранить/i });
+    expect(save).toBeEnabled();
+    await user.click(save);
 
-    const patch = fetchMock.mock.calls.find(
-      ([, options]) => options?.method === 'PATCH',
-    )
-    if (!patch) throw new Error('no PATCH request was made')
-    const body = JSON.parse(patch[1]?.body as string) as Record<string, unknown>
-    expect(body.username).toBe('new.login')
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === "PATCH");
+    if (!patch) throw new Error("no PATCH request was made");
+    const body = JSON.parse(patch[1]?.body as string) as Record<string, unknown>;
+    expect(body.username).toBe("new.login");
     // Empty PIN / birth date are omitted, not sent as invalid empty strings.
-    expect('pin' in body).toBe(false)
-    expect('birthDate' in body).toBe(false)
-    expect(onDone).toHaveBeenCalledTimes(1)
-  })
+    expect("pin" in body).toBe(false);
+    expect("birthDate" in body).toBe(false);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
 
-  it('disables save and shows an error when the phone is invalid', async () => {
-    vi.stubGlobal('fetch', vi.fn())
-    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />)
-    const user = userEvent.setup()
+  it("disables save and shows an error when the phone is invalid", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
+    const user = userEvent.setup();
 
-    const phone = screen.getByLabelText('Телефон')
-    await user.clear(phone)
-    await user.type(phone, '123')
+    const phone = screen.getByLabelText("Телефон");
+    await user.clear(phone);
+    await user.type(phone, "123");
 
-    expect(screen.getByRole('button', { name: /сохранить/i })).toBeDisabled()
-    expect(
-      screen.getByText(/\+996 XXX XXX XXX/i),
-    ).toBeInTheDocument()
-  })
+    expect(screen.getByRole("button", { name: /сохранить/i })).toBeDisabled();
+    expect(screen.getByText(/\+996 XXX XXX XXX/i)).toBeInTheDocument();
+  });
 
-  it('surfaces a duplicate-username conflict from the server', async () => {
-    const fetchMock = vi.fn(async () =>
-      jsonResponse({ message: 'conflict' }, 409),
-    )
-    vi.stubGlobal('fetch', fetchMock)
+  it("surfaces a duplicate-username conflict from the server", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ message: "conflict" }, 409));
+    vi.stubGlobal("fetch", fetchMock);
 
-    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />)
-    const user = userEvent.setup()
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
+    const user = userEvent.setup();
 
-    const username = screen.getByLabelText('Username')
-    await user.clear(username)
-    await user.type(username, 'taken.name')
-    await user.click(screen.getByRole('button', { name: /сохранить/i }))
+    const username = screen.getByLabelText("Username");
+    await user.clear(username);
+    await user.type(username, "taken.name");
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
 
-    expect(
-      await screen.findByText(/username уже существует/i),
-    ).toBeInTheDocument()
-  })
-})
+    expect(await screen.findByText(/username уже существует/i)).toBeInTheDocument();
+  });
+});

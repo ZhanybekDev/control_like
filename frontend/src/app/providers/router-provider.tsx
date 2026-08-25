@@ -30,7 +30,9 @@ import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { ApplyPage } from '@/pages/apply'
 import { CheckinPage } from '@/pages/checkin'
-import { useCurrentUser } from '@/entities/session'
+import { useCurrentUser, useHasPermission } from '@/entities/session'
+import type { Permission } from '@/entities/role'
+import { RolesPage } from '@/pages/roles'
 
 function FullScreenLoader() {
   return (
@@ -53,29 +55,27 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-// Admin-only pages (users, monitoring, configuration): a regular user who
-// reaches one directly by URL is sent back to their home page.
-function RequireAdmin({ children }: { children: ReactNode }) {
+// Гейт по праву, а не по роли: какие роли существуют, знает только база, и
+// перечислять их здесь значило бы возвращать хардкод, ради снятия которого
+// всё и затевалось.
+//
+// Это удобство, а не защита: человека без права просто уводит на главную,
+// чтобы он не смотрел на страницу, где ему нечего делать. Доступ к данным
+// решает сервер — маршрут закрыт @RequirePermission независимо от того, что
+// показал фронт.
+function RequirePermission({
+  permission,
+  children,
+}: {
+  permission: Permission
+  children: ReactNode
+}) {
   const { data: user, isPending } = useCurrentUser()
+  const allowed = useHasPermission(permission)
 
   if (isPending) return <FullScreenLoader />
   if (!user) return <Navigate to="/login" replace />
-  if (user.role !== 'admin') return <Navigate to="/" replace />
-  return <>{children}</>
-}
-
-// Реестр контрактов: кадровик и администратор. Отдельный гейт, а не `RequireAdmin`:
-// у кадровика нет прав администратора и не должно появиться. Решение всё равно
-// принимает сервер (@Roles('admin','hr')) — здесь только не показываем страницу,
-// на которой человеку нечего делать.
-function RequireContractsAccess({ children }: { children: ReactNode }) {
-  const { data: user, isPending } = useCurrentUser()
-
-  if (isPending) return <FullScreenLoader />
-  if (!user) return <Navigate to="/login" replace />
-  if (user.role !== 'admin' && user.role !== 'hr') {
-    return <Navigate to="/" replace />
-  }
+  if (!allowed) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -121,9 +121,9 @@ export function RouterProvider() {
         <Route
           path="/cv/:id/print"
           element={
-            <RequireAdmin>
+            <RequirePermission permission="cv.view">
               <CvPrintPage />
-            </RequireAdmin>
+            </RequirePermission>
           }
         />
         <Route
@@ -140,33 +140,33 @@ export function RouterProvider() {
           <Route
             path="/accounts"
             element={
-              <RequireAdmin>
+              <RequirePermission permission="accounts.view">
                 <AccountsPage />
-              </RequireAdmin>
+              </RequirePermission>
             }
           />
           <Route
             path="/monitoring"
             element={
-              <RequireAdmin>
+              <RequirePermission permission="monitoring.view">
                 <MonitoringPage />
-              </RequireAdmin>
+              </RequirePermission>
             }
           />
           <Route
             path="/activity"
             element={
-              <RequireAdmin>
+              <RequirePermission permission="attendance.view">
                 <ActivityPage />
-              </RequireAdmin>
+              </RequirePermission>
             }
           />
           <Route
             path="/monitoring/:id"
             element={
-              <RequireAdmin>
+              <RequirePermission permission="monitoring.view">
                 <MonitoringPostPage />
-              </RequireAdmin>
+              </RequirePermission>
             }
           />
           <Route path="/tasks" element={<TasksPage />} />
@@ -176,25 +176,33 @@ export function RouterProvider() {
           <Route
             path="/configuration"
             element={
-              <RequireAdmin>
+              <RequirePermission permission="configuration.view">
                 <ConfigurationPage />
-              </RequireAdmin>
+              </RequirePermission>
             }
           />
           <Route
             path="/cv"
             element={
-              <RequireAdmin>
+              <RequirePermission permission="cv.view">
                 <CvPage />
-              </RequireAdmin>
+              </RequirePermission>
             }
           />
           <Route
             path="/contracts"
             element={
-              <RequireContractsAccess>
+              <RequirePermission permission="contracts.view">
                 <ContractsPage />
-              </RequireContractsAccess>
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="/roles"
+            element={
+              <RequirePermission permission="roles.view">
+                <RolesPage />
+              </RequirePermission>
             }
           />
           <Route path="/about" element={<AboutPage />} />

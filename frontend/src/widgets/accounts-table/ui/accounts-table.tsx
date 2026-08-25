@@ -20,7 +20,7 @@ import {
 } from '@/shared/ui'
 import { formatBirthDate } from '@/shared/lib'
 import { AccountAvatar, useAccounts, type Account } from '@/entities/account'
-import { useCurrentUser, useIsAdmin } from '@/entities/session'
+import { useCurrentUser, useHasPermission } from '@/entities/session'
 import { AccountDetailsDialog } from '@/features/account-details'
 import { EditAccountDialog } from '@/features/edit-account'
 import { DeleteAccountButton } from '@/features/delete-account'
@@ -44,7 +44,7 @@ function matchesQuery(account: Account, query: string): boolean {
 }
 
 export function AccountsTable() {
-  const isAdmin = useIsAdmin()
+  const isAdmin = useHasPermission('accounts.manage')
   const { data: me } = useCurrentUser()
   // Base columns: Пользователь / ПССИ / Должность / Дата рождения. Admins also
   // get Роль + Действия.
