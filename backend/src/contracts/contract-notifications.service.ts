@@ -33,9 +33,19 @@ const SEND_AT_CRON = '0 10 * * *';
 // сводку заново. Проверяет её ТОЛЬКО runDaily — ручной прогон повторяем.
 export const LAST_SENT_SETTING_KEY = 'contract_notifications_last_sent_on';
 
-// Кому уходит сводка. Администратор входит наравне с кадровиком: он и так видит
-// весь реестр, а в маленькой организации он же часто и есть отдел кадров.
-const DIGEST_ROLES = ['hr', 'admin'];
+// Кому уходит рассылка о сроках контрактов: тем, у кого право вести реестр
+// выдано ЯВНО — то есть строкой в `role_permission`, а не флагом полного
+// доступа.
+//
+// Различие принципиальное. `isSuperuser` отвечает «да» на любое право, но это
+// про возможности, а не про подписку на письма: администратор и так видит весь
+// реестр на странице «Контракты», и ежедневная сводка ему не нужна. Явно
+// поставленная галочка «Контракты: изменение» — это и есть заявление «я веду
+// контракты», а значит и «мне об их сроках сообщать».
+//
+// Побочный эффект в нужную сторону: новая роль вроде «Кадровик по югу» начнёт
+// получать рассылку сама, как только ей отметят это право, — без правки кода.
+export const DIGEST_PERMISSION = 'contracts.manage';
 
 export type NotifyOutcome =
   | {
@@ -244,7 +254,7 @@ export class ContractNotificationsService {
   }
 
   /**
-   * Кадровики и администраторы, до которых бот может дописаться.
+   * Кадровики, до которых бот может дописаться.
    *
    * Роль лежит в `user`, а чат — в `account`, поэтому нужен джойн по логину.
    * Ключ логина — `COALESCE(telegramUsername, username)`: именно так его заводит
@@ -254,6 +264,12 @@ export class ContractNotificationsService {
    *
    * Отключённые логины (`disabledAt`) исключены: у уволенного кадровика доступ
    * к системе уже отобран, и рассылка ему — это утечка кадровых данных.
+   *
+   * `JOIN role_permission` вместо `role = ANY(...)`: список ролей в коде разошёлся
+   * бы с базой на первой же новой роли, а право — это то, что администратор
+   * реально проставил галочкой. Роль с полным доступом сюда не попадает, потому
+   * что строк в `role_permission` у неё нет вовсе — см. комментарий к
+   * DIGEST_PERMISSION.
    */
   private async digestRecipients(
     text: string,
@@ -263,12 +279,13 @@ export class ContractNotificationsService {
       SELECT a."telegramChatId"::text AS "chatId"
       FROM "account" a
       JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
+      JOIN "role" r ON r."code" = u."role"
+      JOIN "role_permission" rp ON rp."roleId" = r."id" AND rp."permission" = $1
       WHERE a."telegramChatId" IS NOT NULL
         AND a."isActive" = true
         AND u."disabledAt" IS NULL
-        AND u."role" = ANY($1)
       `,
-      [DIGEST_ROLES],
+      [DIGEST_PERMISSION],
     );
 
     return rows.map((row) => ({ chatId: row.chatId, text }));

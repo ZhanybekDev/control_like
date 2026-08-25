@@ -5,8 +5,10 @@ import { APP_TIME_ZONE } from '../common/time.constants';
 import { SettingsService } from '../settings/settings.service';
 import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { todayIsoInZone } from './contract-status';
+import { ALL_PERMISSIONS } from '../auth/permissions';
 import {
   ContractNotificationsService,
+  DIGEST_PERMISSION,
   LAST_SENT_SETTING_KEY,
 } from './contract-notifications.service';
 import { EXPIRED_NOTICE_THRESHOLD } from './contracts.constants';
@@ -281,6 +283,43 @@ describe('ContractNotificationsService', () => {
       const [sql] = accountsRepo.query.mock.calls[0] as [string, unknown[]];
       expect(sql).toContain('COALESCE(a."telegramUsername", a."username")');
       expect(sql).not.toMatch(/OR\s+u\."username"/);
+    });
+
+    // Рассылку получают те, кому право вести реестр выдано явно галочкой.
+    // Список ролей в коде разошёлся бы с базой на первой же новой роли.
+    it('should_pick_recipients_by_permission_rather_than_a_hardcoded_role_list', async () => {
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-20' }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      const [sql, params] = accountsRepo.query.mock.calls[0] as [
+        string,
+        unknown[],
+      ];
+      expect(sql).toContain('JOIN "role_permission"');
+      expect(sql).not.toMatch(/u\."role" = ANY/);
+      expect(params).toEqual([DIGEST_PERMISSION]);
+    });
+
+    // Полный доступ — это про возможности, а не про подписку на письма:
+    // администратор видит реестр на странице «Контракты», ежедневная сводка ему
+    // не нужна. Строк в role_permission у такой роли нет, поэтому JOIN её и
+    // отсекает — но проверяем это явно, чтобы правило не потерялось.
+    it('should_not_reach_a_superuser_role_which_holds_no_explicit_permissions', async () => {
+      contractsRepo.find.mockResolvedValue([
+        contract({ endDate: '2026-08-20' }),
+      ]);
+
+      await service.notifyForToday(NOW);
+
+      const [sql] = accountsRepo.query.mock.calls[0] as [string, unknown[]];
+      expect(sql).not.toContain('isSuperuser');
+    });
+
+    it('should_use_a_permission_that_actually_exists_in_the_catalog', () => {
+      expect(ALL_PERMISSIONS).toContain(DIGEST_PERMISSION);
     });
 
     it('should_exclude_disabled_logins_from_the_digest', async () => {
