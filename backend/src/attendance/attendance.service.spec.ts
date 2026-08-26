@@ -251,6 +251,47 @@ describe('AttendanceService', () => {
     });
   });
 
+  describe('updateShift', () => {
+    const edit = {
+      checkinAt: new Date('2026-08-20T04:00:00Z'),
+      checkoutAt: null,
+      report: null,
+    };
+
+    // Без переноса дня правка админом рассыпает главный инвариант: «Активность»
+    // покажет смену по новой дате (она считает день из checkinAt), а workDate
+    // останется на старой — и сотрудник отметит тот же день второй раз, потому
+    // что уникальный индекс сравнивает именно workDate.
+    it('should_move_the_work_date_together_with_the_check_in_time', async () => {
+      shifts.findOne.mockResolvedValue({
+        id: 5,
+        workDate: '2026-08-17',
+        flags: [],
+      });
+
+      await service.updateShift(5, edit);
+
+      expect(shifts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ workDate: '2026-08-20' }),
+      );
+    });
+
+    it('should_explain_a_move_onto_a_day_that_is_already_taken', async () => {
+      shifts.findOne.mockResolvedValue({
+        id: 5,
+        workDate: '2026-08-17',
+        flags: [],
+      });
+      shifts.save.mockRejectedValue(
+        Object.assign(new Error('duplicate key'), { code: '23505' }),
+      );
+
+      await expect(service.updateShift(5, edit)).rejects.toThrow(
+        /уже есть смена за 2026-08-20/,
+      );
+    });
+  });
+
   describe('dayState', () => {
     const NOON = new Date('2026-08-17T06:00:00Z');
 

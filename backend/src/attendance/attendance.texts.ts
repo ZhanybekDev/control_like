@@ -20,8 +20,12 @@ export const DAY_ALREADY_MARKED =
 
 // Автозакрытие не отработало ночью, и вчерашняя смена всё ещё открыта. Пока её
 // не завершить, сегодняшний день отметить нельзя: смена одна на день.
-export const unfinishedShift = (date: string): string =>
-  `Не завершена смена за ${date}. Завершите её — и сможете отметить сегодняшний день.`;
+export const unfinishedShift = (isoDate: string): string => {
+  // Дата приходит как `YYYY-MM-DD` из колонки `workDate`, а человеку в этом
+  // проекте её показывают как ДД.ММ.ГГГГ — как в «Активности» и в контрактах.
+  const [year, month, day] = isoDate.split('-');
+  return `Не завершена смена за ${day}.${month}.${year}. Завершите её — и сможете отметить сегодняшний день.`;
+};
 
 export const reportSaved = 'КПД сохранён, спасибо.';
 

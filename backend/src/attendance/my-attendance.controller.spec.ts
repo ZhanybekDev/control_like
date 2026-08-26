@@ -100,7 +100,8 @@ describe('MyAttendanceController', () => {
 
       const view = await controller.checkin(user, request);
 
-      expect(view.message).toMatch(/Не завершена смена за 2026-08-25/);
+      // Дата человеку — ДД.ММ.ГГГГ, как во всех остальных текстах проекта.
+      expect(view.message).toMatch(/Не завершена смена за 25\.08\.2026/);
     });
   });
 

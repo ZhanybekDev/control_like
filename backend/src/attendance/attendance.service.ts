@@ -24,6 +24,7 @@ import * as texts from './attendance.texts';
 import { Shift } from './entities/shift.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
 import type { DayState } from './attendance-screen';
+import { isUniqueViolation } from '../common/db.constants';
 import { workDateOf } from './work-date';
 
 export interface CheckinInput {
@@ -42,7 +43,10 @@ export interface CheckinInput {
  * Чем закончилась попытка оставить КПД. Один разбор на оба входа.
  */
 export type ReportOutcome =
-  | { kind: 'closed'; shift: Shift }
+  // Тип варианта, а не проверка в месте использования: `closed` возвращается
+  // только после успешного закрытия, и приведение `as Date` там, где текст
+  // строится, было бы обещанием без опоры.
+  | { kind: 'closed'; shift: Shift & { checkoutAt: Date } }
   | { kind: 'appended'; shift: Shift }
   | { kind: 'already-reported'; shift: Shift }
   | { kind: 'nothing-to-report' };
@@ -246,12 +250,15 @@ export class AttendanceService {
     const open = await this.findOpenShift(input.account.id);
     if (open !== null) {
       const closed = await this.closeShift(input);
-      if (closed === null || closed.checkoutAt === null) {
-        // Смену закрыли между чтением и записью — автозакрытием или вторым
-        // окном. Отчёт не потерян: повторная отправка попадёт в ветку ниже.
-        return { kind: 'nothing-to-report' };
+      if (closed !== null && closed.checkoutAt !== null) {
+        return {
+          kind: 'closed',
+          shift: closed as Shift & { checkoutAt: Date },
+        };
       }
-      return { kind: 'closed', shift: closed };
+      // Смену закрыли между чтением и записью — автозакрытием или вторым
+      // окном. Не возвращаем отказ: отчёт человека уже набран, и терять его
+      // из-за гонки нельзя. Проваливаемся в ветку дописывания ниже.
     }
 
     const awaiting = await this.findShiftAwaitingReport(input.account.id);
@@ -407,6 +414,12 @@ export class AttendanceService {
     }
 
     shift.checkinAt = input.checkinAt;
+    // День смены едет вместе со временем прихода. Без этого правка админом
+    // рассыпает главный инвариант: «Активность» показывала бы смену по новой
+    // дате (она считает день из checkinAt), а `workDate` остался бы на старой —
+    // и сотрудник смог бы отметить тот же день второй раз, потому что
+    // уникальный индекс сравнивает именно `workDate`.
+    shift.workDate = workDateOf(input.checkinAt);
     shift.checkoutAt = input.checkoutAt;
     shift.report = report === '' ? null : report;
     shift.flags = shift.flags.includes(FLAG_EDITED)
@@ -414,15 +427,28 @@ export class AttendanceService {
       : [...shift.flags, FLAG_EDITED];
 
     this.logger.log(`Смена ${shiftId} изменена администратором`);
-    return this.shifts.save(shift);
+    try {
+      return await this.shifts.save(shift);
+    } catch (cause) {
+      // Перенос на день, где у сотрудника уже есть смена, отклоняет
+      // `one_shift_per_day`. Ошибку Postgres человеку показывать нельзя, а
+      // глушить — тем более: он должен понять, почему перенос не состоялся.
+      if (isUniqueViolation(cause)) {
+        throw new ConflictException(
+          `У сотрудника уже есть смена за ${shift.workDate}. Перенести на этот день нельзя.`,
+        );
+      }
+      throw cause;
+    }
   }
 
   /**
-   * Удаление смены вместе с кадром.
+   * Удаление смены.
    *
-   * Кадр удаляется тоже: строки больше нет, ссылаться на файл некому, а фотографии
-   * людей не должны лежать на диске без причины. Неудача удаления файла не отменяет
-   * удаление записи — иначе смену нельзя было бы убрать вовсе.
+   * После сноса съёмки удалять нечего, кроме самой строки: прежде отсюда же
+   * стирался кадр прихода. Предварительное чтение осталось — оно отличает
+   * «смены не было» от «удалили», и без него администратор не узнал бы, что
+   * ошибся идентификатором.
    */
   async deleteShift(shiftId: number): Promise<void> {
     const shift = await this.shifts.findOne({ where: { id: shiftId } });

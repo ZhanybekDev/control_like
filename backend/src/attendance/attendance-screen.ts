@@ -60,11 +60,7 @@ export function reportResult(
     case 'closed':
       return {
         screen: 'done',
-        // checkoutAt непустой: ветка `closed` возвращается только после
-        // успешного закрытия, где это проверено.
-        message: texts.checkoutDone(
-          formatTime(outcome.shift.checkoutAt as Date),
-        ),
+        message: texts.checkoutDone(formatTime(outcome.shift.checkoutAt)),
       };
     case 'appended':
     case 'already-reported':
