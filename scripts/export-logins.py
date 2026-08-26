@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Файл Word со списком для рассылки: ФИО, ПИН для входа, номер.
+"""Файл Word со списком для рассылки: ФИО, ПИН для входа, пароль.
 
 Скрипт — форматтер, а не выгрузчик: строки он читает со стандартного ввода, в
 базу не ходит и не знает ни адресов сервера, ни паролей. Поэтому его безопасно
@@ -11,7 +11,7 @@
 
     ssh mak@10.80.10.128 'cd ~/control_like && docker compose exec -T postgres \
       psql -U postgres -d control_like -tA -F"|" -c "
-        SELECT \"fullName\", pin, phone FROM account
+        SELECT \"fullName\", pin FROM account
         WHERE pin LIKE '"'"'0%'"'"' ORDER BY \"fullName\";"' \
       | python3 scripts/export-logins.py ~/Desktop/Вход\\ в\\ систему.docx
 """
@@ -26,37 +26,34 @@ from docx.shared import Pt
 PASSWORD = '123456'
 
 
-def read_rows(stream) -> list[tuple[str, str, str]]:
-    """Строки вида `ФИО|ПИН|номер`. Пустые и битые пропускаем с предупреждением."""
-    rows: list[tuple[str, str, str]] = []
+def read_rows(stream) -> list[tuple[str, str]]:
+    """Строки вида `ФИО|ПИН`. Пустые и битые пропускаем с предупреждением."""
+    rows: list[tuple[str, str]] = []
     for number, line in enumerate(stream, start=1):
         line = line.strip()
         if not line:
             continue
         parts = line.split('|')
-        if len(parts) != 3:
-            print(f'строка {number} пропущена, ожидалось 3 поля: {line!r}',
+        if len(parts) != 2:
+            print(f'строка {number} пропущена, ожидалось 2 поля: {line!r}',
                   file=sys.stderr)
             continue
-        full_name, pin, phone = (part.strip() for part in parts)
+        full_name, pin = (part.strip() for part in parts)
         if not pin:
             print(f'строка {number} пропущена, пустой ПИН: {line!r}',
                   file=sys.stderr)
             continue
-        rows.append((full_name or '—', pin, phone or '—'))
+        rows.append((full_name or '—', pin))
     return rows
 
 
-def build(rows: list[tuple[str, str, str]], target: Path) -> None:
+def build(rows: list[tuple[str, str]], target: Path) -> None:
     document = Document()
 
     heading = document.add_heading('Вход в систему ССИ', level=1)
     heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
     document.add_paragraph('Адрес: https://ssi-dev.com')
-    # Пароль общий, поэтому он в шапке, а не колонкой: в таблице он повторился
-    # бы столько раз, сколько строк, и потерялся бы среди цифр.
-    document.add_paragraph(f'Пароль у всех одинаковый: {PASSWORD}')
 
     document.add_paragraph('Что сделать после входа:')
     for step in (
@@ -69,11 +66,11 @@ def build(rows: list[tuple[str, str, str]], target: Path) -> None:
 
     table = document.add_table(rows=1, cols=4)
     table.style = 'Table Grid'
-    for cell, title in zip(table.rows[0].cells, ('№', 'ФИО', 'ПИН для входа', 'Номер')):
+    for cell, title in zip(table.rows[0].cells, ('№', 'ФИО', 'ПИН для входа', 'Пароль')):
         cell.text = title
         cell.paragraphs[0].runs[0].bold = True
 
-    for index, (full_name, pin, phone) in enumerate(rows, start=1):
+    for index, (full_name, pin) in enumerate(rows, start=1):
         cells = table.add_row().cells
         cells[0].text = str(index)
         cells[1].text = full_name
@@ -81,7 +78,11 @@ def build(rows: list[tuple[str, str, str]], target: Path) -> None:
         run = cells[2].paragraphs[0].add_run(pin)
         run.font.name = 'Courier New'
         run.font.size = Pt(11)
-        cells[3].text = phone
+        # Пароль у всех один, но стоит в каждой строке: человек ищет себя и
+        # переписывает строку целиком, а не собирает её из шапки и таблицы.
+        password = cells[3].paragraphs[0].add_run(PASSWORD)
+        password.font.name = 'Courier New'
+        password.font.size = Pt(11)
 
     document.save(target)
 
