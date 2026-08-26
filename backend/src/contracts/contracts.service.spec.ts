@@ -358,6 +358,27 @@ describe('ContractsService', () => {
       expect(view.daysLeft).toBeGreaterThan(0);
     });
 
+    // Продление — единственный момент, когда кадровик и так возвращается к
+    // строке. Строки из кадрового списка пришли без ПИНа и района, а именно ПИН
+    // связывает контракты одного человека: без него проверка пересечений не
+    // работает вовсе.
+    it('should_refuse_to_extend_a_contract_with_missing_required_fields', async () => {
+      txContracts.findOne.mockResolvedValue(row({ pin: null, district: null }));
+
+      await expect(service.extend(10, extendDto, 7, NOW)).rejects.toThrow(
+        /не хватает ПИН, район/,
+      );
+      expect(txExtensions.insert).not.toHaveBeenCalled();
+    });
+
+    it('should_treat_a_blank_string_as_a_missing_field', async () => {
+      txContracts.findOne.mockResolvedValue(row({ district: '   ' }));
+
+      await expect(
+        service.extend(10, extendDto, 7, NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('should_refuse_to_extend_a_terminated_contract', async () => {
       txContracts.findOne.mockResolvedValue(
         row({ terminatedOn: '2026-07-15' }),

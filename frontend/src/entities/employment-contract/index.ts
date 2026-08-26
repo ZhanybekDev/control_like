@@ -7,6 +7,7 @@ export type {
   TerminateContractPayload,
   UpdateContractPayload,
 } from './model/types'
+export { missingContractFields } from './lib/contract-completeness'
 export {
   CONTRACT_STATUS_CLASSES,
   CONTRACT_STATUS_LABELS,

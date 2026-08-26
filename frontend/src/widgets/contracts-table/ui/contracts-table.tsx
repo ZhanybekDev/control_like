@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { CalendarPlus, Pencil, Search, Trash2, XCircle } from 'lucide-react'
 import {
   Button,
@@ -14,6 +14,9 @@ import {
   TableRow,
   TableRowNumberCell,
   TableRowNumberHead,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from '@/shared/ui'
 import { cn, toDisplayDate } from '@/shared/lib'
 import {
@@ -21,6 +24,7 @@ import {
   remainingLabel,
   useContracts,
   type ContractStatus,
+  missingContractFields,
   type EmploymentContract,
 } from '@/entities/employment-contract'
 import {
@@ -72,6 +76,78 @@ function MissingField({ label }: { label: string }) {
     <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-300">
       {label}
     </span>
+  )
+}
+
+/**
+ * Подпись к кнопке действия.
+ *
+ * Подсказка висит на обёртке, а не на самой кнопке: кнопка внутри — это
+ * `DialogTrigger asChild`, и второй `asChild` поверх него подменил бы обработчик
+ * открытия диалога. Обёртка же остаётся обычным элементом, и наведение ловится
+ * на ней.
+ */
+function RowAction({
+  hint,
+  children,
+}: {
+  hint: string
+  children: ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">{children}</span>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/**
+ * Кнопка продления. Пока в договоре не хватает данных — не открывается и
+ * говорит, чего именно не хватает и где это заполнить.
+ *
+ * Кнопка помечена `aria-disabled`, а не `disabled`: браузер не шлёт события
+ * наведения на отключённый элемент, и подсказка — единственное, что объясняет
+ * причину, — до человека бы не дошла. Ровно на этом кадровик и спотыкался
+ * раньше: кнопка была серой и молчала.
+ */
+function ExtendAction({ contract }: { contract: EmploymentContract }) {
+  const missing = missingContractFields(contract)
+
+  if (missing.length > 0) {
+    return (
+      <RowAction
+        hint={`Сначала заполните ${missing.join(', ')} — нажмите карандаш «Изменить»`}
+      >
+        <Button
+          variant="outline"
+          size="sm"
+          aria-disabled
+          className="opacity-50"
+          aria-label={`Продлить нельзя: не заполнено ${missing.join(', ')}`}
+          onClick={(event) => event.preventDefault()}
+        >
+          <CalendarPlus />
+          Продлить
+        </Button>
+      </RowAction>
+    )
+  }
+
+  return (
+    <RowAction hint="Продлить срок договора">
+      <ExtendContractDialog
+        contract={contract}
+        trigger={
+          <Button variant="outline" size="sm">
+            <CalendarPlus />
+            Продлить
+          </Button>
+        }
+      />
+    </RowAction>
   )
 }
 
@@ -236,55 +312,53 @@ export function ContractsTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1.5">
-                      <ExtendContractDialog
-                        contract={contract}
-                        trigger={
-                          <Button variant="outline" size="sm">
-                            <CalendarPlus />
-                            Продлить
-                          </Button>
-                        }
-                      />
+                      <ExtendAction contract={contract} />
                       {contract.terminatedOn === null ? (
-                        <TerminateContractDialog
+                        <RowAction hint="Расторгнуть договор досрочно">
+                          <TerminateContractDialog
+                            contract={contract}
+                            trigger={
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-destructive"
+                                aria-label={`Расторгнуть контракт: ${contract.fullName ?? contract.id}`}
+                              >
+                                <XCircle />
+                              </Button>
+                            }
+                          />
+                        </RowAction>
+                      ) : null}
+                      <RowAction hint="Изменить данные договора">
+                        <ContractFormDialog
+                          mode={{ kind: 'edit', contract }}
+                          trigger={
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Изменить контракт: ${contract.fullName ?? contract.id}`}
+                            >
+                              <Pencil />
+                            </Button>
+                          }
+                        />
+                      </RowAction>
+                      <RowAction hint="Удалить договор из реестра">
+                        <DeleteContractButton
                           contract={contract}
                           trigger={
                             <Button
                               variant="outline"
                               size="sm"
                               className="text-destructive"
-                              aria-label={`Расторгнуть контракт: ${contract.fullName ?? contract.id}`}
+                              aria-label={`Удалить контракт: ${contract.fullName ?? contract.id}`}
                             >
-                              <XCircle />
+                              <Trash2 />
                             </Button>
                           }
                         />
-                      ) : null}
-                      <ContractFormDialog
-                        mode={{ kind: 'edit', contract }}
-                        trigger={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={`Изменить контракт: ${contract.fullName ?? contract.id}`}
-                          >
-                            <Pencil />
-                          </Button>
-                        }
-                      />
-                      <DeleteContractButton
-                        contract={contract}
-                        trigger={
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-destructive"
-                            aria-label={`Удалить контракт: ${contract.fullName ?? contract.id}`}
-                          >
-                            <Trash2 />
-                          </Button>
-                        }
-                      />
+                      </RowAction>
                     </div>
                   </TableCell>
                 </TableRow>

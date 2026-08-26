@@ -15,6 +15,7 @@ import {
   todayIsoInZone,
   type ContractStatus,
 } from './contract-status';
+import { CONTRACT_REQUIRED_FIELDS } from './contracts.constants';
 import { CreateContractDto } from './dto/create-contract.dto';
 import { TerminateContractDto } from './dto/terminate-contract.dto';
 import { ExtendContractDto } from './dto/extend-contract.dto';
@@ -200,6 +201,14 @@ export class ContractsService {
       if (contract.terminatedOn !== null) {
         throw new BadRequestException(
           'Расторгнутый контракт не продлевают — на новый срок оформляют новый договор',
+        );
+      }
+      const missing = CONTRACT_REQUIRED_FIELDS.filter(
+        (field) => (contract[field.key] ?? '').trim() === '',
+      ).map((field) => field.label);
+      if (missing.length > 0) {
+        throw new BadRequestException(
+          `Договор заполнен не полностью: не хватает ${missing.join(', ')}. Заполните карточку через «Изменить» и повторите продление`,
         );
       }
       if (dto.newEndDate <= contract.endDate) {
