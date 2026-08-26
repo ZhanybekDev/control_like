@@ -6,6 +6,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ContractsService } from './contracts.service';
+import { ContractExtension } from './entities/contract-extension.entity';
 import { EmploymentContract } from './entities/employment-contract.entity';
 
 // «Сегодня» приходит аргументом во все методы сервиса, поэтому тесты не подменяют
@@ -27,6 +28,10 @@ const row = (overrides: Partial<EmploymentContract> = {}): EmploymentContract =>
     note: null,
     hrNotifiedDaysLeft: null,
     createdByUserId: 5,
+    // Связь грузится явно (relations в findAll и viewOf), поэтому в фикстуре
+    // она есть всегда: `undefined` здесь означал бы забытый relations, а не
+    // «продлений не было».
+    extensions: [],
     createdAt: new Date('2026-06-01T00:00:00Z'),
     ...overrides,
   }) as EmploymentContract;
@@ -64,6 +69,8 @@ describe('ContractsService', () => {
     create: jest.fn((data: Partial<EmploymentContract>) => data),
   };
 
+  const txExtensions = { insert: jest.fn() };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -73,7 +80,13 @@ describe('ContractsService', () => {
     );
     contractsRepo.manager.transaction.mockImplementation(
       (callback: (manager: unknown) => unknown) =>
-        callback({ getRepository: () => txContracts, query: txQuery }),
+        callback({
+          // Репозиторий выдаётся по сущности: продление пишет в свою таблицу,
+          // и общий мок скрыл бы перепутанные вызовы.
+          getRepository: (entity: unknown) =>
+            entity === ContractExtension ? txExtensions : txContracts,
+          query: txQuery,
+        }),
     );
 
     const module: TestingModule = await Test.createTestingModule({
@@ -283,6 +296,107 @@ describe('ContractsService', () => {
 
       await expect(
         service.update(404, { endDate: '2026-09-30' }, NOW),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('extend', () => {
+    const extendDto = { newEndDate: '2026-11-30' };
+
+    it('should_move_the_end_date_instead_of_creating_a_second_contract', async () => {
+      txContracts.findOne.mockResolvedValue(row());
+      contractsRepo.findOne.mockResolvedValue(row({ endDate: '2026-11-30' }));
+
+      await service.extend(10, extendDto, 7, NOW);
+
+      expect(txContracts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 10, endDate: '2026-11-30' }),
+      );
+      // Второй контракт не появляется — в этом вся суть правки.
+      expect(txContracts.create).not.toHaveBeenCalled();
+    });
+
+    it('should_record_the_previous_end_date_in_the_history', async () => {
+      txContracts.findOne.mockResolvedValue(row({ endDate: '2026-08-31' }));
+      contractsRepo.findOne.mockResolvedValue(row({ endDate: '2026-11-30' }));
+
+      await service.extend(10, { ...extendDto, number: 'ДС-1' }, 7, NOW);
+
+      expect(txExtensions.insert).toHaveBeenCalledWith({
+        contractId: 10,
+        previousEndDate: '2026-08-31',
+        newEndDate: '2026-11-30',
+        number: 'ДС-1',
+        note: null,
+        extendedByUserId: 7,
+      });
+    });
+
+    // Контракту, которому оставался день, записан порог 5. Без сброса ни один
+    // следующий порог не окажется меньше, и предупреждения по новому сроку не
+    // будет вовсе.
+    it('should_reset_the_hr_reminder_so_the_new_term_is_announced_again', async () => {
+      txContracts.findOne.mockResolvedValue(row({ hrNotifiedDaysLeft: 5 }));
+      contractsRepo.findOne.mockResolvedValue(row());
+
+      await service.extend(10, extendDto, 7, NOW);
+
+      expect(txContracts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ hrNotifiedDaysLeft: null }),
+      );
+    });
+
+    // Просроченный контракт — главный повод продлевать: до правки он оставался
+    // просроченным навсегда.
+    it('should_extend_an_expired_contract_and_take_it_out_of_the_overdue_state', async () => {
+      txContracts.findOne.mockResolvedValue(row({ endDate: '2026-07-01' }));
+      contractsRepo.findOne.mockResolvedValue(row({ endDate: '2026-11-30' }));
+
+      const view = await service.extend(10, extendDto, 7, NOW);
+
+      expect(view.status).toBe('active');
+      expect(view.daysLeft).toBeGreaterThan(0);
+    });
+
+    it('should_refuse_to_extend_a_terminated_contract', async () => {
+      txContracts.findOne.mockResolvedValue(
+        row({ terminatedOn: '2026-07-15' }),
+      );
+
+      await expect(
+        service.extend(10, extendDto, 7, NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(txExtensions.insert).not.toHaveBeenCalled();
+    });
+
+    // Сокращение срока — это правка контракта. Пропустив его сюда, история
+    // «продлений» хранила бы сокращения.
+    it('should_refuse_a_new_end_date_that_is_not_later_than_the_current_one', async () => {
+      txContracts.findOne.mockResolvedValue(row({ endDate: '2026-08-31' }));
+
+      await expect(
+        service.extend(10, { newEndDate: '2026-08-31' }, 7, NOW),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(txExtensions.insert).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_when_the_new_term_overlaps_another_contract_of_the_same_pin', async () => {
+      txContracts.findOne.mockResolvedValue(row());
+      txContracts.find.mockResolvedValue([
+        row({ id: 11, startDate: '2026-10-01', endDate: '2026-12-31' }),
+      ]);
+
+      await expect(
+        service.extend(10, extendDto, 7, NOW),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(txExtensions.insert).not.toHaveBeenCalled();
+    });
+
+    it('should_fail_when_the_contract_is_gone', async () => {
+      txContracts.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.extend(10, extendDto, 7, NOW),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });

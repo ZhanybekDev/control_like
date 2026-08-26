@@ -27,6 +27,7 @@ const contract: EmploymentContract = {
   note: null,
   status: "expiring",
   daysLeft: 14,
+  extensions: [],
   createdAt: "2026-06-01T00:00:00.000Z",
 };
 
@@ -130,35 +131,6 @@ describe("ContractFormDialog", () => {
     await pickDate(user, screen.getByLabelText("Действует с"), "2026-06-01");
 
     expect(screen.getByLabelText("по")).toHaveValue("");
-  });
-
-  it("should_carry_the_person_over_when_extending", async () => {
-    const calls = stubApi();
-    renderWithProviders(
-      <ContractFormDialog
-        mode={{ kind: "extend", contract }}
-        trigger={<Button>Продлить</Button>}
-      />,
-    );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Продлить" }));
-
-    // Человек тот же, перебивать ФИО и ПИН заново незачем; меняется только срок.
-    expect(screen.getByLabelText("ФИО")).toHaveValue("Иван Иванов");
-    expect(screen.getByLabelText("ПИН")).toHaveValue("20910200300383");
-    expect(screen.getByLabelText("Действует с")).toHaveValue("01.09.2026");
-    // Номер договора относится к прежнему сроку и не переносится.
-    expect(screen.getByLabelText("Номер договора")).toHaveValue("");
-
-    await user.click(screen.getByRole("button", { name: "3 мес." }));
-    await user.click(screen.getByRole("button", { name: /Оформить$/ }));
-
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0].body).toMatchObject({
-      fullName: "Иван Иванов",
-      startDate: "2026-09-01",
-      endDate: "2026-11-30",
-    });
   });
 
   it("should_prefill_the_existing_values_when_editing", async () => {

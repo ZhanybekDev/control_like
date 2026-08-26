@@ -6,7 +6,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -20,14 +19,13 @@ import {
   normalizePin,
   pinProblemMessage,
   pinProblemOf,
-  toDisplayDate,
 } from '@/shared/lib'
 import {
   useCreateContract,
   useUpdateContract,
   type EmploymentContract,
 } from '@/entities/employment-contract'
-import { addDays, contractEndAfterMonths } from '../lib/contract-dates'
+import { contractEndAfterMonths } from '../lib/contract-dates'
 
 // Типовые сроки контракта в организации. Кнопка, а не автоподстановка:
 // молчаливо заполненная дата окончания означала бы сохранённый трёхмесячный
@@ -37,12 +35,12 @@ const PRESET_MONTHS = [3, 6, 12] as const
 const NUMBER_MAX_LENGTH = 64
 const NOTE_MAX_LENGTH = 1000
 
-// Три роли одной формы. Различаются только тем, что уже известно на входе, —
-// два почти одинаковых диалога разъехались бы через месяц.
+// Две роли одной формы. Продление здесь больше не живёт: оно не заводит
+// контракт, а меняет срок существующему, и данных человека не спрашивает —
+// см. ExtendContractDialog.
 type Mode =
   | { kind: 'create' }
   | { kind: 'edit'; contract: EmploymentContract }
-  | { kind: 'extend'; contract: EmploymentContract }
 
 /**
  * Данные человека кадровик вводит руками, а не выбирает из списка: контрактник
@@ -134,11 +132,7 @@ export function ContractFormDialog({
   }
 
   const title =
-    mode.kind === 'edit'
-      ? 'Изменить контракт'
-      : mode.kind === 'extend'
-        ? 'Продлить контракт'
-        : 'Оформить контракт'
+    mode.kind === 'edit' ? 'Изменить контракт' : 'Оформить контракт'
 
   return (
     <Dialog
@@ -153,13 +147,6 @@ export function ContractFormDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          {mode.kind === 'extend' ? (
-            <DialogDescription>
-              Прежний контракт заканчивается{' '}
-              {toDisplayDate(mode.contract.terminatedOn ?? mode.contract.endDate)}
-              . Новый начинается со следующего дня.
-            </DialogDescription>
-          ) : null}
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
@@ -301,30 +288,16 @@ export function ContractFormDialog({
   )
 }
 
-/**
- * Значение поля на входе.
- *
- * При правке — то, что уже записано. При продлении — то же, кроме дат: человек
- * тот же, меняется только срок, и перебивать ФИО с ПИНом заново незачем.
- */
+/** Значение поля на входе: при правке — то, что уже записано. */
 function initial(
   mode: Mode,
   field: 'fullName' | 'pin' | 'position' | 'district' | 'number' | 'note',
 ): string {
-  if (mode.kind === 'create') return ''
-  // Номер договора у продления свой — прежний относится к прежнему сроку.
-  if (mode.kind === 'extend' && field === 'number') return ''
-  return mode.contract[field] ?? ''
+  return mode.kind === 'create' ? '' : (mode.contract[field] ?? '')
 }
 
 function initialStart(mode: Mode): string {
-  if (mode.kind === 'edit') return mode.contract.startDate
-  if (mode.kind === 'extend') {
-    // Следующий день после фактического конца прежнего: тот же день был бы
-    // пересечением, и сервер отказал бы.
-    return addDays(mode.contract.terminatedOn ?? mode.contract.endDate, 1)
-  }
-  return ''
+  return mode.kind === 'edit' ? mode.contract.startDate : ''
 }
 
 function initialEnd(mode: Mode): string {

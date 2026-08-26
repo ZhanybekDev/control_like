@@ -2,6 +2,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '@/shared/api'
 import type {
   CreateContractPayload,
   EmploymentContract,
+  ExtendContractPayload,
   TerminateContractPayload,
   UpdateContractPayload,
 } from '../model/types'
@@ -17,6 +18,11 @@ export const contractsApi = {
     payload: UpdateContractPayload,
   ): Promise<EmploymentContract> =>
     apiPatch<EmploymentContract>(`/contracts/${id}`, payload),
+  extend: (
+    id: number,
+    payload: ExtendContractPayload,
+  ): Promise<EmploymentContract> =>
+    apiPost<EmploymentContract>(`/contracts/${id}/extend`, payload),
   terminate: (
     id: number,
     payload: TerminateContractPayload,

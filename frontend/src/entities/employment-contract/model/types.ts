@@ -8,6 +8,18 @@ export type ContractStatus =
   | 'expired'
   | 'terminated'
 
+// Одно продление контракта: срок был таким, стал таким. Отдельный документ —
+// дополнительное соглашение, его номер живёт здесь, а не перезаписывает номер
+// основного договора.
+export interface ContractExtension {
+  id: number
+  previousEndDate: string
+  newEndDate: string
+  number: string | null
+  note: string | null
+  createdAt: string
+}
+
 export interface EmploymentContract {
   id: number
   // Данные человека — собственные поля контракта, а не ссылка на сотрудника:
@@ -26,7 +38,18 @@ export interface EmploymentContract {
   status: ContractStatus
   // 0 — срок кончается сегодня, отрицательное — уже кончился.
   daysLeft: number
+  // История продлений, от старого к новому. Пустая, пока не продлевали.
+  extensions: ContractExtension[]
   createdAt: string
+}
+
+// Продление меняет только срок: человек тот же, заводить его заново не нужно.
+// Раньше продление шло через создание второго контракта и требовало ПИН с
+// районом — у строк из кадрового списка их нет, и форма не отправлялась.
+export interface ExtendContractPayload {
+  newEndDate: string
+  number?: string | null
+  note?: string | null
 }
 
 export interface CreateContractPayload {

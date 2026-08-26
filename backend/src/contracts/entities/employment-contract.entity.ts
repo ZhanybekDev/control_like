@@ -5,10 +5,12 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import { ContractExtension } from './contract-extension.entity';
 
 /**
  * Срочный контракт.
@@ -84,6 +86,11 @@ export class EmploymentContract {
   @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true })
   @JoinColumn({ name: 'createdByUserId' })
   createdBy: User | null;
+
+  // История продлений: договор один, срок у него менялся. Список пуст, пока
+  // контракт ни разу не продлевали.
+  @OneToMany(() => ContractExtension, (extension) => extension.contract)
+  extensions: ContractExtension[];
 
   @CreateDateColumn()
   createdAt: Date;

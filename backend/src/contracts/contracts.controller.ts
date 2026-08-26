@@ -19,6 +19,7 @@ import {
 } from './contract-notifications.service';
 import { ContractsService, type ContractView } from './contracts.service';
 import { CreateContractDto } from './dto/create-contract.dto';
+import { ExtendContractDto } from './dto/extend-contract.dto';
 import { TerminateContractDto } from './dto/terminate-contract.dto';
 import { UpdateContractDto } from './dto/update-contract.dto';
 
@@ -74,6 +75,23 @@ export class ContractsController {
     @Body() dto: UpdateContractDto,
   ): Promise<ContractView> {
     return this.contracts.update(id, dto);
+  }
+
+  /**
+   * Продление: срок контракта переносится, факт остаётся в истории.
+   *
+   * Не `POST /contracts` с новыми датами — второй контракт оставлял бы прежний
+   * навсегда просроченным, потому что дата окончания у него в прошлом, а
+   * расторжения нет.
+   */
+  @RequirePermission('contracts.manage')
+  @Post(':id/extend')
+  extend(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ExtendContractDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ContractView> {
+    return this.contracts.extend(id, dto, user.id);
   }
 
   @RequirePermission('contracts.manage')

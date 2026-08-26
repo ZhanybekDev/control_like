@@ -63,9 +63,10 @@ describe('Каталог прав и его применение в коде', (
       'instagram/instagram.controller.ts': 6,
       'scraper/scraper.controller.ts': 1,
       'attendance/attendance-admin.controller.ts': 10,
-      // Классовое право плюс четыре пишущих маршрута и ручная рассылка: раньше
-      // классовый @Roles закрывал их скопом.
-      'contracts/contracts.controller.ts': 6,
+      // Классовое право, четыре пишущих маршрута, ручная рассылка и продление:
+      // раньше классовый @Roles закрывал первые шесть скопом, продление
+      // добавилось вместе с историей продлений.
+      'contracts/contracts.controller.ts': 7,
       'cv-applications/cv-applications.controller.ts': 6,
       'config-options/config-options.controller.ts': 3,
       'proposals/proposals.controller.ts': 2,

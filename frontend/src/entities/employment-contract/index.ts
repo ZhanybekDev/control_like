@@ -1,7 +1,9 @@
 export type {
+  ContractExtension,
   ContractStatus,
   CreateContractPayload,
   EmploymentContract,
+  ExtendContractPayload,
   TerminateContractPayload,
   UpdateContractPayload,
 } from './model/types'
@@ -14,6 +16,7 @@ export { contractKeys, useContracts } from './model/queries'
 export {
   useCreateContract,
   useDeleteContract,
+  useExtendContract,
   useTerminateContract,
   useUpdateContract,
 } from './model/mutations'

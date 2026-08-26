@@ -27,6 +27,7 @@ import {
   ContractFormDialog,
   ContractStatusBadge,
   DeleteContractButton,
+  ExtendContractDialog,
   TerminateContractDialog,
 } from '@/features/manage-contracts'
 
@@ -207,6 +208,15 @@ export function ContractsTable() {
                           № {contract.number}
                         </span>
                       ) : null}
+                      {/* Срок в строке — весь срок службы, включая продления.
+                          Без этой отметки не видно, что за ним стоит не один
+                          документ, а несколько. */}
+                      {contract.extensions.length > 0 ? (
+                        <span className="text-xs text-muted-foreground">
+                          продлевался {contract.extensions.length}{' '}
+                          {contract.extensions.length === 1 ? 'раз' : 'раза'}
+                        </span>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -226,8 +236,8 @@ export function ContractsTable() {
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-1.5">
-                      <ContractFormDialog
-                        mode={{ kind: 'extend', contract }}
+                      <ExtendContractDialog
+                        contract={contract}
                         trigger={
                           <Button variant="outline" size="sm">
                             <CalendarPlus />

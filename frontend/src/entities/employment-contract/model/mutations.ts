@@ -3,6 +3,7 @@ import { contractsApi } from '../api/contracts-api'
 import { contractKeys } from './queries'
 import type {
   CreateContractPayload,
+  ExtendContractPayload,
   EmploymentContract,
   TerminateContractPayload,
   UpdateContractPayload,
@@ -29,6 +30,12 @@ export function useCreateContract() {
 export function useUpdateContract() {
   return useContractMutation<{ id: number; payload: UpdateContractPayload }>(
     ({ id, payload }) => contractsApi.update(id, payload),
+  )
+}
+
+export function useExtendContract() {
+  return useContractMutation<{ id: number; payload: ExtendContractPayload }>(
+    ({ id, payload }) => contractsApi.extend(id, payload),
   )
 }
 

@@ -2,7 +2,7 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-08-25
+**Последнее обновление:** 2026-08-26
 
 ---
 
@@ -14,6 +14,19 @@
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 19 модулей бэкенда, схема данных, аутентификация, известные несоответствия | Всем |
 | [`docs/ROLES.md`](docs/ROLES.md) | Права и роли, роль против должности, как добавить новое право | Всем, кто трогает доступ |
 | [`docs/GITHUB-ACCESS.md`](docs/GITHUB-ACCESS.md) | Выдача и отзыв доступа к репозиторию | Владельцу |
+
+---
+
+## Продление контрактов (2026-08-26)
+
+Продление меняет срок существующего контракта и пишет строку в историю, а не заводит второй контракт. Прежний порядок оставлял старую запись навсегда «просроченной».
+
+- `backend/src/contracts/entities/contract-extension.entity.ts` — история продлений (`contract_extension`)
+- `backend/src/contracts/contracts.service.ts` — `extend()`; `findAll`/`viewOf` грузят связь явно
+- `backend/src/contracts/dto/extend-contract.dto.ts` — только срок, номер допсоглашения и примечание
+- `POST /api/contracts/:id/extend` под `contracts.manage`
+- `backend/src/migrations/1785600000000-CreateContractExtension.ts`
+- `frontend/src/features/manage-contracts/ui/extend-contract-dialog.tsx` — диалог с историей
 
 ---
 
