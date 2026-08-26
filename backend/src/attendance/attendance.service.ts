@@ -38,6 +38,15 @@ export interface CheckinInput {
  * индексов сработал, и без разбора сотрудник получал бы «смена уже открыта» и
  * на двойной тап, и на вчерашнюю незакрытую смену, и на уже отмеченный день.
  */
+/**
+ * Чем закончилась попытка оставить КПД. Один разбор на оба входа.
+ */
+export type ReportOutcome =
+  | { kind: 'closed'; shift: Shift }
+  | { kind: 'appended'; shift: Shift }
+  | { kind: 'already-reported'; shift: Shift }
+  | { kind: 'nothing-to-report' };
+
 export type CheckinOutcome =
   | { kind: 'opened'; shift: Shift }
   | { kind: 'already-open'; shift: Shift }
@@ -223,6 +232,44 @@ export class AttendanceService {
     if (today !== null) return { screen: 'done', shift: today };
 
     return { screen: 'checkin', shift: null };
+  }
+
+  /**
+   * Оставить КПД — одним действием для сотрудника, двумя ветками внутри.
+   *
+   * Смена открыта — закрываем её отчётом. Смена уже закрыта автоматически, а
+   * отчёт с неё ждут — дописываем. Для человека это одно и то же «оставить
+   * КПД», и решать, какая ветка нужна, обязан сервер: иначе оба входа —
+   * Telegram и сайт — воспроизводили бы этот разбор у себя и разошлись бы.
+   */
+  async submitReport(input: CheckoutInput): Promise<ReportOutcome> {
+    const open = await this.findOpenShift(input.account.id);
+    if (open !== null) {
+      const closed = await this.closeShift(input);
+      if (closed === null || closed.checkoutAt === null) {
+        // Смену закрыли между чтением и записью — автозакрытием или вторым
+        // окном. Отчёт не потерян: повторная отправка попадёт в ветку ниже.
+        return { kind: 'nothing-to-report' };
+      }
+      return { kind: 'closed', shift: closed };
+    }
+
+    const awaiting = await this.findShiftAwaitingReport(input.account.id);
+    if (awaiting === null) return { kind: 'nothing-to-report' };
+
+    const report = input.report.trim();
+    if (report.length < MIN_REPORT_LENGTH) {
+      throw new UnprocessableEntityException(
+        texts.reportTooShort(MIN_REPORT_LENGTH),
+      );
+    }
+
+    const saved = await this.appendReport(awaiting.id, report);
+    // `null` — отчёт уже появился: человек ответил и боту, и в приложении.
+    // Это не ошибка, он сделал ровно то, что просили.
+    return saved === null
+      ? { kind: 'already-reported', shift: awaiting }
+      : { kind: 'appended', shift: saved };
   }
 
   /** Закрыть открытую смену. `null` — открытой смены не было. */

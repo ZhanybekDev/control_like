@@ -1,0 +1,178 @@
+import { UnprocessableEntityException } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import type { Request } from 'express';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import { AttendanceService } from './attendance.service';
+import { MyAttendanceController } from './my-attendance.controller';
+import type { Shift } from './entities/shift.entity';
+
+const user = { id: 1, username: 'ivan' } as AuthenticatedUser;
+const request = { headers: {}, socket: {} } as unknown as Request;
+const account = { id: 7, isActive: true } as never;
+
+const shift = (over: Partial<Shift> = {}): Shift =>
+  ({
+    id: 10,
+    accountId: 7,
+    workDate: '2026-08-26',
+    checkinAt: new Date('2026-08-26T03:00:00Z'),
+    checkoutAt: null,
+    report: null,
+    flags: [],
+    ...over,
+  }) as Shift;
+
+describe('MyAttendanceController', () => {
+  let controller: MyAttendanceController;
+
+  const attendance = {
+    resolveAccountByLogin: jest.fn(),
+    dayState: jest.fn(),
+    openShift: jest.fn(),
+    submitReport: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    attendance.resolveAccountByLogin.mockResolvedValue(account);
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [MyAttendanceController],
+      providers: [{ provide: AttendanceService, useValue: attendance }],
+    }).compile();
+    controller = module.get(MyAttendanceController);
+  });
+
+  describe('state', () => {
+    it('should_report_that_nothing_is_marked_yet', async () => {
+      attendance.dayState.mockResolvedValue({ screen: 'checkin', shift: null });
+
+      await expect(controller.state(user)).resolves.toEqual({
+        screen: 'checkin',
+        shift: null,
+      });
+    });
+
+    it('should_expose_the_work_date_so_a_shift_from_an_earlier_day_is_recognisable', async () => {
+      attendance.dayState.mockResolvedValue({
+        screen: 'open',
+        shift: shift({ workDate: '2026-08-25' }),
+      });
+
+      const view = await controller.state(user);
+
+      expect(view.shift?.workDate).toBe('2026-08-25');
+      expect(view.shift?.checkoutTime).toBeNull();
+    });
+  });
+
+  describe('checkin', () => {
+    it('should_open_a_shift_and_report_the_screen_the_server_decided', async () => {
+      attendance.openShift.mockResolvedValue({
+        kind: 'opened',
+        shift: shift(),
+      });
+
+      const view = await controller.checkin(user, request);
+
+      expect(view.screen).toBe('open');
+      expect(view.message).toMatch(/Приход отмечен/);
+    });
+
+    it('should_refuse_a_second_check_in_within_the_same_day', async () => {
+      attendance.openShift.mockResolvedValue({
+        kind: 'day-marked',
+        shift: shift({ checkoutAt: new Date('2026-08-26T12:00:00Z') }),
+      });
+
+      const view = await controller.checkin(user, request);
+
+      expect(view.screen).toBe('done');
+      expect(view.message).toMatch(/один раз в сутки/);
+    });
+
+    // Автозакрытие могло не отработать ночью. Тогда «смена уже открыта» без даты
+    // звучит как ошибка приложения — человек ту смену не помнит.
+    it('should_name_the_date_of_a_shift_left_open_from_an_earlier_day', async () => {
+      attendance.openShift.mockResolvedValue({
+        kind: 'unfinished-earlier',
+        shift: shift({ workDate: '2026-08-25' }),
+      });
+
+      const view = await controller.checkin(user, request);
+
+      expect(view.message).toMatch(/Не завершена смена за 2026-08-25/);
+    });
+  });
+
+  describe('checkout', () => {
+    it('should_close_an_open_shift_with_the_report', async () => {
+      attendance.submitReport.mockResolvedValue({
+        kind: 'closed',
+        shift: shift({ checkoutAt: new Date('2026-08-26T12:00:00Z') }),
+      });
+
+      const view = await controller.checkout(user, request, {
+        report: 'Разобрал заявки и закрыл три задачи по контрактам',
+      });
+
+      expect(view.screen).toBe('done');
+      expect(view.message).toMatch(/День завершён/);
+      expect(view.shift?.checkoutTime).not.toBeNull();
+    });
+
+    // Вторая ветка того же действия: смену закрыл кран, а КПД с неё всё ещё ждут.
+    it('should_append_the_report_to_a_shift_closed_automatically', async () => {
+      attendance.submitReport.mockResolvedValue({
+        kind: 'appended',
+        shift: shift({
+          workDate: '2026-08-25',
+          checkoutAt: new Date('2026-08-25T18:00:00Z'),
+          report: 'дописано',
+        }),
+      });
+
+      const view = await controller.checkout(user, request, {
+        report: 'Разобрал заявки и закрыл три задачи по контрактам',
+      });
+
+      expect(view.screen).toBe('done');
+      expect(view.message).toMatch(/КПД сохранён/);
+    });
+
+    // Человек ответил и боту, и на сайте. Это не ошибка — он сделал ровно то,
+    // что просили, и видеть отказ не должен.
+    it('should_treat_a_duplicate_report_as_success', async () => {
+      attendance.submitReport.mockResolvedValue({
+        kind: 'already-reported',
+        shift: shift({ checkoutAt: new Date('2026-08-26T12:00:00Z') }),
+      });
+
+      const view = await controller.checkout(user, request, {
+        report: 'Разобрал заявки и закрыл три задачи по контрактам',
+      });
+
+      expect(view.screen).toBe('done');
+      expect(view.message).toMatch(/КПД сохранён/);
+    });
+
+    it('should_refuse_when_no_shift_is_waiting_for_a_report', async () => {
+      attendance.submitReport.mockResolvedValue({ kind: 'nothing-to-report' });
+
+      await expect(
+        controller.checkout(user, request, {
+          report: 'Достаточно длинный отчёт о дне',
+        }),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    });
+  });
+
+  // isActive = false меняет только флаг аккаунта и НЕ отключает логин: без этой
+  // проверки уволенный сотрудник отмечался бы через сайт.
+  it('should_let_the_service_refuse_an_inactive_employee', async () => {
+    attendance.resolveAccountByLogin.mockRejectedValue(
+      new Error('Ваш доступ отключён.'),
+    );
+
+    await expect(controller.state(user)).rejects.toThrow(/отключён/);
+  });
+});

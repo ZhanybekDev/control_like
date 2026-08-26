@@ -21,6 +21,7 @@ import { InitDataGuard, type RequestWithTelegramUser } from './init-data.guard';
 import { formatDuration } from './duration';
 import {
   messageOf,
+  reportResult,
   screenOf,
   type AttendanceScreen,
 } from './attendance-screen';
@@ -80,37 +81,55 @@ export class AttendanceController {
     };
   }
 
+  /**
+   * Оставить КПД: завершить смену либо дописать отчёт к автозакрытой.
+   *
+   * Разбор веток — в сервисе: без него Mini App умел бы только закрывать смену,
+   * и после автозакрытия оставить КПД в Telegram было бы негде, хотя именно там
+   * бот его и просит.
+   */
   @Post('checkout')
   @HttpCode(HttpStatus.OK)
   async checkout(
     @Req() request: RequestWithTelegramUser,
     @Body() dto: CheckoutDto,
   ): Promise<{
-    screen: 'done';
+    screen: AttendanceScreen;
     message: string;
-    summary: { checkinTime: string; checkoutTime: string; duration: string };
+    summary: {
+      checkinTime: string;
+      checkoutTime: string;
+      duration: string;
+    } | null;
   }> {
     const account = await this.resolve(request);
-    const shift = await this.attendance.closeShift({
+    const outcome = await this.attendance.submitReport({
       account,
       report: dto.report,
       ip: clientIp(request as Request),
     });
 
-    if (shift === null || shift.checkoutAt === null) {
+    if (outcome.kind === 'nothing-to-report') {
       throw new UnprocessableEntityException(texts.NO_OPEN_SHIFT);
     }
 
+    const { screen, message } = reportResult(outcome, (moment) =>
+      this.formatTime(moment),
+    );
+    const { shift } = outcome;
     return {
-      screen: 'done',
-      message: texts.checkoutDone(this.formatTime(shift.checkoutAt)),
-      summary: {
-        checkinTime: this.formatTime(shift.checkinAt),
-        checkoutTime: this.formatTime(shift.checkoutAt),
-        duration: formatDuration(
-          shift.checkoutAt.getTime() - shift.checkinAt.getTime(),
-        ),
-      },
+      screen,
+      message,
+      summary:
+        shift.checkoutAt === null
+          ? null
+          : {
+              checkinTime: this.formatTime(shift.checkinAt),
+              checkoutTime: this.formatTime(shift.checkoutAt),
+              duration: formatDuration(
+                shift.checkoutAt.getTime() - shift.checkinAt.getTime(),
+              ),
+            },
     };
   }
 

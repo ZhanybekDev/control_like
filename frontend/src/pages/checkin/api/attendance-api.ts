@@ -24,9 +24,11 @@ export interface CheckinResult {
 }
 
 export interface CheckoutResult {
-  screen: 'done'
+  screen: AttendanceScreen
   message: string
-  summary: { checkinTime: string; checkoutTime: string; duration: string }
+  // Пусто, когда КПД дописан к смене, закрытой автоматически: сводка «пришёл —
+  // ушёл — всего» относится к только что завершённой смене, а не к прошлой.
+  summary: { checkinTime: string; checkoutTime: string; duration: string } | null
 }
 
 export class AttendanceError extends Error {

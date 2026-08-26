@@ -12,11 +12,22 @@ import { ensureTelegramSdk, hapticSuccess, initData, telegramWebApp } from './te
 const DRAFT_KEY = 'attendance:report-draft'
 const MIN_REPORT = 30
 
-type Screen = 'loading' | 'checkin' | 'open' | 'done' | 'error'
+type Screen =
+  | 'loading'
+  | 'checkin'
+  | 'open'
+  | 'awaiting_report'
+  | 'done'
+  | 'error'
 
+// Те же четыре состояния, что у сервера и у карточки на сайте. Три вместо
+// четырёх означали бы, что Mini App показывает «Отметить приход» уже
+// отмеченному дню, а оставить КПД после автозакрытия — негде.
 type Outcome =
   | { kind: 'checkin' }
   | { kind: 'open'; shift: ShiftView }
+  | { kind: 'awaiting_report'; shift: ShiftView }
+  | { kind: 'done'; shift: ShiftView }
   | { kind: 'error'; message: string }
 
 /**
@@ -69,9 +80,17 @@ export function CheckinPage() {
     }
     try {
       const state = await fetchState(initData())
-      return state.screen === 'open' && state.shift
-        ? { kind: 'open', shift: state.shift }
-        : { kind: 'checkin' }
+      if (state.shift === null) return { kind: 'checkin' }
+      switch (state.screen) {
+        case 'open':
+          return { kind: 'open', shift: state.shift }
+        case 'awaiting_report':
+          return { kind: 'awaiting_report', shift: state.shift }
+        case 'done':
+          return { kind: 'done', shift: state.shift }
+        default:
+          return { kind: 'checkin' }
+      }
     } catch (cause) {
       return {
         kind: 'error',
@@ -89,10 +108,15 @@ export function CheckinPage() {
         showError(outcome.message)
         return
       }
-      if (outcome.kind === 'open') {
+      if (outcome.kind === 'open' || outcome.kind === 'awaiting_report') {
         setShift(outcome.shift)
         setReport(sessionStorage.getItem(DRAFT_KEY) ?? '')
-        setScreen('open')
+        setScreen(outcome.kind)
+        return
+      }
+      if (outcome.kind === 'done') {
+        setShift(outcome.shift)
+        setScreen('done')
         return
       }
       setScreen('checkin')
@@ -129,6 +153,8 @@ export function CheckinPage() {
       // Сервер сам решает, куда вести: повторная отметка за день оставляет на
       // экране «день отмечен», а не открывает смену.
       setScreen(result.screen === 'open' ? 'open' : 'done')
+      // Сводки у отметки прихода нет — экран «день отмечен» строится из смены.
+      setSummary(null)
     } catch (cause) {
       showError(
         cause instanceof AttendanceError
@@ -150,7 +176,7 @@ export function CheckinPage() {
       hapticSuccess()
       setSummary(result.summary)
       setNotice(result.message)
-      setScreen('done')
+      setScreen(result.screen === 'checkin' ? 'checkin' : 'done')
     } catch (cause) {
       showError(
         cause instanceof AttendanceError
@@ -230,22 +256,35 @@ export function CheckinPage() {
         </div>
       )}
 
-      {screen === 'done' && summary && (
+      {/* Сводка есть только после завершения смены. У дописанного КПД и у
+          повторной отметки её нет, поэтому экран строится из смены — иначе
+          `screen === 'done' && summary` давал бы пустую страницу без выхода. */}
+      {screen === 'done' && (shift || summary) && (
         <div className="p-5">
           <h1 className="mb-1 text-xl font-semibold">{notice}</h1>
-          <p className="mb-4 opacity-70">Отчёт сохранён. Хорошего вечера.</p>
+          <p className="mb-4 opacity-70">
+            {summary
+              ? 'Отчёт сохранён. Хорошего вечера.'
+              : 'Отметиться можно один раз в сутки — следующая отметка завтра.'}
+          </p>
           <dl className="mb-4 rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-4">
             <div className="flex justify-between py-1">
               <dt className="opacity-70">Приход</dt>
-              <dd className="font-semibold">{summary.checkinTime}</dd>
+              <dd className="font-semibold">
+                {summary?.checkinTime ?? shift?.checkinTime}
+              </dd>
             </div>
-            <div className="flex justify-between py-1">
-              <dt className="opacity-70">Уход</dt>
-              <dd className="font-semibold">{summary.checkoutTime}</dd>
-            </div>
+            {summary ? (
+              <div className="flex justify-between py-1">
+                <dt className="opacity-70">Уход</dt>
+                <dd className="font-semibold">{summary.checkoutTime}</dd>
+              </div>
+            ) : null}
             <div className="flex justify-between py-1">
               <dt className="opacity-70">Всего</dt>
-              <dd className="font-semibold">{summary.duration}</dd>
+              <dd className="font-semibold">
+                {summary?.duration ?? shift?.duration}
+              </dd>
             </div>
           </dl>
           <button
@@ -254,6 +293,46 @@ export function CheckinPage() {
             className="min-h-12 w-full rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))]"
           >
             Закрыть
+          </button>
+        </div>
+      )}
+
+      {screen === 'awaiting_report' && shift && (
+        <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <h1 className="mb-1 text-xl font-semibold">Остался КПД</h1>
+          <p className="mb-4 opacity-70">
+            {notice ||
+              'Смена закрылась автоматически. Опишите тот день — и всё.'}
+          </p>
+
+          <dl className="mb-4 rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-4">
+            <div className="flex justify-between py-1">
+              <dt className="opacity-70">Приход</dt>
+              <dd className="font-semibold">{shift.checkinTime}</dd>
+            </div>
+            <div className="flex justify-between py-1">
+              <dt className="opacity-70">Всего</dt>
+              <dd className="font-semibold">{shift.duration}</dd>
+            </div>
+          </dl>
+
+          <textarea
+            value={report}
+            onChange={(event) => onReportChange(event.target.value)}
+            placeholder="Что сделал в тот день"
+            className="min-h-37 w-full rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-3"
+          />
+          <p className="mt-1 mb-4 text-sm opacity-70">
+            {left > 0 ? `Ещё ${left} ${plural(left)}` : 'Можно отправлять'}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void submitCheckout()}
+            disabled={busy || left > 0}
+            className="min-h-13 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] text-lg font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))] disabled:opacity-55"
+          >
+            {busy ? 'Отправляю…' : 'Оставить КПД'}
           </button>
         </div>
       )}

@@ -1,5 +1,5 @@
 import * as texts from './attendance.texts';
-import type { CheckinOutcome } from './attendance.service';
+import type { CheckinOutcome, ReportOutcome } from './attendance.service';
 import type { Shift } from './entities/shift.entity';
 
 /**
@@ -45,5 +45,31 @@ export function messageOf(
       return texts.DAY_ALREADY_MARKED;
     case 'unfinished-earlier':
       return texts.unfinishedShift(outcome.shift.workDate);
+  }
+}
+
+/**
+ * Экран и текст после попытки оставить КПД. Один разбор на оба входа: Telegram
+ * и сайт обязаны одинаково отвечать на одно и то же действие.
+ */
+export function reportResult(
+  outcome: ReportOutcome,
+  formatTime: (moment: Date) => string,
+): { screen: AttendanceScreen; message: string } {
+  switch (outcome.kind) {
+    case 'closed':
+      return {
+        screen: 'done',
+        // checkoutAt непустой: ветка `closed` возвращается только после
+        // успешного закрытия, где это проверено.
+        message: texts.checkoutDone(
+          formatTime(outcome.shift.checkoutAt as Date),
+        ),
+      };
+    case 'appended':
+    case 'already-reported':
+      return { screen: 'done', message: texts.reportSaved };
+    case 'nothing-to-report':
+      return { screen: 'checkin', message: texts.NO_OPEN_SHIFT };
   }
 }

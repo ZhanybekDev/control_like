@@ -79,15 +79,19 @@ describe('Shift — настоящая база', () => {
 
   // Каждая смена — свой день: с одной сменой в сутки два вызова подряд с одной
   // датой упёрлись бы в уникальный индекс, а тесты здесь не про него.
+  // Смены в разные дни: с одной отметкой в сутки два вызова подряд с общей
+  // датой упёрлись бы в `one_shift_per_day`, а большинству тестов здесь важен
+  // не он, а колонки и каскады.
   let dayCounter = 0;
   const openShift = (flags: string[] = []) =>
-    dataSource.getRepository(Shift).save(
-      dataSource.getRepository(Shift).create({
-        accountId,
-        workDate: `2026-08-${String(++dayCounter).padStart(2, '0')}`,
-        flags,
-      }),
-    );
+    openShiftOn(`2026-08-${String(++dayCounter).padStart(2, '0')}`, flags);
+
+  const openShiftOn = (workDate: string, flags: string[] = []) =>
+    dataSource
+      .getRepository(Shift)
+      .save(
+        dataSource.getRepository(Shift).create({ accountId, workDate, flags }),
+      );
 
   it('сохраняет флаги настоящим массивом Postgres', async () => {
     const saved = await openShift([FLAG_LATE, FLAG_EDITED]);
@@ -125,19 +129,36 @@ describe('Shift — настоящая база', () => {
     );
   });
 
-  it('разрешает новую смену после закрытия предыдущей', async () => {
-    const first = await openShift();
+  // Главное ограничение задачи, и проверять его нужно именно здесь: в этой
+  // спеке живой DataSource, а не мок. Закрытие смены роли не играет — второй
+  // отметки за день нет вовсе.
+  it('запрещает вторую смену за тот же календарный день', async () => {
+    const first = await openShiftOn('2026-08-20');
     await dataSource.getRepository(Shift).update(first.id, {
       checkoutAt: new Date(),
       report: 'Отчёт достаточной длины для проверки.',
     });
 
-    const second = await openShift();
+    await expect(openShiftOn('2026-08-20')).rejects.toThrow(
+      /one_shift_per_day/,
+    );
+  });
+
+  it('разрешает смену на следующий день', async () => {
+    const first = await openShiftOn('2026-08-20');
+    await dataSource.getRepository(Shift).update(first.id, {
+      checkoutAt: new Date(),
+      report: 'Отчёт достаточной длины для проверки.',
+    });
+
+    const second = await openShiftOn('2026-08-21');
 
     expect(second.id).not.toBe(first.id);
   });
 
-  it('время ставит база, а не приложение', async () => {
+  // Дефолт БД остался страховкой: рабочий путь (`AttendanceService.openShift`)
+  // передаёт `checkinAt` явно, чтобы он не разошёлся с `workDate` в полночь.
+  it('без явного значения время прихода ставит база', async () => {
     const before = new Date();
     const saved = await openShift();
     const loaded = await dataSource

@@ -15,6 +15,7 @@ import { APP_TIME_ZONE } from '../common/time.constants';
 import { AttendanceService } from './attendance.service';
 import {
   messageOf,
+  reportResult,
   screenOf,
   type AttendanceScreen,
 } from './attendance-screen';
@@ -29,7 +30,6 @@ interface ShiftView {
   checkinTime: string;
   checkoutTime: string | null;
   duration: string;
-  hasReport: boolean;
   flags: string[];
 }
 
@@ -84,11 +84,11 @@ export class MyAttendanceController {
   }
 
   /**
-   * Завершить день с КПД либо дописать КПД к смене, закрытой автоматически.
+   * Оставить КПД: завершить смену либо дописать отчёт к автозакрытой.
    *
-   * Две ветки в одном маршруте, потому что для сотрудника это одно действие —
-   * «оставить КПД». Какая смена ждёт отчёта, знает сервер: закрывать нечего,
-   * если смена уже закрыта краном, но отчёт с неё всё ещё ждут.
+   * Для сотрудника это одно действие, поэтому и маршрут один. Какая ветка
+   * нужна, решает сервис — тот же, что обслуживает Telegram: воспроизводить
+   * разбор в двух контроллерах значило бы позволить им разойтись.
    */
   @Post('checkout')
   @HttpCode(HttpStatus.OK)
@@ -98,47 +98,20 @@ export class MyAttendanceController {
     @Body() dto: CheckoutDto,
   ): Promise<ActionView> {
     const account = await this.attendance.resolveAccountByLogin(user.username);
+    const outcome = await this.attendance.submitReport({
+      account,
+      report: dto.report,
+      ip: clientIp(request),
+    });
 
-    const open = await this.attendance.findOpenShift(account.id);
-    if (open !== null) {
-      const shift = await this.attendance.closeShift({
-        account,
-        report: dto.report,
-        ip: clientIp(request),
-      });
-      if (shift === null || shift.checkoutAt === null) {
-        // Смену закрыли между чтением и записью — автозакрытием или вторым
-        // окном. Отчёт не потерян: он допишется веткой ниже при следующем
-        // запросе, а молча отвечать «готово» нельзя.
-        throw new UnprocessableEntityException(texts.NO_OPEN_SHIFT);
-      }
-      return {
-        screen: 'done',
-        message: texts.checkoutDone(this.formatTime(shift.checkoutAt)),
-        shift: this.view(shift),
-      };
-    }
-
-    const awaiting = await this.attendance.findShiftAwaitingReport(account.id);
-    if (awaiting === null) {
+    if (outcome.kind === 'nothing-to-report') {
       throw new UnprocessableEntityException(texts.NO_OPEN_SHIFT);
     }
-    const saved = await this.attendance.appendReport(awaiting.id, dto.report);
-    if (saved === null) {
-      // Отчёт уже появился — человек ответил и боту, и на сайте. Показываем
-      // итог, а не ошибку: он сделал ровно то, что просили.
-      const state = await this.attendance.dayState(account.id);
-      return {
-        screen: state.screen,
-        message: texts.reportSaved,
-        shift: this.view(state.shift),
-      };
-    }
-    return {
-      screen: 'done',
-      message: texts.reportSaved,
-      shift: this.view(saved),
-    };
+
+    const { screen, message } = reportResult(outcome, (moment) =>
+      this.formatTime(moment),
+    );
+    return { screen, message, shift: this.view(outcome.shift) };
   }
 
   private view(shift: Shift | null): ShiftView | null {
@@ -150,7 +123,6 @@ export class MyAttendanceController {
       checkoutTime:
         shift.checkoutAt === null ? null : this.formatTime(shift.checkoutAt),
       duration: formatDuration(end.getTime() - shift.checkinAt.getTime()),
-      hasReport: shift.report !== null,
       flags: shift.flags,
     };
   }

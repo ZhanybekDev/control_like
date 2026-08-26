@@ -17,7 +17,6 @@ const shift = (over: Partial<MyShift> = {}): MyShift => ({
   checkinTime: '09:02',
   checkoutTime: null,
   duration: '3 ч 10 мин',
-  hasReport: false,
   flags: [],
   ...over,
 })
@@ -120,7 +119,7 @@ describe('WorkdayCard', () => {
   it('should_not_offer_a_second_check_in_once_the_day_is_done', async () => {
     stubApi({
       screen: 'done',
-      shift: shift({ checkoutTime: '18:15', hasReport: true }),
+      shift: shift({ checkoutTime: '18:15' }),
     })
     renderWithProviders(<WorkdayCard />)
 

@@ -9,7 +9,6 @@ export interface MyShift {
   checkinTime: string
   checkoutTime: string | null
   duration: string
-  hasReport: boolean
   flags: string[]
 }
 
