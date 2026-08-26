@@ -1,29 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/shared/lib/test-utils";
+import { renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
-import type { Account } from "@/entities/account";
+import type { DirectoryEntry } from "@/entities/account";
 import { BirthdayCarousel } from "./birthday-carousel";
 
 const TODAY = new Date("2026-07-16T09:00:00+06:00");
 
-function account(overrides: Partial<Account> & { id: number }): Account {
+function account(overrides: Partial<DirectoryEntry> & { id: number }): DirectoryEntry {
   return {
     username: `user${overrides.id}`,
     fullName: null,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
-    position: null,
-    pin: null,
     birthDate: null,
-    telegramUsername: null,
-    telegramChatId: null,
-    phone: "+996700000000",
     isActive: true,
-    isSubscribed: null,
-    subscriptionCheckedAt: null,
     hasAvatar: false,
-    createdAt: "",
     updatedAt: "",
     ...overrides,
   };
@@ -36,12 +28,18 @@ const COLLEAGUES = [
 ];
 
 // `myAccount` = null означает логин без привязанной карточки сотрудника.
-function stubApi(accounts: Account[], myAccount: Account | null = account({ id: 99 })) {
+function stubApi(accounts: DirectoryEntry[], myAccount: DirectoryEntry | null = account({ id: 99 })) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      const body = url.includes("/accounts/me") ? myAccount : accounts;
+      // Сессия обязательна: карточка коллеги спрашивает право `accounts.view`,
+      // и без неё useHasPermission падает на пустых правах.
+      const body = url.includes("/auth/me")
+        ? sessionFixture()
+        : url.includes("/accounts/me")
+          ? myAccount
+          : accounts;
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { "Content-Type": "application/json" },

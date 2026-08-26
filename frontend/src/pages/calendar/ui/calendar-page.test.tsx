@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/shared/lib/test-utils";
+import { renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
 import type { Account } from "@/entities/account";
 import { CalendarPage } from "./calendar-page";
@@ -48,6 +48,9 @@ function stubApi({
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
+      // Сессия обязательна: карточка коллеги спрашивает право `accounts.view`.
+      if (String(input).includes("/auth/me"))
+        return jsonResponse(sessionFixture());
       if (String(input).includes("/accounts/me")) return jsonResponse(me);
       return accountsStatus === 200
         ? jsonResponse(accounts)

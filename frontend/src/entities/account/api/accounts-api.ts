@@ -1,5 +1,6 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiUpload } from '@/shared/api'
 import type {
+  DirectoryEntry,
   Account,
   AccountRole,
   CreateAccountPayload,
@@ -10,6 +11,9 @@ import type {
 export const accountsApi = {
   list: (signal?: AbortSignal): Promise<Account[]> =>
     apiGet<Account[]>('/accounts', { signal }),
+  // Справочник для всех авторизованных — без ПИНа, телефона и Telegram.
+  directory: (signal?: AbortSignal): Promise<DirectoryEntry[]> =>
+    apiGet<DirectoryEntry[]>('/accounts/directory', { signal }),
   // The caller's own account (null when their login has no linked account).
   getMe: (signal?: AbortSignal): Promise<Account | null> =>
     apiGet<Account | null>('/accounts/me', { signal }),

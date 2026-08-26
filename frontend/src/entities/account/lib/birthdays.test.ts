@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CENTRAL_OFFICE_PSSI_NAME } from '@/shared/lib'
-import type { Account } from '../model/types'
+import type { DirectoryEntry } from '../model/types'
 import {
   birthdayCountsByMonth,
   birthdayDaysByMonth,
@@ -11,21 +11,18 @@ import {
   turningAge,
 } from './birthdays'
 
-function account(overrides: Partial<Account> & { id: number }): Account {
+// Лента собирается из справочной записи, а не из полного аккаунта: ПИН и
+// телефон коллеги браузеру рядового сотрудника больше не отдаются вовсе.
+function account(
+  overrides: Partial<DirectoryEntry> & { id: number },
+): DirectoryEntry {
   return {
     username: `user${overrides.id}`,
     fullName: null,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
-    position: null,
-    pin: null,
     birthDate: null,
-    telegramUsername: null,
-    telegramChatId: null,
-    phone: '+996700000000',
     isActive: true,
-    isSubscribed: null,
-    subscriptionCheckedAt: null,
-    createdAt: '',
+    hasAvatar: false,
     updatedAt: '',
     ...overrides,
   }

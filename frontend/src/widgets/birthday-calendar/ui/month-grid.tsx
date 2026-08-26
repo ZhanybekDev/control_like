@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
-import type { Account, BirthdayEvent, CalendarDate } from '@/entities/account'
+import type { DirectoryEntry, BirthdayEvent, CalendarDate } from '@/entities/account'
 
 // Неделя начинается с понедельника — русская календарная норма.
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const
@@ -39,7 +39,7 @@ function leadingBlanks(year: number, month: number): number {
 }
 
 // В чипе помещается только фамилия; у аккаунтов без ФИО показываем логин.
-function shortName(account: Account): string {
+function shortName(account: DirectoryEntry): string {
   if (account.fullName === null) return account.username
   return account.fullName.split(' ')[0]
 }
@@ -52,7 +52,7 @@ function DayChip({
   onSelect,
 }: {
   event: BirthdayEvent
-  onSelect: (account: Account) => void
+  onSelect: (account: DirectoryEntry) => void
 }) {
   return (
     <button
@@ -83,7 +83,7 @@ export function MonthGrid({
   onPrev: () => void
   onNext: () => void
   onToday: () => void
-  onSelectAccount: (account: Account) => void
+  onSelectAccount: (account: DirectoryEntry) => void
 }) {
   const total = daysInMonth(year, month)
   const blanks = leadingBlanks(year, month)

@@ -2,25 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/shared/lib/test-utils";
-import type { Account, BirthdayEvent } from "@/entities/account";
+import type { DirectoryEntry, BirthdayEvent } from "@/entities/account";
 import { MonthGrid } from "./month-grid";
 
-function account(id: number, fullName: string | null): Account {
+function account(id: number, fullName: string | null): DirectoryEntry {
   return {
     id,
     username: `user${id}`,
     fullName,
     pssiName: "ПССИ",
-    position: null,
-    pin: null,
     birthDate: "1990-06-15",
-    telegramUsername: null,
-    telegramChatId: null,
-    phone: "+996700000000",
     isActive: true,
-    isSubscribed: null,
-    subscriptionCheckedAt: null,
-    createdAt: "",
+    hasAvatar: false,
     updatedAt: "",
   };
 }
@@ -37,7 +30,7 @@ function renderGrid({
   year: number;
   month: number;
   eventsByDay: Map<string, BirthdayEvent[]>;
-  onSelectAccount: (account: Account) => void;
+  onSelectAccount: (account: DirectoryEntry) => void;
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;

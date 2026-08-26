@@ -3,25 +3,18 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/shared/lib/test-utils";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
-import type { Account, MonthBirthday } from "@/entities/account";
+import type { DirectoryEntry, MonthBirthday } from "@/entities/account";
 import { MonthPanel } from "./month-panel";
 
-function account(id: number, fullName: string | null): Account {
+function account(id: number, fullName: string | null): DirectoryEntry {
   return {
     id,
     username: `user${id}`,
     fullName,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
-    position: null,
-    pin: null,
     birthDate: "1990-07-20",
-    telegramUsername: null,
-    telegramChatId: null,
-    phone: "+996700000000",
     isActive: true,
-    isSubscribed: null,
-    subscriptionCheckedAt: null,
-    createdAt: "",
+    hasAvatar: false,
     updatedAt: "",
   };
 }

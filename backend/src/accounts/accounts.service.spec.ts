@@ -85,6 +85,61 @@ describe('AccountsService', () => {
     service = module.get(AccountsService);
   });
 
+  describe('directory', () => {
+    // Список полей проверяется целиком, а не «нет ли ПИНа»: новая колонка в
+    // `Account` не должна утечь молча, а при явном `select` она сюда и не
+    // попадёт — тест фиксирует именно это.
+    it('should_select_only_the_columns_a_colleague_may_see', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await service.directory();
+
+      const [options] = repository.find.mock.calls[0] as [
+        { select: Record<string, boolean> },
+      ];
+      expect(Object.keys(options.select).sort()).toEqual([
+        'avatarMime',
+        'birthDate',
+        'fullName',
+        'id',
+        'isActive',
+        'pssiName',
+        'updatedAt',
+        'username',
+      ]);
+    });
+
+    it('should_never_expose_the_pin_the_phone_or_telegram', async () => {
+      repository.find.mockResolvedValue([
+        {
+          id: 1,
+          fullName: 'Иван',
+          username: 'ivan',
+          pssiName: 'Центральный аппарат',
+          birthDate: '1990-01-01',
+          isActive: true,
+          avatarMime: 'image/jpeg',
+          updatedAt: new Date(),
+        },
+      ]);
+
+      const [entry] = await service.directory();
+
+      for (const forbidden of [
+        'pin',
+        'phone',
+        'telegramUsername',
+        'telegramChatId',
+        'telegramLinkToken',
+        'position',
+        'isSubscribed',
+      ]) {
+        expect(entry).not.toHaveProperty(forbidden);
+      }
+      expect(entry.hasAvatar).toBe(true);
+    });
+  });
+
   describe('create', () => {
     it('should_normalize_username_and_persist_when_username_is_free', async () => {
       repository.findOne.mockResolvedValue(null);

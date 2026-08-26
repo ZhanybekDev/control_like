@@ -9,7 +9,12 @@ import {
   DialogTitle,
 } from '@/shared/ui'
 import { APP_TIME_ZONE, cn, formatBirthDate } from '@/shared/lib'
-import type { Account } from '@/entities/account'
+import { useHasPermission } from '@/entities/session'
+import {
+  AccountAvatar,
+  type Account,
+  type DirectoryEntry,
+} from '@/entities/account'
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU', {
@@ -51,17 +56,29 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-// Read-only "full information" panel for one account, opened by clicking the row.
+/**
+ * Карточка коллеги. Две формы, и решает не эта страница, а право.
+ *
+ * Без `accounts.view` — только то, что сотруднику можно знать о сотруднике:
+ * имя, фото, день рождения, Instagram. ПИН, телефон, Telegram и должность сюда
+ * не попадают, и не «скрываются в разметке», а физически не приходят: лента и
+ * календарь тянут `GET /accounts/directory`, где этих полей нет вовсе. Прятать
+ * их только здесь было бы обманом — данные всё равно лежали бы в браузере.
+ */
 export function AccountDetailsDialog({
   account,
   open,
   onOpenChange,
 }: {
-  account: Account | null
+  account: Account | DirectoryEntry | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const sub = account ? SUBSCRIPTION[subscriptionKey(account.isSubscribed)] : null
+  const canSeeEverything = useHasPermission('accounts.view')
+  const full = canSeeEverything && account !== null && 'phone' in account
+      ? (account as Account)
+      : null
+  const sub = full ? SUBSCRIPTION[subscriptionKey(full.isSubscribed)] : null
   const SubIcon = sub?.icon
 
   return (
@@ -69,64 +86,83 @@ export function AccountDetailsDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{account ? `@${account.username}` : 'Пользователь'}</DialogTitle>
-          <DialogDescription>Полная информация о пользователе.</DialogDescription>
+          <DialogDescription>
+            {full ? 'Полная информация о пользователе.' : 'Коллега'}
+          </DialogDescription>
         </DialogHeader>
 
-        {account ? (
+        {account !== null && full === null ? (
+          <div className="space-y-4">
+            <div className="flex justify-center">
+              <AccountAvatar account={account} className="size-24 text-2xl" />
+            </div>
+            <dl className="divide-y divide-border/60">
+              <Row label="ФИО">{account.fullName || '—'}</Row>
+              <Row label="Instagram">@{account.username}</Row>
+              <Row label="Дата рождения">
+                <span className="tabular-nums">
+                  {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
+                </span>
+              </Row>
+            </dl>
+          </div>
+        ) : null}
+
+        {full ? (
           <dl className="divide-y divide-border/60">
-            <Row label="ФИО">{account.fullName || '—'}</Row>
-            <Row label="Instagram">@{account.username}</Row>
-            <Row label="Название ПССИ">{account.pssiName || '—'}</Row>
-            <Row label="Должность">{account.position || '—'}</Row>
+            <Row label="ФИО">{full.fullName || '—'}</Row>
+            <Row label="Instagram">@{full.username}</Row>
+            <Row label="Название ПССИ">{full.pssiName || '—'}</Row>
+            <Row label="Должность">{full.position || '—'}</Row>
             <Row label="ПИН">
-              <span className="tabular-nums">{account.pin || '—'}</span>
+              <span className="tabular-nums">{full.pin || '—'}</span>
             </Row>
             <Row label="Дата рождения">
               <span className="tabular-nums">
-                {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
+                {full.birthDate ? formatBirthDate(full.birthDate) : '—'}
               </span>
             </Row>
             <Row label="Телефон">
-              <span className="tabular-nums">{account.phone}</span>
+              <span className="tabular-nums">{full.phone}</span>
             </Row>
             {/* Привязан — значит есть чат, куда бот может написать. @username в
                 Telegram необязателен, и у привязанного сотрудника его часто нет:
                 показывай мы только хэндл, «—» читалось бы как «бот не дойдёт». */}
             <Row label="Telegram">
-              {account.telegramUsername
-                ? `@${account.telegramUsername}`
-                : account.telegramChatId
+              {full.telegramUsername
+                ? `@${full.telegramUsername}`
+                : full.telegramChatId
                   ? 'Привязан'
                   : '—'}
             </Row>
             <Row label="Статус">
               <Badge
-                variant={account.isActive ? 'secondary' : 'outline'}
+                variant={full.isActive ? 'secondary' : 'outline'}
                 className="font-normal"
               >
-                {account.isActive ? 'Активен' : 'Выключен'}
+                {full.isActive ? 'Активен' : 'Выключен'}
               </Badge>
             </Row>
             <Row label="Подписка">
               <span className="flex flex-wrap items-center gap-1.5">
                 {sub && SubIcon ? (
                   <Badge
-                    variant={account.isSubscribed ? 'secondary' : 'outline'}
+                    variant={full.isSubscribed ? 'secondary' : 'outline'}
                     className={cn('font-normal', sub.className)}
                   >
                     <SubIcon />
                     {sub.label}
                   </Badge>
                 ) : null}
-                {account.subscriptionCheckedAt ? (
+                {full.subscriptionCheckedAt ? (
                   <span className="text-xs text-muted-foreground">
-                    проверено {formatDateTime(account.subscriptionCheckedAt)}
+                    проверено {formatDateTime(full.subscriptionCheckedAt)}
                   </span>
                 ) : null}
               </span>
             </Row>
-            <Row label="Добавлен">{formatDateTime(account.createdAt)}</Row>
-            <Row label="Обновлён">{formatDateTime(account.updatedAt)}</Row>
+            <Row label="Добавлен">{formatDateTime(full.createdAt)}</Row>
+            <Row label="Обновлён">{formatDateTime(full.updatedAt)}</Row>
           </dl>
         ) : null}
       </DialogContent>

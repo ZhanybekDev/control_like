@@ -1,5 +1,5 @@
 import { APP_TIME_ZONE, BIRTH_DATE_REGEX } from '@/shared/lib'
-import type { Account } from '../model/types'
+import type { DirectoryEntry } from '../model/types'
 
 const MS_PER_DAY = 86_400_000
 // Насколько далеко назад лента показывает уже прошедшие дни рождения. Всё, что
@@ -29,7 +29,7 @@ export interface CalendarScope {
 }
 
 export interface BirthdayEvent {
-  account: Account
+  account: DirectoryEntry
   // День показа в сетке, 'MM-DD'. Для 29 февраля в невисокосный год — '02-28'.
   monthDay: string
   // Исходная дата из БД, как есть — в диалоге подробностей показывается она.
@@ -98,7 +98,7 @@ function parseBirthDate(iso: string): UsableBirthDate | null {
 // Непригодная дата — битая строка либо год из будущего: поле заполняется через
 // <input type="date">, где опечатка в годе даёт «исполняется −24».
 function usableBirthDate(
-  account: Account,
+  account: DirectoryEntry,
   scope: CalendarScope,
 ): UsableBirthDate | null {
   if (account.pssiName !== scope.pssiName) return null
@@ -125,7 +125,7 @@ function toUtcDays(date: CalendarDate): number {
 
 // Стабильный порядок внутри одного дня, чтобы список не «прыгал» между
 // перерисовками. Аккаунты без ФИО — в конец.
-function compareAccounts(a: Account, b: Account): number {
+function compareAccounts(a: DirectoryEntry, b: DirectoryEntry): number {
   if (a.fullName !== null && b.fullName !== null) {
     const byName = a.fullName.localeCompare(b.fullName, 'ru')
     if (byName !== 0) return byName
@@ -168,7 +168,7 @@ export function turningAge(birthDate: string, year: number): number {
 // События года, разложенные по дням ('MM-DD' → люди). `today` нужен только для
 // отсечки дат из будущего.
 export function birthdaysByDay(
-  accounts: Account[],
+  accounts: DirectoryEntry[],
   year: number,
   scope: CalendarScope,
 ): Map<string, BirthdayEvent[]> {
@@ -202,7 +202,7 @@ export function birthdaysByDay(
 // Возраст считается от года этого месяца, поэтому при листании назад и вперёд
 // показывается возраст, который человеку исполняется именно в том году.
 export function monthBirthdays(
-  accounts: Account[],
+  accounts: DirectoryEntry[],
   year: number,
   month: number,
   scope: CalendarScope,
@@ -229,7 +229,7 @@ export function monthBirthdays(
 
 // Для вида «Год»: количество дней рождения в каждом месяце, индекс 0 = январь.
 export function birthdayCountsByMonth(
-  accounts: Account[],
+  accounts: DirectoryEntry[],
   year: number,
   scope: CalendarScope,
 ): number[] {
@@ -244,7 +244,7 @@ export function birthdayCountsByMonth(
 
 // Для вида «Год»: дни месяца, на которые приходятся события — точки мини-сетки.
 export function birthdayDaysByMonth(
-  accounts: Account[],
+  accounts: DirectoryEntry[],
   year: number,
   scope: CalendarScope,
 ): Set<number>[] {
@@ -262,7 +262,7 @@ export function birthdayDaysByMonth(
 // Для тех, чей день рождения в этом году прошёл давно, берётся наступление в
 // следующем году, поэтому лента непрерывна в любой день года.
 export function birthdayTimeline(
-  accounts: Account[],
+  accounts: DirectoryEntry[],
   scope: CalendarScope,
 ): TimelineBirthday[] {
   const todayDays = toUtcDays(scope.today)

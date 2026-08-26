@@ -1,11 +1,17 @@
 export type {
+  DirectoryEntry,
   Account,
   AccountRole,
   CreateAccountPayload,
   MyProfilePayload,
   UpdateAccountPayload,
 } from './model/types'
-export { accountKeys, useAccounts, useMyAccount } from './model/queries'
+export {
+  accountKeys,
+  useAccounts,
+  useDirectory,
+  useMyAccount,
+} from './model/queries'
 export {
   useCreateAccount,
   useUpdateAccount,

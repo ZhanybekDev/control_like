@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { accountsApi } from '../api/accounts-api'
-import type { Account } from './types'
+import type { Account, DirectoryEntry } from './types'
 
 export const accountKeys = {
   all: ['accounts'] as const,
@@ -8,10 +8,21 @@ export const accountKeys = {
   me: () => [...accountKeys.all, 'me'] as const,
 }
 
+// Полный список: ПИН, телефон, Telegram. Сервер отдаёт его только по праву
+// `accounts.view`, поэтому звать его можно лишь со страниц под этим правом.
 export function useAccounts() {
   return useQuery<Account[]>({
     queryKey: accountKeys.list(),
     queryFn: ({ signal }) => accountsApi.list(signal),
+  })
+}
+
+// Справочник коллег для всех авторизованных — имя, фото, день рождения,
+// Instagram. Всё, что нужно ленте дней рождения и календарю.
+export function useDirectory() {
+  return useQuery<DirectoryEntry[]>({
+    queryKey: [...accountKeys.list(), 'directory'],
+    queryFn: ({ signal }) => accountsApi.directory(signal),
   })
 }
 

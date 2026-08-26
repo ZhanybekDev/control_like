@@ -56,9 +56,13 @@ describe('Каталог прав и его применение в коде', (
   // замене полусотни декораторов вручную.
   it('should_keep_every_route_that_was_guarded_before_the_migration', () => {
     const expected: Record<string, number> = {
-      'accounts/accounts.controller.ts': 7,
+      // Было 7: список аккаунтов и карточка по id отдавали ПИН и телефон
+      // любому авторизованному — закрыты правом `accounts.view`.
+      'accounts/accounts.controller.ts': 9,
       'users/users.controller.ts': 4,
-      'submissions/submissions.controller.ts': 3,
+      // Было 3: чтение списка заявок отдавало ПИН, телефон и код
+      // подтверждения Telegram любому авторизованному.
+      'submissions/submissions.controller.ts': 4,
       'monitoring/monitoring.controller.ts': 6,
       'instagram/instagram.controller.ts': 6,
       'scraper/scraper.controller.ts': 1,

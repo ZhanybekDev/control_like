@@ -1,6 +1,6 @@
 import { Cake } from 'lucide-react'
 import { pluralDays } from '@/shared/lib'
-import { AccountAvatar, type Account, type MonthBirthday } from '@/entities/account'
+import { AccountAvatar, type DirectoryEntry, type MonthBirthday } from '@/entities/account'
 
 // Родительный падеж — для подписи вида «3 августа».
 const MONTHS_GENITIVE = [
@@ -36,7 +36,7 @@ export function MonthPanel({
 }: {
   month: number
   events: MonthBirthday[]
-  onSelectAccount: (account: Account) => void
+  onSelectAccount: (account: DirectoryEntry) => void
 }) {
   return (
     <aside className="space-y-3">

@@ -25,6 +25,7 @@ import {
   AccountsService,
   type AccountWithRole,
   type AccountWithAvatarFlag,
+  type DirectoryEntry,
 } from './accounts.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
@@ -53,9 +54,29 @@ export class AccountsController {
     return this.accountsService.create(dto);
   }
 
+  // Полный список — только тем, кто ведёт учёт: он отдаёт сущность целиком,
+  // включая ПИН и телефон. Остальным — `directory` ниже.
+  @RequirePermission('accounts.view')
   @Get()
   findAll(): Promise<AccountWithRole[]> {
     return this.accountsService.findAllWithRoles();
+  }
+
+  /**
+   * Справочник коллег для всех авторизованных: имя, фото, день рождения,
+   * Instagram.
+   *
+   * Отдельный маршрут, а не форма ответа по правам вызывающего: маршрут,
+   * меняющий форму в зависимости от того, кто спросил, — это место, где однажды
+   * забудут ветку и отдадут лишнее. Здесь каждый маршрут отдаёт ровно одну
+   * форму.
+   *
+   * ОБЯЗАН стоять выше `@Get(':id')` — иначе `ParseIntPipe` уронит запрос на
+   * слове «directory», ровно как это уже оговорено для «me».
+   */
+  @Get('directory')
+  directory(): Promise<DirectoryEntry[]> {
+    return this.accountsService.directory();
   }
 
   // Self-service: the caller's own account (or null when their login has no
@@ -78,6 +99,8 @@ export class AccountsController {
     return this.accountsService.updateMyProfile(user.username, dto);
   }
 
+  // Карточка целиком — тем же, кому и список: здесь ПИН, телефон и Telegram.
+  @RequirePermission('accounts.view')
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number): Promise<Account> {
     return this.accountsService.findOne(id);

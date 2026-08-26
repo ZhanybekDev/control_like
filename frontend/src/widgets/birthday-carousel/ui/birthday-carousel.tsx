@@ -11,9 +11,9 @@ import { Button } from '@/shared/ui'
 import {
   birthdayTimeline,
   todayInAppZone,
-  useAccounts,
+  useDirectory,
   useMyAccount,
-  type Account,
+  type DirectoryEntry,
   type CalendarScope,
   type TimelineBirthday,
 } from '@/entities/account'
@@ -62,12 +62,12 @@ export function BirthdayCarousel() {
   // перерисовке.
   const today = useMemo(() => todayInAppZone(new Date()), [])
 
-  const accountsQuery = useAccounts()
+  const accountsQuery = useDirectory()
   const myAccountQuery = useMyAccount()
 
   const scrollerRef = useRef<HTMLUListElement>(null)
   const focusRef = useRef<HTMLLIElement>(null)
-  const [viewing, setViewing] = useState<Account | null>(null)
+  const [viewing, setViewing] = useState<DirectoryEntry | null>(null)
 
   const pssiName = myAccountQuery.data?.pssiName ?? null
   const scope = useMemo<CalendarScope | null>(

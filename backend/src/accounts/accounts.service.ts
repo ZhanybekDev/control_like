@@ -29,6 +29,24 @@ const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
 // admin promotes them.
 export type AccountWithRole = Account & { role: UserRole; hasAvatar: boolean };
 
+/**
+ * Что сотруднику можно знать о коллеге: имя, фото, день рождения и Instagram.
+ * ПИН, телефон, Telegram, должность и статус подписки сюда не входят — их видит
+ * только тот, у кого есть право `accounts.view`.
+ */
+export interface DirectoryEntry {
+  id: number;
+  fullName: string | null;
+  username: string;
+  pssiName: string;
+  birthDate: string | null;
+  isActive: boolean;
+  hasAvatar: boolean;
+  // Метка кэша для аватара: без неё браузер показывал бы прежнее фото после
+  // замены. Персональными данными не является.
+  updatedAt: Date;
+}
+
 // An account plus its avatar flag — the shape the self-service profile endpoint
 // returns (role comes from /users/me, not the account).
 export type AccountWithAvatarFlag = Account & { hasAvatar: boolean };
@@ -90,6 +108,45 @@ export class AccountsService {
 
   // Accounts enriched with their app-login role for the admin table. One users
   // query builds the username→role map; anyone without a login is a 'user'.
+  /**
+   * Справочник коллег для всех авторизованных: ровно то, что сотруднику можно
+   * знать о сотруднике.
+   *
+   * Колонки перечислены в `select`, а не отрезаны от сущности после выборки.
+   * Разница принципиальная: отрезать — значит однажды не заметить новое поле и
+   * отдать его; `select` не достаёт лишнего даже из базы, и новая колонка в
+   * `Account` сюда сама не попадёт.
+   *
+   * `pssiName` и `isActive` входят не для показа: по ним лента дней рождения
+   * отбирает коллег своего подразделения и пропускает выключенных.
+   */
+  async directory(): Promise<DirectoryEntry[]> {
+    const rows = await this.accountsRepository.find({
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        pssiName: true,
+        birthDate: true,
+        isActive: true,
+        avatarMime: true,
+        updatedAt: true,
+      },
+      order: { fullName: 'ASC' },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      fullName: row.fullName,
+      username: row.username,
+      pssiName: row.pssiName,
+      birthDate: row.birthDate,
+      isActive: row.isActive,
+      hasAvatar: Boolean(row.avatarMime),
+      updatedAt: row.updatedAt,
+    }));
+  }
+
   async findAllWithRoles(): Promise<AccountWithRole[]> {
     const accounts = await this.findAll();
     const roleByUsername = new Map(

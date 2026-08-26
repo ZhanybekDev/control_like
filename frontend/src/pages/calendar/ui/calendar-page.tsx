@@ -16,9 +16,9 @@ import {
   birthdaysByDay,
   monthBirthdays,
   todayInAppZone,
-  useAccounts,
+  useDirectory,
   useMyAccount,
-  type Account,
+  type DirectoryEntry,
   type CalendarScope,
 } from '@/entities/account'
 
@@ -44,7 +44,7 @@ function CalendarBoard({
   accounts,
   scope,
 }: {
-  accounts: Account[]
+  accounts: DirectoryEntry[]
   scope: CalendarScope
 }) {
   const [view, setView] = useState<CalendarView>('month')
@@ -52,7 +52,7 @@ function CalendarBoard({
     year: scope.today.year,
     month: scope.today.month,
   })
-  const [viewing, setViewing] = useState<Account | null>(null)
+  const [viewing, setViewing] = useState<DirectoryEntry | null>(null)
 
   const eventsByDay = useMemo(
     () => birthdaysByDay(accounts, cursor.year, scope),
@@ -151,7 +151,7 @@ export function CalendarPage() {
   // при каждой перерисовке.
   const today = useMemo(() => todayInAppZone(new Date()), [])
 
-  const accountsQuery = useAccounts()
+  const accountsQuery = useDirectory()
   const myAccountQuery = useMyAccount()
 
   // ПССИ смотрящего задаёт, чей это календарь. Пока профиль не загружен или

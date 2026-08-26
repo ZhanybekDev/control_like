@@ -80,11 +80,6 @@ export function BirthdayCard({
 
       <span className="flex flex-1 flex-col gap-1 p-3 text-center">
         <span className="block truncate text-sm font-medium">{name}</span>
-        {event.account.position === null ? null : (
-          <span className="block truncate text-xs text-muted-foreground">
-            {event.account.position}
-          </span>
-        )}
         <span
           className={cn(
             'mt-auto flex items-center justify-center gap-1 pt-1 text-xs font-medium',

@@ -66,6 +66,10 @@ export class SubmissionsController {
     return { status: 'verified' };
   }
 
+  // Заявка содержит ПИН, телефон, дату рождения и код подтверждения Telegram —
+  // то есть секрет аутентификации. Одобрение и отклонение рядом закрыты правом,
+  // а чтение списка забыли: оно было открыто любому авторизованному.
+  @RequirePermission('accounts.view')
   @Get()
   findAll(): Promise<AccountSubmission[]> {
     return this.submissions.findAll();

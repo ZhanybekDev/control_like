@@ -3,6 +3,27 @@
 // docs/ROLES.md.
 export type AccountRole = string
 
+/**
+ * Что сотруднику можно знать о коллеге: имя, фото, день рождения и Instagram.
+ * ПИН, телефон, Telegram, должность и статус подписки сюда не входят — их
+ * отдаёт только полный `Account` тем, у кого есть право `accounts.view`.
+ *
+ * `pssiName` и `isActive` нужны не для показа: по ним лента дней рождения
+ * отбирает коллег своего подразделения и пропускает выключенных.
+ */
+export interface DirectoryEntry {
+  id: number
+  fullName: string | null
+  username: string
+  pssiName: string
+  birthDate: string | null
+  isActive: boolean
+  hasAvatar: boolean
+  // Метка кэша для аватара: без неё браузер показывал бы прежнее фото после
+  // замены. Персональными данными не является.
+  updatedAt: string
+}
+
 export interface Account {
   id: number
   username: string

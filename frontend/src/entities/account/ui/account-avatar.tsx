@@ -50,7 +50,12 @@ export function AccountAvatar({
   account,
   className,
 }: {
-  account: Account
+  // Достаточно справочной записи: компоненту нужны только id, признак фото и
+  // метка кэша.
+  account: Pick<Account, 'id' | 'hasAvatar' | 'updatedAt'> & {
+    fullName: string | null
+    username: string
+  }
   className?: string
 }) {
   const src = useAvatarUrl(account)
