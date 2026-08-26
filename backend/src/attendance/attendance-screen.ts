@@ -1,0 +1,49 @@
+import * as texts from './attendance.texts';
+import type { CheckinOutcome } from './attendance.service';
+import type { Shift } from './entities/shift.entity';
+
+/**
+ * Что показать сотруднику. Один перечень на оба входа — Telegram и веб: два
+ * набора состояний разъехались бы, и человек видел бы на сайте «день отмечен»,
+ * пока бот просит у него КПД.
+ */
+export type AttendanceScreen = 'checkin' | 'open' | 'awaiting_report' | 'done';
+
+export interface DayState {
+  screen: AttendanceScreen;
+  shift: Shift | null;
+}
+
+const SCREEN_BY_OUTCOME: Record<CheckinOutcome['kind'], AttendanceScreen> = {
+  opened: 'open',
+  'already-open': 'open',
+  'unfinished-earlier': 'open',
+  'day-marked': 'done',
+};
+
+export const screenOf = (outcome: CheckinOutcome): AttendanceScreen =>
+  SCREEN_BY_OUTCOME[outcome.kind];
+
+/**
+ * Текст к исходу отметки.
+ *
+ * Двойной тап и вчерашняя незакрытая смена оба ведут на экран «смена идёт», но
+ * говорят разное: во втором случае сотрудник не помнит эту смену, и сообщение
+ * обязано назвать её дату — иначе «смена уже открыта» звучит как ошибка
+ * приложения.
+ */
+export function messageOf(
+  outcome: CheckinOutcome,
+  formatTime: (moment: Date) => string,
+): string {
+  switch (outcome.kind) {
+    case 'opened':
+      return texts.checkinDone(formatTime(outcome.shift.checkinAt));
+    case 'already-open':
+      return texts.alreadyOpen(formatTime(outcome.shift.checkinAt));
+    case 'day-marked':
+      return texts.DAY_ALREADY_MARKED;
+    case 'unfinished-earlier':
+      return texts.unfinishedShift(outcome.shift.workDate);
+  }
+}

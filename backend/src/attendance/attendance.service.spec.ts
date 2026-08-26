@@ -7,15 +7,14 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Account } from '../accounts/entities/account.entity';
 import { AttendanceConfig } from './attendance.config';
+import { AccountsService } from '../accounts/accounts.service';
 import { AttendanceService } from './attendance.service';
 import { MIN_REPORT_LENGTH } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
-import { PhotoError, PhotoStorage } from './photo-storage';
 import { ShiftScheduleService } from './shift-schedule.service';
 
 const OFFICE_LAT = 42.876284;
 const OFFICE_LON = 74.588332;
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
 
 type QueryBuilderMock = {
   insert: jest.Mock;
@@ -70,22 +69,18 @@ function makeQueryBuilder(): QueryBuilderMock {
 
 describe('AttendanceService', () => {
   let service: AttendanceService;
+  let accountsService: { findByLoginUsername: jest.Mock };
   let shifts: {
     save: jest.Mock;
     delete: jest.Mock;
     findOne: jest.Mock;
+    findOneBy: jest.Mock;
     findOneByOrFail: jest.Mock;
     find: jest.Mock;
     count: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
   let accounts: { findOne: jest.Mock; createQueryBuilder: jest.Mock };
-  let photos: {
-    stage: jest.Mock;
-    commit: jest.Mock;
-    discard: jest.Mock;
-    deleteByRelativePath: jest.Mock;
-  };
   let qb: QueryBuilderMock;
 
   const account = {
@@ -113,29 +108,22 @@ describe('AttendanceService', () => {
       save: jest.fn((row: Shift) => Promise.resolve(row)),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
       findOne: jest.fn(),
+      findOneBy: jest.fn().mockResolvedValue(null),
       findOneByOrFail: jest.fn(),
       find: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
       createQueryBuilder: jest.fn(() => qb),
     };
     accounts = { findOne: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
-    photos = {
-      deleteByRelativePath: jest.fn(),
-      stage: jest.fn().mockResolvedValue({
-        relativePath: '2026/08/17/a.jpg',
-        tempPath: '/tmp/a',
-      }),
-      commit: jest.fn(),
-      discard: jest.fn(),
-    };
+    accountsService = { findByLoginUsername: jest.fn() };
 
     const module = await Test.createTestingModule({
       providers: [
         AttendanceService,
         { provide: getRepositoryToken(Shift), useValue: shifts },
         { provide: getRepositoryToken(Account), useValue: accounts },
-        { provide: PhotoStorage, useValue: photos },
         { provide: ShiftScheduleService, useValue: schedules },
+        { provide: AccountsService, useValue: accountsService },
         {
           provide: AttendanceConfig,
           useValue: {
@@ -182,34 +170,72 @@ describe('AttendanceService', () => {
   });
 
   describe('openShift', () => {
-    const input = { account, photo: JPEG, ip: '203.0.113.10' };
+    const input = { account, ip: '203.0.113.10' };
+    const NOON = new Date('2026-08-17T02:30:00Z');
 
-    it('создаёт смену и переносит кадр на постоянное место', async () => {
+    it('создаёт смену и проставляет день прихода в зоне приложения', async () => {
       qb.execute.mockResolvedValue({ raw: [{ id: 42 }] });
       shifts.findOneByOrFail.mockResolvedValue({ id: 42 });
 
-      const shift = await service.openShift(
-        input,
-        new Date('2026-08-17T02:30:00Z'),
-      );
+      const outcome = await service.openShift(input, NOON);
 
-      expect(shift).toEqual({ id: 42 });
-      expect(photos.commit).toHaveBeenCalledTimes(1);
-      expect(photos.discard).not.toHaveBeenCalled();
+      expect(outcome).toEqual({ kind: 'opened', shift: { id: 42 } });
+      const values = (qb.values.mock.calls as [{ workDate: string }][])[0][0];
+      expect(values.workDate).toBe('2026-08-17');
     });
 
-    it('при уже открытой смене возвращает null и удаляет кадр', async () => {
-      // Пустой RETURNING — это ON CONFLICT DO NOTHING: кто-то успел раньше.
+    // Два часа на одну строку разошлись бы в полночь: `checkinAt` из дефолта БД
+    // и `workDate` из приложения дали бы смену, чей день не совпадает с приходом.
+    it('вставляет checkinAt тем же моментом, из которого считает workDate', async () => {
+      qb.execute.mockResolvedValue({ raw: [{ id: 7 }] });
+      shifts.findOneByOrFail.mockResolvedValue({ id: 7 });
+      // 18:10 UTC = 00:10 следующего дня в Бишкеке.
+      const nearMidnight = new Date('2026-08-17T18:10:00Z');
+
+      await service.openShift(input, nearMidnight);
+
+      const values = (
+        qb.values.mock.calls as [{ workDate: string; checkinAt: Date }][]
+      )[0][0];
+      expect(values.workDate).toBe('2026-08-18');
+      expect(values.checkinAt).toBe(nearMidnight);
+    });
+
+    // ON CONFLICT DO NOTHING не говорит, какой индекс сработал, поэтому причина
+    // выясняется чтением: три отказа вместо одного «смена уже открыта».
+    it('двойной тап — смена уже открыта', async () => {
       qb.execute.mockResolvedValue({ raw: [] });
+      shifts.findOneBy.mockResolvedValue({ id: 5, checkoutAt: null });
 
-      const shift = await service.openShift(
-        input,
-        new Date('2026-08-17T02:30:00Z'),
-      );
+      const outcome = await service.openShift(input, NOON);
 
-      expect(shift).toBeNull();
-      expect(photos.discard).toHaveBeenCalledTimes(1);
-      expect(photos.commit).not.toHaveBeenCalled();
+      expect(outcome.kind).toBe('already-open');
+    });
+
+    it('закрытая смена за сегодня — день уже отмечен', async () => {
+      qb.execute.mockResolvedValue({ raw: [] });
+      shifts.findOneBy.mockResolvedValue({
+        id: 5,
+        checkoutAt: new Date('2026-08-17T12:00:00Z'),
+      });
+
+      const outcome = await service.openShift(input, NOON);
+
+      expect(outcome.kind).toBe('day-marked');
+    });
+
+    it('незакрытая смена за прошлый день называется отдельно', async () => {
+      qb.execute.mockResolvedValue({ raw: [] });
+      shifts.findOneBy.mockResolvedValue(null);
+      // Открытую смену сервис ищет через findOne, а не через queryBuilder.
+      shifts.findOne.mockResolvedValue({ id: 3, workDate: '2026-08-16' });
+
+      const outcome = await service.openShift(input, NOON);
+
+      expect(outcome).toMatchObject({
+        kind: 'unfinished-earlier',
+        shift: { workDate: '2026-08-16' },
+      });
     });
 
     it('считает флаги и передаёт их в insert', async () => {
@@ -223,19 +249,84 @@ describe('AttendanceService', () => {
       const calls = qb.values.mock.calls as [{ flags: string[] }][];
       expect(calls[0][0].flags).toEqual(['late']);
     });
+  });
 
-    it('негодный кадр не доходит до базы', async () => {
-      photos.stage.mockRejectedValue(new PhotoError('Кадр не является JPEG'));
+  describe('dayState', () => {
+    const NOON = new Date('2026-08-17T06:00:00Z');
 
-      await expect(service.openShift(input)).rejects.toThrow(/Кадр не принят/);
-      expect(qb.execute).not.toHaveBeenCalled();
+    it('без смен предлагает отметиться', async () => {
+      shifts.findOne.mockResolvedValue(null);
+      qb.getOne.mockResolvedValue(null);
+      shifts.findOneBy.mockResolvedValue(null);
+
+      await expect(service.dayState(1, NOON)).resolves.toEqual({
+        screen: 'checkin',
+        shift: null,
+      });
     });
 
-    it('недоступное хранилище — это 503, а не ошибка сотрудника', async () => {
-      photos.stage.mockRejectedValue(new Error('ENOENT'));
+    it('открытая смена важнее всего остального', async () => {
+      shifts.findOne.mockResolvedValue({ id: 1, checkoutAt: null });
 
-      await expect(service.openShift(input)).rejects.toThrow(
-        /Хранилище кадров недоступно/,
+      const state = await service.dayState(1, NOON);
+
+      expect(state.screen).toBe('open');
+    });
+
+    // Автозакрытие ставит checkoutAt, но отчёт оставляет пустым, и бот наутро
+    // просит КПД. Сайт обязан показать то же самое, а не «день отмечен».
+    it('автозакрытая смена без отчёта ждёт КПД', async () => {
+      shifts.findOne.mockResolvedValue(null);
+      qb.getOne.mockResolvedValue({ id: 2, report: null });
+
+      const state = await service.dayState(1, NOON);
+
+      expect(state.screen).toBe('awaiting_report');
+    });
+
+    it('закрытая смена за сегодня — день отмечен', async () => {
+      shifts.findOne.mockResolvedValue(null);
+      qb.getOne.mockResolvedValue(null);
+      shifts.findOneBy.mockResolvedValue({ id: 3, report: 'сделал дела' });
+
+      const state = await service.dayState(1, NOON);
+
+      expect(state.screen).toBe('done');
+      expect(shifts.findOneBy).toHaveBeenCalledWith({
+        accountId: 1,
+        workDate: '2026-08-17',
+      });
+    });
+  });
+
+  describe('resolveAccountByLogin', () => {
+    it('находит активного сотрудника по логину сайта', async () => {
+      accountsService.findByLoginUsername.mockResolvedValue(account);
+
+      await expect(service.resolveAccountByLogin('ivan')).resolves.toBe(
+        account,
+      );
+    });
+
+    it('логин без аккаунта отмечаться не может', async () => {
+      accountsService.findByLoginUsername.mockResolvedValue(null);
+
+      await expect(service.resolveAccountByLogin('admin')).rejects.toThrow(
+        /нет в списке сотрудников/,
+      );
+    });
+
+    // isActive = false меняет только флаг аккаунта и НЕ отключает логин: без
+    // этой проверки уволенный сотрудник, которому закрыли отметку в Telegram,
+    // отмечался бы через сайт.
+    it('неактивный сотрудник получает тот же отказ, что и в Telegram', async () => {
+      accountsService.findByLoginUsername.mockResolvedValue({
+        ...account,
+        isActive: false,
+      });
+
+      await expect(service.resolveAccountByLogin('ivan')).rejects.toThrow(
+        /отключён/,
       );
     });
   });
@@ -354,7 +445,6 @@ describe('AttendanceService', () => {
         checkoutAt: new Date('2026-08-17T12:00:00Z'),
         report: 'я'.repeat(MIN_REPORT_LENGTH),
         flags: ['late'],
-        checkinPhoto: '2026/08/17/a.jpg',
       }) as Shift;
 
     const edit = {
@@ -444,15 +534,11 @@ describe('AttendanceService', () => {
       // Файл без строки никому не нужен, а фотографии людей не должны лежать просто так.
       shifts.findOne.mockResolvedValue({
         id: 5,
-        checkinPhoto: '2026/08/17/a.jpg',
       });
 
       await service.deleteShift(5);
 
       expect(shifts.delete).toHaveBeenCalledWith({ id: 5 });
-      expect(photos.deleteByRelativePath).toHaveBeenCalledWith(
-        '2026/08/17/a.jpg',
-      );
     });
 
     it('несуществующая смена — 404, а не тихий успех', async () => {

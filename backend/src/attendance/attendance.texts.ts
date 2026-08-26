@@ -13,12 +13,17 @@ export const DEACTIVATED =
 export const SIGNATURE_REJECTED =
   'Не удалось подтвердить, что запрос пришёл из Telegram. Откройте приложение из бота заново.';
 
-export const PHOTO_REJECTED = 'Кадр не принят. Снимите ещё раз.';
-
 export const NO_OPEN_SHIFT = 'Открытой смены нет. Сначала отметьте приход.';
 
-export const STORAGE_UNAVAILABLE =
-  'Хранилище кадров недоступно, отметку сейчас принять нельзя. Сообщите администратору.';
+export const DAY_ALREADY_MARKED =
+  'День уже отмечен. Отметиться можно один раз в сутки — следующая отметка завтра.';
+
+// Автозакрытие не отработало ночью, и вчерашняя смена всё ещё открыта. Пока её
+// не завершить, сегодняшний день отметить нельзя: смена одна на день.
+export const unfinishedShift = (date: string): string =>
+  `Не завершена смена за ${date}. Завершите её — и сможете отметить сегодняшний день.`;
+
+export const reportSaved = 'КПД сохранён, спасибо.';
 
 export const reportTooShort = (minLength: number): string =>
   `Опишите день хотя бы в ${minLength} символах.`;

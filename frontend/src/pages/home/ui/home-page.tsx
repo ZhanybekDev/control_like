@@ -1,5 +1,6 @@
 import { PageContainer } from '@/shared/ui'
 import { BirthdayCarousel } from '@/widgets/birthday-carousel'
+import { WorkdayCard } from '@/widgets/workday-card'
 
 /**
  * Главная. Карточка «Обо мне» отсюда уехала на `/profile`, а на её место встала
@@ -8,6 +9,7 @@ import { BirthdayCarousel } from '@/widgets/birthday-carousel'
 export function HomePage() {
   return (
     <PageContainer title="Главная">
+      <WorkdayCard />
       <BirthdayCarousel />
     </PageContainer>
   )

@@ -6,14 +6,19 @@ export interface ShiftView {
   flags: string[]
 }
 
+// Тот же перечень, что и на сервере (`attendance-screen.ts`): два набора
+// состояний разъехались бы, и человек видел бы «день отмечен», пока бот просит
+// у него КПД.
+export type AttendanceScreen = 'checkin' | 'open' | 'awaiting_report' | 'done'
+
 export interface StateView {
-  screen: 'checkin' | 'open'
+  screen: AttendanceScreen
   employee: { fullName: string }
   shift: ShiftView | null
 }
 
 export interface CheckinResult {
-  screen: 'open'
+  screen: AttendanceScreen
   message: string
   shift: ShiftView
 }
@@ -81,15 +86,13 @@ export async function fetchState(initData: string): Promise<StateView> {
   )
 }
 
-export async function sendCheckin(initData: string, photo: Blob): Promise<CheckinResult> {
-  const form = new FormData()
-  form.append('photo', photo, 'checkin.jpg')
-
+// Тела у запроса нет: съёмку убрали, геопозицию приложение не запрашивало и
+// раньше. Личность подтверждает подпись в заголовке.
+export async function sendCheckin(initData: string): Promise<CheckinResult> {
   return parse<CheckinResult>(
     await fetch(url('/checkin'), {
       method: 'POST',
       headers: { [INIT_DATA_HEADER]: initData },
-      body: form,
     }),
   )
 }

@@ -16,7 +16,6 @@ function shift(overrides: Partial<Shift>): Shift {
     checkinLat: null,
     checkinLon: null,
     checkinAcc: null,
-    checkinPhoto: '2026/08/17/a.jpg',
     checkinIp: null,
     checkoutAt: null,
     checkoutLat: null,
@@ -341,23 +340,6 @@ describe('ActivityService', () => {
       await expect(
         service.shiftsOfDay('17.08.2026', false),
       ).rejects.toBeInstanceOf(BadRequestException);
-    });
-  });
-
-  describe('photoPathOf', () => {
-    it('отдаёт относительный путь', async () => {
-      shifts.findOne.mockResolvedValue({
-        id: 1,
-        checkinPhoto: '2026/08/17/a.jpg',
-      });
-
-      await expect(service.photoPathOf(1)).resolves.toBe('2026/08/17/a.jpg');
-    });
-
-    it('для несуществующей смены — null', async () => {
-      shifts.findOne.mockResolvedValue(null);
-
-      await expect(service.photoPathOf(999)).resolves.toBeNull();
     });
   });
 });

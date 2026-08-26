@@ -77,17 +77,20 @@ describe('Shift — настоящая база', () => {
     return rows[0].count;
   };
 
-  const openShift = (photo: string, flags: string[] = []) =>
-    dataSource
-      .getRepository(Shift)
-      .save(
-        dataSource
-          .getRepository(Shift)
-          .create({ accountId, checkinPhoto: photo, flags }),
-      );
+  // Каждая смена — свой день: с одной сменой в сутки два вызова подряд с одной
+  // датой упёрлись бы в уникальный индекс, а тесты здесь не про него.
+  let dayCounter = 0;
+  const openShift = (flags: string[] = []) =>
+    dataSource.getRepository(Shift).save(
+      dataSource.getRepository(Shift).create({
+        accountId,
+        workDate: `2026-08-${String(++dayCounter).padStart(2, '0')}`,
+        flags,
+      }),
+    );
 
   it('сохраняет флаги настоящим массивом Postgres', async () => {
-    const saved = await openShift('2026/08/17/a.jpg', [FLAG_LATE, FLAG_EDITED]);
+    const saved = await openShift([FLAG_LATE, FLAG_EDITED]);
     const loaded = await dataSource
       .getRepository(Shift)
       .findOneByOrFail({ id: saved.id });
@@ -104,7 +107,7 @@ describe('Shift — настоящая база', () => {
   });
 
   it('по умолчанию флагов нет, а не NULL', async () => {
-    const saved = await openShift('2026/08/17/b.jpg');
+    const saved = await openShift();
     const loaded = await dataSource
       .getRepository(Shift)
       .findOneByOrFail({ id: saved.id });
@@ -113,11 +116,9 @@ describe('Shift — настоящая база', () => {
   });
 
   it('запрещает вторую открытую смену на уровне базы', async () => {
-    await openShift('2026/08/17/first.jpg');
+    await openShift();
 
-    await expect(openShift('2026/08/17/second.jpg')).rejects.toBeInstanceOf(
-      QueryFailedError,
-    );
+    await expect(openShift()).rejects.toBeInstanceOf(QueryFailedError);
 
     expect(await countRows('SELECT count(*)::int AS count FROM "shift"')).toBe(
       1,
@@ -125,20 +126,20 @@ describe('Shift — настоящая база', () => {
   });
 
   it('разрешает новую смену после закрытия предыдущей', async () => {
-    const first = await openShift('2026/08/17/first.jpg');
+    const first = await openShift();
     await dataSource.getRepository(Shift).update(first.id, {
       checkoutAt: new Date(),
       report: 'Отчёт достаточной длины для проверки.',
     });
 
-    const second = await openShift('2026/08/17/second.jpg');
+    const second = await openShift();
 
     expect(second.id).not.toBe(first.id);
   });
 
   it('время ставит база, а не приложение', async () => {
     const before = new Date();
-    const saved = await openShift('2026/08/17/c.jpg');
+    const saved = await openShift();
     const loaded = await dataSource
       .getRepository(Shift)
       .findOneByOrFail({ id: saved.id });
@@ -150,7 +151,7 @@ describe('Shift — настоящая база', () => {
   });
 
   it('принимает адрес в колонку inet и отдаёт строкой', async () => {
-    const saved = await openShift('2026/08/17/d.jpg');
+    const saved = await openShift();
     await dataSource
       .getRepository(Shift)
       .update(saved.id, { checkinIp: '203.0.113.10' });
@@ -162,7 +163,7 @@ describe('Shift — настоящая база', () => {
   });
 
   it('удаление сотрудника уносит его смены (CASCADE, как у задач)', async () => {
-    await openShift('2026/08/17/e.jpg');
+    await openShift();
     await dataSource.getRepository(Account).delete(accountId);
 
     expect(await countRows('SELECT count(*)::int AS count FROM "shift"')).toBe(

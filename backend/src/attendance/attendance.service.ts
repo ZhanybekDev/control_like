@@ -1,14 +1,14 @@
 import {
-  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
-  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
+import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE, timeInZone } from '../common/time.constants';
 import { AttendanceConfig } from './attendance.config';
@@ -22,14 +22,27 @@ import {
 } from './attendance.constants';
 import * as texts from './attendance.texts';
 import { Shift } from './entities/shift.entity';
-import { PhotoError, PhotoStorage } from './photo-storage';
 import { ShiftScheduleService } from './shift-schedule.service';
+import type { DayState } from './attendance-screen';
+import { workDateOf } from './work-date';
 
 export interface CheckinInput {
   account: Account;
-  photo: Buffer;
   ip: string | null;
 }
+
+/**
+ * Чем закончилась попытка отметить приход.
+ *
+ * Три отказа, а не один: `ON CONFLICT DO NOTHING` не говорит, какой из двух
+ * индексов сработал, и без разбора сотрудник получал бы «смена уже открыта» и
+ * на двойной тап, и на вчерашнюю незакрытую смену, и на уже отмеченный день.
+ */
+export type CheckinOutcome =
+  | { kind: 'opened'; shift: Shift }
+  | { kind: 'already-open'; shift: Shift }
+  | { kind: 'day-marked'; shift: Shift }
+  | { kind: 'unfinished-earlier'; shift: Shift };
 
 export interface ShiftEditInput {
   checkinAt: Date;
@@ -53,9 +66,9 @@ export class AttendanceService {
   constructor(
     @InjectRepository(Shift) private readonly shifts: Repository<Shift>,
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
-    private readonly photos: PhotoStorage,
     private readonly config: AttendanceConfig,
     private readonly schedules: ShiftScheduleService,
+    private readonly accountsService: AccountsService,
   ) {}
 
   /**
@@ -93,17 +106,18 @@ export class AttendanceService {
   }
 
   /**
-   * Открыть смену. Возвращает `null`, если она уже открыта.
+   * Открыть смену. Отметиться можно один раз в календарный день.
    *
-   * Гонку решает частичный уникальный индекс, а не проверка перед вставкой: между
-   * SELECT и INSERT успевает вклиниться второй запрос от того же двойного тапа.
-   * `orIgnore()` даёт `ON CONFLICT DO NOTHING`, и пустой RETURNING — это и есть
-   * «кто-то успел раньше».
+   * Гонку решают уникальные индексы, а не проверка перед вставкой: между SELECT
+   * и INSERT успевает вклиниться второй запрос от того же двойного тапа.
+   * `orIgnore()` даёт `ON CONFLICT DO NOTHING`, и пустой RETURNING означает
+   * «кто-то успел раньше» — но не говорит, какой индекс сработал, поэтому
+   * причина выясняется отдельным чтением.
    */
   async openShift(
     input: CheckinInput,
     now = new Date(),
-  ): Promise<Shift | null> {
+  ): Promise<CheckinOutcome> {
     // Начало дня берётся по подразделению сотрудника: у ПССИ в разных городах свой график.
     const schedule = await this.schedules.effectiveFor(input.account.pssiName);
 
@@ -112,7 +126,10 @@ export class AttendanceService {
       { ip: this.config.officeIp, workdayStart: schedule.workdayStart },
     );
 
-    const staged = await this.stagePhoto(input.photo, now);
+    // `checkinAt` передаётся явно, а не берётся из дефолта БД `now()`: `workDate`
+    // считает приложение, и два источника времени разошлись бы в полночь —
+    // появилась бы смена, чей день прихода не совпадает с `workDate`.
+    const workDate = workDateOf(now);
 
     const inserted = await this.shifts
       .createQueryBuilder()
@@ -120,7 +137,8 @@ export class AttendanceService {
       .into(Shift)
       .values({
         accountId: input.account.id,
-        checkinPhoto: staged.relativePath,
+        checkinAt: now,
+        workDate,
         checkinIp: input.ip,
         flags,
       })
@@ -129,13 +147,82 @@ export class AttendanceService {
       .execute();
 
     const rows = inserted.raw as { id: number }[];
-    if (rows.length === 0) {
-      await this.photos.discard(staged);
-      return null;
+    if (rows.length > 0) {
+      return {
+        kind: 'opened',
+        shift: await this.shifts.findOneByOrFail({ id: rows[0].id }),
+      };
     }
 
-    await this.photos.commit(staged);
-    return this.shifts.findOneByOrFail({ id: rows[0].id });
+    // Вставку отклонил один из двух индексов, а какой — `DO NOTHING` не
+    // сообщает. Разбираем по состоянию: смена за сегодня есть → это она;
+    // сегодняшней нет → мешает открытая смена за прошлый день.
+    const today = await this.shifts.findOneBy({
+      accountId: input.account.id,
+      workDate,
+    });
+    if (today !== null) {
+      return {
+        kind: today.checkoutAt === null ? 'already-open' : 'day-marked',
+        shift: today,
+      };
+    }
+
+    const earlier = await this.findOpenShift(input.account.id);
+    if (earlier === null) {
+      // Смену закрыли между вставкой и разбором. Гонка, а не порча данных:
+      // повторная попытка пройдёт, поэтому падать здесь нельзя молча.
+      throw new ConflictException(texts.NO_OPEN_SHIFT);
+    }
+    return { kind: 'unfinished-earlier', shift: earlier };
+  }
+
+  /**
+   * Сотрудник по логину сайта — вход для веба.
+   *
+   * Проверки те же, что у Telegram-пути (`resolveAccount`), и это не
+   * формальность: `isActive = false` меняет только флаг аккаунта и НЕ отключает
+   * логин (`accounts.service.ts` — `user.disabledAt` остаётся пустым). Без этой
+   * проверки сотрудник, которому закрыли отметку в Telegram, продолжал бы
+   * отмечаться через сайт.
+   */
+  async resolveAccountByLogin(login: string): Promise<Account> {
+    const account = await this.accountsService.findByLoginUsername(login);
+    if (account === null) {
+      throw new ForbiddenException(texts.NOT_AN_EMPLOYEE);
+    }
+    if (!account.isActive) {
+      throw new ForbiddenException(texts.DEACTIVATED);
+    }
+    return account;
+  }
+
+  /**
+   * Что показать сотруднику сегодня. Один источник для Telegram и для веба:
+   * два независимых расчёта разъехались бы, и человек видел бы на сайте «день
+   * отмечен», пока бот просит у него КПД.
+   *
+   * Порядок проверок — это порядок того, что человеку нужно сделать:
+   *   1. смена открыта (в том числе вчерашняя) — её надо завершить;
+   *   2. смена закрыта автоматически, КПД не оставлен — его ждут;
+   *   3. смена за сегодня есть и закрыта — на сегодня всё;
+   *   4. ничего нет — можно отмечаться.
+   */
+  async dayState(accountId: number, now = new Date()): Promise<DayState> {
+    const open = await this.findOpenShift(accountId);
+    if (open !== null) return { screen: 'open', shift: open };
+
+    const awaiting = await this.findShiftAwaitingReport(accountId, now);
+    if (awaiting !== null)
+      return { screen: 'awaiting_report', shift: awaiting };
+
+    const today = await this.shifts.findOneBy({
+      accountId,
+      workDate: workDateOf(now),
+    });
+    if (today !== null) return { screen: 'done', shift: today };
+
+    return { screen: 'checkin', shift: null };
   }
 
   /** Закрыть открытую смену. `null` — открытой смены не было. */
@@ -297,7 +384,6 @@ export class AttendanceService {
     }
 
     await this.shifts.delete({ id: shiftId });
-    await this.photos.deleteByRelativePath(shift.checkinPhoto);
     this.logger.log(`Смена ${shiftId} удалена администратором`);
   }
 
@@ -378,18 +464,5 @@ export class AttendanceService {
       .where('account."isActive" = true')
       .andWhere('account."telegramChatId" IS NOT NULL')
       .getMany();
-  }
-
-  private async stagePhoto(photo: Buffer, now: Date) {
-    try {
-      return await this.photos.stage(photo, now);
-    } catch (cause) {
-      if (cause instanceof PhotoError) {
-        throw new BadRequestException(texts.PHOTO_REJECTED);
-      }
-      // Каталог пропал или диск заполнен: это не вина сотрудника и не его ошибка ввода.
-      this.logger.error(`Не удалось записать кадр: ${String(cause)}`);
-      throw new ServiceUnavailableException(texts.STORAGE_UNAVAILABLE);
-    }
   }
 }

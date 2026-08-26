@@ -173,14 +173,6 @@ export class ActivityService {
     return this.shiftRow(shift);
   }
 
-  async photoPathOf(shiftId: number): Promise<string | null> {
-    const shift = await this.shifts.findOne({
-      where: { id: shiftId },
-      select: { id: true, checkinPhoto: true },
-    });
-    return shift?.checkinPhoto ?? null;
-  }
-
   private async shiftStats(period: Period): Promise<
     Map<
       number,

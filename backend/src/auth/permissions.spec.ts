@@ -62,7 +62,8 @@ describe('Каталог прав и его применение в коде', (
       'monitoring/monitoring.controller.ts': 6,
       'instagram/instagram.controller.ts': 6,
       'scraper/scraper.controller.ts': 1,
-      'attendance/attendance-admin.controller.ts': 10,
+      // Было 10: маршрут просмотра кадра прихода удалён вместе со съёмкой.
+      'attendance/attendance-admin.controller.ts': 9,
       // Классовое право, четыре пишущих маршрута, ручная рассылка и продление:
       // раньше классовый @Roles закрывал первые шесть скопом, продление
       // добавилось вместе с историей продлений.

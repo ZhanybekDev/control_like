@@ -10,7 +10,7 @@ import {
 import { Account } from '../../accounts/entities/account.entity';
 
 /**
- * Рабочий день сотрудника: приход с живым селфи и уход с отчётом.
+ * Рабочий день сотрудника: приход и уход с отчётом (КПД).
  *
  * Времена — `timestamptz`, в отличие от остальной схемы проекта на наивном
  * `timestamp`. По этим значениям считают рабочие часы, а телефон сотрудника может
@@ -18,9 +18,11 @@ import { Account } from '../../accounts/entities/account.entity';
  * настроек устройства. Существующие таблицы намеренно не переводятся — это
  * отдельная задача.
  *
- * Вторую открытую смену не даёт создать частичный уникальный индекс
- * `one_open_shift` (см. миграцию), а не проверка в коде: между SELECT и INSERT
- * успевает вклиниться второй запрос от того же двойного тапа.
+ * Отметиться можно один раз в календарный день — это держит уникальный индекс
+ * `one_shift_per_day` по `(accountId, workDate)`, а не проверка в коде: между
+ * SELECT и INSERT успевает вклиниться второй запрос от того же двойного тапа.
+ * Частичный `one_open_shift` остался рядом: он про «одновременно открытая» и
+ * ловит незакрытую смену за прошлый день.
  */
 @Entity()
 export class Shift {
@@ -41,6 +43,18 @@ export class Shift {
   @Column({ type: 'timestamptz', default: () => 'now()' })
   checkinAt: Date;
 
+  /**
+   * Календарный день смены в зоне приложения — день ПРИХОДА, а не ухода: смена
+   * с 23:50 до 00:30 принадлежит тому дню, когда человек пришёл.
+   *
+   * Хранится, а не считается из `checkinAt` выражением в индексе: в Postgres
+   * `timezone(text, timestamptz)` помечена STABLE, и в индекс её не положить.
+   * Значение проставляет сервер из того же `now`, что и `checkinAt`, — два
+   * источника времени разошлись бы в полночь.
+   */
+  @Column({ type: 'date' })
+  workDate: string;
+
   @Column({ type: 'double precision', nullable: true })
   checkinLat: number | null;
 
@@ -50,11 +64,6 @@ export class Shift {
   // horizontal_accuracy в метрах, как его отдаёт браузер.
   @Column({ type: 'real', nullable: true })
   checkinAcc: number | null;
-
-  // Относительный путь вида `2026/08/17/<uuid>.jpg`. Строится сервером: путь от
-  // клиента открыл бы запись куда угодно.
-  @Column({ type: 'text' })
-  checkinPhoto: string;
 
   @Column({ type: 'inet', nullable: true })
   checkinIp: string | null;

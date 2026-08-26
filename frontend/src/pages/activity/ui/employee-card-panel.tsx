@@ -13,7 +13,6 @@ import { cn } from '@/shared/lib'
 import type { EmployeeCard, ShiftRow } from '../api/activity-api'
 import { deleteShift, editShift, type ShiftEditPayload } from '../api/shift-edit-api'
 import { ShiftEditForm } from './shift-edit-form'
-import { ShiftPhoto } from './shift-photo'
 
 /**
  * Карточка сотрудника: его смены с кадрами и отчётами, задачи и предложения за месяц.
@@ -98,7 +97,6 @@ export function EmployeeCardPanel({
                 {query.data.shifts.map((shift) => (
                   <li key={shift.id} className="rounded-md bg-muted/40 p-3">
                     <div className="flex items-start gap-3">
-                      <ShiftPhoto shiftId={shift.id} />
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{shift.date}</p>
                         <p className="text-sm text-muted-foreground">

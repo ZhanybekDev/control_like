@@ -7,16 +7,12 @@ import {
   HttpStatus,
   Patch,
   Put,
-  NotFoundException,
   Param,
   ParseIntPipe,
   Query,
   Res,
-  StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   ActivityService,
@@ -27,7 +23,6 @@ import {
 import { AttendanceService } from './attendance.service';
 import { EditShiftDto } from './dto/edit-shift.dto';
 import { ShiftScheduleDto } from './dto/shift-schedule.dto';
-import { PhotoError, PhotoStorage } from './photo-storage';
 import type { ShiftSchedule } from './entities/shift-schedule.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
 
@@ -49,7 +44,6 @@ const CSV_BOM = '﻿';
 export class AttendanceAdminController {
   constructor(
     private readonly activity: ActivityService,
-    private readonly photos: PhotoStorage,
     private readonly schedules: ShiftScheduleService,
     private readonly attendance: AttendanceService,
   ) {}
@@ -186,39 +180,6 @@ export class AttendanceAdminController {
     @Query('month') month?: string,
   ): Promise<EmployeeCard> {
     return this.activity.employeeCard(accountId, month ?? this.currentMonth());
-  }
-
-  /** Кадр прихода. Отдаётся только администратору: это фотографии людей. */
-  @RequirePermission('attendance.view')
-  @Get('photo/:shiftId')
-  async photo(
-    @Param('shiftId', ParseIntPipe) shiftId: number,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<StreamableFile> {
-    const relativePath = await this.activity.photoPathOf(shiftId);
-    if (relativePath === null) {
-      throw new NotFoundException('Смена не найдена.');
-    }
-
-    let absolute: string;
-    try {
-      absolute = this.photos.resolvePath(relativePath);
-    } catch (cause) {
-      if (cause instanceof PhotoError) {
-        // Путь в колонке ведёт наружу хранилища — отдавать нечего.
-        throw new NotFoundException('Кадр не найден.');
-      }
-      throw cause;
-    }
-
-    try {
-      await stat(absolute);
-    } catch {
-      throw new NotFoundException('Кадр не найден.');
-    }
-
-    response.setHeader('Content-Type', 'image/jpeg');
-    return new StreamableFile(createReadStream(absolute));
   }
 
   private currentMonth(): string {

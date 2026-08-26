@@ -66,12 +66,6 @@ export class AttendanceConfig {
   }
 
   /** Каталог для кадров. Внутри контейнера — том, а не слой образа. */
-  get photoDir(): string {
-    return (
-      this.config.get<string>('ATTENDANCE_PHOTO_DIR') ??
-      '/data/attendance-photos'
-    );
-  }
 
   /** Публичный HTTPS-адрес Mini App. Без него бот не ставит кнопку меню. */
   get miniAppUrl(): string | null {
