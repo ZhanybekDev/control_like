@@ -29,6 +29,7 @@ export {
   parsePin,
   birthDateFromPin,
   pinProblemMessage,
+  isGenuinePin,
   pinProblemOf,
   type PinParseResult,
   type PinProblem,

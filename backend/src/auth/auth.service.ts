@@ -6,8 +6,12 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { AccountsService } from '../accounts/accounts.service';
-import { KYRGYZSTAN_PHONE_REGEX } from '../common/phone.constants';
-import { parsePin, pinProblemMessage } from '../common/pin.constants';
+import {
+  PIN_DIGITS,
+  isGenuinePin,
+  parsePin,
+  pinProblemMessage,
+} from '../common/pin.constants';
 import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
 import { CompleteSetupDto } from './dto/complete-setup.dto';
@@ -92,27 +96,28 @@ export class AuthService {
     };
   }
 
-  // Resolves the typed identifier to the login it belongs to. Whitespace is
-  // stripped first so both spaced forms the app teaches — "1234 5678 9012 34"
-  // and "+996 XXX XXX XXX" — are accepted; the login DTO only trims the ends.
-  // Anything that is neither a PIN nor a KG number, or that matches 0 or ≥2
-  // accounts, resolves to null → generic 401. There is no username login.
-  //
-  // The PIN is checked in full (`parsePin`), not merely counted: a fourteen-digit
-  // string whose leading digit or encoded birth date is impossible is not a PIN
-  // at all, so it is not worth a lookup. The cost is that an account whose stored
-  // PIN predates this rule can no longer be reached by PIN — for those people the
-  // form's "войти по номеру WhatsApp" path still works, and their PIN is fixed
-  // from the profile page.
+  /**
+   * Находит логин по введённому идентификатору. Идентификатор один — ПИН.
+   *
+   * Разбор структуры (`parsePin`) здесь НЕ применяется, хотя раньше применялся:
+   * у сотрудников, заведённых до появления ПИНа, он временный — четырнадцать
+   * цифр, начинающихся с нуля, — и строгую проверку не проходит. Источник
+   * истины — хранимое значение: если оно есть в базе, это рабочий
+   * идентификатор. Ноль в начале при этом сам означает «временный», потому что
+   * настоящий ПИН начинается с 1 или 2.
+   *
+   * Вход по номеру телефона убран: он был запасным путём для тех, у кого ПИНа
+   * не было, а теперь ПИН есть у всех.
+   *
+   * Пробелы снимаются, чтобы обе формы, которым учит интерфейс, —
+   * «1234 5678 9012 34» и слитная — работали одинаково.
+   */
   private async resolveLogin(identifier: string): Promise<string | null> {
-    const cleaned = identifier.replace(/\s/g, '');
-    if (parsePin(cleaned).ok) {
-      return this.accounts.findLoginUsernameByPin(cleaned);
+    const digits = identifier.replace(/\D/g, '');
+    if (digits.length !== PIN_DIGITS) {
+      return null;
     }
-    if (KYRGYZSTAN_PHONE_REGEX.test(cleaned)) {
-      return this.accounts.findLoginUsernameByPhone(cleaned);
-    }
-    return null;
+    return this.accounts.findLoginUsernameByPin(digits);
   }
 
   // Дополняет пользователя признаком «ПИН ещё не задан» для ответов /login и
@@ -121,7 +126,12 @@ export class AuthService {
     const account = await this.accounts.findByLoginUsername(user.username);
     return {
       ...user,
-      mustSetPin: account !== null && account.pin === null,
+      // «ПИНа нет» и «ПИН временный» для мастера — одно и то же: и там, и там
+      // настоящего ПИНа система не знает. Признак выводится из значения, а не
+      // из отдельной колонки: временный ПИН не проходит `parsePin`, потому что
+      // начинается с нуля, а настоящий — с 1 или 2. Флаг рядом со значением
+      // однажды разошёлся бы с ним.
+      mustSetPin: account !== null && !isGenuinePin(account.pin),
       missingProfile: account === null ? [] : missingProfileOf(account),
     };
   }

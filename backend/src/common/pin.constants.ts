@@ -1,6 +1,8 @@
 // Kyrgyzstan personal identification number (ПИН): exactly 14 digits.
 export const PIN_REGEX = /^\d{14}$/;
 
+export const PIN_DIGITS = 14;
+
 export const PIN_FORMAT_MESSAGE = 'pin must contain exactly 14 digits';
 
 export const PIN_LEADING_DIGIT_MESSAGE = 'pin must start with 1 or 2';
@@ -75,4 +77,20 @@ export function birthDateFromPin(
 ): string | null {
   const parsed = parsePin(value, today);
   return parsed.ok ? parsed.birthDate : null;
+}
+
+/**
+ * Настоящий ли это ПИН.
+ *
+ * Сотрудникам, заведённым до появления ПИНа, назначен временный: четырнадцать
+ * цифр, где первые две — нули, а дальше номер телефона. Настоящий ПИН
+ * начинается с 1 или 2 (`PIN_LEADING_DIGITS`), поэтому ведущий ноль сам по себе
+ * и означает «временный» — отдельной колонки-флага не нужно, и рассинхронизации
+ * флага со значением быть не может.
+ *
+ * Здесь же, а не в двух местах по месту применения: правило одно, и разъехаться
+ * оно не должно.
+ */
+export function isGenuinePin(pin: string | null): boolean {
+  return pin !== null && parsePin(pin).ok;
 }

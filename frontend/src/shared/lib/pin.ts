@@ -124,3 +124,15 @@ export function caretAfterDigits(formatted: string, digitsBefore: number): numbe
 export function digitsBeforeCaret(value: string, caret: number): number {
   return normalizePin(value.slice(0, caret)).length
 }
+
+/**
+ * Настоящий ли это ПИН.
+ *
+ * Зеркало серверного `isGenuinePin`. Сотрудникам, заведённым до появления ПИНа,
+ * назначен временный: четырнадцать цифр, где первые две — нули, а дальше номер
+ * телефона. Настоящий начинается с 1 или 2, поэтому ведущий ноль сам означает
+ * «временный» — отдельного флага не нужно, и разойтись со значением ему негде.
+ */
+export function isGenuinePin(value: string | null): boolean {
+  return value !== null && parsePin(value).ok
+}

@@ -114,21 +114,35 @@ describe('AuthService', () => {
       );
     });
 
-    // Fourteen digits are not enough to be a ПИН: the leading digit and the
-    // encoded birth date must hold too, and a string that fails them is not
-    // worth a lookup.
+    // Структура ПИНа при входе больше НЕ разбирается: у сотрудников, заведённых
+    // до появления ПИНа, он временный — четырнадцать цифр с ведущими нулями, —
+    // и строгий разбор не пустил бы их вовсе. Источник истины — хранимое
+    // значение: есть в базе, значит рабочий идентификатор.
     it.each([
-      ['12345678901234', 'month 45 and year 6789'],
-      ['30910200300383', 'leading digit 3'],
-      ['13202200300383', 'day 32'],
-    ])('should_not_look_up_%s_as_a_pin_(%s)', async (identifier) => {
+      ['00996509311322', 'временный ПИН из номера'],
+      ['12345678901234', 'структуру настоящего не имеет'],
+      ['30910200300383', 'первая цифра 3'],
+    ])('should_look_up_%s_by_pin_(%s)', async (identifier) => {
+      accounts.findLoginUsernameByPin.mockResolvedValue(null);
+
       await expect(
         service.validateCredentials(identifier, '123456'),
       ).rejects.toBeInstanceOf(UnauthorizedException);
 
-      expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
-      expect(accounts.findLoginUsernameByPhone).not.toHaveBeenCalled();
+      expect(accounts.findLoginUsernameByPin).toHaveBeenCalledWith(identifier);
     });
+
+    // Не-четырнадцать цифр — не идентификатор вовсе, и запроса не заслуживает.
+    it.each([['1234567890123'], ['123456789012345'], ['+996509311322']])(
+      'should_refuse_%s_without_touching_the_database',
+      async (identifier) => {
+        await expect(
+          service.validateCredentials(identifier, '123456'),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+
+        expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
+      },
+    );
 
     it('should_not_leak_password_hash_in_returned_user', async () => {
       const passwordHash = await bcrypt.hash('123456', 10);
@@ -203,93 +217,35 @@ describe('AuthService', () => {
     });
   });
 
-  describe('sign-in by WhatsApp number', () => {
-    it('should_resolve_a_phone_to_its_login_and_sign_in', async () => {
-      const passwordHash = await bcrypt.hash('123456', 10);
-      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
-      users.findByUsernameWithPassword.mockResolvedValue(
-        buildUser({ id: 7, username: 'ivan', role: 'user', passwordHash }),
-      );
+  describe('вход по номеру телефона убран', () => {
+    // Номер был запасным путём для тех, у кого не было ПИНа. Теперь ПИН есть у
+    // всех — временный или настоящий, — и второй идентификатор только множит
+    // способы попасть не в тот профиль: у `phone` нет уникального индекса.
+    it('should_not_resolve_a_phone_number_any_more', async () => {
+      await expect(
+        service.validateCredentials('+996509311322', '123456'),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
 
-      const result = await service.validateCredentials(
-        '+996509311322',
-        '123456',
-      );
-
-      expect(accounts.findLoginUsernameByPhone).toHaveBeenCalledWith(
-        '+996509311322',
-      );
       expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
-      expect(result.username).toBe('ivan');
     });
 
-    // Поле показывает «+996 XXX XXX XXX», а DTO обрезает только края строки.
-    it('should_strip_inner_spaces_before_detecting_a_phone', async () => {
+    // Логина у большинства сотрудников ещё нет: он создаётся при первом входе с
+    // общим паролем и `mustChangePassword`. Раньше это происходило при входе по
+    // номеру, теперь — по временному ПИНу.
+    it('should_provision_a_login_on_the_first_sign_in_by_pin', async () => {
       const passwordHash = await bcrypt.hash('123456', 10);
-      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
-      users.findByUsernameWithPassword.mockResolvedValue(
-        buildUser({ username: 'ivan', passwordHash }),
-      );
-
-      await service.validateCredentials('+996 509 311 322', '123456');
-
-      expect(accounts.findLoginUsernameByPhone).toHaveBeenCalledWith(
-        '+996509311322',
-      );
-    });
-
-    // 39 из 40 сотрудников заведены без ПИНа и Telegram, поэтому логина у них
-    // ещё нет — он создаётся при первом входе по номеру.
-    it('should_provision_a_login_on_the_first_sign_in', async () => {
-      const passwordHash = await bcrypt.hash('123456', 10);
-      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
+      accounts.findLoginUsernameByPin.mockResolvedValue('ivan');
       users.findByUsernameWithPassword.mockResolvedValue(
         buildUser({ username: 'ivan', passwordHash, mustChangePassword: true }),
       );
 
       const result = await service.validateCredentials(
-        '+996509311322',
+        '00996509311322',
         '123456',
       );
 
       expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan');
       expect(result.mustChangePassword).toBe(true);
-    });
-
-    // Логин заводится ДО проверки пароля, поэтому неудачная попытка всё равно
-    // оставляет запись с паролем по умолчанию. Это осознанный компромисс схемы
-    // «первый вход по номеру», и он должен быть зафиксирован тестом, а не
-    // всплыть однажды сюрпризом.
-    it('should_provision_the_login_even_when_the_password_is_wrong', async () => {
-      const passwordHash = await bcrypt.hash('123456', 10);
-      accounts.findLoginUsernameByPhone.mockResolvedValue('ivan');
-      users.findByUsernameWithPassword.mockResolvedValue(
-        buildUser({ username: 'ivan', passwordHash }),
-      );
-
-      await expect(
-        service.validateCredentials('+996509311322', 'wrong'),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
-      expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan');
-    });
-
-    // Номер не уникален в схеме: два совпадения — это «неизвестно кто», и
-    // пускать в чужой профиль нельзя. Логин при этом создаваться не должен.
-    it('should_refuse_an_ambiguous_or_unknown_phone', async () => {
-      accounts.findLoginUsernameByPhone.mockResolvedValue(null);
-
-      await expect(
-        service.validateCredentials('+996509311322', '123456'),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
-      expect(users.ensureLoginUser).not.toHaveBeenCalled();
-    });
-
-    it('should_refuse_input_that_is_neither_a_pin_nor_a_phone', async () => {
-      await expect(
-        service.validateCredentials('+7999123456', '123456'),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
-      expect(accounts.findLoginUsernameByPhone).not.toHaveBeenCalled();
-      expect(accounts.findLoginUsernameByPin).not.toHaveBeenCalled();
     });
   });
 
@@ -300,6 +256,41 @@ describe('AuthService', () => {
       role: 'user' as const,
       mustChangePassword: false,
     };
+
+    // Временный ПИН для мастера — то же самое, что его отсутствие: настоящего
+    // система не знает. Признак выводится из значения (ведущий ноль), а не из
+    // отдельной колонки, которая разошлась бы со значением.
+    it('should_ask_for_a_pin_while_the_stored_one_is_temporary', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({
+        id: 3,
+        pin: '00996509311322',
+        fullName: 'Иван',
+        birthDate: '1990-01-01',
+        position: 'Специалист',
+        telegramUsername: null,
+        telegramChatId: null,
+      });
+
+      const session = await service.toSessionUser(base);
+
+      expect(session.mustSetPin).toBe(true);
+    });
+
+    it('should_stop_asking_once_a_genuine_pin_is_stored', async () => {
+      accounts.findByLoginUsername.mockResolvedValue({
+        id: 3,
+        pin: '20910200300383',
+        fullName: 'Иван',
+        birthDate: '1990-01-01',
+        position: 'Специалист',
+        telegramUsername: null,
+        telegramChatId: null,
+      });
+
+      const session = await service.toSessionUser(base);
+
+      expect(session.mustSetPin).toBe(false);
+    });
 
     it('should_ask_for_a_pin_while_the_account_has_none', async () => {
       accounts.findByLoginUsername.mockResolvedValue({

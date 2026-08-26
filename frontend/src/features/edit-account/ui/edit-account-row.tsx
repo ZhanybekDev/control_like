@@ -17,6 +17,7 @@ import {
   normalizeKgPhone,
   filterInstagramInput,
   pinProblemMessage,
+  isGenuinePin,
   pinProblemOf,
   normalizePin,
   isValidBirthDate,
@@ -136,7 +137,14 @@ export function EditAccountRow({
   // ПИН и дата рождения необязательны при редактировании: у старых аккаунтов их
   // может не быть, и это не должно блокировать правку других полей (напр. логина).
   // Проверяем формат только когда поле заполнено; пустое — оставляем как есть.
-  const pinProblem = pin.trim().length === 0 ? null : pinProblemOf(pin)
+  // Временный ПИН (ведущие нули вместо номера) строгую проверку не проходит, но
+  // ошибкой здесь не является: его выдала сама система, а настоящего админ не
+  // знает — за ним и затевалась рассылка. Считать его ошибкой значило бы
+  // запереть правку телефона, должности и ФИО у всех, кому он назначен.
+  const pinUnchanged = pin === (account.pin ?? '')
+  const pinProblem =
+    pin.trim().length === 0 || pinUnchanged ? null : pinProblemOf(pin)
+  const pinIsTemporary = pinUnchanged && !isGenuinePin(pin)
   const pinValid = pinProblem === null
   const birthDateValid =
     birthDate.trim().length === 0 || isValidBirthDate(birthDate)
@@ -291,6 +299,10 @@ export function EditAccountRow({
         {pinProblem ? (
           <p className="text-sm text-destructive">
             {pinProblemMessage(pinProblem)}
+          </p>
+        ) : pinIsTemporary ? (
+          <p className="text-xs text-muted-foreground">
+            Временный ПИН — сотрудник заменит его настоящим при первом входе.
           </p>
         ) : null}
       </div>

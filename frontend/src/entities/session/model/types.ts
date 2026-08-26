@@ -19,7 +19,9 @@ export interface SessionUser {
   isSuperuser: boolean
   // True until the user sets their own password — forces the change dialog.
   mustChangePassword: boolean
-  // Сотрудник вошёл по номеру и ещё не задал ПИН — тот же диалог просит и ПИН.
+  // У сотрудника нет настоящего ПИНа — либо его нет вовсе, либо он временный
+  // (четырнадцать цифр с ведущими нулями, выданные вместо номера). Тот же
+  // диалог просит указать настоящий.
   // false у логина без привязанного профиля (служебный admin).
   mustSetPin: boolean
   // Какие поля профиля пусты — мастер спрашивает ровно их.

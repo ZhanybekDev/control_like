@@ -13,8 +13,6 @@ const SESSION = {
   missingProfile: ["telegram"],
 };
 
-const BY_PHONE = /У меня нет ПИН/;
-
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -57,106 +55,72 @@ describe("LoginForm", () => {
     );
   });
 
-  // Сервер разбирает ПИН строго, поэтому опечатку видно на форме, а не в виде
-  // «неверный ПИН или пароль» — иначе человек пошёл бы менять пароль.
-  it("should_refuse_a_pin_whose_date_part_is_impossible", async () => {
-    const fetchMock = vi.fn(async () => json(SESSION));
-    vi.stubGlobal("fetch", fetchMock);
-    renderWithProviders(<LoginForm />);
-
-    await userEvent.type(screen.getByLabelText("ПИН"), "12345678901234");
-    await userEvent.type(screen.getByLabelText("Пароль"), "123456");
-
-    expect(screen.getByText(/Цифры со 2-й по 9-ю/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Войти/ })).toBeDisabled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("should_name_the_leading_digit_as_the_problem", async () => {
-    renderWithProviders(<LoginForm />);
-
-    await userEvent.type(screen.getByLabelText("ПИН"), "30910200300383");
-
-    expect(screen.getByText("ПИН начинается с 1 или 2.")).toBeInTheDocument();
-  });
-
-  it("should_not_validate_the_pin_rules_against_a_phone_number", async () => {
-    renderWithProviders(<LoginForm />);
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-
-    await userEvent.type(screen.getByLabelText("Номер WhatsApp"), "509311322");
-
-    expect(screen.queryByText(/ПИН начинается/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Цифры со 2-й по 9-ю/)).not.toBeInTheDocument();
-  });
-
-  it("should_swap_the_field_to_a_whatsapp_number", async () => {
-    renderWithProviders(<LoginForm />);
-
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-
-    expect(screen.getByLabelText("Номер WhatsApp")).toBeInTheDocument();
-    expect(screen.queryByLabelText("ПИН")).not.toBeInTheDocument();
-  });
-
-  // Маска работает при вводе, а не только на отправке: люди набирают и
-  // «0509311322», и «996509311322».
-  it("should_format_the_number_as_it_is_typed", async () => {
-    renderWithProviders(<LoginForm />);
-
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-    const field = screen.getByLabelText("Номер WhatsApp");
-    await userEvent.type(field, "0509311322");
-
-    expect(field).toHaveValue("+996 509 311 322");
-  });
-
-  it("should_submit_the_number_as_the_username", async () => {
+  // Строгий разбор структуры с формы снят: у сотрудников, заведённых до
+  // появления ПИНа, он временный — четырнадцать цифр с ведущими нулями, — и
+  // прежняя проверка не дала бы им войти вовсе.
+  it("should_accept_a_temporary_pin_that_starts_with_zeros", async () => {
     const posted: unknown[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === "POST") {
-          posted.push(JSON.parse(String(init.body)));
-        }
+        if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
         return json(SESSION);
       }),
     );
     renderWithProviders(<LoginForm />);
 
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-    await userEvent.type(screen.getByLabelText("Номер WhatsApp"), "509311322");
+    await userEvent.type(screen.getByLabelText("ПИН"), "00996509311322");
     await userEvent.type(screen.getByLabelText("Пароль"), "123456");
     await userEvent.click(screen.getByRole("button", { name: /Войти/ }));
 
     await waitFor(() =>
       expect(posted[0]).toEqual({
-        username: "+996 509 311 322",
+        username: "00996509311322",
         password: "123456",
       }),
     );
   });
 
-  // Неполный номер — гарантированный 401, который ничего не объясняет.
-  it("should_not_submit_an_incomplete_number", async () => {
+  it("should_keep_the_button_disabled_until_fourteen_digits_are_typed", async () => {
     renderWithProviders(<LoginForm />);
 
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-    await userEvent.type(screen.getByLabelText("Номер WhatsApp"), "509");
+    await userEvent.type(screen.getByLabelText("ПИН"), "2091020030038");
     await userEvent.type(screen.getByLabelText("Пароль"), "123456");
 
     expect(screen.getByRole("button", { name: /Войти/ })).toBeDisabled();
+
+    await userEvent.type(screen.getByLabelText("ПИН"), "3");
+
+    expect(screen.getByRole("button", { name: /Войти/ })).toBeEnabled();
   });
 
-  // Переключение галочки не должно переносить набранное между полями.
-  it("should_keep_the_pin_and_the_number_apart", async () => {
+  // Вход по номеру убран: ПИН есть у всех, а второй идентификатор только множит
+  // способы попасть не в тот профиль.
+  it("should_not_offer_signing_in_by_phone_number", () => {
     renderWithProviders(<LoginForm />);
 
-    await userEvent.type(screen.getByLabelText("ПИН"), "20910200300383");
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-    expect(screen.getByLabelText("Номер WhatsApp")).toHaveValue("");
+    expect(screen.queryByText(/У меня нет ПИН/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Номер WhatsApp")).not.toBeInTheDocument();
+  });
 
-    await userEvent.click(screen.getByLabelText(BY_PHONE));
-    expect(screen.getByLabelText("ПИН")).toHaveValue("20910200300383");
+  it("should_strip_spaces_so_the_spaced_form_works_too", async () => {
+    const posted: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
+        return json(SESSION);
+      }),
+    );
+    renderWithProviders(<LoginForm />);
+
+    await userEvent.type(screen.getByLabelText("ПИН"), "2091 0200 3003 83");
+    await userEvent.type(screen.getByLabelText("Пароль"), "123456");
+    await userEvent.click(screen.getByRole("button", { name: /Войти/ }));
+
+    await waitFor(() =>
+      expect(posted[0]).toMatchObject({ username: "20910200300383" }),
+    );
   });
 });
