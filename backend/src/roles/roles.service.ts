@@ -127,26 +127,38 @@ export class RolesService {
       throw new ConflictException(`Роль с названием «${name}» уже есть`);
     }
 
-    const saved = await this.roles.save(
-      this.roles.create({
+    // Роль и её подписки — одна запись, а не две.
+    //
+    // Права новая роль не получает: их администратор выдаёт осознанно. Подписки
+    // получает, иначе она молча перестанет получать письма — существующим ролям
+    // то же самое расставила миграция SeedMailingSubscriptions. А раз роль без
+    // подписок и есть тот самый отказ, наполовину созданной она остаться не
+    // должна: упавшая вторая запись откатит первую, и администратор повторит
+    // создание, а не упрётся в «роль с таким кодом уже есть».
+    const saved = await this.roles.manager.transaction(async (manager) => {
+      const created = await manager.save(Role, {
         code,
         name,
         isSystem: false,
         isSuperuser: false,
         isDefault: false,
-      }),
-    );
+      });
+      if (DEFAULT_MAILINGS.length > 0) {
+        await manager.insert(
+          RolePermission,
+          DEFAULT_MAILINGS.map((permission) => ({
+            roleId: created.id,
+            permission,
+          })),
+        );
+      }
+      return created;
+    });
 
-    // Права новая роль не получает — их администратор выдаёт осознанно. Подписки
-    // получает: роль без них молча перестаёт получать письма, и связать это с
-    // созданием роли будет нечем. Существующим ролям то же самое расставила
-    // миграция SeedMailingSubscriptions.
+    this.invalidate();
     const subscriptions = DEFAULT_MAILINGS.map((permission) =>
       this.rolePermissions.create({ roleId: saved.id, permission }),
     );
-    await this.rolePermissions.save(subscriptions);
-
-    this.invalidate();
     return this.toView({ ...saved, permissions: subscriptions }, 0);
   }
 

@@ -95,7 +95,7 @@ function RoleMatrix({ role }: { role: Role }) {
     return (
       <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
-        Загружаем список разделов…
+        Загружаем каталог…
       </div>
     )
   }
@@ -104,7 +104,7 @@ function RoleMatrix({ role }: { role: Role }) {
     return (
       <div className="flex items-center gap-2 py-8 text-sm text-destructive">
         <TriangleAlert className="size-4" />
-        Не удалось загрузить список разделов. Обновите страницу.
+        Не удалось загрузить каталог. Обновите страницу.
       </div>
     )
   }

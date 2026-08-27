@@ -31,9 +31,19 @@ const role = (over: RoleRow = {}): RoleRow => ({
 describe('RolesService', () => {
   let service: RolesService;
 
+  // Менеджер транзакции — то же, что репозитории, но внутри одной записи:
+  // `save` возвращает сохранённую сущность с идентификатором, `insert` пишет
+  // строки прав и подписок.
+  const insert = jest.fn();
   const transaction = jest.fn(
-    async (run: (manager: unknown) => Promise<void>) =>
-      run({ delete: jest.fn(), insert: jest.fn() }),
+    async (run: (manager: unknown) => Promise<unknown>) =>
+      run({
+        delete: jest.fn(),
+        insert,
+        save: jest.fn((_entity: unknown, data: RoleRow) =>
+          Promise.resolve({ id: 1, ...data }),
+        ),
+      }),
   );
   const roles = {
     find: jest.fn(),
@@ -48,7 +58,6 @@ describe('RolesService', () => {
     delete: jest.fn(),
     insert: jest.fn(),
     create: jest.fn((data: { roleId: number; permission: string }) => data),
-    save: jest.fn((rows: unknown[]) => Promise.resolve(rows)),
   };
   const memberQuery = {
     select: jest.fn().mockReturnThis(),
@@ -204,13 +213,34 @@ describe('RolesService', () => {
       expect([...created.permissions].sort()).toEqual(
         [...DEFAULT_MAILINGS].sort(),
       );
-      const saved = rolePermissions.save.mock.calls[0][0] as {
-        roleId: number;
-        permission: string;
-      }[];
-      expect(saved.map((row) => row.permission).sort()).toEqual(
+      // Роль и подписки пишутся одной транзакцией: наполовину созданной роли
+      // (то есть роли без писем) остаться не должно.
+      expect(transaction).toHaveBeenCalled();
+      const [, written] = insert.mock.calls[0] as [
+        unknown,
+        { roleId: number; permission: string }[],
+      ];
+      expect(written.map((row) => row.permission).sort()).toEqual(
         [...DEFAULT_MAILINGS].sort(),
       );
+    });
+
+    /**
+     * Упавшая запись подписок не оставляет роль без писем.
+     *
+     * Роль есть, писем нет — ровно тот отказ, ради которого подписки и выдаются
+     * при создании. Администратор при повторе упёрся бы в «роль с таким кодом
+     * уже есть» и решил, что всё в порядке.
+     */
+    it('should_not_leave_a_role_behind_when_the_subscriptions_fail', async () => {
+      roles.exists.mockResolvedValue(false);
+      insert.mockRejectedValueOnce(new Error('соединение с базой потеряно'));
+
+      await expect(
+        service.create({ code: 'buhgalter', name: 'Бухгалтер' }),
+      ).rejects.toThrow('соединение с базой потеряно');
+      // Роль писалась тем же менеджером транзакции — откат унесёт и её.
+      expect(roles.save).not.toHaveBeenCalled();
     });
 
     // Сводка о договорах адресована тем, кто их ведёт, и всегда выдавалась

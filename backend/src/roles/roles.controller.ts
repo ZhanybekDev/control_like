@@ -14,13 +14,13 @@ import {
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { MAILINGS, PERMISSION_SECTIONS } from '../auth/permissions';
 import type { Mailing, PermissionSection } from '../auth/permissions';
-
-/** Рассылка в каталоге для интерфейса: без правил создания роли. */
-type MailingView = Pick<Mailing, 'code' | 'name' | 'hint'>;
 import { CreateRoleDto } from './dto/create-role.dto';
 import { SetRolePermissionsDto } from './dto/set-role-permissions.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RoleView, RolesService } from './roles.service';
+
+/** Рассылка в каталоге для интерфейса: без правил создания роли. */
+type MailingView = Pick<Mailing, 'code' | 'name' | 'hint'>;
 
 @Controller('roles')
 export class RolesController {
