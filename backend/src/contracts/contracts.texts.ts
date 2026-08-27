@@ -28,7 +28,7 @@ export function daysPhrase(days: number): string {
  * а это — «по этому человеку пора действовать». Одной строкой в общем списке
  * такое сообщение теряется ровно тогда, когда список длинный.
  */
-export function hrContractAlert(
+export function contractAlertValues(
   daysLeft: number,
   person: {
     fullName: string;
@@ -36,17 +36,16 @@ export function hrContractAlert(
     position: string | null;
   },
   endDate: string,
-): string {
+): Record<string, string> {
   // Район и должность заполнены не у всех: пустая скобка читалась бы как
   // ошибка, поэтому строка собирается из того, что есть.
   const details = [person.district, person.position].filter(Boolean).join(', ');
 
-  return (
-    `⚠️ Через ${daysPhrase(daysLeft)} заканчивается контракт.\n\n` +
-    `${person.fullName}${details ? ` (${details})` : ''}\n` +
-    `Срок до ${displayDate(endDate)}.\n\n` +
-    'Нужно продлить или оформить расторжение — раздел «Контракты».'
-  );
+  return {
+    срок: daysPhrase(daysLeft),
+    сотрудник: `${person.fullName}${details ? ` (${details})` : ''}`,
+    дата: displayDate(endDate),
+  };
 }
 
 export interface DigestLine {
@@ -99,11 +98,15 @@ function digestRows(
  * человеческая память, — а именно из-за этого сотрудник и продолжает получать
  * зарплату по истёкшему договору.
  */
+/** Первая строка сводки. Отдельно, потому что её администратор правит из интерфейса. */
+export const DIGEST_HEADER = '📋 Контракты сотрудников';
+
 export function hrDigest(
   expired: DigestLine[],
   expiring: DigestLine[],
+  header: string = DIGEST_HEADER,
 ): string {
-  const blocks: string[] = ['📋 Контракты сотрудников'];
+  const blocks: string[] = [header];
 
   if (expired.length > 0) {
     const rows = digestRows(

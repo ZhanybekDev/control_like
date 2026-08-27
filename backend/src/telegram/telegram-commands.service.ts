@@ -18,7 +18,8 @@ import {
   formatCheckResult,
   formatNonCommenters,
 } from './telegram.formatter';
-import { buildTelegramReminder } from './telegram-reminder.util';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
+import { reminderValues } from './telegram-reminder.util';
 
 const HELP = [
   'Control Like — бот проверки лайков Instagram.',
@@ -65,6 +66,7 @@ export class TelegramCommandsService {
     private readonly likes: LikesService,
     private readonly monitoring: MonitoringService,
     private readonly submissions: SubmissionsService,
+    private readonly templates: MailingTemplatesService,
   ) {}
 
   helpText(): string {
@@ -334,7 +336,10 @@ export class TelegramCommandsService {
         recipients.push({
           chatId: account.telegramChatId,
           username: account.username,
-          text: buildTelegramReminder(url, account.fullName),
+          text: this.templates.render(
+            'mail.likes',
+            reminderValues(url, account.fullName),
+          ),
         });
       } else {
         notRegistered.push(`@${account.telegramUsername ?? account.username}`);

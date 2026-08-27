@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import { APP_TIME_ZONE, todayInZone } from '../birthdays/birthday-date.util';
 import {
@@ -51,6 +52,7 @@ export class FundCollectionService {
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
+    private readonly templates: MailingTemplatesService,
   ) {}
 
   // Крон объявляет сбор один раз за период: отметка не даёт ему повторить
@@ -108,10 +110,10 @@ export class FundCollectionService {
       const chatId = String(account.telegramChatId);
       texts.push({
         chatId,
-        text:
-          `💰 Сбор на дни рождения за ${humanPeriod(period)}.\n` +
-          `Сумма: ${fund.amount} сом.\n` +
-          `Оплатите по QR ниже и пришлите сюда скриншот чека.`,
+        text: this.templates.render('mail.fund', {
+          период: humanPeriod(period),
+          сумма: String(fund.amount),
+        }),
       });
       photos.push({
         chatId,

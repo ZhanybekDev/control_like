@@ -9,16 +9,14 @@ import { QueryFailedError, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { extractShortcode } from '../instagram/instagram.util';
 import { Account } from '../accounts/entities/account.entity';
 import {
   TELEGRAM_SENDER,
   type TelegramSender,
 } from '../telegram/telegram-sender';
-import {
-  buildCommentReminder,
-  buildTelegramReminder,
-} from '../telegram/telegram-reminder.util';
+import { reminderValues } from '../telegram/telegram-reminder.util';
 import { SettingsService } from '../settings/settings.service';
 import {
   MonitoredPost,
@@ -184,6 +182,7 @@ export class MonitoringService {
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
+    private readonly templates: MailingTemplatesService,
   ) {}
 
   // Imports the org account's latest media into monitoring. Only new shortcodes
@@ -400,7 +399,10 @@ export class MonitoringService {
     const { sent, failed } = await this.telegram.sendReminders(
       reachable.map((account) => ({
         chatId: account.telegramChatId as string,
-        text: buildCommentReminder(post.postUrl, account.fullName),
+        text: this.templates.render(
+          'mail.comments',
+          reminderValues(post.postUrl, account.fullName),
+        ),
       })),
     );
     return {
@@ -439,7 +441,10 @@ export class MonitoringService {
       .filter((account) => subscribed.has(account.id))
       .map((account) => ({
         chatId: account.telegramChatId as string,
-        text: buildTelegramReminder(post.postUrl, account.fullName),
+        text: this.templates.render(
+          'mail.likes',
+          reminderValues(post.postUrl, account.fullName),
+        ),
       }));
     const { sent, failed } = await this.telegram.sendReminders(recipients);
     return { recipients: sent, failed };

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { mailingsApi } from '../api/mailings-api'
+import { mailingsApi, templatesApi } from '../api/mailings-api'
 import { mailingKeys } from './queries'
-import type { Mailing, SaveMailingPayload } from './types'
+import type { Mailing, MailingTemplate, SaveMailingPayload } from './types'
 
 // Любое действие меняет и саму рассылку, и её счётчики отправки — список
 // перечитывается целиком, отдельного кэша на строку нет.
@@ -46,5 +46,25 @@ export function useCancelMailing() {
   return useMutation<Mailing, Error, number>({
     mutationFn: (id) => mailingsApi.cancel(id),
     onSuccess: () => refresh(qc),
+  })
+}
+
+const refreshTemplates = (qc: QueryClient): void => {
+  void qc.invalidateQueries({ queryKey: mailingKeys.templates() })
+}
+
+export function useSaveTemplate() {
+  const qc = useQueryClient()
+  return useMutation<MailingTemplate, Error, { code: string; body: string }>({
+    mutationFn: ({ code, body }) => templatesApi.save(code, body),
+    onSuccess: () => refreshTemplates(qc),
+  })
+}
+
+export function useResetTemplate() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, string>({
+    mutationFn: (code) => templatesApi.reset(code),
+    onSuccess: () => refreshTemplates(qc),
   })
 }

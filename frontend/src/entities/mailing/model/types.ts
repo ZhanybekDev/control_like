@@ -38,3 +38,25 @@ export interface SaveMailingPayload {
   scheduledDate: string | null
   scheduledTime: string | null
 }
+
+export interface Placeholder {
+  token: string
+  hint: string
+  /** Без обязательной подстановки письмо теряет смысл — сервер такой текст не примет. */
+  required: boolean
+}
+
+/** Текст системного письма: встроенный либо переписанный администратором. */
+export interface MailingTemplate {
+  code: string
+  /** Код рассылки — по нему тексты группируются: у договоров их два. */
+  mailing: string
+  name: string
+  hint: string
+  /** Что уходит сейчас. */
+  body: string
+  /** Встроенный текст, к нему возвращает «Вернуть исходный». */
+  defaultBody: string
+  custom: boolean
+  placeholders: Placeholder[]
+}
