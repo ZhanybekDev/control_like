@@ -1,60 +1,59 @@
-import { describe, expect, it } from "vitest";
-import { sortRows } from "./activity-page";
-import type { ActivityRow } from "../api/activity-api";
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import { ActivityPage } from './activity-page'
 
-const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
-  accountId: 1,
-  fullName: "Иван Иванов",
-  pssiName: "Центральный аппарат",
-  linked: true,
-  shifts: 0,
-  hours: 0,
-  late: 0,
-  flagged: 0,
-  reports: 0,
-  tasksAccepted: 0,
-  tasksTotal: 0,
-  proposals: 0,
-  ...overrides,
-});
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
 
-describe("sortRows", () => {
-  const rows = [
-    row({ accountId: 1, fullName: "Борис", hours: 120, late: 5 }),
-    row({ accountId: 2, fullName: "Аида", hours: 160, late: 0 }),
-    row({ accountId: 3, fullName: "Ыбрай", hours: 140, late: 2 }),
-  ];
+describe('ActivityPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
-  it("по часам по убыванию — кто работал больше, тот сверху", () => {
-    expect(sortRows(rows, "hours", true).map((item) => item.hours)).toEqual([160, 140, 120]);
-  });
+  function stubApi(): ReturnType<typeof vi.fn> {
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).includes('/activity/days')
+        ? jsonResponse({ days: [] })
+        : jsonResponse({ month: '2026-08', rows: [] }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
 
-  it("по часам по возрастанию", () => {
-    expect(sortRows(rows, "hours", false).map((item) => item.hours)).toEqual([120, 140, 160]);
-  });
+  it('should_be_titled_kpd_because_that_is_what_the_section_is_about', async () => {
+    stubApi()
+    renderWithProviders(<ActivityPage />)
 
-  it("по опозданиям по убыванию", () => {
-    expect(sortRows(rows, "late", true).map((item) => item.late)).toEqual([5, 2, 0]);
-  });
+    expect(
+      await screen.findByRole('heading', { name: 'КПД' }),
+    ).toBeInTheDocument()
+  })
 
-  it("по имени — русский алфавит, а не кодовые точки", () => {
-    // Через localeCompare 'Ы' стоит после 'Б'; побайтовое сравнение дало бы другой порядок.
-    expect(sortRows(rows, "fullName", false).map((item) => item.fullName)).toEqual([
-      "Аида",
-      "Борис",
-      "Ыбрай",
-    ]);
-  });
+  // Месяц живёт в оболочке и доходит до содержимого вкладки: иначе вкладка тянула бы
+  // данные не за тот период, а человек не понял бы, почему цифры не сходятся с
+  // выбором в шапке.
+  it('should_pass_the_month_from_the_header_down_into_the_tab', async () => {
+    const fetchMock = stubApi()
+    renderWithProviders(<ActivityPage />)
 
-  it("не мутирует исходный массив", () => {
-    const original = [...rows];
-    sortRows(rows, "hours", true);
-    expect(rows).toEqual(original);
-  });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const requested = String(fetchMock.mock.calls[0][0])
+    expect(requested).toMatch(/\/attendance\/activity\/days\?month=\d{4}-\d{2}/)
+  })
 
-  it("сотрудник без данных остаётся в списке с нулями", () => {
-    const withEmpty = [...rows, row({ accountId: 4, fullName: "Новый" })];
-    expect(sortRows(withEmpty, "hours", true)).toHaveLength(4);
-    expect(sortRows(withEmpty, "hours", false)[0].fullName).toBe("Новый");
-  });
-});
+  // Раздел открывается на ленте: ежедневный вопрос задают чаще месячного.
+  it('should_open_on_the_day_feed_because_that_is_the_daily_question', async () => {
+    stubApi()
+    renderWithProviders(<ActivityPage />)
+
+    expect(
+      await screen.findByRole('tab', { name: 'По дням', selected: true }),
+    ).toBeInTheDocument()
+  })
+})

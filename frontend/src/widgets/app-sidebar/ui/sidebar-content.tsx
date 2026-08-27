@@ -52,7 +52,7 @@ const NAV_ITEMS: readonly {
   },
   {
     to: '/activity',
-    label: 'Активность',
+    label: 'КПД',
     icon: CalendarClock,
     end: false,
     permission: 'attendance.view',

@@ -59,3 +59,49 @@ export function activityCsvUrl(month: string): string {
 export function shiftPhotoUrl(shiftId: number): string {
   return `/attendance/activity/photo/${shiftId}`
 }
+
+/** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
+export interface DayEntry {
+  shiftId: number
+  accountId: number
+  fullName: string
+  pssiName: string
+  checkinTime: string
+  checkoutTime: string | null
+  duration: string | null
+  isOpen: boolean
+  flags: string[]
+  flagsTitle: string
+  report: string
+}
+
+export interface DayPerson {
+  accountId: number
+  fullName: string
+  pssiName: string
+}
+
+export interface DayReport {
+  day: string
+  entries: DayEntry[]
+  /** Отметились, КПД нет. `isOpen` — смена ещё идёт, отчёт впереди. */
+  withoutReport: (DayPerson & { isOpen: boolean })[]
+  /** Смены нет вовсе. `linked` отделяет дисциплину от техники. */
+  absent: (DayPerson & { linked: boolean })[]
+}
+
+export interface DaySlot {
+  date: string
+  reports: number
+  checkins: number
+  absent: number
+  isWeekend: boolean
+}
+
+export function fetchDayReport(day: string): Promise<DayReport> {
+  return apiGet<DayReport>(`/attendance/activity/day?day=${day}`)
+}
+
+export function fetchMonthDays(month: string): Promise<{ days: DaySlot[] }> {
+  return apiGet<{ days: DaySlot[] }>(`/attendance/activity/days?month=${month}`)
+}
