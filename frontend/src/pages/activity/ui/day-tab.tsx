@@ -70,22 +70,56 @@ export function DayTab({ month }: { month: string }) {
       </div>
 
       <div className="rounded-lg border md:max-h-[70vh] md:overflow-y-auto">
-        {/* Пока список дней в пути, день ещё не выбран — но говорить «выберите
-            день», когда выбирать не из чего, значит требовать невозможного.
-            Колонки должны рассказывать про одно и то же состояние одинаково. */}
-        {day === null && !days.isPending ? (
-          <p className="p-4 text-sm text-muted-foreground">
-            Выберите день слева.
-          </p>
+        {/* Состояния у колонок общие, и рассказывают они о них одинаково.
+            Отдельной ветки «день не выбран» здесь быть не может: день выводится
+            из списка, и как только список непуст, первый день подставляется сам.
+            Значит `day === null` означает ровно «дней нет» — грузятся, не
+            загрузились или месяц пуст. */}
+        {day === null ? (
+          <EmptyFeed
+            isPending={days.isPending}
+            isError={days.isError}
+          />
         ) : (
           <DayFeed
             report={report.data}
-            isPending={report.isPending || days.isPending}
+            isPending={report.isPending}
             isError={report.isError}
           />
         )}
       </div>
     </div>
+  )
+}
+
+/** Правая колонка, когда дней нет: та же причина, что и слева, теми же словами. */
+function EmptyFeed({
+  isPending,
+  isError,
+}: {
+  isPending: boolean
+  isError: boolean
+}) {
+  if (isPending) {
+    return (
+      <p className="flex items-center gap-2 p-4 text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" aria-hidden />
+        Загружаю дни…
+      </p>
+    )
+  }
+  if (isError) {
+    return (
+      <p className="flex items-center gap-2 p-4 text-destructive">
+        <TriangleAlert className="size-4" aria-hidden />
+        Не удалось загрузить дни.
+      </p>
+    )
+  }
+  return (
+    <p className="p-4 text-sm text-muted-foreground">
+      В этом месяце ещё не было рабочих дней — выберите другой месяц в шапке.
+    </p>
   )
 }
 

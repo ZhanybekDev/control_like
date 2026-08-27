@@ -525,14 +525,22 @@ describe('ActivityService', () => {
       expect(byStaff?.[1]).toEqual({ ids: [7, 8] });
     });
 
-    // `IN ()` Postgres не разбирает вовсе — запрос упал бы синтаксической ошибкой.
-    it('на пустом штате не ходит в базу', async () => {
+    /**
+     * Пустой штат прячет дни — а они были.
+     *
+     * `IN ()` Postgres не разбирает, поэтому запрос не отправляется. Но вернуть
+     * пустой список нельзя: интерфейс переведёт это как «в этом месяце не было
+     * рабочих дней», то есть скажет неправду о другом. Дни остаются, счётчики
+     * честно нулевые.
+     */
+    it('на пустом штате не ходит в базу, но дни всё равно отдаёт', async () => {
       accounts.find.mockResolvedValue([]);
 
       const days = await service.daysOfMonth('2026-07');
 
-      expect(days).toEqual([]);
       expect(qb.getRawMany).not.toHaveBeenCalled();
+      expect(days).toHaveLength(31);
+      expect(days[0]).toMatchObject({ checkins: 0, reports: 0, absent: 0 });
     });
 
     /**

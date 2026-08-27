@@ -154,29 +154,37 @@ describe('DayTab', () => {
     )
     renderWithProviders(<DayTab month="2026-08" />)
 
-    expect(await screen.findByText(/Загружаю дни…/)).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getAllByText(/Загружаю дни…/)).toHaveLength(2),
+    )
     expect(screen.queryByText(/Выберите день слева/)).not.toBeInTheDocument()
     release()
   })
 
-  it('should_say_it_plainly_when_the_month_has_no_days_yet', async () => {
+  // Состояния у колонок общие. Правая не должна предлагать выбрать день, когда
+  // выбирать не из чего: раньше она звала выбирать и при пустом месяце, и при
+  // отказе загрузки — то есть ровно там, где это невозможно.
+  it('should_explain_an_empty_month_in_both_columns', async () => {
     stubApi([], {})
     renderWithProviders(<DayTab month="2026-09" />)
 
     expect(
       await screen.findByText(/ещё не было ни одного дня/i),
     ).toBeInTheDocument()
+    expect(await screen.findByText(/не было рабочих дней/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Выберите день слева/i)).not.toBeInTheDocument()
   })
 
-  it('should_surface_a_failed_day_list_instead_of_an_empty_column', async () => {
+  it('should_surface_a_failed_day_list_in_both_columns', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('nope', { status: 500 })),
     )
     renderWithProviders(<DayTab month="2026-08" />)
 
-    expect(
-      await screen.findByText(/Не удалось загрузить дни/i),
-    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getAllByText(/Не удалось загрузить дни/i)).toHaveLength(2),
+    )
+    expect(screen.queryByText(/Выберите день слева/i)).not.toBeInTheDocument()
   })
 })

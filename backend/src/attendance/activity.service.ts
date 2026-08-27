@@ -280,33 +280,18 @@ export class ActivityService {
     const period = this.monthPeriod(month);
     const today = workDateOf(new Date());
     const staff = await this.staffAsOf(period.end);
-    // Штат пуст — считать нечего, а `IN ()` Postgres не разбирает вовсе.
-    if (staff.length === 0) return [];
 
-    const rows = await this.shifts
-      .createQueryBuilder('shift')
-      // Приведение к тексту обязательно. Драйвер разбирает колонку `date` в JS-Date
-      // на МЕСТНОЙ полуночи: на машине в +06 её `toISOString()` отдаёт предыдущий
-      // день, а `String()` — «Thu Aug 27 2026…», и день не сопоставляется ни с чем.
-      // С TO_CHAR из базы приходит готовая строка, и часовые пояса тут не участвуют.
-      .select(`TO_CHAR(shift."workDate", 'YYYY-MM-DD')`, 'date')
-      .addSelect('COUNT(*)::int', 'checkins')
-      .addSelect(
-        "COUNT(*) FILTER (WHERE COALESCE(TRIM(shift.report), '') <> '')::int",
-        'reports',
-      )
-      .where('shift."workDate" >= :start AND shift."workDate" < :end', {
-        start: this.dayKey(period.start),
-        end: this.dayKey(period.end),
-      })
-      // Только действующие. Без этого отметка отключённого сотрудника попадала бы в
-      // делимое, а сам он — нет: число слева и поимённый список в ленте расходились
-      // бы на одного, и непонятно, какому верить. Лента считает по этому же штату.
-      .andWhere('shift."accountId" IN (:...ids)', {
-        ids: staff.map((account) => account.id),
-      })
-      .groupBy('shift."workDate"')
-      .getRawMany<{ date: string; checkins: number; reports: number }>();
+    // Пустой штат — не повод скрывать дни: они были, просто считать по ним некого,
+    // и счётчики честно нулевые. Возврат пустого списка интерфейс перевёл бы как
+    // «в этом месяце не было рабочих дней», а это неправда о другом. Запрос при
+    // этом не отправляется: `IN ()` Postgres не разбирает вовсе.
+    const rows =
+      staff.length === 0
+        ? []
+        : await this.countsByDay(
+            period,
+            staff.map((account) => account.id),
+          );
 
     const counts = new Map(rows.map((row) => [row.date, row]));
 
@@ -335,6 +320,40 @@ export class ActivityService {
     }
 
     return slots.reverse();
+  }
+
+  /**
+   * Отметки и отчёты по дням месяца — одним запросом с группировкой.
+   *
+   * Смены отбираются по переданному штату. Без этого отметка отключённого
+   * сотрудника попадала бы в делимое, а сам он в штат — нет, и число «не сдали»
+   * в списке дней расходилось бы с поимённым списком в ленте.
+   */
+  private async countsByDay(
+    period: Period,
+    accountIds: number[],
+  ): Promise<{ date: string; checkins: number; reports: number }[]> {
+    return (
+      this.shifts
+        .createQueryBuilder('shift')
+        // Приведение к тексту обязательно. Драйвер разбирает колонку `date` в JS-Date
+        // на МЕСТНОЙ полуночи: на машине в +06 её `toISOString()` отдаёт предыдущий
+        // день, а `String()` — «Thu Aug 27 2026…», и день не сопоставляется ни с чем.
+        // С TO_CHAR из базы приходит готовая строка, и часовые пояса тут не участвуют.
+        .select(`TO_CHAR(shift."workDate", 'YYYY-MM-DD')`, 'date')
+        .addSelect('COUNT(*)::int', 'checkins')
+        .addSelect(
+          "COUNT(*) FILTER (WHERE COALESCE(TRIM(shift.report), '') <> '')::int",
+          'reports',
+        )
+        .where('shift."workDate" >= :start AND shift."workDate" < :end', {
+          start: this.dayKey(period.start),
+          end: this.dayKey(period.end),
+        })
+        .andWhere('shift."accountId" IN (:...ids)', { ids: accountIds })
+        .groupBy('shift."workDate"')
+        .getRawMany<{ date: string; checkins: number; reports: number }>()
+    );
   }
 
   /**
