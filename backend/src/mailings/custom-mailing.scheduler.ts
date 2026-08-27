@@ -14,12 +14,25 @@ export class CustomMailingScheduler {
 
   constructor(private readonly mailings: CustomMailingService) {}
 
+  /**
+   * Тик обязан завершиться, чем бы ни кончилась работа.
+   *
+   * Отклонённое обещание из крона никто не ждёт, а необработанное отклонение в
+   * Node валит процесс целиком — вместе с учётом дня, контрактами и входом.
+   * Отдельные рассылки внутри уже защищены друг от друга; здесь ловится то, что
+   * случилось до них: отказ выборки.
+   */
   @Cron(DISPATCH_CRON, { timeZone: APP_TIME_ZONE })
   async dispatchDue(): Promise<number> {
-    const sent = await this.mailings.dispatchDue(new Date());
-    if (sent > 0) {
-      this.logger.log(`Отправлено рассылок по расписанию: ${sent}`);
+    try {
+      const sent = await this.mailings.dispatchDue(new Date());
+      if (sent > 0) {
+        this.logger.log(`Отправлено рассылок по расписанию: ${sent}`);
+      }
+      return sent;
+    } catch (error) {
+      this.logger.error('Не удалось разобрать очередь рассылок', error);
+      return 0;
     }
-    return sent;
   }
 }

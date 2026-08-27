@@ -71,6 +71,12 @@ export function instantFromZoned(
   if (Number.isNaN(naive)) {
     throw new RangeError(`Не дата и время: "${date}" "${time}"`);
   }
+  // 31 февраля движок не отвергает, а переносит на 3 марта. Молча назначить
+  // рассылку на другой день хуже, чем отказать: человек узнал бы об этом уже
+  // из полученного письма.
+  if (new Date(naive).toISOString().slice(0, 10) !== date) {
+    throw new RangeError(`Такой даты нет: "${date}"`);
+  }
   const shown = wallClockAsUtc(new Date(naive), timeZone);
   return new Date(naive - (shown - naive));
 }

@@ -214,7 +214,10 @@ export function MailingsPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => setEditing(mailing)}
+                        onClick={() => {
+                          setConfirmingDelete(null)
+                          setEditing(mailing)
+                        }}
                       >
                         Изменить
                       </Button>
