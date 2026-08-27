@@ -7,8 +7,8 @@ import {
   type TelegramSender,
 } from '../telegram/telegram-sender';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { AttendanceService } from './attendance.service';
-import * as texts from './attendance.texts';
 import { CHECKIN_REMINDER_DELAY_MIN } from './attendance.constants';
 import { ShiftScheduleService } from './shift-schedule.service';
 import { timeInZone } from '../common/time.constants';
@@ -45,6 +45,7 @@ export class AttendanceScheduleService {
     private readonly schedules: ShiftScheduleService,
     @Inject(TELEGRAM_SENDER) private readonly sender: TelegramSender,
     private readonly mailings: MailingRecipientsService,
+    private readonly templates: MailingTemplatesService,
   ) {}
 
   @Cron(AUTO_CLOSE_CRON, { timeZone: APP_TIME_ZONE })
@@ -58,7 +59,7 @@ export class AttendanceScheduleService {
     const accounts = await this.attendance.accountsAwaitingReport();
     return this.send(
       accounts,
-      texts.BOT_MORNING_FOLLOWUP,
+      this.templates.render('mail.kpd', {}),
       'утренний вопрос',
       'mail.kpd',
     );
@@ -98,7 +99,7 @@ export class AttendanceScheduleService {
       const accounts = await this.attendance.accountsWithoutOpenShift();
       sent += await this.send(
         accounts.filter((account) => checkinDue.includes(account.pssiName)),
-        texts.BOT_REMINDER_CHECKIN,
+        this.templates.render('mail.checkin', {}),
         `напоминание о приходе (${checkinDue.join(', ')})`,
         'mail.checkin',
       );
@@ -107,7 +108,7 @@ export class AttendanceScheduleService {
       const accounts = await this.attendance.accountsWithOpenShift();
       sent += await this.send(
         accounts.filter((account) => checkoutDue.includes(account.pssiName)),
-        texts.BOT_REMINDER_CHECKOUT,
+        this.templates.render('mail.workday_end', {}),
         `напоминание о завершении дня (${checkoutDue.join(', ')})`,
         'mail.workday_end',
       );

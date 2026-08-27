@@ -11,6 +11,35 @@ import { AttendanceService } from './attendance.service';
 import * as texts from './attendance.texts';
 import type { ShiftSchedule } from './entities/shift-schedule.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
+import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
+import { renderTemplate } from '../mailings/template';
+
+// Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
+// проверки ниже сравнивают письма с теми же строками, что и до появления
+// редактируемых текстов: если встроенный шаблон разойдётся с прежней
+// константой, упадут именно они.
+const templates = {
+  render: jest.fn((code: string, values: Record<string, string>) =>
+    renderTemplate(builtInBody(code), values),
+  ),
+};
+
+function builtInBody(code: string): string {
+  const text = EDITABLE_TEXTS.find((item) => item.code === code);
+  if (!text) throw new Error(`Нет текста с кодом ${code}`);
+  return text.body;
+}
+
+// Двойник возвращается к встроенному поведению перед каждым тестом: подменённый
+// в одном тесте шаблон иначе достался бы и следующим — `clearAllMocks` чистит
+// вызовы, но не подменённую реализацию.
+beforeEach(() => {
+  templates.render.mockImplementation(
+    (code: string, values: Record<string, string>) =>
+      renderTemplate(builtInBody(code), values),
+  );
+});
 
 const account = (
   id: number,
@@ -106,6 +135,7 @@ describe('AttendanceScheduleService', () => {
         { provide: ShiftScheduleService, useValue: schedules },
         { provide: TELEGRAM_SENDER, useValue: sender },
         { provide: MailingRecipientsService, useValue: mailings },
+        { provide: MailingTemplatesService, useValue: templates },
       ],
     }).compile();
 
@@ -116,6 +146,24 @@ describe('AttendanceScheduleService', () => {
     attendance.autoCloseStale.mockResolvedValue([{ id: 1 }, { id: 2 }]);
 
     await expect(service.autoCloseStaleShifts()).resolves.toBe(2);
+  });
+
+  /**
+   * Переписанный администратором текст доходит до письма.
+   *
+   * Проверяется здесь, а не только в службе шаблонов: между ней и сотрудником
+   * стоит вся цепочка отправки, и толку от правильного шаблона нет, если
+   * напоминание всё равно собирается из старой константы.
+   */
+  it('свой текст уходит вместо встроенного', async () => {
+    templates.render.mockReturnValue('Не забудьте про КПД, пожалуйста.');
+    attendance.accountsAwaitingReport.mockResolvedValue([account(1, '100')]);
+
+    await service.askForMissingReports();
+
+    expect(sender.sendReminders).toHaveBeenCalledWith([
+      { chatId: '100', text: 'Не забудьте про КПД, пожалуйста.' },
+    ]);
   });
 
   it('роль, отписанная от утреннего вопроса, его не получает', async () => {

@@ -3,6 +3,7 @@ import { AccountsModule } from '../accounts/accounts.module';
 import { AttendanceModule } from '../attendance/attendance.module';
 import { FundModule } from '../fund/fund.module';
 import { LikesModule } from '../likes/likes.module';
+import { MailingsModule } from '../mailings/mailings.module';
 import { MonitoringModule } from '../monitoring/monitoring.module';
 import { SubmissionsModule } from '../submissions/submissions.module';
 import { TelegramCommandsService } from './telegram-commands.service';
@@ -15,6 +16,10 @@ import { TelegramController } from './telegram.controller';
     AttendanceModule,
     FundModule,
     LikesModule,
+    // Тексты напоминаний о посте живут здесь же, где и остальные шаблоны:
+    // команда бота `/notify` и кнопка в мониторинге обязаны слать одно и то же.
+    // Обратного импорта нет и быть не может — `MailingsModule` про бота не знает.
+    MailingsModule,
     MonitoringModule,
     SubmissionsModule,
   ],

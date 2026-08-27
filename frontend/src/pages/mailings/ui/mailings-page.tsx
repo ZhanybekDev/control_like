@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { Loader2, Plus, Send, TriangleAlert, Trash2, X } from 'lucide-react'
-import { Badge, Button, PageContainer } from '@/shared/ui'
+import {
+  Badge,
+  Button,
+  PageContainer,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib/datetime'
 import { useHasPermission } from '@/entities/session'
 import { useRoles } from '@/entities/role'
@@ -15,6 +23,7 @@ import {
   type SaveMailingPayload,
 } from '@/entities/mailing'
 import { MailingForm } from '@/features/compose-mailing'
+import { SystemTextsTab } from './system-texts-tab'
 
 const STATUS_LABEL: Record<Mailing['status'], string> = {
   draft: 'Черновик',
@@ -65,7 +74,7 @@ function describeAudience(
   ].join(', ')
 }
 
-export function MailingsPage() {
+function CustomMailingsTab() {
   const mailings = useMailings()
   const roles = useRoles()
   const canManage = useHasPermission('mailings.manage')
@@ -100,23 +109,19 @@ export function MailingsPage() {
 
   if (mailings.isLoading) {
     return (
-      <PageContainer title="Рассылки">
-        <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Загружаем рассылки…
-        </div>
-      </PageContainer>
+      <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Загружаем рассылки…
+      </div>
     )
   }
 
   if (mailings.isError) {
     return (
-      <PageContainer title="Рассылки">
-        <div className="flex items-center gap-2 py-16 text-sm text-destructive">
-          <TriangleAlert className="size-4 shrink-0" />
-          {mailings.error.message}
-        </div>
-      </PageContainer>
+      <div className="flex items-center gap-2 py-16 text-sm text-destructive">
+        <TriangleAlert className="size-4 shrink-0" />
+        {mailings.error.message}
+      </div>
     )
   }
 
@@ -126,13 +131,11 @@ export function MailingsPage() {
   )
 
   return (
-    <PageContainer title="Рассылки">
-      <div className="space-y-6">
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Свои письма сотрудникам через бота. Кому приходят системные
-          напоминания — это не здесь, а галочками «Рассылки» на странице «Роли и
-          доступы».
-        </p>
+    <div className="space-y-6">
+      <p className="max-w-2xl text-sm text-muted-foreground">
+        Свои письма сотрудникам через бота. Кому приходят системные напоминания —
+        это не здесь, а галочками «Рассылки» на странице «Роли и доступы».
+      </p>
 
         {editing !== null ? (
           <section className="rounded-lg border border-border p-4">
@@ -270,9 +273,30 @@ export function MailingsPage() {
                 </div>
               </li>
             ))}
-          </ul>
-        )}
-      </div>
+        </ul>
+      )}
+    </div>
+  )
+}
+
+export function MailingsPage() {
+  return (
+    <PageContainer
+      title="Рассылки"
+      description="Свои письма сотрудникам и тексты системных напоминаний."
+    >
+      <Tabs defaultValue="custom">
+        <TabsList className="mb-4">
+          <TabsTrigger value="custom">Свои</TabsTrigger>
+          <TabsTrigger value="system">Системные тексты</TabsTrigger>
+        </TabsList>
+        <TabsContent value="custom">
+          <CustomMailingsTab />
+        </TabsContent>
+        <TabsContent value="system">
+          <SystemTextsTab />
+        </TabsContent>
+      </Tabs>
     </PageContainer>
   )
 }

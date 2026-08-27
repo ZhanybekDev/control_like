@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import { BIRTH_DATE_REGEX } from '../common/birth-date.constants';
 import {
@@ -38,6 +39,7 @@ export class BirthdayNotificationsService {
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
+    private readonly templates: MailingTemplatesService,
   ) {}
 
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
@@ -103,6 +105,17 @@ export class BirthdayNotificationsService {
     return result;
   }
 
+  // Должность подставляется вместе с запятой: у половины сотрудников её нет, и
+  // «Иванов, .» читалось бы как ошибка.
+  private congratulationText(celebrant: Account, year: number): string {
+    const birthYear = Number(celebrant.birthDate?.slice(0, 4));
+    return this.templates.render('mail.birthdays', {
+      имя: celebrant.fullName ?? celebrant.username,
+      должность: celebrant.position ? `, ${celebrant.position}` : '',
+      возраст: String(year - birthYear),
+    });
+  }
+
   // Получатели — коллеги именинника по его ПССИ: только активные, только те,
   // кто нажал /start у бота (иначе слать некуда), и без самого именинника.
   private recipientsFor(
@@ -110,7 +123,7 @@ export class BirthdayNotificationsService {
     canReceive: Account[],
     today: CalendarDate,
   ): { chatId: string; text: string }[] {
-    const text = congratulationText(celebrant, today.year);
+    const text = this.congratulationText(celebrant, today.year);
 
     return canReceive
       .filter(
@@ -136,16 +149,4 @@ function hasBirthdayOn(account: Account, today: CalendarDate): boolean {
     return false;
   }
   return birthdayFallsOn(account.birthDate, today);
-}
-
-function congratulationText(celebrant: Account, year: number): string {
-  const name = celebrant.fullName ?? celebrant.username;
-  const birthYear = Number(celebrant.birthDate?.slice(0, 4));
-  const age = year - birthYear;
-  const position = celebrant.position ? `, ${celebrant.position}` : '';
-
-  return (
-    `🎂 Сегодня день рождения у коллеги: ${name}${position}.\n` +
-    `Исполняется ${age}. Не забудьте поздравить!`
-  );
 }

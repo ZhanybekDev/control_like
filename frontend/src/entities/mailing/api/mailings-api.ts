@@ -1,5 +1,9 @@
 import { apiDelete, apiGet, apiPost, apiPut } from '@/shared/api'
-import type { Mailing, SaveMailingPayload } from '../model/types'
+import type {
+  Mailing,
+  MailingTemplate,
+  SaveMailingPayload,
+} from '../model/types'
 
 export const mailingsApi = {
   list: (signal?: AbortSignal): Promise<Mailing[]> =>
@@ -14,4 +18,15 @@ export const mailingsApi = {
     apiPost<Mailing>(`/mailings/custom/${id}/send`, {}),
   cancel: (id: number): Promise<Mailing> =>
     apiPost<Mailing>(`/mailings/custom/${id}/cancel`, {}),
+}
+
+export const templatesApi = {
+  list: (signal?: AbortSignal): Promise<MailingTemplate[]> =>
+    apiGet<MailingTemplate[]>('/mailings/templates', { signal }),
+  save: (code: string, body: string): Promise<MailingTemplate> =>
+    apiPut<MailingTemplate>(`/mailings/templates/${code}`, { body }),
+  // Ответ не разбираем: список перечитывается целиком, и подделывать здесь тип
+  // ради одной строки значило бы соврать про то, что возвращает apiDelete.
+  reset: (code: string): Promise<void> =>
+    apiDelete(`/mailings/templates/${code}`),
 }

@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import {
   TELEGRAM_SENDER,
@@ -20,7 +21,11 @@ import {
   EXPIRING_SOON_DAYS,
   HR_ALERT_DAYS_BEFORE,
 } from './contracts.constants';
-import { hrContractAlert, hrDigest, type DigestLine } from './contracts.texts';
+import {
+  contractAlertValues,
+  hrDigest,
+  type DigestLine,
+} from './contracts.texts';
 import { EmploymentContract } from './entities/employment-contract.entity';
 
 // Десять утра, а не девять: в 09:00 уходят поздравления с днём рождения, в 09:30 —
@@ -66,6 +71,7 @@ export class ContractNotificationsService {
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
+    private readonly templates: MailingTemplatesService,
   ) {}
 
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
@@ -165,14 +171,17 @@ export class ContractNotificationsService {
       const threshold = thresholdFor(daysLeft, HR_ALERT_DAYS_BEFORE);
       if (threshold === null) continue;
 
-      const text = hrContractAlert(
-        daysLeft,
-        {
-          fullName: contract.fullName,
-          district: contract.district,
-          position: contract.position,
-        },
-        contract.endDate,
+      const text = this.templates.render(
+        'mail.contracts.alert',
+        contractAlertValues(
+          daysLeft,
+          {
+            fullName: contract.fullName,
+            district: contract.district,
+            position: contract.position,
+          },
+          contract.endDate,
+        ),
       );
       const recipients = await this.digestRecipients(text);
       if (recipients.length === 0) {
@@ -233,7 +242,11 @@ export class ContractNotificationsService {
     expired.sort((first, second) => first.daysLeft - second.daysLeft);
     expiring.sort((first, second) => first.daysLeft - second.daysLeft);
 
-    const text = hrDigest(expired, expiring);
+    const text = hrDigest(
+      expired,
+      expiring,
+      this.templates.render('mail.contracts.digest', {}),
+    );
     const recipients = await this.digestRecipients(text);
     if (recipients.length === 0) {
       this.logger.warn(

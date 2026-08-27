@@ -6,6 +6,35 @@ import { MonitoringService } from '../monitoring/monitoring.service';
 import { SubmissionsService } from '../submissions/submissions.service';
 import { Account } from '../accounts/entities/account.entity';
 import { TelegramCommandsService } from './telegram-commands.service';
+import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
+import { renderTemplate } from '../mailings/template';
+
+// Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
+// проверки ниже сравнивают письма с теми же строками, что и до появления
+// редактируемых текстов: если встроенный шаблон разойдётся с прежней
+// константой, упадут именно они.
+const templates = {
+  render: jest.fn((code: string, values: Record<string, string>) =>
+    renderTemplate(builtInBody(code), values),
+  ),
+};
+
+function builtInBody(code: string): string {
+  const text = EDITABLE_TEXTS.find((item) => item.code === code);
+  if (!text) throw new Error(`Нет текста с кодом ${code}`);
+  return text.body;
+}
+
+// Двойник возвращается к встроенному поведению перед каждым тестом: подменённый
+// в одном тесте шаблон иначе достался бы и следующим — `clearAllMocks` чистит
+// вызовы, но не подменённую реализацию.
+beforeEach(() => {
+  templates.render.mockImplementation(
+    (code: string, values: Record<string, string>) =>
+      renderTemplate(builtInBody(code), values),
+  );
+});
 
 const account = (over: Partial<Account>): Account => ({
   id: 1,
@@ -43,6 +72,7 @@ describe('TelegramCommandsService', () => {
         { provide: LikesService, useValue: likesService },
         { provide: MonitoringService, useValue: monitoringService },
         { provide: SubmissionsService, useValue: submissionsService },
+        { provide: MailingTemplatesService, useValue: templates },
       ],
     }).compile();
     service = module.get(TelegramCommandsService);
@@ -96,6 +126,65 @@ describe('TelegramCommandsService', () => {
       accountsService.create.mockRejectedValue(new ConflictException('dup'));
       const reply = await service.handleAdd('john +996509311322');
       expect(reply).toMatch(/уже/i);
+    });
+  });
+
+  /**
+   * Команда бота `/notify` и кнопка «Отправить напоминание» в мониторинге шлют
+   * ОДНО И ТО ЖЕ письмо.
+   *
+   * Это единственное, что связывает два пути отправки: текст у них общий —
+   * шаблон `mail.likes`. Захардкодь его в одном из них, и администратор,
+   * переписавший напоминание, получит два разных письма у одних и тех же людей.
+   */
+  describe('buildPostNotification', () => {
+    const POST = 'https://www.instagram.com/p/ABC123/';
+
+    it('берёт текст из шаблона напоминания о лайках', async () => {
+      templates.render.mockReturnValue('Свой текст напоминания');
+      accountsService.findAll.mockResolvedValue([
+        {
+          username: 'ivan',
+          fullName: 'Иван Иванов',
+          isActive: true,
+          telegramChatId: '100',
+        },
+      ]);
+
+      const notification = await service.buildPostNotification(POST);
+
+      expect(templates.render).toHaveBeenCalledWith(
+        'mail.likes',
+        expect.objectContaining({ ссылка: POST }),
+      );
+      expect(notification.recipients[0].text).toBe('Свой текст напоминания');
+    });
+
+    it('подставляет обращение по имени, а без ФИО — начинает с сути', async () => {
+      accountsService.findAll.mockResolvedValue([
+        {
+          username: 'ivan',
+          fullName: 'Иван Иванов',
+          isActive: true,
+          telegramChatId: '100',
+        },
+        {
+          username: 'petr',
+          fullName: null,
+          isActive: true,
+          telegramChatId: '200',
+        },
+      ]);
+
+      const notification = await service.buildPostNotification(POST);
+
+      expect(notification.recipients[0].text).toContain(
+        'Здравствуйте, Иван Иванов!',
+      );
+      // «Здравствуйте, !» читалось бы как поломка, поэтому пустое имя убирает
+      // всю строку обращения целиком.
+      expect(notification.recipients[1].text).not.toContain('Здравствуйте');
+      expect(notification.recipients[1].text).toContain(POST);
     });
   });
 

@@ -51,7 +51,8 @@
 - `custom-mailing.service.ts` + `entities/custom-mailing.entity.ts` — своя рассылка: текст, аудитория, статус (`draft → scheduled → sending → sent`), счётчики.
 - `custom-mailing.scheduler.ts` — минутный крон: берёт всё, чьё время наступило и что всё ещё ждёт. Не «минута в минуту» — иначе тик, пришедшийся на перезапуск контейнера, потерял бы рассылку.
 - `custom-mailing.controller.ts` — под правами `mailings.view` / `mailings.manage`.
-- `frontend/src/entities/mailing/`, `frontend/src/features/compose-mailing/`, `frontend/src/pages/mailings/` — страница «Рассылки».
+- `mailing-templates.catalog.ts` + `mailing-templates.service.ts` + `template.ts` — **что написано** в системных письмах. Девять редактируемых текстов (у договоров два), подстановки `{имя}`, `{ссылка}`, `{сумма}`; свой текст хранится в `mailing_template`, пустая таблица означает «всё как заводилось».
+- `frontend/src/entities/mailing/`, `frontend/src/features/compose-mailing/`, `frontend/src/pages/mailings/` — страница «Рассылки»: вкладки «Свои» и «Системные тексты».
 
 Время отправки — `timestamptz`, и момент из введённых даты и времени собирает **бэкенд** по `APP_TIME_ZONE` (`instantFromZoned` в `common/time.constants.ts`): «19:00» значит 19:00 в Бишкеке, откуда бы администратор ни зашёл.
 

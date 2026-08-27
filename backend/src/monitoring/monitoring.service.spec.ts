@@ -14,6 +14,35 @@ import {
   TELEGRAM_SENDER,
   type TelegramReminderRecipient,
 } from '../telegram/telegram-sender';
+import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
+import { renderTemplate } from '../mailings/template';
+
+// Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
+// проверки ниже сравнивают письма с теми же строками, что и до появления
+// редактируемых текстов: если встроенный шаблон разойдётся с прежней
+// константой, упадут именно они.
+const templates = {
+  render: jest.fn((code: string, values: Record<string, string>) =>
+    renderTemplate(builtInBody(code), values),
+  ),
+};
+
+function builtInBody(code: string): string {
+  const text = EDITABLE_TEXTS.find((item) => item.code === code);
+  if (!text) throw new Error(`Нет текста с кодом ${code}`);
+  return text.body;
+}
+
+// Двойник возвращается к встроенному поведению перед каждым тестом: подменённый
+// в одном тесте шаблон иначе достался бы и следующим — `clearAllMocks` чистит
+// вызовы, но не подменённую реализацию.
+beforeEach(() => {
+  templates.render.mockImplementation(
+    (code: string, values: Record<string, string>) =>
+      renderTemplate(builtInBody(code), values),
+  );
+});
 
 const account = (over: Partial<Account>): Account => ({
   id: 1,
@@ -88,6 +117,7 @@ describe('MonitoringService', () => {
         { provide: SettingsService, useValue: settings },
         { provide: TELEGRAM_SENDER, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
+        { provide: MailingTemplatesService, useValue: templates },
       ],
     }).compile();
     service = module.get(MonitoringService);
@@ -508,6 +538,27 @@ describe('MonitoringService', () => {
     const calls = telegram.sendReminders.mock
       .calls as TelegramReminderRecipient[][][];
     expect(calls[0][0]).toEqual([]);
+  });
+
+  // Переписанный текст напоминания о лайках доходит до письма — вместе с
+  // подстановками, которые собирает не администратор, а код.
+  it('should_send_the_custom_template_with_its_placeholders_filled', async () => {
+    templates.render.mockImplementation(
+      (_code: string, values: Record<string, string>) =>
+        `Пост ждёт: ${values.ссылка}`,
+    );
+    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
+    telegram.isConfigured.mockReturnValue(true);
+    telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'alice', telegramChatId: '111' }),
+    ]);
+
+    await service.remind(5);
+
+    const calls = telegram.sendReminders.mock
+      .calls as TelegramReminderRecipient[][][];
+    expect(calls[0][0][0].text).toBe(`Пост ждёт: ${POST_URL}`);
   });
 
   it('should_dm_registered_active_accounts_only', async () => {

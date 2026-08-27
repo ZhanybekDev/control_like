@@ -12,6 +12,35 @@ import {
   BirthdayNotificationsService,
   LAST_SENT_SETTING_KEY,
 } from './birthday-notifications.service';
+import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
+import { MailingTemplatesService } from '../mailings/mailing-templates.service';
+import { renderTemplate } from '../mailings/template';
+
+// Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
+// проверки ниже сравнивают письма с теми же строками, что и до появления
+// редактируемых текстов: если встроенный шаблон разойдётся с прежней
+// константой, упадут именно они.
+const templates = {
+  render: jest.fn((code: string, values: Record<string, string>) =>
+    renderTemplate(builtInBody(code), values),
+  ),
+};
+
+function builtInBody(code: string): string {
+  const text = EDITABLE_TEXTS.find((item) => item.code === code);
+  if (!text) throw new Error(`Нет текста с кодом ${code}`);
+  return text.body;
+}
+
+// Двойник возвращается к встроенному поведению перед каждым тестом: подменённый
+// в одном тесте шаблон иначе достался бы и следующим — `clearAllMocks` чистит
+// вызовы, но не подменённую реализацию.
+beforeEach(() => {
+  templates.render.mockImplementation(
+    (code: string, values: Record<string, string>) =>
+      renderTemplate(builtInBody(code), values),
+  );
+});
 
 const CENTRAL = 'Центральный аппарат';
 // 09:00 бишкекского времени 31 июля 2026.
@@ -88,6 +117,7 @@ describe('BirthdayNotificationsService', () => {
         },
         { provide: TELEGRAM_SENDER, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
+        { provide: MailingTemplatesService, useValue: templates },
       ],
     }).compile();
 
