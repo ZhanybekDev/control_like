@@ -69,7 +69,19 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5175/api/accounts   # 
 GrammyError: Call to 'getUpdates' failed! (409: Conflict: terminated by other getUpdates request...)
 ```
 
-Держи `TELEGRAM_BOT_TOKEN` **пустым**. Тогда в логе будет штатное `TELEGRAM_BOT_TOKEN is not set — Telegram bot is disabled.` — это предусмотренная ветка кода. Ценой становятся только команды бота; вся веб-часть работает. Нужен бот локально — заведи отдельного тест-бота у @BotFather, прод-токен не трогай.
+У проекта **два бота**: боевой **`@ssi_gp_kg_bot`** (его токеном круглосуточно поллит прод) и тестовый **`@notify_test11_bot`** — для локальной работы. Локально в `.env` стоит токен тестового, и это правильно.
+
+**Боевой токен локально не ставить никогда.** Telegram допускает один `getUpdates` на токен: второй поллер получит `409 Conflict`, а grammY на этой ошибке роняет **весь процесс NestJS**, не только бота — то есть положит и локальный бэкенд, и работу бота у сотрудников.
+
+Не уверен, какой токен перед тобой — спроси у самого Telegram:
+
+```bash
+curl -s "https://api.telegram.org/bot<токен>/getMe" | python3 -m json.tool
+```
+
+`notify_test11_bot` — тестовый, можно. `ssi_gp_kg_bot` — боевой, нельзя.
+
+Токен можно и вовсе оставить пустым: в логе будет штатное `TELEGRAM_BOT_TOKEN is not set — Telegram bot is disabled.` (предусмотренная ветка кода). Ценой станут только команды бота и Mini App; вся веб-часть работает.
 
 ### `pkill` не убивает процессы — в пути кириллица
 

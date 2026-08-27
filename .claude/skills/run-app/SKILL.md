@@ -21,17 +21,25 @@ lsof -iTCP:5432 -sTCP:LISTEN -P -n || brew services start postgresql@18
 
 `.env` не в git, поэтому на свежей машине эти грабли повторятся.
 
-### TELEGRAM_BOT_TOKEN должен быть пустым
+### TELEGRAM_BOT_TOKEN — только тестового бота
 
-Тем же токеном поллит **прод** (`https://ssi-dev.com`, живой). Telegram допускает один `getUpdates` на токен — второй инстанс получает `409 Conflict`, и grammY роняет **весь** процесс NestJS (не только бота):
+У проекта два бота: боевой **`@ssi_gp_kg_bot`** (его токеном поллит прод, `https://ssi-dev.com`, живой) и тестовый **`@notify_test11_bot`** — он и стоит в локальном `.env` с 2026-08-27. Тестовый запускать локально можно и нужно: разные токены не конфликтуют.
+
+Боевой локально — нельзя. Telegram допускает один `getUpdates` на токен — второй инстанс получает `409 Conflict`, и grammY роняет **весь** процесс NestJS (не только бота):
 
 ```
 GrammyError: Call to 'getUpdates' failed! (409: Conflict: terminated by other getUpdates request...)
 ```
 
-При пустом токене `TelegramBotService.onModuleInit` штатно логирует `TELEGRAM_BOT_TOKEN is not set — Telegram bot is disabled.` — это предусмотренная в коде ветка. Ценой отключения локально становятся только команды бота (`/add`, `/check`, `/notify`, `/comments`); вся веб-часть работает.
+Не уверен, какой токен в `.env` — спроси у Telegram, а не гадай:
 
-Нужен бот локально? Сначала останови прод-бэкенд (SSH на домашний сервер), потом верни токен. Двух одновременно быть не может.
+```bash
+curl -s "https://api.telegram.org/bot<токен>/getMe" | python3 -m json.tool
+```
+
+`username: notify_test11_bot` → тестовый, поднимай. `ssi_gp_kg_bot` → боевой, останавливайся.
+
+При пустом токене `TelegramBotService.onModuleInit` штатно логирует `TELEGRAM_BOT_TOKEN is not set — Telegram bot is disabled.` — это предусмотренная в коде ветка. Ценой становятся только команды бота (`/add`, `/check`, `/notify`, `/comments`) и Mini App; вся веб-часть работает.
 
 ### WHATSAPP_ENABLED=false
 
