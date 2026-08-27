@@ -9,9 +9,11 @@ import { IsNull, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import {
   ALL_PERMISSIONS,
+  DEFAULT_MAILINGS,
   ROLES_MANAGE,
   findManageWithoutView,
-  isPermission,
+  isGrantable,
+  isMailing,
 } from '../auth/permissions';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { SetRolePermissionsDto } from './dto/set-role-permissions.dto';
@@ -125,17 +127,39 @@ export class RolesService {
       throw new ConflictException(`Роль с названием «${name}» уже есть`);
     }
 
-    const saved = await this.roles.save(
-      this.roles.create({
+    // Роль и её подписки — одна запись, а не две.
+    //
+    // Права новая роль не получает: их администратор выдаёт осознанно. Подписки
+    // получает, иначе она молча перестанет получать письма — существующим ролям
+    // то же самое расставила миграция SeedMailingSubscriptions. А раз роль без
+    // подписок и есть тот самый отказ, наполовину созданной она остаться не
+    // должна: упавшая вторая запись откатит первую, и администратор повторит
+    // создание, а не упрётся в «роль с таким кодом уже есть».
+    const saved = await this.roles.manager.transaction(async (manager) => {
+      const created = await manager.save(Role, {
         code,
         name,
         isSystem: false,
         isSuperuser: false,
         isDefault: false,
-      }),
-    );
+      });
+      if (DEFAULT_MAILINGS.length > 0) {
+        await manager.insert(
+          RolePermission,
+          DEFAULT_MAILINGS.map((permission) => ({
+            roleId: created.id,
+            permission,
+          })),
+        );
+      }
+      return created;
+    });
+
     this.invalidate();
-    return this.toView({ ...saved, permissions: [] }, 0);
+    const subscriptions = DEFAULT_MAILINGS.map((permission) =>
+      this.rolePermissions.create({ roleId: saved.id, permission }),
+    );
+    return this.toView({ ...saved, permissions: subscriptions }, 0);
   }
 
   async update(id: number, dto: UpdateRoleDto): Promise<RoleView> {
@@ -173,17 +197,23 @@ export class RolesService {
     dto: SetRolePermissionsDto,
   ): Promise<RoleView> {
     const role = await this.getOrThrow(id);
-    if (role.isSuperuser) {
+    const requested = [...new Set(dto.permissions)];
+
+    // Полный доступ — про ВОЗМОЖНОСТИ, и отдельные права такой роли не нужны:
+    // она отвечает «да» на любое. Но подписка на рассылку не возможность, а
+    // выбор — получать письмо или нет. Запрет распространялся бы и на неё, и
+    // администратор не смог бы подписать себя ни на что: дни рождения и сбор
+    // на подарок он получает сейчас, и отнять их молча нельзя.
+    if (role.isSuperuser && requested.some((code) => !isMailing(code))) {
       throw new BadRequestException(
-        `У роли «${role.name}» полный доступ по определению — отдельные права ей не выдаются и не снимаются`,
+        `У роли «${role.name}» полный доступ по определению — отдельные права ей не выдаются и не снимаются. Подписки на рассылки настраиваются и у неё.`,
       );
     }
 
-    const requested = [...new Set(dto.permissions)];
-    const unknown = requested.filter((permission) => !isPermission(permission));
+    const unknown = requested.filter((permission) => !isGrantable(permission));
     if (unknown.length > 0) {
       throw new BadRequestException(
-        `Неизвестные права: ${unknown.join(', ')}. Допустимые перечислены в GET /api/roles/permissions`,
+        `Неизвестные права или рассылки: ${unknown.join(', ')}. Допустимые перечислены в GET /api/roles/permissions`,
       );
     }
     const orphanManage = findManageWithoutView(requested);
@@ -258,6 +288,7 @@ export class RolesService {
     role: Role & { permissions?: RolePermission[] },
     memberCount: number,
   ): RoleView {
+    const granted = (role.permissions ?? []).map((row) => row.permission);
     return {
       id: role.id,
       code: role.code,
@@ -265,9 +296,13 @@ export class RolesService {
       isSystem: role.isSystem,
       isSuperuser: role.isSuperuser,
       isDefault: role.isDefault,
-      permissions: role.isSuperuser
-        ? [...ALL_PERMISSIONS]
-        : (role.permissions ?? []).map((row) => row.permission).sort(),
+      // Полный доступ синтезирует ПРАВА, но не подписки: последние у любой роли
+      // читаются из базы. Иначе страница показала бы администратору каждую
+      // рассылку отмеченной, а приходить они не будут — интерфейс соврал бы.
+      permissions: (role.isSuperuser
+        ? [...ALL_PERMISSIONS, ...granted.filter((code) => isMailing(code))]
+        : granted
+      ).sort(),
       memberCount,
     };
   }

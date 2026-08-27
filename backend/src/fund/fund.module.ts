@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccountsModule } from '../accounts/accounts.module';
 import { Account } from '../accounts/entities/account.entity';
 import { SettingsModule } from '../settings/settings.module';
+import { MailingsModule } from '../mailings/mailings.module';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { FundContribution } from './entities/fund-contribution.entity';
 import { FundSetting } from './entities/fund-setting.entity';
@@ -21,6 +22,7 @@ import { FundContributionsService } from './fund-contributions.service';
     AccountsModule,
     SettingsModule,
     TelegramSenderModule,
+    MailingsModule,
   ],
   controllers: [FundController],
   providers: [

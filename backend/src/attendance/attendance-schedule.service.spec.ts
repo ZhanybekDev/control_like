@@ -6,6 +6,7 @@ import {
   inCurrentSlot,
   shiftMinutes,
 } from './attendance-schedule.service';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { AttendanceService } from './attendance.service';
 import * as texts from './attendance.texts';
 import type { ShiftSchedule } from './entities/shift-schedule.entity';
@@ -70,6 +71,7 @@ describe('AttendanceScheduleService', () => {
     accountsWithOpenShift: jest.Mock;
   };
   let schedules: { findAll: jest.Mock };
+  let mailings: { subscribedIds: jest.Mock };
   let sender: {
     isConfigured: jest.Mock;
     sendReminders: jest.Mock;
@@ -84,6 +86,13 @@ describe('AttendanceScheduleService', () => {
       accountsWithOpenShift: jest.fn().mockResolvedValue([]),
     };
     schedules = { findAll: jest.fn().mockResolvedValue([]) };
+    // По умолчанию подписаны все — иначе каждый тест этого файла проверял бы
+    // заодно и подписку, а он про графики.
+    mailings = {
+      subscribedIds: jest.fn((_mailing: string, ids: readonly number[]) =>
+        Promise.resolve(new Set(ids)),
+      ),
+    };
     sender = {
       isConfigured: jest.fn().mockReturnValue(true),
       sendReminders: jest.fn().mockResolvedValue({ sent: 1, failed: 0 }),
@@ -96,6 +105,7 @@ describe('AttendanceScheduleService', () => {
         { provide: AttendanceService, useValue: attendance },
         { provide: ShiftScheduleService, useValue: schedules },
         { provide: TELEGRAM_SENDER, useValue: sender },
+        { provide: MailingRecipientsService, useValue: mailings },
       ],
     }).compile();
 
@@ -106,6 +116,19 @@ describe('AttendanceScheduleService', () => {
     attendance.autoCloseStale.mockResolvedValue([{ id: 1 }, { id: 2 }]);
 
     await expect(service.autoCloseStaleShifts()).resolves.toBe(2);
+  });
+
+  it('роль, отписанная от утреннего вопроса, его не получает', async () => {
+    mailings.subscribedIds.mockImplementation(
+      (mailing: string, ids: readonly number[]) =>
+        Promise.resolve(
+          mailing === 'mail.kpd' ? new Set<number>() : new Set(ids),
+        ),
+    );
+    attendance.accountsAwaitingReport.mockResolvedValue([account(1, '100')]);
+
+    await expect(service.askForMissingReports()).resolves.toBe(0);
+    expect(sender.sendReminders).not.toHaveBeenCalled();
   });
 
   it('утренний вопрос уходит тем, у кого день не завершён', async () => {
@@ -198,6 +221,46 @@ describe('AttendanceScheduleService', () => {
 
       expect(sender.sendReminders).toHaveBeenCalledWith([
         { chatId: '200', text: texts.BOT_REMINDER_CHECKIN },
+      ]);
+    });
+
+    it('роль, отписанная от напоминания о приходе, его не получает', async () => {
+      mailings.subscribedIds.mockImplementation(
+        (mailing: string, ids: readonly number[]) =>
+          Promise.resolve(
+            mailing === 'mail.checkin' ? new Set<number>() : new Set(ids),
+          ),
+      );
+      schedules.findAll.mockResolvedValue([
+        schedule('ПССИ Ош', '09:00', '18:30'),
+      ]);
+      attendance.accountsWithoutOpenShift.mockResolvedValue([
+        account(1, '100', 'ПССИ Ош'),
+      ]);
+
+      await expect(service.sendDueReminders(atBishkek(9, 15))).resolves.toBe(0);
+      expect(sender.sendReminders).not.toHaveBeenCalled();
+    });
+
+    it('отписка от прихода не отменяет напоминание о завершении дня', async () => {
+      // Два разных повода написать человеку — и две разные галочки.
+      mailings.subscribedIds.mockImplementation(
+        (mailing: string, ids: readonly number[]) =>
+          Promise.resolve(
+            mailing === 'mail.checkin' ? new Set<number>() : new Set(ids),
+          ),
+      );
+      schedules.findAll.mockResolvedValue([
+        schedule('ПССИ Ош', '09:00', '18:30'),
+      ]);
+      attendance.accountsWithOpenShift.mockResolvedValue([
+        account(1, '100', 'ПССИ Ош'),
+      ]);
+
+      await service.sendDueReminders(atBishkek(18, 30));
+
+      expect(sender.sendReminders).toHaveBeenCalledWith([
+        { chatId: '100', text: texts.BOT_REMINDER_CHECKOUT },
       ]);
     });
 

@@ -7,6 +7,7 @@ import { MonitoredPost } from './entities/monitored-post.entity';
 import { MonitoredPostSnapshot } from './entities/monitored-post-snapshot.entity';
 import { InstagramService } from '../instagram/instagram.service';
 import { AccountsService } from '../accounts/accounts.service';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import { Account } from '../accounts/entities/account.entity';
 import {
@@ -54,9 +55,20 @@ describe('MonitoringService', () => {
     isConfigured: jest.fn(),
     sendReminders: jest.fn(),
   };
+  // По умолчанию подписаны все: остальные тесты файла — про лайки и
+  // комментарии, а не про подписку.
+  const mailings = {
+    subscribedIds: jest.fn((_mailing: string, ids: readonly number[]) =>
+      Promise.resolve(new Set(ids)),
+    ),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mailings.subscribedIds.mockImplementation(
+      (_mailing: string, ids: readonly number[]) =>
+        Promise.resolve(new Set(ids)),
+    );
     // Default: fetch ok, no comments — individual tests override when they care.
     instagram.getPostComments.mockResolvedValue({
       total: 0,
@@ -75,6 +87,7 @@ describe('MonitoringService', () => {
         { provide: AccountsService, useValue: accounts },
         { provide: SettingsService, useValue: settings },
         { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: MailingRecipientsService, useValue: mailings },
       ],
     }).compile();
     service = module.get(MonitoringService);
@@ -475,6 +488,28 @@ describe('MonitoringService', () => {
     await expect(service.history(99)).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('should_skip_roles_unsubscribed_from_the_likes_mailing', async () => {
+    mailings.subscribedIds.mockImplementation(
+      (mailing: string, ids: readonly number[]) =>
+        Promise.resolve(
+          mailing === 'mail.likes' ? new Set<number>() : new Set(ids),
+        ),
+    );
+    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
+    telegram.isConfigured.mockReturnValue(true);
+    telegram.sendReminders.mockResolvedValue({ sent: 0, failed: 0 });
+    accounts.findAll.mockResolvedValue([
+      account({ id: 1, username: 'alice', telegramChatId: '111' }),
+    ]);
+
+    const result = await service.remind(5);
+
+    expect(result).toEqual({ recipients: 0, failed: 0 });
+    const calls = telegram.sendReminders.mock
+      .calls as TelegramReminderRecipient[][][];
+    expect(calls[0][0]).toEqual([]);
+  });
+
   it('should_dm_registered_active_accounts_only', async () => {
     repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
     telegram.isConfigured.mockReturnValue(true);
@@ -617,6 +652,31 @@ describe('MonitoringService', () => {
     beforeEach(() => {
       telegram.isConfigured.mockReturnValue(true);
       telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
+    });
+
+    it('should_skip_roles_unsubscribed_from_the_comments_mailing', async () => {
+      // Отписка от комментариев не трогает лайки: это две разные галочки.
+      mailings.subscribedIds.mockImplementation(
+        (mailing: string, ids: readonly number[]) =>
+          Promise.resolve(
+            mailing === 'mail.comments' ? new Set<number>() : new Set(ids),
+          ),
+      );
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        lastCheckedAt: CHECKED_AT,
+        comments: [COMMENTED],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 2, username: 'jane', telegramChatId: '222' }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      // Именно «отписаны», а не «нет чата с ботом»: чат у неё как раз есть.
+      expect(result).toEqual({ status: 'nobody-subscribed', nonCommenters: 1 });
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 
     it('should_message_only_accounts_missing_from_comments', async () => {

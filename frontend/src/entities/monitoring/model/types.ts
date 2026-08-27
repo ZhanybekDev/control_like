@@ -79,6 +79,7 @@ export type RemindCommentsOutcome =
   | { status: 'never-checked' }
   | { status: 'everyone-commented' }
   | { status: 'nobody-reachable'; nonCommenters: number }
+  | { status: 'nobody-subscribed'; nonCommenters: number }
 
 // Outcome of importing the org account's latest posts/reels into monitoring.
 export interface SyncResult {

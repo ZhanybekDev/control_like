@@ -6,6 +6,7 @@ import {
   type TelegramReminderRecipient,
   type TelegramSender,
 } from '../telegram/telegram-sender';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { AttendanceService } from './attendance.service';
 import * as texts from './attendance.texts';
 import { CHECKIN_REMINDER_DELAY_MIN } from './attendance.constants';
@@ -43,6 +44,7 @@ export class AttendanceScheduleService {
     private readonly attendance: AttendanceService,
     private readonly schedules: ShiftScheduleService,
     @Inject(TELEGRAM_SENDER) private readonly sender: TelegramSender,
+    private readonly mailings: MailingRecipientsService,
   ) {}
 
   @Cron(AUTO_CLOSE_CRON, { timeZone: APP_TIME_ZONE })
@@ -54,7 +56,12 @@ export class AttendanceScheduleService {
   @Cron(FOLLOWUP_CRON, { timeZone: APP_TIME_ZONE })
   async askForMissingReports(): Promise<number> {
     const accounts = await this.attendance.accountsAwaitingReport();
-    return this.send(accounts, texts.BOT_MORNING_FOLLOWUP, 'утренний вопрос');
+    return this.send(
+      accounts,
+      texts.BOT_MORNING_FOLLOWUP,
+      'утренний вопрос',
+      'mail.kpd',
+    );
   }
 
   /**
@@ -93,6 +100,7 @@ export class AttendanceScheduleService {
         accounts.filter((account) => checkinDue.includes(account.pssiName)),
         texts.BOT_REMINDER_CHECKIN,
         `напоминание о приходе (${checkinDue.join(', ')})`,
+        'mail.checkin',
       );
     }
     if (checkoutDue.length > 0) {
@@ -101,15 +109,28 @@ export class AttendanceScheduleService {
         accounts.filter((account) => checkoutDue.includes(account.pssiName)),
         texts.BOT_REMINDER_CHECKOUT,
         `напоминание о завершении дня (${checkoutDue.join(', ')})`,
+        'mail.workday_end',
       );
     }
     return sent;
   }
 
+  /**
+   * Отправка с проверкой подписки.
+   *
+   * Подписка у каждого напоминания своя: «отметься», «заверши день» и «оставь
+   * КПД» — три разных повода написать человеку. Одна галочка на все лишила бы
+   * администратора возможности оставить одно и отключить другое.
+   *
+   * Отбор по данным (кто не отметился) делает вызывающий, подписка только
+   * просеивает результат: письмо уходит тому, кого оно касается И чья роль
+   * подписана.
+   */
   private async send(
     accounts: Account[],
     text: string,
     what: string,
+    mailing: string,
   ): Promise<number> {
     if (!this.sender.isConfigured()) {
       // Локально токен пустой намеренно (им поллит прод) — это не ошибка, но и не
@@ -120,8 +141,15 @@ export class AttendanceScheduleService {
       return 0;
     }
 
-    const recipients: TelegramReminderRecipient[] = accounts
-      .filter((account) => account.telegramChatId !== null)
+    const reachable = accounts.filter(
+      (account) => account.telegramChatId !== null,
+    );
+    const subscribed = await this.mailings.subscribedIds(
+      mailing,
+      reachable.map((account) => account.id),
+    );
+    const recipients: TelegramReminderRecipient[] = reachable
+      .filter((account) => subscribed.has(account.id))
       .map((account) => ({ chatId: account.telegramChatId as string, text }));
 
     if (recipients.length === 0) return 0;

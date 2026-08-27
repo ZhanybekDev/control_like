@@ -1,6 +1,7 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import {
   TELEGRAM_SENDER,
@@ -75,6 +76,12 @@ describe('FundCollectionService', () => {
   let photos: TelegramPhotoRecipient[];
   let configured: { amount: number; qr: Buffer; qrMime: string } | null;
   let telegramConfigured: boolean;
+  // По умолчанию подписаны все: остальные тесты файла — про сбор, а не про подписку.
+  const mailings = {
+    subscribedIds: jest.fn((_mailing: string, ids: readonly number[]) =>
+      Promise.resolve(new Set(ids)),
+    ),
+  };
 
   beforeEach(async () => {
     accounts = [];
@@ -84,6 +91,10 @@ describe('FundCollectionService', () => {
     photos = [];
     configured = { amount: 500, qr: Buffer.from('qr'), qrMime: 'image/png' };
     telegramConfigured = true;
+    mailings.subscribedIds.mockImplementation(
+      (_mailing: string, ids: readonly number[]) =>
+        Promise.resolve(new Set(ids)),
+    );
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -124,6 +135,7 @@ describe('FundCollectionService', () => {
             },
           },
         },
+        { provide: MailingRecipientsService, useValue: mailings },
       ],
     }).compile();
 
@@ -131,6 +143,22 @@ describe('FundCollectionService', () => {
   });
 
   describe('notifyForPeriod', () => {
+    it('should not notify roles unsubscribed from the fund mailing', async () => {
+      mailings.subscribedIds.mockImplementation(
+        (mailing: string, ids: readonly number[]) =>
+          Promise.resolve(
+            mailing === 'mail.fund' ? new Set<number>() : new Set(ids),
+          ),
+      );
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+
+      const outcome = await service.notifyForPeriod(AUGUST_1);
+
+      expect(texts).toEqual([]);
+      expect(photos).toEqual([]);
+      expect(outcome).toEqual({ status: 'nobody-to-notify' });
+    });
+
     it('should send the amount and the QR to everyone with a bot chat', async () => {
       accounts = [
         account({ id: 1, telegramChatId: '100' }),

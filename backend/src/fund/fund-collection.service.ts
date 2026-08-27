@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import { APP_TIME_ZONE, todayInZone } from '../birthdays/birthday-date.util';
 import {
@@ -35,6 +36,8 @@ export type NotifyOutcome =
   | { status: 'not-configured' }
   | { status: 'telegram-disabled' };
 
+const MAILING = 'mail.fund';
+
 @Injectable()
 export class FundCollectionService {
   private readonly logger = new Logger(FundCollectionService.name);
@@ -47,6 +50,7 @@ export class FundCollectionService {
     private readonly contributions: FundContributionsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
+    private readonly mailings: MailingRecipientsService,
   ) {}
 
   // Крон объявляет сбор один раз за период: отметка не даёт ему повторить
@@ -135,21 +139,33 @@ export class FundCollectionService {
     return outcome;
   }
 
-  // Кому ещё имеет смысл писать: активные сотрудники с чатом у бота, за вычетом
-  // тех, чей взнос за период уже записан. Просить денег у того, кто прислал чек,
-  // — худший вид напоминания, поэтому фильтр общий и для крона, и для кнопки.
+  /**
+   * Кому ещё имеет смысл писать про взнос: активные сотрудники с чатом у бота,
+   * за вычетом тех, чей взнос за период уже записан. Просить денег у того, кто
+   * прислал чек, — худший вид напоминания, поэтому фильтр общий и для крона, и
+   * для кнопки.
+   *
+   * Подписка пересекается с этим отбором, а не заменяет его: «не сдал» — данные,
+   * «писать ли этой роли» — решение администратора.
+   */
   private async unpaidRecipients(period: string): Promise<Account[]> {
     const paid = new Set(
       (await this.contributions.listForPeriod(period)).map(
         (contribution) => contribution.accountId,
       ),
     );
-    return (await this.accounts.find()).filter(
+    const unpaid = (await this.accounts.find()).filter(
       (account) =>
         account.isActive &&
         account.telegramChatId !== null &&
         !paid.has(account.id),
     );
+
+    const subscribed = await this.mailings.subscribedIds(
+      MAILING,
+      unpaid.map((account) => account.id),
+    );
+    return unpaid.filter((account) => subscribed.has(account.id));
   }
 }
 

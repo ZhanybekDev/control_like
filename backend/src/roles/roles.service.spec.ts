@@ -6,7 +6,11 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity';
-import { ALL_PERMISSIONS } from '../auth/permissions';
+import {
+  ALL_PERMISSIONS,
+  DEFAULT_MAILINGS,
+  isMailing,
+} from '../auth/permissions';
 import { RolePermission } from './entities/role-permission.entity';
 import { Role } from './entities/role.entity';
 import { RolesService } from './roles.service';
@@ -27,9 +31,19 @@ const role = (over: RoleRow = {}): RoleRow => ({
 describe('RolesService', () => {
   let service: RolesService;
 
+  // Менеджер транзакции — то же, что репозитории, но внутри одной записи:
+  // `save` возвращает сохранённую сущность с идентификатором, `insert` пишет
+  // строки прав и подписок.
+  const insert = jest.fn();
   const transaction = jest.fn(
-    async (run: (manager: unknown) => Promise<void>) =>
-      run({ delete: jest.fn(), insert: jest.fn() }),
+    async (run: (manager: unknown) => Promise<unknown>) =>
+      run({
+        delete: jest.fn(),
+        insert,
+        save: jest.fn((_entity: unknown, data: RoleRow) =>
+          Promise.resolve({ id: 1, ...data }),
+        ),
+      }),
   );
   const roles = {
     find: jest.fn(),
@@ -40,7 +54,11 @@ describe('RolesService', () => {
     delete: jest.fn(),
     manager: { transaction },
   };
-  const rolePermissions = { delete: jest.fn(), insert: jest.fn() };
+  const rolePermissions = {
+    delete: jest.fn(),
+    insert: jest.fn(),
+    create: jest.fn((data: { roleId: number; permission: string }) => data),
+  };
   const memberQuery = {
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
@@ -93,7 +111,42 @@ describe('RolesService', () => {
 
       const [view] = await service.findAll();
 
-      expect(view.permissions).toEqual([...ALL_PERMISSIONS]);
+      expect(view.permissions).toEqual([...ALL_PERMISSIONS].sort());
+    });
+
+    /**
+     * Полный доступ синтезирует ПРАВА, но не подписки.
+     *
+     * Права — про возможности, и на любую роль с полным доступом ответ «да».
+     * Подписка — выбор администратора, получать письмо или нет. Показать её
+     * отмеченной без строки в базе значило бы соврать: галочка стоит, писем
+     * нет.
+     */
+    it('should_not_pretend_a_superuser_is_subscribed_to_every_mailing', async () => {
+      roles.find.mockResolvedValue([
+        role({ code: 'admin', isSuperuser: true, permissions: [] }),
+      ]);
+
+      const [view] = await service.findAll();
+
+      expect(view.permissions.some((code) => code.startsWith('mail.'))).toBe(
+        false,
+      );
+    });
+
+    it('should_show_the_subscriptions_a_superuser_actually_has', async () => {
+      roles.find.mockResolvedValue([
+        role({
+          code: 'admin',
+          isSuperuser: true,
+          permissions: [{ permission: 'mail.birthdays' }],
+        }),
+      ]);
+
+      const [view] = await service.findAll();
+
+      expect(view.permissions).toContain('mail.birthdays');
+      expect(view.permissions).not.toContain('mail.contracts');
     });
   });
 
@@ -135,8 +188,69 @@ describe('RolesService', () => {
         isSystem: false,
         isSuperuser: false,
         isDefault: false,
-        permissions: [],
       });
+      expect(created.permissions.filter((code) => !isMailing(code))).toEqual(
+        [],
+      );
+    });
+
+    /**
+     * Роль без подписок молча перестаёт получать письма.
+     *
+     * Отличить «роль не подписана» от «сегодня не было повода» невозможно:
+     * рассылки ежедневные. Поэтому новая роль ведёт себя как все остальные —
+     * ровно так же, как их настроила миграция SeedMailingSubscriptions, — а
+     * лишнее администратор снимает галочкой.
+     */
+    it('should_subscribe_a_new_role_to_the_default_mailings', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({
+        code: 'buhgalter',
+        name: 'Бухгалтер',
+      });
+
+      expect([...created.permissions].sort()).toEqual(
+        [...DEFAULT_MAILINGS].sort(),
+      );
+      // Роль и подписки пишутся одной транзакцией: наполовину созданной роли
+      // (то есть роли без писем) остаться не должно.
+      expect(transaction).toHaveBeenCalled();
+      const [, written] = insert.mock.calls[0] as [
+        unknown,
+        { roleId: number; permission: string }[],
+      ];
+      expect(written.map((row) => row.permission).sort()).toEqual(
+        [...DEFAULT_MAILINGS].sort(),
+      );
+    });
+
+    /**
+     * Упавшая запись подписок не оставляет роль без писем.
+     *
+     * Роль есть, писем нет — ровно тот отказ, ради которого подписки и выдаются
+     * при создании. Администратор при повторе упёрся бы в «роль с таким кодом
+     * уже есть» и решил, что всё в порядке.
+     */
+    it('should_not_leave_a_role_behind_when_the_subscriptions_fail', async () => {
+      roles.exists.mockResolvedValue(false);
+      insert.mockRejectedValueOnce(new Error('соединение с базой потеряно'));
+
+      await expect(
+        service.create({ code: 'buhgalter', name: 'Бухгалтер' }),
+      ).rejects.toThrow('соединение с базой потеряно');
+      // Роль писалась тем же менеджером транзакции — откат унесёт и её.
+      expect(roles.save).not.toHaveBeenCalled();
+    });
+
+    // Сводка о договорах адресована тем, кто их ведёт, и всегда выдавалась
+    // поимённо — новой роли она не достаётся.
+    it('should_not_subscribe_a_new_role_to_the_contracts_digest', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({ code: 'kassir', name: 'Кассир' });
+
+      expect(created.permissions).not.toContain('mail.contracts');
     });
   });
 
@@ -251,7 +365,35 @@ describe('RolesService', () => {
       roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
 
       await expect(
-        service.setPermissions(1, { permissions: [] }),
+        service.setPermissions(1, { permissions: ['contracts.view'] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    /**
+     * Подписки у роли с полным доступом настраиваются как у всех.
+     *
+     * Запрет касается возможностей: отдельные права ей не нужны, она и так
+     * может всё. Но письма — не возможность. Не разреши мы этого,
+     * администратор не смог бы подписать себя ни на что, а дни рождения и сбор
+     * на подарок он получает сейчас — отнять их молча нельзя.
+     */
+    it('should_let_a_superuser_role_manage_its_mailing_subscriptions', async () => {
+      roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
+
+      await expect(
+        service.setPermissions(1, {
+          permissions: ['mail.birthdays', 'mail.fund'],
+        }),
+      ).resolves.not.toThrow();
+    });
+
+    it('should_still_refuse_a_mix_of_rights_and_subscriptions_for_a_superuser', async () => {
+      roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
+
+      await expect(
+        service.setPermissions(1, {
+          permissions: ['mail.birthdays', 'contracts.view'],
+        }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 

@@ -1,6 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALL_PERMISSIONS, PERMISSION_SECTIONS } from './permissions';
+import {
+  ALL_MAILINGS,
+  ALL_PERMISSIONS,
+  MAILINGS,
+  PERMISSION_SECTIONS,
+  isMailing,
+  isPermission,
+} from './permissions';
 
 const SRC_ROOT = join(__dirname, '..');
 
@@ -105,5 +112,51 @@ describe('Каталог прав и его применение в коде', (
         expect(extra.hint.length).toBeGreaterThan(10);
       }
     }
+  });
+});
+
+describe('Подписки на рассылки', () => {
+  /**
+   * Страж: подписка не открывает дверей.
+   *
+   * `mail.*` живёт в той же таблице, что и права, и `PermissionsGuard` умеет
+   * проверить любой код. Значит повесить подписку на маршрут технически можно —
+   * и тогда «получать письмо» молча превратится в «иметь доступ». Разница
+   * принципиальная: подписки выданы всем ролям миграцией, включая `user`.
+   */
+  it('ни один маршрут не требует подписку вместо права', () => {
+    const used = new Set(controllers().flatMap(permissionsUsedIn));
+    const abused = [...used].filter((code) => isMailing(code));
+
+    expect(abused).toEqual([]);
+  });
+
+  it('коды рассылок не пересекаются с правами', () => {
+    const overlap = ALL_MAILINGS.filter((code) => isPermission(code));
+
+    expect(overlap).toEqual([]);
+  });
+
+  it('каждая рассылка живёт в своём пространстве имён', () => {
+    expect(ALL_MAILINGS.every((code) => code.startsWith('mail.'))).toBe(true);
+  });
+
+  it('коды рассылок уникальны', () => {
+    expect(new Set(ALL_MAILINGS).size).toBe(ALL_MAILINGS.length);
+  });
+
+  // Каталог читает администратор, а не разработчик: без названия и пояснения
+  // галочка «mail.kpd» ничего ему не говорит.
+  it('у каждой рассылки есть человеческое название и пояснение', () => {
+    for (const mailing of MAILINGS) {
+      expect(mailing.name.length).toBeGreaterThan(0);
+      expect(mailing.hint.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('подписки не попадают в синтезируемый список прав', () => {
+    expect(ALL_PERMISSIONS.some((code) => code.startsWith('mail.'))).toBe(
+      false,
+    );
   });
 });

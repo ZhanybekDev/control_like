@@ -2,8 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
-import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE } from '../common/time.constants';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import {
   TELEGRAM_SENDER,
@@ -37,15 +37,13 @@ export const LAST_SENT_SETTING_KEY = 'contract_notifications_last_sent_on';
 // выдано ЯВНО — то есть строкой в `role_permission`, а не флагом полного
 // доступа.
 //
-// Различие принципиальное. `isSuperuser` отвечает «да» на любое право, но это
-// про возможности, а не про подписку на письма: администратор и так видит весь
-// реестр на странице «Контракты», и ежедневная сводка ему не нужна. Явно
-// поставленная галочка «Контракты: изменение» — это и есть заявление «я веду
-// контракты», а значит и «мне об их сроках сообщать».
+// Подписка, а не право. `contracts.manage` отвечает «я веду контракты», и
+// раньше сводка уходила по нему — рассуждение было разумное, но отписать
+// кадровика от ежедневного письма, оставив ему реестр, стало нечем.
 //
-// Побочный эффект в нужную сторону: новая роль вроде «Кадровик по югу» начнёт
-// получать рассылку сама, как только ей отметят это право, — без правки кода.
-export const DIGEST_PERMISSION = 'contracts.manage';
+// `contracts.notify` — это другое и остаётся: «кто может запустить рассылку
+// кнопкой». Нажать может администратор, а прийти должно кадровику.
+export const DIGEST_MAILING = 'mail.contracts';
 
 export type NotifyOutcome =
   | {
@@ -57,10 +55,6 @@ export type NotifyOutcome =
   | { kind: 'nothing-to-report' }
   | { kind: 'telegram-disabled' };
 
-interface DigestRecipientRow {
-  chatId: string;
-}
-
 @Injectable()
 export class ContractNotificationsService {
   private readonly logger = new Logger(ContractNotificationsService.name);
@@ -68,11 +62,10 @@ export class ContractNotificationsService {
   constructor(
     @InjectRepository(EmploymentContract)
     private readonly contracts: Repository<EmploymentContract>,
-    @InjectRepository(Account)
-    private readonly accounts: Repository<Account>,
     private readonly settings: SettingsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
+    private readonly mailings: MailingRecipientsService,
   ) {}
 
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
@@ -254,40 +247,16 @@ export class ContractNotificationsService {
   }
 
   /**
-   * Кадровики, до которых бот может дописаться.
+   * Кому уходит сводка — решает подписка, а не код.
    *
-   * Роль лежит в `user`, а чат — в `account`, поэтому нужен джойн по логину.
-   * Ключ логина — `COALESCE(telegramUsername, username)`: именно так его заводит
-   * `ensureLoginUser`. Сравнение через `OR` по двум столбцам недопустимо — ник в
-   * Telegram может совпасть с логином другого сотрудника, и тогда аккаунт
-   * матчится на две строки `user`, а сводка уходит человеку дважды или не тому.
-   *
-   * Отключённые логины (`disabledAt`) исключены: у уволенного кадровика доступ
-   * к системе уже отобран, и рассылка ему — это утечка кадровых данных.
-   *
-   * `JOIN role_permission` вместо `role = ANY(...)`: список ролей в коде разошёлся
-   * бы с базой на первой же новой роли, а право — это то, что администратор
-   * реально проставил галочкой. Роль с полным доступом сюда не попадает, потому
-   * что строк в `role_permission` у неё нет вовсе — см. комментарий к
-   * DIGEST_PERMISSION.
+   * Сама выборка живёт в `MailingRecipientsService`: до неё каждый модуль
+   * отбирал получателей сам, и они уже расходились — здесь помнили про
+   * отключённые логины, в остальных рассылках нет.
    */
   private async digestRecipients(
     text: string,
   ): Promise<TelegramReminderRecipient[]> {
-    const rows = await this.accounts.query<DigestRecipientRow[]>(
-      `
-      SELECT a."telegramChatId"::text AS "chatId"
-      FROM "account" a
-      JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
-      JOIN "role" r ON r."code" = u."role"
-      JOIN "role_permission" rp ON rp."roleId" = r."id" AND rp."permission" = $1
-      WHERE a."telegramChatId" IS NOT NULL
-        AND a."isActive" = true
-        AND u."disabledAt" IS NULL
-      `,
-      [DIGEST_PERMISSION],
-    );
-
-    return rows.map((row) => ({ chatId: row.chatId, text }));
+    const recipients = await this.mailings.recipientsFor(DIGEST_MAILING);
+    return recipients.map((recipient) => ({ chatId: recipient.chatId, text }));
   }
 }

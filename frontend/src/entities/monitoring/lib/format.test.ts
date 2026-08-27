@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { formatCheckedAt, formatCount } from './format'
+import {
+  formatCheckedAt,
+  formatCommentsOutcome,
+  formatCount,
+} from './format'
 
 describe('formatCheckedAt', () => {
   it('renders the instant in Bishkek time (UTC+6) regardless of the host timezone', () => {
@@ -20,5 +24,21 @@ describe('formatCheckedAt', () => {
 describe('formatCount', () => {
   it('groups thousands', () => {
     expect(formatCount(12345).replace(/\D/g, '')).toBe('12345')
+  })
+})
+
+describe('formatCommentsOutcome', () => {
+  // Две причины «никому не написали» лечатся по-разному: отписку админ снимает
+  // галочкой в ролях, отсутствие чата — просьбой открыть бота.
+  it('называет отписку отпиской, а не отсутствием чата с ботом', () => {
+    expect(
+      formatCommentsOutcome({ status: 'nobody-subscribed', nonCommenters: 3 }),
+    ).toContain('отписаны')
+  })
+
+  it('про отсутствие чата с ботом говорит отдельно', () => {
+    expect(
+      formatCommentsOutcome({ status: 'nobody-reachable', nonCommenters: 2 }),
+    ).toContain('чата с ботом')
   })
 })

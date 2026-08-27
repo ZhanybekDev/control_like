@@ -12,11 +12,15 @@ import {
   Put,
 } from '@nestjs/common';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
-import { PERMISSION_SECTIONS, PermissionSection } from '../auth/permissions';
+import { MAILINGS, PERMISSION_SECTIONS } from '../auth/permissions';
+import type { Mailing, PermissionSection } from '../auth/permissions';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { SetRolePermissionsDto } from './dto/set-role-permissions.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
 import { RoleView, RolesService } from './roles.service';
+
+/** Рассылка в каталоге для интерфейса: без правил создания роли. */
+type MailingView = Pick<Mailing, 'code' | 'name' | 'hint'>;
 
 @Controller('roles')
 export class RolesController {
@@ -26,8 +30,21 @@ export class RolesController {
   // публичный: это карта того, что вообще есть в системе.
   @RequirePermission('roles.view')
   @Get('permissions')
-  catalog(): readonly PermissionSection[] {
-    return PERMISSION_SECTIONS;
+  catalog(): {
+    sections: readonly PermissionSection[];
+    mailings: readonly MailingView[];
+  } {
+    // Форма ответа — объект, а не массив секций: рядом с правами теперь
+    // едут подписки на рассылки, и они не секция и не операция.
+    //
+    // `defaultForNewRoles` наружу не едет: это правило создания роли, а не то,
+    // что администратор видит в матрице. Поле, которое интерфейс получает и не
+    // показывает, живёт ровно до первой ошибки в значении — заметить её будет
+    // негде.
+    return {
+      sections: PERMISSION_SECTIONS,
+      mailings: MAILINGS.map(({ code, name, hint }) => ({ code, name, hint })),
+    };
   }
 
   @RequirePermission('roles.view')

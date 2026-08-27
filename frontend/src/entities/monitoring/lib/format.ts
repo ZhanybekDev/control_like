@@ -45,7 +45,9 @@ export function formatCommentsOutcome(outcome: RemindCommentsOutcome): string {
     case 'never-checked':
       return 'Пост ещё не проверялся — сначала нажмите «Обновить».'
     case 'nobody-reachable':
-      return `Не прокомментировали: ${outcome.nonCommenters}, но ни у кого нет чата с ботом.`
+      return `Напомнить некому: ни у кого из ${outcome.nonCommenters} нет чата с ботом.`
+    case 'nobody-subscribed':
+      return `Не прокомментировали: ${outcome.nonCommenters}, но их роли отписаны от напоминаний о комментариях.`
   }
 }
 
