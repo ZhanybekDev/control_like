@@ -155,11 +155,7 @@ export function RouterProvider() {
           />
           <Route
             path="/activity"
-            element={
-              <RequirePermission permission="attendance.view">
-                <ActivityPage />
-              </RequirePermission>
-            }
+            element={<ActivityPage />}
           />
           <Route
             path="/monitoring/:id"

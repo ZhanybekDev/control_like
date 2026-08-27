@@ -55,7 +55,6 @@ const NAV_ITEMS: readonly {
     label: 'КПД',
     icon: CalendarClock,
     end: false,
-    permission: 'attendance.view',
   },
   { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
   {

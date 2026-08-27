@@ -457,6 +457,46 @@ export class AttendanceService {
   }
 
   /**
+   * Записать или переписать свой КПД за уже завершённый день.
+   *
+   * Только для ЗАКРЫТОЙ смены. Открытую здесь не закрываем: человек просил
+   * сохранить текст, а не закончить рабочий день, и принять это решение за него
+   * — худший вид услужливости. Завершение дня осталось за `submitReport`, где
+   * оно и было: там оно проставляет `checkoutAt` реальным временем ухода.
+   *
+   * Сюда же приходит смена, закрытая ночным автозакрытием и ждущая отчёта: она
+   * закрыта, закрывать нечего, остаётся написать текст.
+   */
+  async saveOwnReport(input: {
+    account: Account;
+    day: string;
+    report: string;
+  }): Promise<Shift> {
+    const report = input.report.trim();
+    if (report.length < MIN_REPORT_LENGTH) {
+      throw new UnprocessableEntityException(
+        texts.reportTooShort(MIN_REPORT_LENGTH),
+      );
+    }
+
+    const shift = await this.shifts.findOneBy({
+      accountId: input.account.id,
+      workDate: input.day,
+    });
+    if (shift === null) {
+      throw new NotFoundException(texts.NO_SHIFT_THAT_DAY);
+    }
+    if (shift.checkoutAt === null) {
+      throw new ConflictException(texts.DAY_NOT_FINISHED);
+    }
+
+    shift.report = report;
+    // Флаг `edited` не ставится: он означает «правил администратор», и вешать
+    // его на самого автора значило бы врать в интерфейсе руководителя.
+    return this.shifts.save(shift);
+  }
+
+  /**
    * Удаление смены: строка и кадр прихода вместе.
    *
    * Предварительное чтение нужно дважды: оно отличает «смены не было» от
