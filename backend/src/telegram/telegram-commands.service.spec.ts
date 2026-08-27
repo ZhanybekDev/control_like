@@ -129,6 +129,65 @@ describe('TelegramCommandsService', () => {
     });
   });
 
+  /**
+   * Команда бота `/notify` и кнопка «Отправить напоминание» в мониторинге шлют
+   * ОДНО И ТО ЖЕ письмо.
+   *
+   * Это единственное, что связывает два пути отправки: текст у них общий —
+   * шаблон `mail.likes`. Захардкодь его в одном из них, и администратор,
+   * переписавший напоминание, получит два разных письма у одних и тех же людей.
+   */
+  describe('buildPostNotification', () => {
+    const POST = 'https://www.instagram.com/p/ABC123/';
+
+    it('берёт текст из шаблона напоминания о лайках', async () => {
+      templates.render.mockReturnValue('Свой текст напоминания');
+      accountsService.findAll.mockResolvedValue([
+        {
+          username: 'ivan',
+          fullName: 'Иван Иванов',
+          isActive: true,
+          telegramChatId: '100',
+        },
+      ]);
+
+      const notification = await service.buildPostNotification(POST);
+
+      expect(templates.render).toHaveBeenCalledWith(
+        'mail.likes',
+        expect.objectContaining({ ссылка: POST }),
+      );
+      expect(notification.recipients[0].text).toBe('Свой текст напоминания');
+    });
+
+    it('подставляет обращение по имени, а без ФИО — начинает с сути', async () => {
+      accountsService.findAll.mockResolvedValue([
+        {
+          username: 'ivan',
+          fullName: 'Иван Иванов',
+          isActive: true,
+          telegramChatId: '100',
+        },
+        {
+          username: 'petr',
+          fullName: null,
+          isActive: true,
+          telegramChatId: '200',
+        },
+      ]);
+
+      const notification = await service.buildPostNotification(POST);
+
+      expect(notification.recipients[0].text).toContain(
+        'Здравствуйте, Иван Иванов!',
+      );
+      // «Здравствуйте, !» читалось бы как поломка, поэтому пустое имя убирает
+      // всю строку обращения целиком.
+      expect(notification.recipients[1].text).not.toContain('Здравствуйте');
+      expect(notification.recipients[1].text).toContain(POST);
+    });
+  });
+
   describe('handleList', () => {
     it('should_say_empty_when_no_accounts', async () => {
       accountsService.findAll.mockResolvedValue([]);

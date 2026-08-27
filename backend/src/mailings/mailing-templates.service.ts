@@ -85,7 +85,7 @@ export class MailingTemplatesService implements OnModuleInit {
     const unknown = unknownTokens(trimmed, allowed);
     if (unknown.length > 0) {
       throw new BadRequestException(
-        `Таких подстановок нет: ${unknown.map((token) => `{${token}}`).join(', ')}. Доступные: ${allowed.map((token) => `{${token}}`).join(', ') || 'подстановок у этого письма нет'}`,
+        `Таких подстановок нет: ${unknown.map((token) => `{${token}}`).join(', ')}. Пишутся строчными буквами. Доступные: ${allowed.map((token) => `{${token}}`).join(', ') || 'у этого письма подстановок нет'}`,
       );
     }
 

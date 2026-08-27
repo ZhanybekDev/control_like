@@ -95,11 +95,7 @@ function TextCard({ template }: { template: MailingTemplate }) {
               size="sm"
               variant="ghost"
               disabled={reset.isPending}
-              onClick={() =>
-                reset.mutate(template.code, {
-                  onSuccess: () => setDraft(template.defaultBody),
-                })
-              }
+              onClick={() => reset.mutate(template.code)}
             >
               <RotateCcw className="size-4" />
               Вернуть исходный

@@ -106,15 +106,15 @@ export class FundCollectionService {
     const texts: TelegramReminderRecipient[] = [];
     const photos: TelegramPhotoRecipient[] = [];
 
+    // Текст один на всю рассылку — собирается до цикла, а не заново на каждого.
+    const text = this.templates.render('mail.fund', {
+      период: humanPeriod(period),
+      сумма: String(fund.amount),
+    });
+
     for (const account of recipients) {
       const chatId = String(account.telegramChatId);
-      texts.push({
-        chatId,
-        text: this.templates.render('mail.fund', {
-          период: humanPeriod(period),
-          сумма: String(fund.amount),
-        }),
-      });
+      texts.push({ chatId, text });
       photos.push({
         chatId,
         photo: fund.qr,
