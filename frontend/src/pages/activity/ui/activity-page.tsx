@@ -8,8 +8,10 @@ import {
   TabsTrigger,
   currentMonthValue,
 } from '@/shared/ui'
+import { useHasPermission } from '@/entities/session'
 import { DayTab } from './day-tab'
 import { MonthSummaryTab } from './month-summary-tab'
+import { MyKpdTab } from './my-kpd-tab'
 
 /**
  * КПД — отчёты сотрудников о рабочем дне.
@@ -27,6 +29,22 @@ import { MonthSummaryTab } from './month-summary-tab'
  */
 export function ActivityPage() {
   const [month, setMonth] = useState(currentMonthValue())
+  const seesEveryone = useHasPermission('attendance.view')
+
+  // Без права раздел показывает ТОЛЬКО свои отчёты, и вкладок в нём нет:
+  // выбирать не из чего, а пустая вкладка «сводка» намекала бы на существование
+  // чужих данных, которых человеку не покажут.
+  if (!seesEveryone) {
+    return (
+      <PageContainer
+        title="КПД"
+        description="Свои отчёты о рабочем дне: что сделано за каждый день."
+        actions={<MonthPicker value={month} onChange={setMonth} />}
+      >
+        <MyKpdTab month={month} />
+      </PageContainer>
+    )
+  }
 
   return (
     <PageContainer

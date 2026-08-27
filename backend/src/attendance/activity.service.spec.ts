@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Account } from '../accounts/entities/account.entity';
-import { ActivityService } from './activity.service';
+import { ActivityService, plainReport } from './activity.service';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
 
@@ -44,11 +44,78 @@ function staff(overrides: Partial<Account>): Account {
   } as Account;
 }
 
+/**
+ * Текстовая проекция отчёта — то, что видит администратор в форме правки.
+ *
+ * Появилась потому, что администратор открывал правку форматированного отчёта и
+ * получал в поле JSON вместо текста сотрудника. Без этих тестов починка держится
+ * на памяти: кто-нибудь решит, что проекция лишняя, вернёт в форму сам отчёт, и
+ * гейты останутся зелёными.
+ */
+describe('plainReport', () => {
+  it('текстовый отчёт отдаётся как есть', () => {
+    expect(plainReport('Разобрал заявки', 'text')).toBe('Разобрал заявки');
+  });
+
+  it('пустой отчёт остаётся пустым', () => {
+    expect(plainReport(null, 'text')).toBeNull();
+    expect(plainReport(null, 'doc')).toBeNull();
+  });
+
+  it('документ разворачивается в читаемый текст без разметки', () => {
+    const doc = JSON.stringify({
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Что сделал' }],
+        },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'закрыл три задачи' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(plainReport(doc, 'doc')).toBe('Что сделал\nзакрыл три задачи');
+  });
+
+  // Текст сотрудника важнее аккуратности вывода: по сырому значению видно, что
+  // случилось, а пустота не сказала бы ничего.
+  it('битый документ отдаётся сырым, а не роняет вызов', () => {
+    expect(plainReport('не json вовсе', 'doc')).toBe('не json вовсе');
+  });
+
+  it('неизвестные узлы в документе не попадают в текст', () => {
+    const doc = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'iframe', attrs: { src: 'https://evil.example' } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'отчёт' }] },
+      ],
+    });
+
+    expect(plainReport(doc, 'doc')).toBe('отчёт');
+  });
+});
+
 describe('ActivityService', () => {
   let service: ActivityService;
   let shifts: {
     find: jest.Mock;
     findOne: jest.Mock;
+    findOneBy: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
   let accounts: {
@@ -78,6 +145,7 @@ describe('ActivityService', () => {
     shifts = {
       find: jest.fn().mockResolvedValue([]),
       findOne: jest.fn(),
+      findOneBy: jest.fn().mockResolvedValue(null),
       createQueryBuilder: jest.fn(() => qb),
     };
     accounts = {
@@ -462,6 +530,85 @@ describe('ActivityService', () => {
 
       expect(report.entries[0].flags).toEqual([FLAG_LATE]);
       expect(report.entries[0].flagsTitle).not.toBe('');
+    });
+  });
+
+  describe('свои дни и свой день', () => {
+    // Отдавать только дни со сменой нельзя: пропущенный день не появился бы в
+    // списке, и сотрудник не узнал бы о собственном пробеле.
+    it('отдаёт все дни месяца, а не только те, где есть смена', async () => {
+      shifts.find.mockResolvedValue([
+        { workDate: '2026-07-06', report: 'Отчёт за понедельник' },
+        { workDate: '2026-07-07', report: null },
+      ] as Shift[]);
+
+      const days = await service.ownDays(7, '2026-07');
+
+      expect(days).toHaveLength(31);
+      const byDate = new Map(days.map((slot) => [slot.date, slot.state]));
+      expect(byDate.get('2026-07-06')).toBe('reported');
+      expect(byDate.get('2026-07-07')).toBe('no_report');
+      expect(byDate.get('2026-07-08')).toBe('absent');
+    });
+
+    it('свежие дни сверху и выходные помечены', async () => {
+      const days = await service.ownDays(7, '2026-07');
+
+      expect(days[0].date).toBe('2026-07-31');
+      expect(days.find((slot) => slot.date === '2026-07-04')?.isWeekend).toBe(
+        true,
+      );
+    });
+
+    // Пробельный отчёт — это отсутствие отчёта, а не отчёт.
+    it('пробельный отчёт считается несданным', async () => {
+      shifts.find.mockResolvedValue([
+        { workDate: '2026-07-06', report: '   ' },
+      ] as Shift[]);
+
+      const days = await service.ownDays(7, '2026-07');
+
+      expect(days.find((slot) => slot.date === '2026-07-06')?.state).toBe(
+        'no_report',
+      );
+    });
+
+    // День без отметки — нормальное состояние, а не ошибка запроса.
+    it('день без смены отдаётся как обычный ответ, а не отказ', async () => {
+      shifts.findOneBy.mockResolvedValue(null);
+
+      await expect(service.ownDay(7, '2026-08-20')).resolves.toEqual({
+        day: '2026-08-20',
+        shift: null,
+      });
+    });
+
+    it('в своём дне нет ни одного поля о других сотрудниках', async () => {
+      shifts.findOneBy.mockResolvedValue(
+        shift({
+          report: 'Отчёт',
+          checkoutAt: new Date('2026-08-17T12:00:00Z'),
+        }),
+      );
+
+      const day = await service.ownDay(7, '2026-08-17');
+
+      expect(Object.keys(day.shift ?? {}).sort()).toEqual([
+        'checkinTime',
+        'checkoutTime',
+        'duration',
+        'flags',
+        'flagsTitle',
+        'isOpen',
+        'report',
+        'reportFormat',
+      ]);
+    });
+
+    it('отвергает неверный формат дня', async () => {
+      await expect(service.ownDay(7, '17.08.2026')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
   });
 

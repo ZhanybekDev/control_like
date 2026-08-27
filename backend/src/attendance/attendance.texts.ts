@@ -20,6 +20,12 @@ export const STORAGE_UNAVAILABLE =
 
 export const NO_OPEN_SHIFT = 'Открытой смены нет. Сначала отметьте приход.';
 
+export const NO_SHIFT_THAT_DAY =
+  'За этот день отметки нет — КПД привязан к смене.';
+
+export const DAY_NOT_FINISHED =
+  'День ещё не завершён — нажмите «Завершить день».';
+
 export const DAY_ALREADY_MARKED =
   'День уже отмечен. Отметиться можно один раз в сутки — следующая отметка завтра.';
 

@@ -2,6 +2,7 @@ import {
   ForbiddenException,
   NotFoundException,
   UnprocessableEntityException,
+  ConflictException,
 } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
@@ -10,7 +11,7 @@ import { AttendanceConfig } from './attendance.config';
 import { AccountsService } from '../accounts/accounts.service';
 import { PhotoStorage } from './photo-storage';
 import { AttendanceService } from './attendance.service';
-import { MIN_REPORT_LENGTH } from './attendance.constants';
+import { FLAG_EDITED, MIN_REPORT_LENGTH } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
 
@@ -183,6 +184,110 @@ describe('AttendanceService', () => {
       accounts.findOne.mockResolvedValue({ ...account, isActive: false });
 
       await expect(service.resolveAccount(555)).rejects.toThrow(/отключён/);
+    });
+  });
+
+  describe('правка смены администратором', () => {
+    /**
+     * Администратор правит ТЕКСТ, а не разметку. Не переставить формат значило
+     * бы оставить строку, которая врёт о себе: колонка говорит «документ», а
+     * внутри обычный текст, и следующий потребитель, который поверит формату,
+     * сломается без единой подсказки.
+     */
+    it('возвращает формат к текстовому', async () => {
+      shifts.findOne.mockResolvedValue({
+        id: 5,
+        accountId: 7,
+        workDate: '2026-08-26',
+        checkinAt: new Date('2026-08-26T03:00:00Z'),
+        checkoutAt: new Date('2026-08-26T12:00:00Z'),
+        report: '{"type":"doc","content":[]}',
+        reportFormat: 'doc',
+        flags: [],
+      });
+
+      const saved = await service.updateShift(5, {
+        checkinAt: new Date('2026-08-26T03:00:00Z'),
+        checkoutAt: new Date('2026-08-26T12:00:00Z'),
+        report: 'Переписал руками достаточно длинный отчёт про тот день',
+      });
+
+      expect(saved.reportFormat).toBe('text');
+      expect(saved.report).toContain('Переписал руками');
+      // Строка описывает саму себя: формат и содержимое согласованы, и
+      // следующий потребитель не наткнётся на «документ», внутри которого текст.
+      expect(() => JSON.parse(saved.report ?? '')).toThrow();
+    });
+  });
+
+  describe('saveOwnReport — свой КПД за завершённый день', () => {
+    const REPORT = 'Разобрал заявки по контрактам и созвонился с ПССИ Ош';
+
+    it('переписывает отчёт закрытого дня', async () => {
+      shifts.findOneBy.mockResolvedValue({
+        id: 1,
+        checkoutAt: new Date('2026-08-26T12:00:00Z'),
+        report: 'старый',
+        flags: [],
+      });
+
+      const saved = await service.saveOwnReport({
+        account,
+        day: '2026-08-26',
+        report: REPORT,
+      });
+
+      expect(saved.report).toBe(REPORT);
+      // Флаг «правил администратор» на самого автора вешать нельзя.
+      expect(saved.flags).not.toContain(FLAG_EDITED);
+    });
+
+    it('дописывает КПД к смене, закрытой автозакрытием', async () => {
+      shifts.findOneBy.mockResolvedValue({
+        id: 2,
+        checkoutAt: new Date('2026-08-26T18:00:00Z'),
+        report: null,
+        flags: [],
+      });
+
+      const saved = await service.saveOwnReport({
+        account,
+        day: '2026-08-26',
+        report: REPORT,
+      });
+
+      expect(saved.report).toBe(REPORT);
+    });
+
+    it('за день без смены писать нечего', async () => {
+      shifts.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.saveOwnReport({ account, day: '2026-08-20', report: REPORT }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    // Человек просил сохранить текст, а не закончить рабочий день. Закрыть смену
+    // за него — принять решение, о котором не просили.
+    it('незавершённый день не закрывается молча', async () => {
+      shifts.findOneBy.mockResolvedValue({
+        id: 3,
+        checkoutAt: null,
+        report: null,
+        flags: [],
+      });
+
+      await expect(
+        service.saveOwnReport({ account, day: '2026-08-27', report: REPORT }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(shifts.save).not.toHaveBeenCalled();
+    });
+
+    it('слишком короткий отчёт отбивается до похода в базу', async () => {
+      await expect(
+        service.saveOwnReport({ account, day: '2026-08-26', report: 'ок' }),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(shifts.findOneBy).not.toHaveBeenCalled();
     });
   });
 

@@ -24,20 +24,17 @@ const shift = (over: Partial<MyShift> = {}): MyShift => ({
 function stubApi(
   day: MyDay,
   onPost?: (url: string, body: unknown) => void,
-): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, options?: RequestInit) => {
-      if (options?.method === 'POST') {
-        onPost?.(String(url), JSON.parse(String(options.body)))
-        return jsonResponse({ ...day, message: 'готово' })
-      }
-      return jsonResponse(day)
-    }),
-  )
+): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(async (url: string, options?: RequestInit) => {
+    if (options?.method === 'POST') {
+      onPost?.(String(url), JSON.parse(String(options.body)))
+      return jsonResponse({ ...day, message: 'готово' })
+    }
+    return jsonResponse(day)
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
 }
-
-const REPORT = 'Разобрал заявки, закрыл три задачи, завтра отчёт'
 
 describe('WorkdayCard', () => {
   afterEach(() => {
@@ -84,55 +81,53 @@ describe('WorkdayCard', () => {
     ).toBeInTheDocument()
   })
 
-  it('should_ask_for_the_report_while_the_shift_is_open', async () => {
+  /**
+   * Написание КПД уехало в раздел, и правило сменило адресата: карточка больше
+   * НЕ даёт писать отчёт, а ведёт туда, где его пишут. Отчёт нужен раз в день,
+   * а Главную открывают постоянно — держать на ней форму значило показывать её
+   * тем, кто зашёл посмотреть дни рождения.
+   */
+  it('should_not_offer_a_report_field_while_the_shift_is_open', async () => {
     stubApi({ screen: 'open', shift: shift() })
     renderWithProviders(<WorkdayCard />)
 
-    expect(await screen.findByLabelText('КПД за день')).toBeInTheDocument()
-    expect(screen.getByText('09:02')).toBeInTheDocument()
+    expect(await screen.findByText('09:02')).toBeInTheDocument()
+    expect(screen.queryByLabelText('КПД за день')).not.toBeInTheDocument()
   })
 
-  // Тот же минимум, что и на сервере: кнопка гаснет до запроса, но решает он.
-  it('should_keep_the_finish_button_disabled_until_the_report_is_long_enough', async () => {
+  it('should_lead_to_the_kpd_section_to_finish_the_day', async () => {
     stubApi({ screen: 'open', shift: shift() })
     renderWithProviders(<WorkdayCard />)
-    const user = userEvent.setup()
 
-    const finish = await screen.findByRole('button', { name: /завершить день/i })
-    expect(finish).toBeDisabled()
-
-    await user.type(screen.getByLabelText('КПД за день'), REPORT)
-
-    expect(finish).toBeEnabled()
-  })
-
-  it('should_send_the_report_when_finishing_the_day', async () => {
-    let sent: unknown
-    stubApi({ screen: 'open', shift: shift() }, (_url, body) => {
-      sent = body
-    })
-    renderWithProviders(<WorkdayCard />)
-    const user = userEvent.setup()
-
-    await user.type(await screen.findByLabelText('КПД за день'), REPORT)
-    await user.click(screen.getByRole('button', { name: /завершить день/i }))
-
-    await waitFor(() => expect(sent).toEqual({ report: REPORT }))
+    const link = await screen.findByRole('link', { name: /завершить день/i })
+    expect(link).toHaveAttribute('href', '/activity')
   })
 
   // Автозакрытие ставит уход, но отчёт оставляет пустым, и бот наутро просит
-  // КПД. Сайт обязан дать его оставить, а не показывать «день отмечен».
-  it('should_still_accept_the_report_after_an_automatic_close', async () => {
+  // КПД. Сайт обязан дать его оставить — теперь в разделе, а не здесь.
+  it('should_lead_to_the_section_after_an_automatic_close', async () => {
     stubApi({
       screen: 'awaiting_report',
       shift: shift({ workDate: '2026-08-25', checkoutTime: '23:59' }),
     })
     renderWithProviders(<WorkdayCard />)
 
-    expect(
-      await screen.findByRole('button', { name: /оставить кпд/i }),
-    ).toBeInTheDocument()
+    const link = await screen.findByRole('link', { name: /написать кпд/i })
+    expect(link).toHaveAttribute('href', '/activity')
     expect(screen.getByText(/закрылась\s+автоматически/i)).toBeInTheDocument()
+  })
+
+  // Карточка ничего не отправляет сама: единственный её запрос — состояние дня.
+  it('should_not_post_anything_from_the_home_card', async () => {
+    const fetchMock = stubApi({ screen: 'open', shift: shift() })
+    renderWithProviders(<WorkdayCard />)
+
+    await screen.findByRole('link', { name: /завершить день/i })
+    expect(
+      fetchMock.mock.calls.some(
+        ([, options]) => (options as RequestInit | undefined)?.method === 'POST',
+      ),
+    ).toBe(false)
   })
 
   it('should_not_offer_a_second_check_in_once_the_day_is_done', async () => {

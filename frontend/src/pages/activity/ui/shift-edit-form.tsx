@@ -47,7 +47,9 @@ export function ShiftEditForm({
 }) {
   const [checkin, setCheckin] = useState(() => partsFromRow(shift.date, shift.checkinTime))
   const [checkout, setCheckout] = useState(() => partsFromRow(shift.date, shift.checkoutTime))
-  const [report, setReport] = useState(shift.report ?? '')
+  // Текстовая проекция, а не сам отчёт: у форматированного в `report` лежит
+  // документ, и администратор увидел бы JSON вместо текста сотрудника.
+  const [report, setReport] = useState(shift.reportPlain ?? '')
   const [localError, setLocalError] = useState('')
 
   const submit = (event: FormEvent) => {

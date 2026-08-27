@@ -5,6 +5,7 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { ActivityService } from './activity.service';
 import { AttendanceService } from './attendance.service';
 import { MyAttendanceController } from './my-attendance.controller';
 import type { Shift } from './entities/shift.entity';
@@ -39,6 +40,12 @@ describe('MyAttendanceController', () => {
     dayState: jest.fn(),
     openShift: jest.fn(),
     submitReport: jest.fn(),
+    saveOwnReport: jest.fn(),
+  };
+
+  const activity = {
+    ownDays: jest.fn().mockResolvedValue([]),
+    ownDay: jest.fn().mockResolvedValue({ day: '2026-08-27', shift: null }),
   };
 
   beforeEach(async () => {
@@ -46,7 +53,10 @@ describe('MyAttendanceController', () => {
     attendance.resolveAccountByLogin.mockResolvedValue(account);
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MyAttendanceController],
-      providers: [{ provide: AttendanceService, useValue: attendance }],
+      providers: [
+        { provide: AttendanceService, useValue: attendance },
+        { provide: ActivityService, useValue: activity },
+      ],
     }).compile();
     controller = module.get(MyAttendanceController);
   });
@@ -205,6 +215,65 @@ describe('MyAttendanceController', () => {
           report: 'Достаточно длинный отчёт о дне',
         }),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    });
+  });
+
+  /**
+   * Изоляция личных маршрутов.
+   *
+   * Проверяем не «отказ на попытку взять чужой день» — такой попытки не
+   * существует. Проверяем, что **рычага нет**: аккаунт приходит из сессии, и ни
+   * один параметр запроса на его выбор не влияет.
+   */
+  describe('свои дни и свой КПД', () => {
+    beforeEach(() => {
+      accountsResolved({ id: 7 });
+    });
+
+    function accountsResolved(value: { id: number }): void {
+      attendance.resolveAccountByLogin.mockResolvedValue(value);
+    }
+
+    it('should_take_the_account_from_the_session_not_from_the_query', async () => {
+      await controller.days(user, '2026-08');
+
+      expect(attendance.resolveAccountByLogin).toHaveBeenCalledWith(
+        user.username,
+      );
+      expect(activity.ownDays).toHaveBeenCalledWith(7, '2026-08');
+    });
+
+    it('should_default_the_month_to_the_current_one_in_app_timezone', async () => {
+      await controller.days(user);
+
+      const [, month] = activity.ownDays.mock.calls[0] as [number, string];
+      expect(month).toMatch(/^\d{4}-\d{2}$/);
+    });
+
+    it('should_return_the_day_with_no_shift_as_a_normal_answer', async () => {
+      activity.ownDay.mockResolvedValue({ day: '2026-08-20', shift: null });
+
+      await expect(controller.day(user, '2026-08-20')).resolves.toEqual({
+        day: '2026-08-20',
+        shift: null,
+      });
+    });
+
+    it('should_save_the_report_and_answer_with_the_fresh_day', async () => {
+      activity.ownDay.mockResolvedValue({
+        day: '2026-08-26',
+        shift: { report: 'Разобрал заявки по контрактам' },
+      });
+
+      const view = await controller.saveReport(user, {
+        day: '2026-08-26',
+        report: 'Разобрал заявки по контрактам',
+      });
+
+      expect(attendance.saveOwnReport).toHaveBeenCalledWith(
+        expect.objectContaining({ day: '2026-08-26' }),
+      );
+      expect(view.shift?.report).toBe('Разобрал заявки по контрактам');
     });
   });
 

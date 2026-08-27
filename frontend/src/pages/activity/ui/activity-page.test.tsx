@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
 import { ActivityPage } from './activity-page'
 
 function jsonResponse(body: unknown): Response {
@@ -16,12 +16,15 @@ describe('ActivityPage', () => {
     vi.restoreAllMocks()
   })
 
-  function stubApi(): ReturnType<typeof vi.fn> {
-    const fetchMock = vi.fn(async (url: string) =>
-      String(url).includes('/activity/days')
-        ? jsonResponse({ days: [] })
-        : jsonResponse({ month: '2026-08', rows: [] }),
-    )
+  // Право решает, что человек увидит: полный раздел или только свой КПД.
+  function stubApi(permissions: string[] = ['attendance.view']): ReturnType<typeof vi.fn> {
+    const fetchMock = vi.fn(async (url: string) => {
+      const path = String(url)
+      if (path.endsWith('/auth/me')) return jsonResponse(sessionFixture({ permissions }))
+      if (path.includes('/attendance/me/days')) return jsonResponse({ days: [] })
+      if (path.includes('/activity/days')) return jsonResponse({ days: [] })
+      return jsonResponse({ month: '2026-08', rows: [] })
+    })
     vi.stubGlobal('fetch', fetchMock)
     return fetchMock
   }
@@ -43,8 +46,13 @@ describe('ActivityPage', () => {
     renderWithProviders(<ActivityPage />)
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    const requested = String(fetchMock.mock.calls[0][0])
-    expect(requested).toMatch(/\/attendance\/activity\/days\?month=\d{4}-\d{2}/)
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some((call) =>
+          /\/attendance\/activity\/days\?month=\d{4}-\d{2}/.test(String(call[0])),
+        ),
+      ).toBe(true),
+    )
   })
 
   // Раздел открывается на ленте: ежедневный вопрос задают чаще месячного.
@@ -55,5 +63,41 @@ describe('ActivityPage', () => {
     expect(
       await screen.findByRole('tab', { name: 'По дням', selected: true }),
     ).toBeInTheDocument()
+  })
+
+  /**
+   * Раздел открыт всем, но данные разные. Без права человек не должен увидеть
+   * ни вкладок, ни намёка на существование чужих отчётов.
+   */
+  it('should_show_only_my_own_kpd_to_an_employee_without_the_permission', async () => {
+    stubApi([])
+    renderWithProviders(<ActivityPage />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'КПД' }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/Сводка за месяц/)).not.toBeInTheDocument()
+  })
+
+  it('should_ask_only_the_personal_routes_for_an_employee_without_the_permission', async () => {
+    const fetchMock = stubApi([])
+    renderWithProviders(<ActivityPage />)
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some((call) =>
+          String(call[0]).includes('/attendance/me/days'),
+        ),
+      ).toBe(true),
+    )
+    // Ни одного обращения к админским маршрутам: там чужие данные.
+    expect(
+      fetchMock.mock.calls.some((call) =>
+        String(call[0]).includes('/attendance/activity'),
+      ),
+    ).toBe(false)
   })
 })

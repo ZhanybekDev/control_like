@@ -1,8 +1,16 @@
-import { IsString } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 
 export class CheckoutDto {
   // Длина проверяется в сервисе: сообщение должно быть человеческим, а не списком
   // ошибок валидатора, и правило нужно и боту, который принимает догоняющий отчёт.
   @IsString()
   report: string;
+
+  /**
+   * Документ редактора из веба. Из Telegram не приходит никогда — там разметку
+   * негде набрать, — поэтому поле необязательное. Строение проверяет
+   * `sanitizeReportDoc`: белый список узлов надёжнее любого правила валидатора.
+   */
+  @IsOptional()
+  doc?: unknown;
 }

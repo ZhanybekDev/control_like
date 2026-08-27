@@ -16,6 +16,11 @@ export const myAttendanceApi = {
   // Один маршрут на два действия — завершить день и дописать КПД к смене,
   // закрытой автоматически: для сотрудника это одно «оставить КПД», а какая
   // смена его ждёт, знает сервер.
-  checkout: (report: string): Promise<MyDayAction> =>
-    apiPost<MyDayAction>('/attendance/me/checkout', { report }),
+  // Завершение дня из веба несёт документ редактора: разметку набирают только
+  // здесь. Поле `report` остаётся текстом ради Telegram — там разметки нет.
+  checkout: (doc: string): Promise<MyDayAction> =>
+    apiPost<MyDayAction>('/attendance/me/checkout', {
+      report: '',
+      doc: JSON.parse(doc) as unknown,
+    })
 }

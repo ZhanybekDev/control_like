@@ -1,24 +1,15 @@
-import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { CaptureCheckinDialog } from '@/features/capture-checkin'
-import { CalendarCheck, CheckCircle2, Loader2, TriangleAlert } from 'lucide-react'
 import {
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Textarea,
-} from '@/shared/ui'
+  CalendarCheck,
+  CheckCircle2,
+  Loader2,
+  PenLine,
+  TriangleAlert,
+} from 'lucide-react'
+import { Button, Card, CardContent, CardHeader, CardTitle } from '@/shared/ui'
 import { APP_TIME_ZONE, toDisplayDate } from '@/shared/lib'
-import {
-  useCheckout,
-  useMyDay,
-  type MyShift,
-} from '@/entities/attendance'
-
-// Зеркало MIN_REPORT_LENGTH на сервере: кнопка гаснет до запроса, но решает
-// всё равно он — короткий КПД отклоняется тем же правилом и в Telegram.
-const MIN_REPORT_LENGTH = 30
+import { useMyDay, type MyShift } from '@/entities/attendance'
 
 function Line({ label, value }: { label: string; value: string }) {
   return (
@@ -48,25 +39,18 @@ function ShiftFacts({ shift }: { shift: MyShift }) {
 /**
  * Свой рабочий день на главной.
  *
- * Отмечаться можно один раз в сутки — это держит уникальный индекс в базе, а
- * карточка лишь показывает, на каком шаге человек находится. Состояния те же,
- * что в Telegram: два набора разъехались бы, и сайт говорил бы «день отмечен»,
- * пока бот просит КПД.
+ * Карточка отвечает за приход и за текущее состояние дня. Написание КПД живёт в
+ * разделе «КПД»: там сотрудник видит все свои дни и может править прошлые, а на
+ * посадочной странице для этого нет ни места, ни повода — отчёт пишут раз в
+ * день, а Главную открывают постоянно.
+ *
+ * Отмечаться можно один раз в сутки — это держит уникальный индекс в базе.
+ * Состояния те же, что в Telegram: два набора разъехались бы, и сайт говорил бы
+ * «день отмечен», пока бот просит КПД.
  */
 export function WorkdayCard() {
   const day = useMyDay()
-  const checkout = useCheckout()
-  const [report, setReport] = useState('')
-
-  const failure = day.error ?? checkout.error
-  const reportTooShort = report.trim().length < MIN_REPORT_LENGTH
-  const busy = checkout.isPending
-
-  function onSubmitReport(event: FormEvent): void {
-    event.preventDefault()
-    if (reportTooShort || busy) return
-    checkout.mutate(report.trim(), { onSuccess: () => setReport('') })
-  }
+  const failure = day.error
 
   return (
     <Card>
@@ -115,30 +99,7 @@ export function WorkdayCard() {
               </p>
             ) : null}
             <ShiftFacts shift={day.data.shift} />
-            <form onSubmit={onSubmitReport} className="space-y-2">
-              <Textarea
-                aria-label="КПД за день"
-                value={report}
-                onChange={(event) => setReport(event.target.value)}
-                placeholder="Что сделал сегодня, что осталось на завтра, что мешало"
-                rows={3}
-              />
-              <Button
-                type="submit"
-                disabled={reportTooShort || busy}
-                className="w-full"
-              >
-                {checkout.isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : null}
-                Завершить день
-              </Button>
-              {reportTooShort ? (
-                <p className="text-xs text-muted-foreground">
-                  Опишите день хотя бы в {MIN_REPORT_LENGTH} символах.
-                </p>
-              ) : null}
-            </form>
+            <WriteKpdLink label="Завершить день" />
           </>
         ) : null}
 
@@ -149,30 +110,7 @@ export function WorkdayCard() {
               автоматически. Остался КПД.
             </p>
             <ShiftFacts shift={day.data.shift} />
-            <form onSubmit={onSubmitReport} className="space-y-2">
-              <Textarea
-                aria-label="КПД за день"
-                value={report}
-                onChange={(event) => setReport(event.target.value)}
-                placeholder="Что сделал в тот день"
-                rows={3}
-              />
-              <Button
-                type="submit"
-                disabled={reportTooShort || busy}
-                className="w-full"
-              >
-                {checkout.isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : null}
-                Оставить КПД
-              </Button>
-              {reportTooShort ? (
-                <p className="text-xs text-muted-foreground">
-                  Опишите день хотя бы в {MIN_REPORT_LENGTH} символах.
-                </p>
-              ) : null}
-            </form>
+            <WriteKpdLink label="Написать КПД" />
           </>
         ) : null}
 
@@ -187,6 +125,18 @@ export function WorkdayCard() {
         ) : null}
       </CardContent>
     </Card>
+  )
+}
+
+/** Написание КПД живёт в разделе — карточка только ведёт туда. */
+function WriteKpdLink({ label }: { label: string }) {
+  return (
+    <Button asChild className="w-full">
+      <Link to="/activity">
+        <PenLine className="size-4" />
+        {label}
+      </Link>
+    </Button>
   )
 }
 

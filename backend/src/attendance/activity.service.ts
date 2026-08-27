@@ -1,12 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, Repository } from 'typeorm';
+import { Between, LessThan, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { describeFlags } from './attendance-flags';
 import { formatDuration } from './duration';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
+import { reportDocText, sanitizeReportDoc } from './report-doc';
 import { workDateOf } from './work-date';
 
 const TASK_STATUS_ACCEPTED = 'Принято';
@@ -43,6 +44,14 @@ export interface ShiftRow {
   flags: string[];
   flagsTitle: string;
   report: string | null;
+  reportFormat: 'text' | 'doc';
+  /**
+   * Отчёт без разметки — для формы правки администратором.
+   *
+   * Администратор правит ТЕКСТ: форматирование это дело автора. Показать ему
+   * сам документ значило бы предложить редактировать JSON руками.
+   */
+  reportPlain: string | null;
 }
 
 /** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
@@ -58,6 +67,7 @@ export interface DayEntry {
   flags: string[];
   flagsTitle: string;
   report: string;
+  reportFormat: 'text' | 'doc';
 }
 
 export interface DayPerson {
@@ -89,6 +99,38 @@ export interface DaySlot {
   absent: number;
   /** Суббота или воскресенье: иначе «не отметились сорок человек» читается как авария. */
   isWeekend: boolean;
+}
+
+/** Состояние своего дня глазами сотрудника. */
+export type MyDayState = 'reported' | 'no_report' | 'absent';
+
+export interface MyDaySlot {
+  date: string;
+  state: MyDayState;
+  isWeekend: boolean;
+}
+
+/**
+ * Своя смена за день.
+ *
+ * Ни `accountId`, ни имени: сотрудник смотрит себя, и напоминать ему, кто он,
+ * незачем. Отсутствие этих полей — не экономия, а граница: в личный ответ
+ * нечего подставить о ком-то другом.
+ */
+export interface MyShiftView {
+  checkinTime: string;
+  checkoutTime: string | null;
+  duration: string | null;
+  isOpen: boolean;
+  flags: string[];
+  flagsTitle: string;
+  report: string | null;
+  reportFormat: 'text' | 'doc';
+}
+
+export interface MyDay {
+  day: string;
+  shift: MyShiftView | null;
 }
 
 export interface EmployeeCard {
@@ -251,6 +293,7 @@ export class ActivityService {
         flags: row.flags,
         flagsTitle: row.flagsTitle,
         report,
+        reportFormat: shift.reportFormat,
       });
     }
 
@@ -320,6 +363,81 @@ export class ActivityService {
     }
 
     return slots.reverse();
+  }
+
+  /**
+   * Свои дни месяца: сдан КПД, не сдан, или сотрудник не отмечался.
+   *
+   * Отдаются ВСЕ дни до сегодняшнего, а не только те, где есть смена. Иначе
+   * пропущенный день просто не появился бы в списке, и сотрудник не узнал бы о
+   * собственном пробеле, пока о нём не скажет руководитель.
+   *
+   * Дни будущего не отдаются: у них не «не отмечался», у них ещё ничего не было.
+   */
+  async ownDays(accountId: number, month: string): Promise<MyDaySlot[]> {
+    const period = this.monthPeriod(month);
+    const today = workDateOf(new Date());
+    const lastDay = this.dayKey(new Date(period.end.getTime() - DAY_MS));
+
+    const shifts = await this.shifts.find({
+      where: {
+        accountId,
+        workDate: Between(this.dayKey(period.start), lastDay),
+      },
+      select: { workDate: true, report: true },
+    });
+    const byDate = new Map(shifts.map((shift) => [shift.workDate, shift]));
+
+    const slots: MyDaySlot[] = [];
+    for (
+      let cursor = new Date(period.start);
+      cursor < period.end;
+      cursor = new Date(cursor.getTime() + DAY_MS)
+    ) {
+      const date = this.dayKey(cursor);
+      if (date > today) break;
+      const shift = byDate.get(date);
+      slots.push({
+        date,
+        state:
+          shift === undefined
+            ? 'absent'
+            : (shift.report?.trim() ?? '') === ''
+              ? 'no_report'
+              : 'reported',
+        isWeekend: this.isWeekend(date),
+      });
+    }
+
+    return slots.reverse();
+  }
+
+  /**
+   * Своя смена за день.
+   *
+   * Смены нет — `shift: null` и код 200, а не 404: день без отметки это
+   * нормальное состояние, а не ошибка запроса, и интерфейсу нужно отрисовать
+   * объяснение, а не экран отказа.
+   */
+  async ownDay(accountId: number, day: string): Promise<MyDay> {
+    const period = this.dayPeriod(day);
+    const shift = await this.shifts.findOneBy({ accountId, workDate: day });
+    if (shift === null) return { day: period.title, shift: null };
+
+    const row = this.shiftRow(shift);
+    return {
+      day: period.title,
+      shift: {
+        checkinTime: row.checkinTime,
+        checkoutTime: row.checkoutTime,
+        duration: row.duration,
+        isOpen: row.isOpen,
+        flags: row.flags,
+        flagsTitle: row.flagsTitle,
+        report: row.report,
+        reportFormat: row.reportFormat,
+      },
+    };
   }
 
   /**
@@ -586,6 +704,8 @@ export class ActivityService {
       flags: shift.flags,
       flagsTitle: describeFlags(shift.flags),
       report: shift.report,
+      reportFormat: shift.reportFormat,
+      reportPlain: plainReport(shift.report, shift.reportFormat),
     };
   }
 
@@ -669,5 +789,26 @@ export class ActivityService {
       month: '2-digit',
       year: 'numeric',
     }).format(moment);
+  }
+}
+
+/**
+ * Отчёт как обычный текст, чем бы он ни был записан.
+ *
+ * Битый документ отдаётся как есть: текст сотрудника важнее аккуратности вывода,
+ * и по нему видно, что случилось.
+ */
+export function plainReport(
+  report: string | null,
+  format: 'text' | 'doc',
+): string | null {
+  if (report === null || format === 'text') return report;
+  try {
+    // Через `sanitizeReportDoc`, а не напрямую: он принимает `unknown` и
+    // возвращает валидный документ, так что побега типа не нужно, а заодно
+    // отсеивается всё, что могло осесть в базе до нынешнего белого списка.
+    return reportDocText(sanitizeReportDoc(JSON.parse(report)));
+  } catch {
+    return report;
   }
 }

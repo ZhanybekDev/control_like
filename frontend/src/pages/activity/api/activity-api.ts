@@ -27,6 +27,9 @@ export interface ShiftRow {
   flags: string[]
   flagsTitle: string
   report: string | null
+  reportFormat: 'text' | 'doc'
+  /** Отчёт без разметки: администратор правит текст, а не документ. */
+  reportPlain: string | null
 }
 
 export interface EmployeeCard {
@@ -73,6 +76,7 @@ export interface DayEntry {
   flags: string[]
   flagsTitle: string
   report: string
+  reportFormat: 'text' | 'doc'
 }
 
 export interface DayPerson {

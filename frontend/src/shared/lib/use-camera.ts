@@ -10,6 +10,18 @@ const CAPTURE_WIDTH = 1280
 const JPEG_QUALITY = 0.8
 const FACING_KEY = 'attendance.camera.facing'
 
+/**
+ * Запустить воспроизведение, чем бы `play()` ни ответил.
+ *
+ * По спецификации он ВОЗВРАЩАЕТ промис, но не везде: jsdom и старые Safari
+ * отдают `undefined`, и `play().catch(...)` там падает с «Cannot read
+ * properties of undefined». Падало это внутри React-эффекта, то есть экран
+ * отметки не отрисовывался вовсе — вместо камеры человек получал пустоту.
+ */
+function playSafely(video: HTMLVideoElement): void {
+  void Promise.resolve(video.play()).catch(() => undefined)
+}
+
 interface StreamResult {
   stream: MediaStream | null
   state: Exclude<CameraState, 'idle'>
@@ -154,7 +166,7 @@ export function useCamera({ autoStart = false }: { autoStart?: boolean } = {}) {
         videoRef.current.srcObject = result.stream
         // play() может отклониться на iOS, если элемент ещё не в документе;
         // поток уже назначен, и autoplay+muted его подхватит.
-        void videoRef.current.play().catch(() => undefined)
+        playSafely(videoRef.current)
       }
       setFacing(side)
       setState(result.state)
@@ -184,7 +196,7 @@ export function useCamera({ autoStart = false }: { autoStart?: boolean } = {}) {
     const stream = streamRef.current
     if (!video || !stream || video.srcObject === stream) return
     video.srcObject = stream
-    void video.play().catch(() => undefined)
+    playSafely(video)
   }, [state, facing])
 
   useEffect(() => {

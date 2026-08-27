@@ -28,6 +28,11 @@ import { ShiftScheduleService } from './shift-schedule.service';
 import type { DayState } from './attendance-screen';
 import { isUniqueViolation } from '../common/db.constants';
 import { PhotoError, PhotoStorage, type StagedPhoto } from './photo-storage';
+import {
+  isEmptyReportDoc,
+  reportDocText,
+  sanitizeReportDoc,
+} from './report-doc';
 import { workDateOf } from './work-date';
 
 export interface CheckinInput {
@@ -69,7 +74,10 @@ export interface ShiftEditInput {
 
 export interface CheckoutInput {
   account: Account;
+  /** Обычный текст: так приходит из Telegram — бот и Mini App разметки не дают. */
   report: string;
+  /** Документ редактора: так приходит из веба. Задан — побеждает `report`. */
+  doc?: unknown;
   ip: string | null;
 }
 
@@ -278,14 +286,13 @@ export class AttendanceService {
     const awaiting = await this.findShiftAwaitingReport(input.account.id);
     if (awaiting === null) return { kind: 'nothing-to-report' };
 
-    const report = input.report.trim();
-    if (report.length < MIN_REPORT_LENGTH) {
-      throw new UnprocessableEntityException(
-        texts.reportTooShort(MIN_REPORT_LENGTH),
-      );
-    }
+    const prepared = this.prepareReport(input);
 
-    const saved = await this.appendReport(awaiting.id, report);
+    const saved = await this.appendReport(
+      awaiting.id,
+      prepared.report,
+      prepared.format,
+    );
     // `null` — отчёт уже появился: человек ответил и боту, и в приложении.
     // Это не ошибка, он сделал ровно то, что просили.
     return saved === null
@@ -295,12 +302,7 @@ export class AttendanceService {
 
   /** Закрыть открытую смену. `null` — открытой смены не было. */
   async closeShift(input: CheckoutInput): Promise<Shift | null> {
-    const report = input.report.trim();
-    if (report.length < MIN_REPORT_LENGTH) {
-      throw new UnprocessableEntityException(
-        texts.reportTooShort(MIN_REPORT_LENGTH),
-      );
-    }
+    const prepared = this.prepareReport(input);
 
     // Условие `checkoutAt IS NULL` внутри UPDATE делает повторное закрытие безвредным
     // без отдельной блокировки.
@@ -309,7 +311,8 @@ export class AttendanceService {
       .update(Shift)
       .set({
         checkoutAt: () => 'now()',
-        report,
+        report: prepared.report,
+        reportFormat: prepared.format,
         checkoutIp: input.ip,
       })
       .where('"accountId" = :accountId AND "checkoutAt" IS NULL', {
@@ -436,6 +439,10 @@ export class AttendanceService {
     shift.workDate = workDateOf(input.checkinAt);
     shift.checkoutAt = input.checkoutAt;
     shift.report = report === '' ? null : report;
+    // Администратор правит текст, а не разметку. Не переставить формат значило
+    // бы оставить строку, которая врёт о собственном содержимом: колонка
+    // говорит «документ», внутри обычный текст.
+    shift.reportFormat = 'text';
     shift.flags = shift.flags.includes(FLAG_EDITED)
       ? shift.flags
       : [...shift.flags, FLAG_EDITED];
@@ -454,6 +461,74 @@ export class AttendanceService {
       }
       throw cause;
     }
+  }
+
+  /**
+   * Привести отчёт к тому, что ляжет в базу.
+   *
+   * Единственная точка, где решается формат. Из Telegram приходит обычный текст,
+   * из веба — документ редактора; длина в обоих случаях меряется по ТЕКСТУ, а не
+   * по объёму разметки, иначе пустой абзац прошёл бы проверку.
+   */
+  private prepareReport(input: { report?: string; doc?: unknown }): {
+    report: string;
+    format: 'text' | 'doc';
+  } {
+    if (input.doc !== undefined) {
+      const doc = sanitizeReportDoc(input.doc);
+      const text = reportDocText(doc);
+      if (isEmptyReportDoc(doc) || text.length < MIN_REPORT_LENGTH) {
+        throw new UnprocessableEntityException(
+          texts.reportTooShort(MIN_REPORT_LENGTH),
+        );
+      }
+      return { report: JSON.stringify(doc), format: 'doc' };
+    }
+
+    const report = (input.report ?? '').trim();
+    if (report.length < MIN_REPORT_LENGTH) {
+      throw new UnprocessableEntityException(
+        texts.reportTooShort(MIN_REPORT_LENGTH),
+      );
+    }
+    return { report, format: 'text' };
+  }
+
+  /**
+   * Записать или переписать свой КПД за уже завершённый день.
+   *
+   * Только для ЗАКРЫТОЙ смены. Открытую здесь не закрываем: человек просил
+   * сохранить текст, а не закончить рабочий день, и принять это решение за него
+   * — худший вид услужливости. Завершение дня осталось за `submitReport`, где
+   * оно и было: там оно проставляет `checkoutAt` реальным временем ухода.
+   *
+   * Сюда же приходит смена, закрытая ночным автозакрытием и ждущая отчёта: она
+   * закрыта, закрывать нечего, остаётся написать текст.
+   */
+  async saveOwnReport(input: {
+    account: Account;
+    day: string;
+    report?: string;
+    doc?: unknown;
+  }): Promise<Shift> {
+    const prepared = this.prepareReport(input);
+
+    const shift = await this.shifts.findOneBy({
+      accountId: input.account.id,
+      workDate: input.day,
+    });
+    if (shift === null) {
+      throw new NotFoundException(texts.NO_SHIFT_THAT_DAY);
+    }
+    if (shift.checkoutAt === null) {
+      throw new ConflictException(texts.DAY_NOT_FINISHED);
+    }
+
+    shift.report = prepared.report;
+    shift.reportFormat = prepared.format;
+    // Флаг `edited` не ставится: он означает «правил администратор», и вешать
+    // его на самого автора значило бы врать в интерфейсе руководителя.
+    return this.shifts.save(shift);
   }
 
   /**
@@ -500,11 +575,15 @@ export class AttendanceService {
   }
 
   /** Дописать отчёт. `null` — отчёт уже появился (второе сообщение подряд). */
-  async appendReport(shiftId: number, report: string): Promise<Shift | null> {
+  async appendReport(
+    shiftId: number,
+    report: string,
+    reportFormat: 'text' | 'doc' = 'text',
+  ): Promise<Shift | null> {
     const updated = await this.shifts
       .createQueryBuilder()
       .update(Shift)
-      .set({ report })
+      .set({ report, reportFormat })
       .where('"id" = :shiftId AND "report" IS NULL', { shiftId })
       .returning('id')
       .execute();
