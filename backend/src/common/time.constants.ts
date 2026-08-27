@@ -49,3 +49,61 @@ export function todayInZone(now: Date, timeZone: string): CalendarDate {
 
   return { year, month, day };
 }
+
+/**
+ * Обратный перевод: «19:00 такого-то числа в зоне приложения» → момент времени.
+ *
+ * Нужен там, где время назначает человек: администратор пишет «завтра в 19:00»,
+ * имея в виду Бишкек, а не зону своего ноутбука. Отдать этот перевод браузеру
+ * значило бы получить расхождение на шесть часов у того, кто уехал.
+ *
+ * Считается в два шага: сначала введённое читается как UTC, потом смотрим, какие
+ * часы этот момент показывает в нужной зоне, и сдвигаем на разницу. Для Бишкека
+ * (UTC+6 круглый год) одного шага хватило бы, но перевод часов в других зонах
+ * ломал бы наивную формулу — а зона задаётся константой, которую однажды поменяют.
+ */
+export function instantFromZoned(
+  date: string,
+  time: string,
+  timeZone: string,
+): Date {
+  const naive = Date.parse(`${date}T${time}:00Z`);
+  if (Number.isNaN(naive)) {
+    throw new RangeError(`Не дата и время: "${date}" "${time}"`);
+  }
+  // 31 февраля движок не отвергает, а переносит на 3 марта. Молча назначить
+  // рассылку на другой день хуже, чем отказать: человек узнал бы об этом уже
+  // из полученного письма.
+  if (new Date(naive).toISOString().slice(0, 10) !== date) {
+    throw new RangeError(`Такой даты нет: "${date}"`);
+  }
+  const shown = wallClockAsUtc(new Date(naive), timeZone);
+  return new Date(naive - (shown - naive));
+}
+
+// Показания настенных часов в зоне, прочитанные как если бы они были UTC.
+// Разница с исходным моментом и есть смещение зоны на этот момент.
+function wallClockAsUtc(instant: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+
+  const value = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((part) => part.type === type)?.value);
+
+  return Date.UTC(
+    value('year'),
+    value('month') - 1,
+    value('day'),
+    value('hour'),
+    value('minute'),
+    value('second'),
+  );
+}

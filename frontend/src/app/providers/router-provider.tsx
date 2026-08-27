@@ -32,6 +32,7 @@ import { ApplyPage } from '@/pages/apply'
 import { CheckinPage } from '@/pages/checkin'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import type { Permission } from '@/shared/model'
+import { MailingsPage } from '@/pages/mailings'
 import { RolesPage } from '@/pages/roles'
 
 function FullScreenLoader() {
@@ -190,6 +191,14 @@ export function RouterProvider() {
             element={
               <RequirePermission permission="contracts.view">
                 <ContractsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="/mailings"
+            element={
+              <RequirePermission permission="mailings.view">
+                <MailingsPage />
               </RequirePermission>
             }
           />

@@ -9,6 +9,11 @@ interface RecipientRow {
   chatId: string;
 }
 
+interface AudienceRow {
+  accountId: number;
+  chatId: string | null;
+}
+
 interface SubscriberRow {
   accountId: number;
 }
@@ -16,6 +21,18 @@ interface SubscriberRow {
 export interface MailingRecipient {
   accountId: number;
   chatId: string;
+}
+
+/**
+ * Человек, которого касается своя рассылка.
+ *
+ * Отдельный тип от `MailingRecipient`, потому что `chatId` здесь может быть
+ * пустым: «рассылка про него» и «ему есть куда написать» — разные вопросы, и
+ * второй администратору показывают отдельным числом.
+ */
+export interface MailingAudienceMember {
+  accountId: number;
+  chatId: string | null;
 }
 
 /**
@@ -97,6 +114,52 @@ export class MailingRecipientsService {
       candidates,
     );
     return new Set(rows.map((row) => Number(row.accountId)));
+  }
+
+  /**
+   * Аудитория своей рассылки: роли и подразделения, выбранные автором.
+   *
+   * Подписки `mail.*` здесь НЕ применяются, и это главное отличие от остальных
+   * методов файла. Системная рассылка спрашивает «кому это положено»; свою
+   * рассылку человек только что собрал руками, и просеять её чужими галочками
+   * значило бы молча выкинуть часть выбранного списка. Соблазн переиспользовать
+   * `subscribedIds` тут очевиден — не поддавайся.
+   *
+   * Пустые списки означают «без сужения по этому признаку». Отличать «всем» от
+   * «никому» — работа вызывающего: у рассылки для этого есть `audienceKind`.
+   */
+  async audienceFor(filter: {
+    roleCodes: readonly string[];
+    subdivisions: readonly string[];
+  }): Promise<MailingAudienceMember[]> {
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+    if (filter.roleCodes.length > 0) {
+      params.push([...filter.roleCodes]);
+      conditions.push(`AND r."code" = ANY($${params.length}::text[])`);
+    }
+    if (filter.subdivisions.length > 0) {
+      params.push([...filter.subdivisions]);
+      conditions.push(`AND a."pssiName" = ANY($${params.length}::text[])`);
+    }
+
+    const rows = await this.accounts.query<AudienceRow[]>(
+      `
+      SELECT a."id" AS "accountId", a."telegramChatId"::text AS "chatId"
+      FROM "account" a
+      JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
+      JOIN "role" r ON r."code" = u."role"
+      WHERE a."isActive" = true
+        AND u."disabledAt" IS NULL
+        ${conditions.join('\n        ')}
+      `,
+      params,
+    );
+
+    return rows.map((row) => ({
+      accountId: Number(row.accountId),
+      chatId: row.chatId,
+    }));
   }
 
   private async query<Row>(

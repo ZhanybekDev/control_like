@@ -111,6 +111,57 @@ describe('MailingRecipientsService', () => {
     expect(sql).not.toContain('telegramChatId');
   });
 
+  /**
+   * Аудитория своей рассылки подписки НЕ спрашивает.
+   *
+   * Список собрал человек; просеять его галочками системных рассылок значило бы
+   * молча выкинуть часть выбранного — и объяснить это было бы нечем.
+   */
+  it('аудитория своей рассылки не смотрит на подписки', async () => {
+    await service.audienceFor({ roleCodes: ['hr'], subdivisions: [] });
+
+    const [sql] = accounts.query.mock.calls[0] as [string];
+    expect(sql).not.toContain('role_permission');
+  });
+
+  it('сужает аудиторию и по ролям, и по подразделениям', async () => {
+    await service.audienceFor({
+      roleCodes: ['hr'],
+      subdivisions: ['ПССИ Ош'],
+    });
+
+    const [sql, params] = accounts.query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('r."code" = ANY($1::text[])');
+    expect(sql).toContain('a."pssiName" = ANY($2::text[])');
+    expect(params).toEqual([['hr'], ['ПССИ Ош']]);
+  });
+
+  // «Всем сотрудникам» — это отсутствие сужения, а не пустой список получателей:
+  // отличать «всем» от «никому» — работа вызывающего, у рассылки для этого есть
+  // отдельное поле.
+  it('без фильтров берёт всех активных сотрудников', async () => {
+    await service.audienceFor({ roleCodes: [], subdivisions: [] });
+
+    const [sql, params] = accounts.query.mock.calls[0] as [string, unknown[]];
+    expect(sql).not.toContain('ANY($1::text[])');
+    expect(sql).toContain('a."isActive" = true');
+    expect(sql).toContain('u."disabledAt" IS NULL');
+    expect(params).toEqual([]);
+  });
+
+  // Человек без чата с ботом из аудитории не выпадает: он в неё входит, просто
+  // написать ему некуда — и это отдельное число на странице.
+  it('оставляет в аудитории тех, у кого нет чата с ботом', async () => {
+    accounts.query.mockResolvedValue([{ accountId: 5, chatId: null }]);
+
+    await expect(
+      service.audienceFor({ roleCodes: [], subdivisions: [] }),
+    ).resolves.toEqual([{ accountId: 5, chatId: null }]);
+
+    const [sql] = accounts.query.mock.calls[0] as [string];
+    expect(sql).not.toContain('telegramChatId" IS NOT NULL');
+  });
+
   it('пустой список кандидатов не превращается во «всех»', async () => {
     await expect(service.subscribedIds('mail.kpd', [])).resolves.toEqual(
       new Set(),
