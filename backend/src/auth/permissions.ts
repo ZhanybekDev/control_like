@@ -108,14 +108,19 @@ export interface Mailing {
   readonly name: string;
   readonly hint: string;
   /**
-   * `responsible` — письмо ответственному о чужих делах (сводка о договорах).
-   * `employee` — письмо человеку о нём самом (отметься, оставь КПД).
+   * Получает ли эту рассылку роль, созданная только что.
    *
-   * Различие не косметическое: у адресных рассылок подписка не заменяет отбор
-   * по данным, а пересекается с ним — приходит тому, кого касается И чья роль
-   * подписана.
+   * Молчание — худший из возможных ответов. Роль без подписок не отличить от
+   * роли, у которой сегодня не было повода получить письмо: рассылки
+   * ежедневные, и «сегодня ничего не пришло» выглядит нормально ровно до того
+   * дня, когда выяснится, что не приходило никогда.
+   *
+   * Значения повторяют то, что расставила миграция `SeedMailingSubscriptions`
+   * существующим ролям: новая роль ведёт себя как все остальные, а лишнее
+   * администратор снимает галочкой. Исключение одно — сводка о договорах: она
+   * адресована тем, кто их ведёт, и всегда выдавалась поимённо.
    */
-  readonly audience: 'responsible' | 'employee';
+  readonly defaultForNewRoles: boolean;
 }
 
 export const MAILINGS: readonly Mailing[] = [
@@ -123,49 +128,49 @@ export const MAILINGS: readonly Mailing[] = [
     code: 'mail.contracts',
     name: 'Договоры: сводка о сроках',
     hint: 'Ежедневное письмо о договорах, у которых истекает срок. Кто может запустить рассылку кнопкой — отдельное право «Контракты: ручная рассылка».',
-    audience: 'responsible',
+    defaultForNewRoles: false,
   },
   {
     code: 'mail.birthdays',
     name: 'Дни рождения коллег',
     hint: 'Напоминание, что у кого-то из сотрудников сегодня или скоро день рождения.',
-    audience: 'responsible',
+    defaultForNewRoles: true,
   },
   {
     code: 'mail.fund',
     name: 'Сбор на подарок',
     hint: 'Напоминание сдать взнос. Приходит только тем, кто ещё не сдал.',
-    audience: 'employee',
+    defaultForNewRoles: true,
   },
   {
     code: 'mail.checkin',
     name: 'Напоминание отметить приход',
     hint: 'Утреннее письмо тем, кто ещё не отметился. Роли, которые не отмечаются по должности, стоит отписать.',
-    audience: 'employee',
+    defaultForNewRoles: true,
   },
   {
     code: 'mail.workday_end',
     name: 'Напоминание завершить день',
     hint: 'Вечернее письмо тем, у кого смена всё ещё открыта.',
-    audience: 'employee',
+    defaultForNewRoles: true,
   },
   {
     code: 'mail.kpd',
     name: 'Догоняющий вопрос про КПД',
     hint: 'Утреннее письмо тем, чья смена закрылась автоматически, а отчёт остался ненаписанным.',
-    audience: 'employee',
+    defaultForNewRoles: true,
   },
   {
     code: 'mail.likes',
     name: 'Напоминание поставить лайк',
     hint: 'Приходит тем, кто не отметился под постом. Запускается кнопкой в мониторинге.',
-    audience: 'employee',
+    defaultForNewRoles: true,
   },
   {
     code: 'mail.comments',
     name: 'Напоминание оставить комментарий',
     hint: 'Приходит тем, кто не прокомментировал пост. Отдельно от лайков: это разные поводы написать человеку.',
-    audience: 'employee',
+    defaultForNewRoles: true,
   },
 ];
 
@@ -176,6 +181,11 @@ export const ALL_MAILINGS: readonly string[] = MAILINGS.map(
 const MAILING_SET = new Set(ALL_MAILINGS);
 
 export const isMailing = (value: string): boolean => MAILING_SET.has(value);
+
+/** Подписки, которые получает только что созданная роль. */
+export const DEFAULT_MAILINGS: readonly string[] = MAILINGS.filter(
+  (mailing) => mailing.defaultForNewRoles,
+).map((mailing) => mailing.code);
 
 // Плоский список всех прав, из которого собирается матрица в интерфейсе и
 // против которого валидируются DTO.

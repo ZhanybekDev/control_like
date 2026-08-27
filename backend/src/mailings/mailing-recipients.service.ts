@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { isMailing } from '../auth/permissions';
 
 interface RecipientRow {
   accountId: number;
@@ -104,6 +105,14 @@ export class MailingRecipientsService {
     mailing: string,
     restrictTo: readonly number[] | undefined,
   ): Promise<Row[]> {
+    // Опечатка в коде рассылки даёт пустую выборку, то есть тихое «никому»:
+    // отличить её от «никто не подписан» по логам невозможно. Падаем сразу.
+    if (!isMailing(mailing)) {
+      throw new Error(
+        `Неизвестная рассылка "${mailing}" — код должен быть в каталоге MAILINGS`,
+      );
+    }
+
     const params: unknown[] = [mailing];
     let narrowing = '';
     if (restrictTo !== undefined) {

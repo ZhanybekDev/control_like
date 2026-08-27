@@ -38,13 +38,11 @@ const MAILINGS = [
     code: 'mail.contracts',
     name: 'Договоры: сводка о сроках',
     hint: 'Ежедневное письмо о договорах, у которых истекает срок.',
-    audience: 'responsible' as const,
   },
   {
     code: 'mail.checkin',
     name: 'Напоминание отметить приход',
     hint: 'Утреннее письмо тем, кто ещё не отметился.',
-    audience: 'employee' as const,
   },
 ]
 
@@ -165,14 +163,72 @@ describe('PermissionMatrix', () => {
     ).toBeDisabled()
   })
 
-  // Роль с полным доступом не редактируется: снять с неё право означало бы
-  // однажды остаться без единого человека, способного его вернуть.
-  it('should_explain_instead_of_editing_a_superuser_role', async () => {
+  // Права роли с полным доступом не редактируются: снять с неё право означало
+  // бы однажды остаться без единого человека, способного его вернуть.
+  it('should_explain_instead_of_editing_the_rights_of_a_superuser_role', async () => {
     stubApi()
     renderWithProviders(<PermissionMatrix role={role({ isSuperuser: true })} />)
 
     expect(await screen.findByText('Полный доступ')).toBeInTheDocument()
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByText('Контракты')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', { name: 'Контракты: Ручная рассылка' }),
+    ).not.toBeInTheDocument()
+  })
+
+  /**
+   * А вот рассылки у неё настраиваются.
+   *
+   * Получать письмо или нет — выбор, а не возможность: администратор получает
+   * дни рождения и сбор на подарок прямо сейчас, и отписаться ему должно быть
+   * чем. Бэкенд такие галочки принимает — если бы их не рисовали, функция
+   * оказалась бы недоступна той самой роли, ради которой её просили.
+   */
+  it('should_let_a_superuser_role_manage_its_mailings', async () => {
+    stubApi()
+    renderWithProviders(<PermissionMatrix role={role({ isSuperuser: true })} />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Рассылки' }),
+    ).toBeInTheDocument()
+    // Рядом с карточкой «Полный доступ», а не вместо неё: права по-прежнему
+    // не редактируются.
+    expect(screen.getByText('Полный доступ')).toBeInTheDocument()
+    expect(
+      screen.getByLabelText('Напоминание отметить приход'),
+    ).toBeInTheDocument()
+  })
+
+  /**
+   * Права такой роли синтезирует сервер — в базе их нет, и отправить их обратно
+   * нельзя: ответом будет «отдельные права ей не выдаются».
+   */
+  it('should_send_only_mailing_codes_for_a_superuser_role', async () => {
+    let sent: unknown
+    stubApi((body) => {
+      sent = body
+    })
+    renderWithProviders(
+      <PermissionMatrix
+        role={role({
+          isSuperuser: true,
+          permissions: ['contracts.view', 'contracts.manage', 'mail.contracts'],
+        })}
+      />,
+    )
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByLabelText('Напоминание отметить приход'),
+    )
+    await user.click(screen.getByRole('button', { name: /сохранить рассылки/i }))
+
+    await waitFor(() =>
+      expect((sent as { permissions: string[] }).permissions.sort()).toEqual([
+        'mail.checkin',
+        'mail.contracts',
+      ]),
+    )
   })
 
   it('should_surface_a_server_refusal_instead_of_failing_silently', async () => {

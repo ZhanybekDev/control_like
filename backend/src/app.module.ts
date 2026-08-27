@@ -17,7 +17,6 @@ import { ContractsModule } from './contracts/contracts.module';
 import { CvApplicationsModule } from './cv-applications/cv-applications.module';
 import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
-import { MailingsModule } from './mailings/mailings.module';
 import { RolesModule } from './roles/roles.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
@@ -55,7 +54,6 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     FundModule,
     ProposalsModule,
     RolesModule,
-    MailingsModule,
     LikesModule,
     MonitoringModule,
     SubmissionsModule,

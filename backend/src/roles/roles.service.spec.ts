@@ -6,7 +6,11 @@ import {
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity';
-import { ALL_PERMISSIONS } from '../auth/permissions';
+import {
+  ALL_PERMISSIONS,
+  DEFAULT_MAILINGS,
+  isMailing,
+} from '../auth/permissions';
 import { RolePermission } from './entities/role-permission.entity';
 import { Role } from './entities/role.entity';
 import { RolesService } from './roles.service';
@@ -40,7 +44,12 @@ describe('RolesService', () => {
     delete: jest.fn(),
     manager: { transaction },
   };
-  const rolePermissions = { delete: jest.fn(), insert: jest.fn() };
+  const rolePermissions = {
+    delete: jest.fn(),
+    insert: jest.fn(),
+    create: jest.fn((data: { roleId: number; permission: string }) => data),
+    save: jest.fn((rows: unknown[]) => Promise.resolve(rows)),
+  };
   const memberQuery = {
     select: jest.fn().mockReturnThis(),
     addSelect: jest.fn().mockReturnThis(),
@@ -170,8 +179,48 @@ describe('RolesService', () => {
         isSystem: false,
         isSuperuser: false,
         isDefault: false,
-        permissions: [],
       });
+      expect(created.permissions.filter((code) => !isMailing(code))).toEqual(
+        [],
+      );
+    });
+
+    /**
+     * Роль без подписок молча перестаёт получать письма.
+     *
+     * Отличить «роль не подписана» от «сегодня не было повода» невозможно:
+     * рассылки ежедневные. Поэтому новая роль ведёт себя как все остальные —
+     * ровно так же, как их настроила миграция SeedMailingSubscriptions, — а
+     * лишнее администратор снимает галочкой.
+     */
+    it('should_subscribe_a_new_role_to_the_default_mailings', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({
+        code: 'buhgalter',
+        name: 'Бухгалтер',
+      });
+
+      expect([...created.permissions].sort()).toEqual(
+        [...DEFAULT_MAILINGS].sort(),
+      );
+      const saved = rolePermissions.save.mock.calls[0][0] as {
+        roleId: number;
+        permission: string;
+      }[];
+      expect(saved.map((row) => row.permission).sort()).toEqual(
+        [...DEFAULT_MAILINGS].sort(),
+      );
+    });
+
+    // Сводка о договорах адресована тем, кто их ведёт, и всегда выдавалась
+    // поимённо — новой роли она не достаётся.
+    it('should_not_subscribe_a_new_role_to_the_contracts_digest', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({ code: 'kassir', name: 'Кассир' });
+
+      expect(created.permissions).not.toContain('mail.contracts');
     });
   });
 

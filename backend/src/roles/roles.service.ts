@@ -9,6 +9,7 @@ import { IsNull, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import {
   ALL_PERMISSIONS,
+  DEFAULT_MAILINGS,
   ROLES_MANAGE,
   findManageWithoutView,
   isGrantable,
@@ -135,8 +136,18 @@ export class RolesService {
         isDefault: false,
       }),
     );
+
+    // Права новая роль не получает — их администратор выдаёт осознанно. Подписки
+    // получает: роль без них молча перестаёт получать письма, и связать это с
+    // созданием роли будет нечем. Существующим ролям то же самое расставила
+    // миграция SeedMailingSubscriptions.
+    const subscriptions = DEFAULT_MAILINGS.map((permission) =>
+      this.rolePermissions.create({ roleId: saved.id, permission }),
+    );
+    await this.rolePermissions.save(subscriptions);
+
     this.invalidate();
-    return this.toView({ ...saved, permissions: [] }, 0);
+    return this.toView({ ...saved, permissions: subscriptions }, 0);
   }
 
   async update(id: number, dto: UpdateRoleDto): Promise<RoleView> {
@@ -265,6 +276,7 @@ export class RolesService {
     role: Role & { permissions?: RolePermission[] },
     memberCount: number,
   ): RoleView {
+    const granted = (role.permissions ?? []).map((row) => row.permission);
     return {
       id: role.id,
       code: role.code,
@@ -275,16 +287,10 @@ export class RolesService {
       // Полный доступ синтезирует ПРАВА, но не подписки: последние у любой роли
       // читаются из базы. Иначе страница показала бы администратору каждую
       // рассылку отмеченной, а приходить они не будут — интерфейс соврал бы.
-      permissions: [
-        ...(role.isSuperuser
-          ? ALL_PERMISSIONS
-          : (role.permissions ?? [])
-              .map((row) => row.permission)
-              .filter((code) => !isMailing(code))),
-        ...(role.permissions ?? [])
-          .map((row) => row.permission)
-          .filter((code) => isMailing(code)),
-      ].sort(),
+      permissions: (role.isSuperuser
+        ? [...ALL_PERMISSIONS, ...granted.filter((code) => isMailing(code))]
+        : granted
+      ).sort(),
       memberCount,
     };
   }

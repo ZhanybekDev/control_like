@@ -36,8 +36,6 @@ export interface Mailing {
   code: string
   name: string
   hint: string
-  /** `responsible` — письмо о чужих делах, `employee` — о собственных. */
-  audience: 'responsible' | 'employee'
 }
 
 /** Что отдаёт GET /api/roles/permissions. */

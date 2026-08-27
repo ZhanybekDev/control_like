@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Loader2, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui'
-import type { Permission } from '@/shared/model'
+import { isMailingCode, type Permission } from '@/shared/model'
 import {
   usePermissionCatalog,
   useSetRolePermissions,
@@ -57,6 +57,19 @@ function RoleMatrix({ role }: { role: Role }) {
 
   const dirty = !sameSet(selected, initial)
 
+  /**
+   * Что уходит на сервер.
+   *
+   * У роли с полным доступом отмеченными приходят ВСЕ права — их синтезирует
+   * сервер, в базе их нет. Отправить этот список обратно нельзя: сервер
+   * ответит «отдельные права ей не выдаются». Отправляем только подписки —
+   * единственное, что у такой роли настоящее.
+   */
+  function payload(): Permission[] {
+    const codes = [...selected]
+    return role.isSuperuser ? codes.filter(isMailingCode) : codes
+  }
+
   function toggle(permission: Permission, checked: boolean): void {
     setSelected((current) => {
       const next = new Set(current)
@@ -76,22 +89,6 @@ function RoleMatrix({ role }: { role: Role }) {
       }
       return next
     })
-  }
-
-  if (role.isSuperuser) {
-    return (
-      <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
-        <div className="space-y-1">
-          <p className="text-sm font-medium">Полный доступ</p>
-          <p className="text-sm text-muted-foreground">
-            У этой роли есть всё, включая права, которые появятся в системе
-            позже. Отдельные галочки ей не выдаются и не снимаются — иначе
-            однажды не осталось бы никого, кто может вернуть доступ.
-          </p>
-        </div>
-      </div>
-    )
   }
 
   if (catalog.isLoading) {
@@ -117,47 +114,63 @@ function RoleMatrix({ role }: { role: Role }) {
 
   return (
     <div className="space-y-6">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[32rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border text-left">
-              <th className="py-2 pr-4 font-medium">Раздел</th>
-              <th className="w-24 py-2 text-center font-medium">Просмотр</th>
-              <th className="w-24 py-2 text-center font-medium">Изменение</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sections.map((section) => (
-              <tr key={section.code} className="border-b border-border/60">
-                <td className="py-3 pr-4 align-top">
-                  <div className="font-medium">{section.name}</div>
-                  <div className="mt-0.5 text-xs leading-snug text-muted-foreground">
-                    {section.hint}
-                  </div>
-                </td>
-                <td className="py-3 text-center align-top">
-                  <Checkbox
-                    label={`${section.name}: просмотр`}
-                    checked={selected.has(`${section.code}.view`)}
-                    disabled={save.isPending}
-                    onChange={(next) => toggle(`${section.code}.view`, next)}
-                  />
-                </td>
-                <td className="py-3 text-center align-top">
-                  <Checkbox
-                    label={`${section.name}: изменение`}
-                    checked={selected.has(`${section.code}.manage`)}
-                    disabled={save.isPending}
-                    onChange={(next) => toggle(`${section.code}.manage`, next)}
-                  />
-                </td>
+      {role.isSuperuser ? (
+        <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
+          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Полный доступ</p>
+            <p className="text-sm text-muted-foreground">
+              У этой роли есть всё, включая права, которые появятся в системе
+              позже. Отдельные галочки ей не выдаются и не снимаются — иначе
+              однажды не осталось бы никого, кто может вернуть доступ. А вот
+              рассылки настраиваются: получать письмо или нет — выбор, а не
+              возможность.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[32rem] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border text-left">
+                <th className="py-2 pr-4 font-medium">Раздел</th>
+                <th className="w-24 py-2 text-center font-medium">Просмотр</th>
+                <th className="w-24 py-2 text-center font-medium">Изменение</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {sections.map((section) => (
+                <tr key={section.code} className="border-b border-border/60">
+                  <td className="py-3 pr-4 align-top">
+                    <div className="font-medium">{section.name}</div>
+                    <div className="mt-0.5 text-xs leading-snug text-muted-foreground">
+                      {section.hint}
+                    </div>
+                  </td>
+                  <td className="py-3 text-center align-top">
+                    <Checkbox
+                      label={`${section.name}: просмотр`}
+                      checked={selected.has(`${section.code}.view`)}
+                      disabled={save.isPending}
+                      onChange={(next) => toggle(`${section.code}.view`, next)}
+                    />
+                  </td>
+                  <td className="py-3 text-center align-top">
+                    <Checkbox
+                      label={`${section.name}: изменение`}
+                      checked={selected.has(`${section.code}.manage`)}
+                      disabled={save.isPending}
+                      onChange={(next) => toggle(`${section.code}.manage`, next)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      {extras.length > 0 ? (
+      {!role.isSuperuser && extras.length > 0 ? (
         <div className="space-y-3">
           <h4 className="text-sm font-medium">Особые права</h4>
           {extras.flatMap((section) =>
@@ -236,12 +249,10 @@ function RoleMatrix({ role }: { role: Role }) {
       <div className="flex items-center gap-3">
         <Button
           disabled={!dirty || save.isPending}
-          onClick={() =>
-            save.mutate({ id: role.id, permissions: [...selected] })
-          }
+          onClick={() => save.mutate({ id: role.id, permissions: payload() })}
         >
           {save.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-          Сохранить права
+          {role.isSuperuser ? 'Сохранить рассылки' : 'Сохранить права'}
         </Button>
         {dirty ? (
           <Button

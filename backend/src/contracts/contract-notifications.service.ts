@@ -2,7 +2,6 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
-import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
@@ -63,8 +62,6 @@ export class ContractNotificationsService {
   constructor(
     @InjectRepository(EmploymentContract)
     private readonly contracts: Repository<EmploymentContract>,
-    @InjectRepository(Account)
-    private readonly accounts: Repository<Account>,
     private readonly settings: SettingsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
