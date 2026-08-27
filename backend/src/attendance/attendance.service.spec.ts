@@ -187,6 +187,36 @@ describe('AttendanceService', () => {
     });
   });
 
+  describe('правка смены администратором', () => {
+    /**
+     * Администратор правит ТЕКСТ, а не разметку. Не переставить формат значило
+     * бы оставить строку, которая врёт о себе: колонка говорит «документ», а
+     * внутри обычный текст, и следующий потребитель, который поверит формату,
+     * сломается без единой подсказки.
+     */
+    it('возвращает формат к текстовому', async () => {
+      shifts.findOne.mockResolvedValue({
+        id: 5,
+        accountId: 7,
+        workDate: '2026-08-26',
+        checkinAt: new Date('2026-08-26T03:00:00Z'),
+        checkoutAt: new Date('2026-08-26T12:00:00Z'),
+        report: '{"type":"doc","content":[]}',
+        reportFormat: 'doc',
+        flags: [],
+      });
+
+      const saved = await service.updateShift(5, {
+        checkinAt: new Date('2026-08-26T03:00:00Z'),
+        checkoutAt: new Date('2026-08-26T12:00:00Z'),
+        report: 'Переписал руками достаточно длинный отчёт про тот день',
+      });
+
+      expect(saved.reportFormat).toBe('text');
+      expect(saved.report).toContain('Переписал руками');
+    });
+  });
+
   describe('saveOwnReport — свой КПД за завершённый день', () => {
     const REPORT = 'Разобрал заявки по контрактам и созвонился с ПССИ Ош';
 

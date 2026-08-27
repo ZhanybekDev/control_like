@@ -439,6 +439,10 @@ export class AttendanceService {
     shift.workDate = workDateOf(input.checkinAt);
     shift.checkoutAt = input.checkoutAt;
     shift.report = report === '' ? null : report;
+    // Администратор правит текст, а не разметку. Не переставить формат значило
+    // бы оставить строку, которая врёт о собственном содержимом: колонка
+    // говорит «документ», внутри обычный текст.
+    shift.reportFormat = 'text';
     shift.flags = shift.flags.includes(FLAG_EDITED)
       ? shift.flags
       : [...shift.flags, FLAG_EDITED];

@@ -7,6 +7,7 @@ import { describeFlags } from './attendance-flags';
 import { formatDuration } from './duration';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
+import { reportDocText } from './report-doc';
 import { workDateOf } from './work-date';
 
 const TASK_STATUS_ACCEPTED = 'Принято';
@@ -44,6 +45,13 @@ export interface ShiftRow {
   flagsTitle: string;
   report: string | null;
   reportFormat: 'text' | 'doc';
+  /**
+   * Отчёт без разметки — для формы правки администратором.
+   *
+   * Администратор правит ТЕКСТ: форматирование это дело автора. Показать ему
+   * сам документ значило бы предложить редактировать JSON руками.
+   */
+  reportPlain: string | null;
 }
 
 /** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
@@ -697,6 +705,7 @@ export class ActivityService {
       flagsTitle: describeFlags(shift.flags),
       report: shift.report,
       reportFormat: shift.reportFormat,
+      reportPlain: plainReport(shift.report, shift.reportFormat),
     };
   }
 
@@ -780,5 +789,23 @@ export class ActivityService {
       month: '2-digit',
       year: 'numeric',
     }).format(moment);
+  }
+}
+
+/**
+ * Отчёт как обычный текст, чем бы он ни был записан.
+ *
+ * Битый документ отдаётся как есть: текст сотрудника важнее аккуратности вывода,
+ * и по нему видно, что случилось.
+ */
+export function plainReport(
+  report: string | null,
+  format: 'text' | 'doc',
+): string | null {
+  if (report === null || format === 'text') return report;
+  try {
+    return reportDocText(JSON.parse(report) as never);
+  } catch {
+    return report;
   }
 }
