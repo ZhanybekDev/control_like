@@ -214,6 +214,9 @@ describe('AttendanceService', () => {
 
       expect(saved.reportFormat).toBe('text');
       expect(saved.report).toContain('Переписал руками');
+      // Строка описывает саму себя: формат и содержимое согласованы, и
+      // следующий потребитель не наткнётся на «документ», внутри которого текст.
+      expect(() => JSON.parse(saved.report ?? '')).toThrow();
     });
   });
 

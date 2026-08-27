@@ -7,7 +7,7 @@ import { describeFlags } from './attendance-flags';
 import { formatDuration } from './duration';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
-import { reportDocText } from './report-doc';
+import { reportDocText, sanitizeReportDoc } from './report-doc';
 import { workDateOf } from './work-date';
 
 const TASK_STATUS_ACCEPTED = 'Принято';
@@ -804,7 +804,10 @@ export function plainReport(
 ): string | null {
   if (report === null || format === 'text') return report;
   try {
-    return reportDocText(JSON.parse(report) as never);
+    // Через `sanitizeReportDoc`, а не напрямую: он принимает `unknown` и
+    // возвращает валидный документ, так что побега типа не нужно, а заодно
+    // отсеивается всё, что могло осесть в базе до нынешнего белого списка.
+    return reportDocText(sanitizeReportDoc(JSON.parse(report)));
   } catch {
     return report;
   }

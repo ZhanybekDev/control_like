@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Account } from '../accounts/entities/account.entity';
-import { ActivityService } from './activity.service';
+import { ActivityService, plainReport } from './activity.service';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
 
@@ -43,6 +43,72 @@ function staff(overrides: Partial<Account>): Account {
     ...overrides,
   } as Account;
 }
+
+/**
+ * Текстовая проекция отчёта — то, что видит администратор в форме правки.
+ *
+ * Появилась потому, что администратор открывал правку форматированного отчёта и
+ * получал в поле JSON вместо текста сотрудника. Без этих тестов починка держится
+ * на памяти: кто-нибудь решит, что проекция лишняя, вернёт в форму сам отчёт, и
+ * гейты останутся зелёными.
+ */
+describe('plainReport', () => {
+  it('текстовый отчёт отдаётся как есть', () => {
+    expect(plainReport('Разобрал заявки', 'text')).toBe('Разобрал заявки');
+  });
+
+  it('пустой отчёт остаётся пустым', () => {
+    expect(plainReport(null, 'text')).toBeNull();
+    expect(plainReport(null, 'doc')).toBeNull();
+  });
+
+  it('документ разворачивается в читаемый текст без разметки', () => {
+    const doc = JSON.stringify({
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Что сделал' }],
+        },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'закрыл три задачи' }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(plainReport(doc, 'doc')).toBe('Что сделал\nзакрыл три задачи');
+  });
+
+  // Текст сотрудника важнее аккуратности вывода: по сырому значению видно, что
+  // случилось, а пустота не сказала бы ничего.
+  it('битый документ отдаётся сырым, а не роняет вызов', () => {
+    expect(plainReport('не json вовсе', 'doc')).toBe('не json вовсе');
+  });
+
+  it('неизвестные узлы в документе не попадают в текст', () => {
+    const doc = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'iframe', attrs: { src: 'https://evil.example' } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'отчёт' }] },
+      ],
+    });
+
+    expect(plainReport(doc, 'doc')).toBe('отчёт');
+  });
+});
 
 describe('ActivityService', () => {
   let service: ActivityService;
