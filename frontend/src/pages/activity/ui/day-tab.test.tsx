@@ -137,6 +137,28 @@ describe('DayTab', () => {
     )
   })
 
+  // Пока список дней в пути, выбирать не из чего — требовать выбора нельзя.
+  it('should_not_ask_to_pick_a_day_while_the_days_are_still_loading', async () => {
+    // Заглушка вместо null: присваивание внутри executor'а компилятору не видно, и
+    // с `| null` он сужает тип до never, а вызвать never нельзя.
+    let release = (): void => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await held
+        return jsonResponse({ days: [] })
+      }),
+    )
+    renderWithProviders(<DayTab month="2026-08" />)
+
+    expect(await screen.findByText(/Загружаю дни…/)).toBeInTheDocument()
+    expect(screen.queryByText(/Выберите день слева/)).not.toBeInTheDocument()
+    release()
+  })
+
   it('should_say_it_plainly_when_the_month_has_no_days_yet', async () => {
     stubApi([], {})
     renderWithProviders(<DayTab month="2026-09" />)

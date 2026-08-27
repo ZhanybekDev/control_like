@@ -70,14 +70,17 @@ export function DayTab({ month }: { month: string }) {
       </div>
 
       <div className="rounded-lg border md:max-h-[70vh] md:overflow-y-auto">
-        {day === null ? (
+        {/* Пока список дней в пути, день ещё не выбран — но говорить «выберите
+            день», когда выбирать не из чего, значит требовать невозможного.
+            Колонки должны рассказывать про одно и то же состояние одинаково. */}
+        {day === null && !days.isPending ? (
           <p className="p-4 text-sm text-muted-foreground">
             Выберите день слева.
           </p>
         ) : (
           <DayFeed
             report={report.data}
-            isPending={report.isPending}
+            isPending={report.isPending || days.isPending}
             isError={report.isError}
           />
         )}

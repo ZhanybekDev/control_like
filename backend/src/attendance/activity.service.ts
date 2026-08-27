@@ -279,6 +279,9 @@ export class ActivityService {
   async daysOfMonth(month: string): Promise<DaySlot[]> {
     const period = this.monthPeriod(month);
     const today = workDateOf(new Date());
+    const staff = await this.staffAsOf(period.end);
+    // Штат пуст — считать нечего, а `IN ()` Postgres не разбирает вовсе.
+    if (staff.length === 0) return [];
 
     const rows = await this.shifts
       .createQueryBuilder('shift')
@@ -296,11 +299,16 @@ export class ActivityService {
         start: this.dayKey(period.start),
         end: this.dayKey(period.end),
       })
+      // Только действующие. Без этого отметка отключённого сотрудника попадала бы в
+      // делимое, а сам он — нет: число слева и поимённый список в ленте расходились
+      // бы на одного, и непонятно, какому верить. Лента считает по этому же штату.
+      .andWhere('shift."accountId" IN (:...ids)', {
+        ids: staff.map((account) => account.id),
+      })
       .groupBy('shift."workDate"')
       .getRawMany<{ date: string; checkins: number; reports: number }>();
 
     const counts = new Map(rows.map((row) => [row.date, row]));
-    const staff = await this.staffAsOf(period.end);
 
     const slots: DaySlot[] = [];
     for (

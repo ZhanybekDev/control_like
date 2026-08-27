@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { UserAvatar } from '@/shared/ui'
 import { cn } from '@/shared/lib'
@@ -119,11 +120,17 @@ function MissingBlock<T extends DayPerson>({
   people: T[]
   note: (person: T) => string | null
 }) {
+  const headingId = useId()
   if (people.length === 0) return null
 
   return (
-    <section className="rounded-md border border-dashed p-3">
-      <h3 className="text-sm font-medium">
+    // Имя блока привязано к заголовку: секция без имени не считается областью, и
+    // читающий с экрана не поймёт, в каком из двух списков он находится.
+    <section
+      aria-labelledby={headingId}
+      className="rounded-md border border-dashed p-3"
+    >
+      <h3 id={headingId} className="text-sm font-medium">
         {title}{' '}
         <span className="text-muted-foreground">({people.length})</span>
       </h3>

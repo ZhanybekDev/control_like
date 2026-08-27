@@ -87,10 +87,8 @@ describe('DayFeed', () => {
       }),
     )
 
-    const withoutReport = screen.getByRole('heading', { name: /Без отчёта/ })
-      .parentElement as HTMLElement
-    const absent = screen.getByRole('heading', { name: /Не отмечались вовсе/ })
-      .parentElement as HTMLElement
+    const withoutReport = screen.getByRole('region', { name: /Без отчёта/ })
+    const absent = screen.getByRole('region', { name: /Не отмечались вовсе/ })
 
     expect(withoutReport).toHaveTextContent('Марат Осмонов')
     expect(withoutReport).not.toHaveTextContent('Айнура Калыева')

@@ -508,6 +508,34 @@ describe('ActivityService', () => {
     });
 
     /**
+     * Число слева и поимённый список в ленте обязаны сойтись.
+     *
+     * Отметка отключённого сотрудника попадала в делимое, а сам он в штат — нет:
+     * список дней показывал «нет 34», лента перечисляла 35 имён, и непонятно,
+     * какому числу верить. Смены отбираются по тому же штату, что и лента.
+     */
+    it('считает отметки только по действующим сотрудникам', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 }), staff({ id: 8 })]);
+
+      await service.daysOfMonth('2026-07');
+
+      const calls = qb.andWhere.mock.calls as unknown as [string, unknown][];
+      const byStaff = calls.find(([sql]) => sql.includes('accountId'));
+      expect(byStaff?.[0]).toContain('IN (:...ids)');
+      expect(byStaff?.[1]).toEqual({ ids: [7, 8] });
+    });
+
+    // `IN ()` Postgres не разбирает вовсе — запрос упал бы синтаксической ошибкой.
+    it('на пустом штате не ходит в базу', async () => {
+      accounts.find.mockResolvedValue([]);
+
+      const days = await service.daysOfMonth('2026-07');
+
+      expect(days).toEqual([]);
+      expect(qb.getRawMany).not.toHaveBeenCalled();
+    });
+
+    /**
      * Страж, купленный дорого: без приведения к тексту сопоставление дней молча
      * ломается, и все счётчики становятся нулями.
      *
@@ -518,7 +546,8 @@ describe('ActivityService', () => {
      * отметок при трёх существующих сменах.
      */
     it('день просит у базы строкой, а не датой', async () => {
-      accounts.find.mockResolvedValue([]);
+      // Штат непустой: на пустом запрос к базе не отправляется вовсе.
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
 
       await service.daysOfMonth('2026-07');
 
