@@ -11,7 +11,8 @@ import {
   ALL_PERMISSIONS,
   ROLES_MANAGE,
   findManageWithoutView,
-  isPermission,
+  isGrantable,
+  isMailing,
 } from '../auth/permissions';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { SetRolePermissionsDto } from './dto/set-role-permissions.dto';
@@ -173,17 +174,23 @@ export class RolesService {
     dto: SetRolePermissionsDto,
   ): Promise<RoleView> {
     const role = await this.getOrThrow(id);
-    if (role.isSuperuser) {
+    const requested = [...new Set(dto.permissions)];
+
+    // Полный доступ — про ВОЗМОЖНОСТИ, и отдельные права такой роли не нужны:
+    // она отвечает «да» на любое. Но подписка на рассылку не возможность, а
+    // выбор — получать письмо или нет. Запрет распространялся бы и на неё, и
+    // администратор не смог бы подписать себя ни на что: дни рождения и сбор
+    // на подарок он получает сейчас, и отнять их молча нельзя.
+    if (role.isSuperuser && requested.some((code) => !isMailing(code))) {
       throw new BadRequestException(
-        `У роли «${role.name}» полный доступ по определению — отдельные права ей не выдаются и не снимаются`,
+        `У роли «${role.name}» полный доступ по определению — отдельные права ей не выдаются и не снимаются. Подписки на рассылки настраиваются и у неё.`,
       );
     }
 
-    const requested = [...new Set(dto.permissions)];
-    const unknown = requested.filter((permission) => !isPermission(permission));
+    const unknown = requested.filter((permission) => !isGrantable(permission));
     if (unknown.length > 0) {
       throw new BadRequestException(
-        `Неизвестные права: ${unknown.join(', ')}. Допустимые перечислены в GET /api/roles/permissions`,
+        `Неизвестные права или рассылки: ${unknown.join(', ')}. Допустимые перечислены в GET /api/roles/permissions`,
       );
     }
     const orphanManage = findManageWithoutView(requested);
@@ -265,9 +272,19 @@ export class RolesService {
       isSystem: role.isSystem,
       isSuperuser: role.isSuperuser,
       isDefault: role.isDefault,
-      permissions: role.isSuperuser
-        ? [...ALL_PERMISSIONS]
-        : (role.permissions ?? []).map((row) => row.permission).sort(),
+      // Полный доступ синтезирует ПРАВА, но не подписки: последние у любой роли
+      // читаются из базы. Иначе страница показала бы администратору каждую
+      // рассылку отмеченной, а приходить они не будут — интерфейс соврал бы.
+      permissions: [
+        ...(role.isSuperuser
+          ? ALL_PERMISSIONS
+          : (role.permissions ?? [])
+              .map((row) => row.permission)
+              .filter((code) => !isMailing(code))),
+        ...(role.permissions ?? [])
+          .map((row) => row.permission)
+          .filter((code) => isMailing(code)),
+      ].sort(),
       memberCount,
     };
   }

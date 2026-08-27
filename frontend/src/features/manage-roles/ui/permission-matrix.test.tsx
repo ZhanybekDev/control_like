@@ -12,7 +12,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-const CATALOG = [
+const SECTIONS = [
   {
     code: 'contracts',
     name: 'Контракты',
@@ -32,6 +32,23 @@ const CATALOG = [
     extras: [],
   },
 ]
+
+const MAILINGS = [
+  {
+    code: 'mail.contracts',
+    name: 'Договоры: сводка о сроках',
+    hint: 'Ежедневное письмо о договорах, у которых истекает срок.',
+    audience: 'responsible' as const,
+  },
+  {
+    code: 'mail.checkin',
+    name: 'Напоминание отметить приход',
+    hint: 'Утреннее письмо тем, кто ещё не отметился.',
+    audience: 'employee' as const,
+  },
+]
+
+const CATALOG = { sections: SECTIONS, mailings: MAILINGS }
 
 const role = (over: Partial<Role> = {}): Role => ({
   id: 2,
@@ -181,5 +198,47 @@ describe('PermissionMatrix', () => {
     expect(
       await screen.findByText(/нельзя дать «изменение» без «просмотра»/i),
     ).toBeInTheDocument()
+  })
+
+  /**
+   * Рассылки — отдельный блок, а не строка в матрице.
+   *
+   * Смешать их значило бы повторить то, из-за чего задача и появилась: сводка о
+   * договорах уходила по праву вести реестр, и отписать кадровика от письма,
+   * оставив ему реестр, было нечем.
+   */
+  it('should_show_mailings_apart_from_section_rights', async () => {
+    stubApi()
+    renderWithProviders(<PermissionMatrix role={role()} />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Рассылки' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByLabelText('Договоры: сводка о сроках'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByLabelText('Напоминание отметить приход'),
+    ).toBeInTheDocument()
+  })
+
+  it('should_send_a_mailing_subscription_together_with_the_rights', async () => {
+    let sent: unknown
+    stubApi((body) => {
+      sent = body
+    })
+    renderWithProviders(<PermissionMatrix role={role()} />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByLabelText('Напоминание отметить приход'),
+    )
+    await user.click(screen.getByRole('button', { name: /сохранить/i }))
+
+    await waitFor(() =>
+      expect(
+        (sent as { permissions: string[] }).permissions,
+      ).toContain('mail.checkin'),
+    )
   })
 })

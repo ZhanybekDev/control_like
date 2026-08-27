@@ -93,7 +93,42 @@ describe('RolesService', () => {
 
       const [view] = await service.findAll();
 
-      expect(view.permissions).toEqual([...ALL_PERMISSIONS]);
+      expect(view.permissions).toEqual([...ALL_PERMISSIONS].sort());
+    });
+
+    /**
+     * Полный доступ синтезирует ПРАВА, но не подписки.
+     *
+     * Права — про возможности, и на любую роль с полным доступом ответ «да».
+     * Подписка — выбор администратора, получать письмо или нет. Показать её
+     * отмеченной без строки в базе значило бы соврать: галочка стоит, писем
+     * нет.
+     */
+    it('should_not_pretend_a_superuser_is_subscribed_to_every_mailing', async () => {
+      roles.find.mockResolvedValue([
+        role({ code: 'admin', isSuperuser: true, permissions: [] }),
+      ]);
+
+      const [view] = await service.findAll();
+
+      expect(view.permissions.some((code) => code.startsWith('mail.'))).toBe(
+        false,
+      );
+    });
+
+    it('should_show_the_subscriptions_a_superuser_actually_has', async () => {
+      roles.find.mockResolvedValue([
+        role({
+          code: 'admin',
+          isSuperuser: true,
+          permissions: [{ permission: 'mail.birthdays' }],
+        }),
+      ]);
+
+      const [view] = await service.findAll();
+
+      expect(view.permissions).toContain('mail.birthdays');
+      expect(view.permissions).not.toContain('mail.contracts');
     });
   });
 
@@ -251,7 +286,35 @@ describe('RolesService', () => {
       roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
 
       await expect(
-        service.setPermissions(1, { permissions: [] }),
+        service.setPermissions(1, { permissions: ['contracts.view'] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    /**
+     * Подписки у роли с полным доступом настраиваются как у всех.
+     *
+     * Запрет касается возможностей: отдельные права ей не нужны, она и так
+     * может всё. Но письма — не возможность. Не разреши мы этого,
+     * администратор не смог бы подписать себя ни на что, а дни рождения и сбор
+     * на подарок он получает сейчас — отнять их молча нельзя.
+     */
+    it('should_let_a_superuser_role_manage_its_mailing_subscriptions', async () => {
+      roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
+
+      await expect(
+        service.setPermissions(1, {
+          permissions: ['mail.birthdays', 'mail.fund'],
+        }),
+      ).resolves.not.toThrow();
+    });
+
+    it('should_still_refuse_a_mix_of_rights_and_subscriptions_for_a_superuser', async () => {
+      roles.findOne.mockResolvedValue(role({ isSuperuser: true }));
+
+      await expect(
+        service.setPermissions(1, {
+          permissions: ['mail.birthdays', 'contracts.view'],
+        }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 

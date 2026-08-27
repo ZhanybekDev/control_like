@@ -12,7 +12,12 @@ import {
   Put,
 } from '@nestjs/common';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
-import { PERMISSION_SECTIONS, PermissionSection } from '../auth/permissions';
+import {
+  MAILINGS,
+  PERMISSION_SECTIONS,
+  type Mailing,
+  type PermissionSection,
+} from '../auth/permissions';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { SetRolePermissionsDto } from './dto/set-role-permissions.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
@@ -26,8 +31,13 @@ export class RolesController {
   // публичный: это карта того, что вообще есть в системе.
   @RequirePermission('roles.view')
   @Get('permissions')
-  catalog(): readonly PermissionSection[] {
-    return PERMISSION_SECTIONS;
+  catalog(): {
+    sections: readonly PermissionSection[];
+    mailings: readonly Mailing[];
+  } {
+    // Форма ответа — объект, а не массив секций: рядом с правами теперь
+    // едут подписки на рассылки, и они не секция и не операция.
+    return { sections: PERMISSION_SECTIONS, mailings: MAILINGS };
   }
 
   @RequirePermission('roles.view')

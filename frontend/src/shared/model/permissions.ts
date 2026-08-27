@@ -23,3 +23,28 @@ export interface PermissionSection {
   hint: string
   extras: ExtraOperation[]
 }
+
+/**
+ * Подписка на рассылку — это НЕ право.
+ *
+ * Право отвечает «что человек может» и проверяется на маршруте. Подписка —
+ * «что человеку присылать». Раньше сводка о договорах уходила по праву вести
+ * реестр, и отписать кадровика от ежедневного письма, оставив ему реестр, было
+ * нечем. Хранятся подписки рядом с правами, но в своём пространстве `mail.*`.
+ */
+export interface Mailing {
+  code: string
+  name: string
+  hint: string
+  /** `responsible` — письмо о чужих делах, `employee` — о собственных. */
+  audience: 'responsible' | 'employee'
+}
+
+/** Что отдаёт GET /api/roles/permissions. */
+export interface PermissionCatalog {
+  sections: PermissionSection[]
+  mailings: Mailing[]
+}
+
+export const isMailingCode = (code: Permission): boolean =>
+  code.startsWith('mail.')

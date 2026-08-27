@@ -44,14 +44,24 @@ const ROLES = [
   },
 ]
 
-const CATALOG = [
-  {
-    code: 'contracts',
-    name: 'Контракты',
-    hint: 'Реестр трудовых договоров: сроки, продление, расторжение.',
-    extras: [],
-  },
-]
+const CATALOG = {
+  sections: [
+    {
+      code: 'contracts',
+      name: 'Контракты',
+      hint: 'Реестр трудовых договоров: сроки, продление, расторжение.',
+      extras: [],
+    },
+  ],
+  mailings: [
+    {
+      code: 'mail.contracts',
+      name: 'Договоры: сводка о сроках',
+      hint: 'Ежедневное письмо о договорах, у которых истекает срок.',
+      audience: 'responsible' as const,
+    },
+  ],
+}
 
 function stubApi(
   permissions: string[],

@@ -2,13 +2,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE } from '../common/time.constants';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { todayIsoInZone } from './contract-status';
-import { ALL_PERMISSIONS } from '../auth/permissions';
+import { ALL_MAILINGS } from '../auth/permissions';
 import {
   ContractNotificationsService,
-  DIGEST_PERMISSION,
+  DIGEST_MAILING,
   LAST_SENT_SETTING_KEY,
 } from './contract-notifications.service';
 import { EXPIRED_NOTICE_THRESHOLD } from './contracts.constants';
@@ -49,6 +50,7 @@ describe('ContractNotificationsService', () => {
   const accountsRepo = { query: jest.fn() };
   const settings = { get: jest.fn(), set: jest.fn() };
   const telegram = { isConfigured: jest.fn(), sendReminders: jest.fn() };
+  const mailings = { recipientsFor: jest.fn(), isSubscribed: jest.fn() };
 
   const sentBatches = (): Recipient[][] =>
     telegram.sendReminders.mock.calls.map((call: [Recipient[]]) => call[0]);
@@ -70,7 +72,8 @@ describe('ContractNotificationsService', () => {
     telegram.isConfigured.mockReturnValue(true);
     telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
     settings.get.mockReturnValue(null);
-    accountsRepo.query.mockResolvedValue([{ chatId: '900' }]);
+    accountsRepo.query.mockResolvedValue([]);
+    mailings.recipientsFor.mockResolvedValue([{ accountId: 9, chatId: '900' }]);
     contractsRepo.find.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
@@ -83,6 +86,7 @@ describe('ContractNotificationsService', () => {
         { provide: getRepositoryToken(Account), useValue: accountsRepo },
         { provide: SettingsService, useValue: settings },
         { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: MailingRecipientsService, useValue: mailings },
       ],
     }).compile();
     service = module.get(ContractNotificationsService);
@@ -180,7 +184,7 @@ describe('ContractNotificationsService', () => {
     });
 
     it('should_send_the_warning_to_every_personnel_officer', async () => {
-      accountsRepo.query.mockResolvedValue([
+      mailings.recipientsFor.mockResolvedValue([
         { chatId: '900' },
         { chatId: '901' },
       ]);
@@ -200,7 +204,7 @@ describe('ContractNotificationsService', () => {
     });
 
     it('should_survive_having_no_reachable_personnel_officer', async () => {
-      accountsRepo.query.mockResolvedValue([]);
+      mailings.recipientsFor.mockResolvedValue([]);
       contractsRepo.find.mockResolvedValue([
         contract({ endDate: '2026-08-22', lastNotifiedDaysLeft: 7 }),
       ]);
@@ -273,71 +277,61 @@ describe('ContractNotificationsService', () => {
       expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 
-    it('should_find_recipients_by_coalesce_and_never_by_or', async () => {
+    /**
+     * Правило про склейку логина через COALESCE никуда не делось — оно
+     * переехало вместе с запросом в `MailingRecipientsService` и проверяется
+     * там же. Здесь остаётся обратное утверждение: сводка своего запроса к
+     * аккаунтам БОЛЬШЕ НЕ СТРОИТ. Две копии одного SQL разъезжались бы на
+     * первой же правке.
+     */
+    it('should_not_build_its_own_recipient_query_any_more', async () => {
       contractsRepo.find.mockResolvedValue([
         contract({ endDate: '2026-08-20' }),
       ]);
 
       await service.notifyForToday(NOW);
 
-      const [sql] = accountsRepo.query.mock.calls[0] as [string, unknown[]];
-      expect(sql).toContain('COALESCE(a."telegramUsername", a."username")');
-      expect(sql).not.toMatch(/OR\s+u\."username"/);
+      expect(accountsRepo.query).not.toHaveBeenCalled();
     });
 
-    // Рассылку получают те, кому право вести реестр выдано явно галочкой.
-    // Список ролей в коде разошёлся бы с базой на первой же новой роли.
-    it('should_pick_recipients_by_permission_rather_than_a_hardcoded_role_list', async () => {
+    /**
+     * Отбор получателей переехал в общий сервис — вместе с ним переехали и
+     * проверки его SQL (`mailings/mailing-recipients.service.spec.ts`).
+     *
+     * Здесь остаётся то, за что отвечает сводка: спросить получателей ПО КОДУ
+     * ПОДПИСКИ, а не по праву вести реестр. Раньше это было одно и то же, и
+     * отписать кадровика от ежедневного письма, оставив ему реестр, было нечем.
+     */
+    it('should_ask_for_recipients_by_the_mailing_subscription', async () => {
       contractsRepo.find.mockResolvedValue([
         contract({ endDate: '2026-08-20' }),
       ]);
 
       await service.notifyForToday(NOW);
 
-      const [sql, params] = accountsRepo.query.mock.calls[0] as [
-        string,
-        unknown[],
-      ];
-      expect(sql).toContain('JOIN "role_permission"');
-      expect(sql).not.toMatch(/u\."role" = ANY/);
-      expect(params).toEqual([DIGEST_PERMISSION]);
+      expect(mailings.recipientsFor).toHaveBeenCalledWith(DIGEST_MAILING);
     });
 
-    // Полный доступ — это про возможности, а не про подписку на письма:
-    // администратор видит реестр на странице «Контракты», ежедневная сводка ему
-    // не нужна. Строк в role_permission у такой роли нет, поэтому JOIN её и
-    // отсекает — но проверяем это явно, чтобы правило не потерялось.
-    it('should_not_reach_a_superuser_role_which_holds_no_explicit_permissions', async () => {
+    it('should_not_pick_recipients_by_the_registry_permission_any_more', async () => {
       contractsRepo.find.mockResolvedValue([
         contract({ endDate: '2026-08-20' }),
       ]);
 
       await service.notifyForToday(NOW);
 
-      const [sql] = accountsRepo.query.mock.calls[0] as [string, unknown[]];
-      expect(sql).not.toContain('isSuperuser');
+      const asked = mailings.recipientsFor.mock.calls.flat();
+      expect(asked).not.toContain('contracts.manage');
     });
 
-    it('should_use_a_permission_that_actually_exists_in_the_catalog', () => {
-      expect(ALL_PERMISSIONS).toContain(DIGEST_PERMISSION);
-    });
-
-    it('should_exclude_disabled_logins_from_the_digest', async () => {
-      contractsRepo.find.mockResolvedValue([
-        contract({ endDate: '2026-08-20' }),
-      ]);
-
-      await service.notifyForToday(NOW);
-
-      const [sql] = accountsRepo.query.mock.calls[0] as [string, unknown[]];
-      expect(sql).toContain('u."disabledAt" IS NULL');
+    it('should_use_a_mailing_that_actually_exists_in_the_catalog', () => {
+      expect(ALL_MAILINGS).toContain(DIGEST_MAILING);
     });
 
     it('should_survive_having_no_reachable_hr_at_all', async () => {
       contractsRepo.find.mockResolvedValue([
         contract({ endDate: '2026-08-20' }),
       ]);
-      accountsRepo.query.mockResolvedValue([]);
+      mailings.recipientsFor.mockResolvedValue([]);
 
       // Сводку отправить некому, но предупреждение по контракту всё равно
       // считается обработанным — падать из-за отсутствия адресата нельзя.

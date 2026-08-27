@@ -112,7 +112,7 @@ function RoleMatrix({ role }: { role: Role }) {
     )
   }
 
-  const sections = catalog.data
+  const { sections, mailings } = catalog.data
   const extras = sections.filter((section) => section.extras.length > 0)
 
   return (
@@ -188,6 +188,41 @@ function RoleMatrix({ role }: { role: Role }) {
               )
             }),
           )}
+        </div>
+      ) : null}
+
+      {mailings.length > 0 ? (
+        <div className="space-y-3">
+          <h4 className="text-sm font-medium">Рассылки</h4>
+          {/* Отдельным блоком, а не строкой в матрице: это не доступ к разделу,
+              а решение, кому приходят письма. Смешать их значило бы повторить
+              то, из-за чего задача и появилась — сводка о договорах уходила по
+              праву вести реестр, и отписать кадровика было нечем. */}
+          <p className="text-xs leading-snug text-muted-foreground">
+            Кому эта роль получает письма. Доступа к разделам галочки здесь не
+            дают и не отбирают.
+          </p>
+          {mailings.map((mailing) => (
+            <label
+              key={mailing.code}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3"
+            >
+              <span className="pt-0.5">
+                <Checkbox
+                  label={mailing.name}
+                  checked={selected.has(mailing.code)}
+                  disabled={save.isPending}
+                  onChange={(next) => toggle(mailing.code, next)}
+                />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{mailing.name}</span>
+                <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                  {mailing.hint}
+                </span>
+              </span>
+            </label>
+          ))}
         </div>
       ) : null}
 
