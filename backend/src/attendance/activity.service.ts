@@ -43,6 +43,7 @@ export interface ShiftRow {
   flags: string[];
   flagsTitle: string;
   report: string | null;
+  reportFormat: 'text' | 'doc';
 }
 
 /** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
@@ -58,6 +59,7 @@ export interface DayEntry {
   flags: string[];
   flagsTitle: string;
   report: string;
+  reportFormat: 'text' | 'doc';
 }
 
 export interface DayPerson {
@@ -115,6 +117,7 @@ export interface MyShiftView {
   flags: string[];
   flagsTitle: string;
   report: string | null;
+  reportFormat: 'text' | 'doc';
 }
 
 export interface MyDay {
@@ -282,6 +285,7 @@ export class ActivityService {
         flags: row.flags,
         flagsTitle: row.flagsTitle,
         report,
+        reportFormat: shift.reportFormat,
       });
     }
 
@@ -423,6 +427,7 @@ export class ActivityService {
         flags: row.flags,
         flagsTitle: row.flagsTitle,
         report: row.report,
+        reportFormat: row.reportFormat,
       },
     };
   }
@@ -691,6 +696,7 @@ export class ActivityService {
       flags: shift.flags,
       flagsTitle: describeFlags(shift.flags),
       report: shift.report,
+      reportFormat: shift.reportFormat,
     };
   }
 

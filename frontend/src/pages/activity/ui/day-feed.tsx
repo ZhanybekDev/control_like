@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { UserAvatar } from '@/shared/ui'
+import { ReportBody, UserAvatar } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { DayPerson, DayReport } from '../api/activity-api'
 
@@ -72,10 +72,12 @@ export function DayFeed({
                   {entry.flagsTitle}
                 </p>
               )}
-              {/* Переносы строк сотрудник ставил осмысленно — сохраняем. */}
-              <p className="whitespace-pre-wrap break-words text-sm">
-                {entry.report}
-              </p>
+              {/* Переносы и форматирование сотрудник ставил осмысленно. */}
+              <ReportBody
+                report={entry.report}
+                format={entry.reportFormat}
+                className="break-words text-sm"
+              />
             </div>
           </article>
         ))

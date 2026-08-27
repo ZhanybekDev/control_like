@@ -140,6 +140,7 @@ export class MyAttendanceController {
     const outcome = await this.attendance.submitReport({
       account,
       report: dto.report,
+      doc: dto.doc,
       ip: clientIp(request),
     });
 
@@ -201,6 +202,7 @@ export class MyAttendanceController {
       account,
       day: dto.day,
       report: dto.report,
+      doc: dto.doc,
     });
     return this.activity.ownDay(account.id, dto.day);
   }

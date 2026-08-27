@@ -9,8 +9,8 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  ReportBody,
 } from '@/shared/ui'
-import { cn } from '@/shared/lib'
 import type { EmployeeCard, ShiftRow } from '../api/activity-api'
 import { deleteShift, editShift, type ShiftEditPayload } from '../api/shift-edit-api'
 import { ShiftEditForm } from './shift-edit-form'
@@ -143,14 +143,17 @@ export function EmployeeCardPanel({
                       </div>
                     </div>
 
-                    <p
-                      className={cn(
-                        'mt-2 text-sm whitespace-pre-wrap',
-                        shift.report === null && 'text-muted-foreground',
-                      )}
-                    >
-                      {shift.report ?? 'отчёта нет'}
-                    </p>
+                    {shift.report === null ? (
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        отчёта нет
+                      </p>
+                    ) : (
+                      <ReportBody
+                        report={shift.report}
+                        format={shift.reportFormat}
+                        className="mt-2 text-sm"
+                      />
+                    )}
 
                     {confirming === shift.id && (
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">

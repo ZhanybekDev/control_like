@@ -5,6 +5,55 @@ import { renderWithProviders } from '@/shared/lib/test-utils'
 import type { MyDay, MyDaySlot } from '../api/my-kpd-api'
 import { MyKpdTab } from './my-kpd-tab'
 
+/**
+ * Редактор подменён простым полем.
+ *
+ * Здесь проверяется проводка вкладки — какой маршрут дёргается, когда гаснет
+ * кнопка, что показывается вместо поля. Набор текста в ProseMirror это
+ * поведение чужой библиотеки, и в jsdom он требует DOM-API, которых там нет.
+ * Что редактор умеет и чего не умеет, проверяет `rich-text-editor.test.ts` по
+ * схеме — там это и есть предмет.
+ */
+vi.mock('@/shared/ui/rich-text-editor', () => ({
+  RichTextEditor: ({
+    value,
+    onChange,
+    ariaLabel,
+  }: {
+    value: string
+    onChange: (doc: string) => void
+    ariaLabel: string
+  }) => (
+    <textarea
+      aria-label={ariaLabel}
+      value={docToText(value)}
+      onChange={(event) => onChange(textToDoc(event.target.value))}
+    />
+  ),
+}))
+
+function textToDoc(text: string): string {
+  return JSON.stringify({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: text === '' ? [] : [{ type: 'text', text }] },
+    ],
+  })
+}
+
+function docToText(doc: string): string {
+  if (doc === '') return ''
+  const parts: string[] = []
+  const walk = (node: unknown): void => {
+    if (typeof node !== 'object' || node === null) return
+    const record = node as { text?: unknown; content?: unknown }
+    if (typeof record.text === 'string') parts.push(record.text)
+    if (Array.isArray(record.content)) record.content.forEach(walk)
+  }
+  walk(JSON.parse(doc))
+  return parts.join('')
+}
+
 const slot = (over: Partial<MyDaySlot>): MyDaySlot => ({
   date: '2026-08-27',
   state: 'no_report',
@@ -22,6 +71,7 @@ const closedDay = (report: string | null): MyDay => ({
     flags: [],
     flagsTitle: '',
     report,
+    reportFormat: 'text',
   },
 })
 
@@ -138,6 +188,7 @@ describe('MyKpdTab', () => {
           flags: [],
           flagsTitle: '',
           report: null,
+          reportFormat: 'text',
         },
       },
       (method, url) => seen.push({ method, url }),

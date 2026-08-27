@@ -64,3 +64,4 @@ export {
   SearchableSelect,
   type SearchableSelectOption,
 } from './searchable-select'
+export { ReportBody } from './report-body'

@@ -27,6 +27,7 @@ export interface ShiftRow {
   flags: string[]
   flagsTitle: string
   report: string | null
+  reportFormat: 'text' | 'doc'
 }
 
 export interface EmployeeCard {
@@ -73,6 +74,7 @@ export interface DayEntry {
   flags: string[]
   flagsTitle: string
   report: string
+  reportFormat: 'text' | 'doc'
 }
 
 export interface DayPerson {

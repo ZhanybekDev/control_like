@@ -1,5 +1,4 @@
-import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { MIN_REPORT_LENGTH } from '../attendance.constants';
+import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 // Верхняя граница — защита от вставки книги в поле, а не редакторское правило.
 const MAX_REPORT_LENGTH = 20_000;
@@ -10,8 +9,16 @@ export class SaveOwnReportDto {
   })
   day: string;
 
+  /** Обычный текст — путь для случаев без форматирования. */
+  @IsOptional()
   @IsString()
-  @MinLength(MIN_REPORT_LENGTH)
   @MaxLength(MAX_REPORT_LENGTH)
-  report: string;
+  report?: string;
+
+  /**
+   * Документ редактора. Длина меряется по тексту внутри него, а не по объёму
+   * разметки, поэтому проверять её валидатором здесь нечем — этим занят сервис.
+   */
+  @IsOptional()
+  doc?: unknown;
 }

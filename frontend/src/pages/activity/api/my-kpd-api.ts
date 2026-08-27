@@ -17,6 +17,7 @@ export interface MyShiftView {
   flags: string[]
   flagsTitle: string
   report: string | null
+  reportFormat: 'text' | 'doc'
 }
 
 export interface MyDay {
@@ -34,6 +35,10 @@ export function fetchMyDay(day: string): Promise<MyDay> {
   return apiGet<MyDay>(`/attendance/me/day?day=${day}`)
 }
 
-export function saveMyReport(day: string, report: string): Promise<MyDay> {
-  return apiPut<MyDay>('/attendance/me/report', { day, report })
+/** Веб всегда шлёт документ редактора: разметку набирают только здесь. */
+export function saveMyReport(day: string, doc: string): Promise<MyDay> {
+  return apiPut<MyDay>('/attendance/me/report', {
+    day,
+    doc: JSON.parse(doc) as unknown,
+  })
 }

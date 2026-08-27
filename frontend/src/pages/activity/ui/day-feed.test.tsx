@@ -15,6 +15,7 @@ const entry = (overrides: Partial<DayEntry>): DayEntry => ({
   flags: [],
   flagsTitle: '',
   report: 'Разобрал заявки по контрактам',
+  reportFormat: 'text',
   ...overrides,
 })
 

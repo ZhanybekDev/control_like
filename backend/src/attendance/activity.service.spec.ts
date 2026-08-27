@@ -535,6 +535,7 @@ describe('ActivityService', () => {
         'flagsTitle',
         'isOpen',
         'report',
+        'reportFormat',
       ]);
     });
 

@@ -156,6 +156,25 @@ describe('CaptureCheckinDialog', () => {
     ).toBeEnabled()
   })
 
+  /**
+   * `play()` по спецификации возвращает промис, но не везде: jsdom и старые
+   * Safari отдают undefined. Вызов `.catch()` на нём падал внутри эффекта, и
+   * экран съёмки не отрисовывался вовсе — вместо камеры пустота.
+   */
+  it('should_survive_a_play_that_returns_no_promise', async () => {
+    stubCamera({ cameras: 1 })
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockReturnValue(
+      undefined as unknown as Promise<void>,
+    )
+    stubApi()
+    renderWithProviders(<CaptureCheckinDialog />)
+    await open()
+
+    expect(
+      await screen.findByRole('button', { name: /снять и отметить/i }),
+    ).toBeInTheDocument()
+  })
+
   it('should_explain_a_denied_camera_instead_of_showing_nothing', async () => {
     stubApi()
     vi.stubGlobal('navigator', {

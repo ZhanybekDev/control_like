@@ -1,9 +1,16 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { Button, Textarea } from '@/shared/ui'
+import { Button } from '@/shared/ui'
 import { cn, toDisplayDate } from '@/shared/lib'
 import { useCheckout } from '@/entities/attendance'
+
+// ProseMirror не должен приезжать тому, кто просто читает свои отчёты.
+const RichTextEditor = lazy(() =>
+  import('@/shared/ui/rich-text-editor').then((module) => ({
+    default: module.RichTextEditor,
+  })),
+)
 import {
   fetchMyDay,
   fetchMyDays,
@@ -113,7 +120,13 @@ function ReportForm({
   shift: NonNullable<MyDay['shift']>
 }) {
   const queryClient = useQueryClient()
-  const savedReport = shift.report ?? ''
+  // Старые отчёты — обычный текст. Открытый на правку, он становится документом
+  // из одного абзаца: переносить всю базу ради этого незачем, а потерять текст
+  // человека нельзя.
+  const savedReport =
+    shift.reportFormat === 'doc'
+      ? (shift.report ?? '')
+      : textToDoc(shift.report ?? '')
   const [draft, setDraft] = useState(savedReport)
 
   const invalidate = () => {
@@ -126,20 +139,20 @@ function ReportForm({
     onSuccess: invalidate,
   })
 
-  const tooShort = draft.trim().length < MIN_REPORT_LENGTH
+  const tooShort = docText(draft).length < MIN_REPORT_LENGTH
   const busy = save.isPending || checkout.isPending
   const failure = save.error ?? checkout.error
-  const unchanged = draft.trim() === savedReport.trim()
+  const unchanged = docText(draft) === docText(savedReport)
 
   function submit(): void {
     if (tooShort || busy) return
     // Открытую смену закрывает checkout — он же проставляет реальное время
     // ухода. Отдельная запись отчёта закрыть день не может и не должна.
     if (shift.isOpen) {
-      checkout.mutate(draft.trim(), { onSuccess: invalidate })
+      checkout.mutate(draft, { onSuccess: invalidate })
       return
     }
-    save.mutate(draft.trim())
+    save.mutate(draft)
   }
 
   return (
@@ -158,13 +171,17 @@ function ReportForm({
               )}
             </div>
 
-            <Textarea
-              aria-label="КПД за день"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Что сделал в этот день, что осталось, что мешало"
-              className="min-h-64"
-            />
+            <Suspense
+              fallback={
+                <div className="min-h-64 animate-pulse rounded-md border bg-muted/40" />
+              }
+            >
+              <RichTextEditor
+                ariaLabel="КПД за день"
+                value={draft}
+                onChange={setDraft}
+              />
+            </Suspense>
 
             {failure && (
               <p className="flex items-start gap-2 text-sm text-destructive">
@@ -259,4 +276,41 @@ function DayButton({
       </span>
     </button>
   )
+}
+
+/** Старый текстовый отчёт как документ из абзацев — чтобы его можно было править. */
+function textToDoc(text: string): string {
+  if (text.trim() === '') return ''
+  return JSON.stringify({
+    type: 'doc',
+    content: text.split(/\n+/).map((line) => ({
+      type: 'paragraph',
+      content: line === '' ? [] : [{ type: 'text', text: line }],
+    })),
+  })
+}
+
+/**
+ * Текст внутри документа.
+ *
+ * Длину меряем по нему, а не по объёму разметки: пустой абзац весит десятки
+ * символов и прошёл бы проверку минимальной длины, ничего не сказав читателю.
+ * Это зеркало `reportDocText` на сервере — решает всё равно он.
+ */
+function docText(doc: string): string {
+  if (doc === '') return ''
+  try {
+    const parsed: unknown = JSON.parse(doc)
+    const parts: string[] = []
+    const walk = (node: unknown): void => {
+      if (typeof node !== 'object' || node === null) return
+      const record = node as { text?: unknown; content?: unknown }
+      if (typeof record.text === 'string') parts.push(record.text)
+      if (Array.isArray(record.content)) record.content.forEach(walk)
+    }
+    walk(parsed)
+    return parts.join(' ').trim()
+  } catch {
+    return doc.trim()
+  }
 }
