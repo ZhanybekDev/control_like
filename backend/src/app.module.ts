@@ -17,6 +17,7 @@ import { ContractsModule } from './contracts/contracts.module';
 import { CvApplicationsModule } from './cv-applications/cv-applications.module';
 import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
+import { MailingsModule } from './mailings/mailings.module';
 import { RolesModule } from './roles/roles.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
@@ -53,6 +54,10 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     CvApplicationsModule,
     FundModule,
     ProposalsModule,
+    // Раньше подключался только через модули-потребители — он был чистым
+    // листом со службой получателей. Теперь у него свой контроллер и свой крон,
+    // и место ему рядом с остальными прикладными модулями.
+    MailingsModule,
     RolesModule,
     LikesModule,
     MonitoringModule,

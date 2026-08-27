@@ -15,6 +15,25 @@ const SEND_DELAY_MS = 50;
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Сколько ждать по требованию Telegram, если он ответил 429.
+ *
+ * `retry_after` приходит в секундах и соблюдается буквально: повтор раньше
+ * срока продлевает ограничение. Значение больше пяти минут означает не всплеск,
+ * а меры против рассылки — тогда повтор бессмысленен и сообщение честно уходит
+ * в `failed`.
+ */
+const MAX_RETRY_AFTER_SEC = 300;
+
+function retryAfterOf(error: unknown): number | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const parameters = (error as { parameters?: { retry_after?: number } })
+    .parameters;
+  const seconds = parameters?.retry_after;
+  if (typeof seconds !== 'number' || seconds <= 0) return null;
+  return seconds <= MAX_RETRY_AFTER_SEC ? seconds : null;
+}
+
 // Шлёт ЛС через grammY Api (без long-polling — только исходящие вызовы, поэтому
 // не конфликтует с поллящим ботом и не тянет за собой цикл модулей).
 @Injectable()
@@ -34,14 +53,17 @@ export class TelegramSenderService implements TelegramSender {
   async sendReminders(
     recipients: TelegramReminderRecipient[],
   ): Promise<TelegramReminderResult> {
-    if (!this.api) {
+    const api = this.api;
+    if (!api) {
       return { sent: 0, failed: 0 };
     }
     let sent = 0;
     let failed = 0;
     for (const recipient of recipients) {
       try {
-        await this.api.sendMessage(recipient.chatId, recipient.text);
+        await this.send(() =>
+          api.sendMessage(recipient.chatId, recipient.text),
+        );
         sent += 1;
       } catch (error) {
         failed += 1;
@@ -52,10 +74,31 @@ export class TelegramSenderService implements TelegramSender {
     return { sent, failed };
   }
 
+  /**
+   * Одна попытка плюс один повтор, если Telegram сам попросил подождать.
+   *
+   * Без повтора 429 попадал в `failed`, и веерная рассылка отчитывалась
+   * «отправлено 37 из 40» без всякой причины: администратор видел потерю и не
+   * мог понять, чья она. Повтор ровно один — если и он упёрся в лимит, это уже
+   * не всплеск, и молчать об этом не нужно.
+   */
+  private async send<T>(attempt: () => Promise<T>): Promise<T> {
+    try {
+      return await attempt();
+    } catch (error) {
+      const waitSec = retryAfterOf(error);
+      if (waitSec === null) throw error;
+      this.logger.warn(`Telegram попросил подождать ${waitSec} с — повторяю`);
+      await sleep(waitSec * 1000);
+      return attempt();
+    }
+  }
+
   async sendPhotos(
     recipients: TelegramPhotoRecipient[],
   ): Promise<TelegramReminderResult> {
-    if (!this.api) {
+    const api = this.api;
+    if (!api) {
       return { sent: 0, failed: 0 };
     }
     let sent = 0;
@@ -63,10 +106,12 @@ export class TelegramSenderService implements TelegramSender {
     for (const recipient of recipients) {
       try {
         // sendPhoto принимает InputFile | string — «сырой» Buffer не подойдёт.
-        await this.api.sendPhoto(
-          recipient.chatId,
-          new InputFile(recipient.photo, recipient.filename),
-          recipient.caption ? { caption: recipient.caption } : undefined,
+        await this.send(() =>
+          api.sendPhoto(
+            recipient.chatId,
+            new InputFile(recipient.photo, recipient.filename),
+            recipient.caption ? { caption: recipient.caption } : undefined,
+          ),
         );
         sent += 1;
       } catch (error) {

@@ -1,0 +1,40 @@
+/** Черновик → запланирована → отправляется → отправлена. Отмена возвращает в черновик. */
+export type MailingStatus = 'draft' | 'scheduled' | 'sending' | 'sent'
+
+/** «Всем сотрудникам» либо «выбранным ролям и подразделениям» — выбор всегда явный. */
+export type MailingAudienceKind = 'all' | 'filtered'
+
+export interface Mailing {
+  id: number
+  title: string
+  body: string
+  audienceKind: MailingAudienceKind
+  roleCodes: string[]
+  subdivisions: string[]
+  status: MailingStatus
+  scheduledAt: string | null
+  sentAt: string | null
+  /** Кого рассылка касается. */
+  audienceCount: number
+  /** Из них те, у кого есть чат с ботом: остальным написать некуда. */
+  reachableCount: number
+  sentCount: number
+  /** Сколько сообщений Telegram не принял — это не то же самое, что «нет чата». */
+  failedCount: number
+  createdAt: string
+}
+
+export interface SaveMailingPayload {
+  title: string
+  body: string
+  audienceKind: MailingAudienceKind
+  roleCodes: string[]
+  subdivisions: string[]
+  /**
+   * Дата и время ровно так, как их ввёл человек — момент из них собирает сервер
+   * по зоне приложения. Отправить отсюда готовый момент значило бы промахнуться
+   * на шесть часов у того, кто зашёл из другой зоны.
+   */
+  scheduledDate: string | null
+  scheduledTime: string | null
+}

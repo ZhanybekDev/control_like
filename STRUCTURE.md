@@ -35,11 +35,25 @@
 Роль перестала быть union-типом в коде и стала строкой таблицы `role`; доступ — набором прав в `role_permission`. Каталог прав живёт в коде (`backend/src/auth/permissions.ts`), распределение прав по ролям — в базе, редактируется на странице «Роли и доступы».
 
 - `backend/src/roles/` — сущности `role` и `role_permission`, сервис с кэшем и инвариантами, контроллер, DTO
-- `backend/src/auth/permissions.ts` — каталог: 8 разделов × 2 операции + `contracts.notify`
+- `backend/src/auth/permissions.ts` — каталог: 9 разделов × 2 операции + `contracts.notify`, плюс восемь подписок `mail.*`
 - `backend/src/auth/guards/permissions.guard.ts` — глобальный `APP_GUARD`, заменил ручной `RolesGuard`
 - `frontend/src/entities/role/`, `frontend/src/features/manage-roles/`, `frontend/src/pages/roles/`
 
 `user.role` осталась `varchar` и получила внешний ключ на `role.code` — поэтому таблицу `user` мигрировать не пришлось.
+
+---
+
+## Рассылки (2026-08-27)
+
+Два разных вопроса в одном модуле `backend/src/mailings/`: **кому** уходят письма и **что** в них написано.
+
+- `mailing-recipients.service.ts` — получатели. `recipientsFor(код)` и `subscribedIds(код, кандидаты)` для восьми системных рассылок (подписка роли из `role_permission`), `audienceFor({roleCodes, subdivisions})` для своих. Аудитория своей рассылки подписки **не** спрашивает: список собрал человек.
+- `custom-mailing.service.ts` + `entities/custom-mailing.entity.ts` — своя рассылка: текст, аудитория, статус (`draft → scheduled → sending → sent`), счётчики.
+- `custom-mailing.scheduler.ts` — минутный крон: берёт всё, чьё время наступило и что всё ещё ждёт. Не «минута в минуту» — иначе тик, пришедшийся на перезапуск контейнера, потерял бы рассылку.
+- `custom-mailing.controller.ts` — под правами `mailings.view` / `mailings.manage`.
+- `frontend/src/entities/mailing/`, `frontend/src/features/compose-mailing/`, `frontend/src/pages/mailings/` — страница «Рассылки».
+
+Время отправки — `timestamptz`, и момент из введённых даты и времени собирает **бэкенд** по `APP_TIME_ZONE` (`instantFromZoned` в `common/time.constants.ts`): «19:00» значит 19:00 в Бишкеке, откуда бы администратор ни зашёл.
 
 ---
 

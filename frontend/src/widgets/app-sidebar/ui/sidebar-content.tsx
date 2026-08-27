@@ -7,6 +7,7 @@ import {
   FileUser,
   Home,
   Info,
+  Send,
   Settings,
   ShieldCheck,
   Users,
@@ -72,6 +73,13 @@ const NAV_ITEMS: readonly {
     permission: 'cv.view',
   },
   { to: '/calendar', label: 'Календарь', icon: CalendarDays, end: false },
+  {
+    to: '/mailings',
+    label: 'Рассылки',
+    icon: Send,
+    end: false,
+    permission: 'mailings.view',
+  },
   {
     to: '/roles',
     label: 'Роли и доступы',
