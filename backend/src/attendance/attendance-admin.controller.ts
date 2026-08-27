@@ -10,9 +10,13 @@ import {
   Param,
   ParseIntPipe,
   Query,
+  NotFoundException,
   Res,
+  StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   ActivityService,
@@ -21,6 +25,7 @@ import {
   type ShiftRow,
 } from './activity.service';
 import { AttendanceService } from './attendance.service';
+import { PhotoError, PhotoStorage } from './photo-storage';
 import { EditShiftDto } from './dto/edit-shift.dto';
 import { ShiftScheduleDto } from './dto/shift-schedule.dto';
 import type { ShiftSchedule } from './entities/shift-schedule.entity';
@@ -46,6 +51,7 @@ export class AttendanceAdminController {
     private readonly activity: ActivityService,
     private readonly schedules: ShiftScheduleService,
     private readonly attendance: AttendanceService,
+    private readonly photos: PhotoStorage,
   ) {}
 
   /**
@@ -180,6 +186,41 @@ export class AttendanceAdminController {
     @Query('month') month?: string,
   ): Promise<EmployeeCard> {
     return this.activity.employeeCard(accountId, month ?? this.currentMonth());
+  }
+
+  /** Кадр прихода. Отдаётся только администратору: это фотографии людей. */
+  @RequirePermission('attendance.view')
+  @Get('photo/:shiftId')
+  async photo(
+    @Param('shiftId', ParseIntPipe) shiftId: number,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    const relativePath = await this.activity.photoPathOf(shiftId);
+    if (relativePath === null) {
+      // И «смены нет», и «смена без кадра» — 404: у обоих один ответ для
+      // клиента, а различать их в интерфейсе незачем.
+      throw new NotFoundException('Кадр не найден.');
+    }
+
+    let absolute: string;
+    try {
+      absolute = this.photos.resolvePath(relativePath);
+    } catch (cause) {
+      if (cause instanceof PhotoError) {
+        // Путь в колонке ведёт наружу хранилища — отдавать нечего.
+        throw new NotFoundException('Кадр не найден.');
+      }
+      throw cause;
+    }
+
+    try {
+      await stat(absolute);
+    } catch {
+      throw new NotFoundException('Кадр не найден.');
+    }
+
+    response.setHeader('Content-Type', 'image/jpeg');
+    return new StreamableFile(createReadStream(absolute));
   }
 
   private currentMonth(): string {

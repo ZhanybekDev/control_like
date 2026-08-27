@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,8 +8,11 @@ import {
   Post,
   Req,
   UnprocessableEntityException,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { APP_TIME_ZONE } from '../common/time.constants';
@@ -19,12 +23,21 @@ import { CheckoutDto } from './dto/checkout.dto';
 import type { Shift } from './entities/shift.entity';
 import { InitDataGuard, type RequestWithTelegramUser } from './init-data.guard';
 import { formatDuration } from './duration';
+import { MAX_PHOTO_BYTES } from './attendance.constants';
 import {
   messageOf,
   reportResult,
   screenOf,
   type AttendanceScreen,
 } from './attendance-screen';
+
+// Файл multer, типизированный локально — как в accounts.controller.ts, чтобы не
+// тянуть @types/multer.
+interface UploadedPhoto {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+}
 
 interface ShiftView {
   checkinTime: string;
@@ -61,16 +74,27 @@ export class AttendanceController {
   }
 
   /**
-   * Приход. Ни кадра, ни геопозиции: съёмку убрали, координаты приложение не
-   * запрашивало и раньше.
+   * Приход: кадр и подпись приходят одним запросом.
+   *
+   * Геопозиция не собирается — приложение её не запрашивает вовсе, поэтому и
+   * полей координат в запросе нет.
    */
   @Post('checkin')
+  @UseInterceptors(
+    FileInterceptor('photo', { limits: { fileSize: MAX_PHOTO_BYTES } }),
+  )
   async checkin(
     @Req() request: RequestWithTelegramUser,
+    @UploadedFile() photo: UploadedPhoto | undefined,
   ): Promise<{ screen: AttendanceScreen; message: string; shift: ShiftView }> {
     const account = await this.resolve(request);
+    if (photo === undefined || photo.buffer.length === 0) {
+      throw new BadRequestException(texts.PHOTO_REJECTED);
+    }
+
     const outcome = await this.attendance.openShift({
       account,
+      photo: photo.buffer,
       ip: clientIp(request as Request),
     });
 

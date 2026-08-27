@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { CalendarCheck, CheckCircle2, Clock, Loader2, TriangleAlert } from 'lucide-react'
+import { CaptureCheckinDialog } from '@/features/capture-checkin'
+import { CalendarCheck, CheckCircle2, Loader2, TriangleAlert } from 'lucide-react'
 import {
   Button,
   Card,
@@ -10,7 +11,6 @@ import {
 } from '@/shared/ui'
 import { APP_TIME_ZONE, toDisplayDate } from '@/shared/lib'
 import {
-  useCheckin,
   useCheckout,
   useMyDay,
   type MyShift,
@@ -55,13 +55,12 @@ function ShiftFacts({ shift }: { shift: MyShift }) {
  */
 export function WorkdayCard() {
   const day = useMyDay()
-  const checkin = useCheckin()
   const checkout = useCheckout()
   const [report, setReport] = useState('')
 
-  const failure = day.error ?? checkin.error ?? checkout.error
+  const failure = day.error ?? checkout.error
   const reportTooShort = report.trim().length < MIN_REPORT_LENGTH
-  const busy = checkin.isPending || checkout.isPending
+  const busy = checkout.isPending
 
   function onSubmitReport(event: FormEvent): void {
     event.preventDefault()
@@ -95,20 +94,12 @@ export function WorkdayCard() {
         {day.data?.screen === 'checkin' ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Отметиться можно один раз в сутки.
+              Приход подтверждается кадром с камеры. Отметиться можно один раз в
+              сутки.
             </p>
-            <Button
-              disabled={busy}
-              onClick={() => checkin.mutate()}
-              className="w-full"
-            >
-              {checkin.isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Clock className="size-4" />
-              )}
-              Отметить приход
-            </Button>
+            {/* Камера живёт внутри диалога: на Главной она спрашивала бы
+                разрешение у каждого, кто просто открыл страницу. */}
+            <CaptureCheckinDialog />
           </>
         ) : null}
 

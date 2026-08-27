@@ -1,3 +1,4 @@
+import { ShiftPhoto } from './shift-photo'
 import { useState } from 'react'
 import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Pencil, Trash2, TriangleAlert } from 'lucide-react'
@@ -97,6 +98,7 @@ export function EmployeeCardPanel({
                 {query.data.shifts.map((shift) => (
                   <li key={shift.id} className="rounded-md bg-muted/40 p-3">
                     <div className="flex items-start gap-3">
+                      <ShiftPhoto shiftId={shift.id} />
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{shift.date}</p>
                         <p className="text-sm text-muted-foreground">

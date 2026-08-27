@@ -60,3 +60,4 @@ export {
   todayValue,
   nowTimeValue,
 } from './dates'
+export { useCamera, type CameraFacing, type CameraState } from './use-camera'

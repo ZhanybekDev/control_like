@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -7,7 +8,10 @@ import {
   Post,
   Req,
   UnprocessableEntityException,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -23,7 +27,16 @@ import * as texts from './attendance.texts';
 import { clientIp } from './client-ip';
 import { CheckoutDto } from './dto/checkout.dto';
 import { formatDuration } from './duration';
+import { MAX_PHOTO_BYTES } from './attendance.constants';
 import type { Shift } from './entities/shift.entity';
+
+// Файл multer, типизированный локально — как в accounts.controller.ts, чтобы не
+// тянуть @types/multer.
+interface UploadedPhoto {
+  buffer: Buffer;
+  mimetype: string;
+  size: number;
+}
 
 interface ShiftView {
   workDate: string;
@@ -64,15 +77,29 @@ export class MyAttendanceController {
     return { screen: state.screen, shift: this.view(state.shift) };
   }
 
+  /**
+   * Приход с сайта. Кадр обязателен так же, как в Telegram: смысл кадра — в
+   * подтверждении присутствия, и необязательный кадр этот смысл убирает. Нет
+   * камеры на рабочем ПК — сотрудник отмечается из Telegram с телефона.
+   */
   @Post('checkin')
   @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('photo', { limits: { fileSize: MAX_PHOTO_BYTES } }),
+  )
   async checkin(
     @CurrentUser() user: AuthenticatedUser,
     @Req() request: Request,
+    @UploadedFile() photo: UploadedPhoto | undefined,
   ): Promise<ActionView> {
     const account = await this.attendance.resolveAccountByLogin(user.username);
+    if (photo === undefined || photo.buffer.length === 0) {
+      throw new BadRequestException(texts.PHOTO_REJECTED);
+    }
+
     const outcome = await this.attendance.openShift({
       account,
+      photo: photo.buffer,
       ip: clientIp(request),
     });
 

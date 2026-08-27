@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -25,10 +27,12 @@ import { Shift } from './entities/shift.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
 import type { DayState } from './attendance-screen';
 import { isUniqueViolation } from '../common/db.constants';
+import { PhotoError, PhotoStorage } from './photo-storage';
 import { workDateOf } from './work-date';
 
 export interface CheckinInput {
   account: Account;
+  photo: Buffer;
   ip: string | null;
 }
 
@@ -82,6 +86,7 @@ export class AttendanceService {
     private readonly config: AttendanceConfig,
     private readonly schedules: ShiftScheduleService,
     private readonly accountsService: AccountsService,
+    private readonly photos: PhotoStorage,
   ) {}
 
   /**
@@ -144,6 +149,12 @@ export class AttendanceService {
     // появилась бы смена, чей день прихода не совпадает с `workDate`.
     const workDate = workDateOf(now);
 
+    // Кадр пишется под временным именем и переезжает на постоянное место только
+    // после того, как строка смены создана. Обратный порядок оставлял бы на
+    // диске файл, на который никто не сошлётся: при двойном тапе строку не
+    // создаст уникальный индекс, а кадр остался бы навсегда.
+    const staged = await this.stagePhoto(input.photo, now);
+
     const inserted = await this.shifts
       .createQueryBuilder()
       .insert()
@@ -152,6 +163,7 @@ export class AttendanceService {
         accountId: input.account.id,
         checkinAt: now,
         workDate,
+        checkinPhoto: staged.relativePath,
         checkinIp: input.ip,
         flags,
       })
@@ -161,11 +173,16 @@ export class AttendanceService {
 
     const rows = inserted.raw as { id: number }[];
     if (rows.length > 0) {
+      await this.photos.commit(staged);
       return {
         kind: 'opened',
         shift: await this.shifts.findOneByOrFail({ id: rows[0].id }),
       };
     }
+
+    // Строку отклонил индекс — кадр этой попытки не нужен ни при одном из
+    // исходов ниже: смена уже есть, и у неё свой кадр.
+    await this.photos.discard(staged);
 
     // Вставку отклонил один из двух индексов, а какой — `DO NOTHING` не
     // сообщает. Разбираем по состоянию: смена за сегодня есть → это она;
@@ -457,6 +474,12 @@ export class AttendanceService {
     }
 
     await this.shifts.delete({ id: shiftId });
+    // Строки больше нет, ссылаться на файл некому, а фотографии людей не должны
+    // лежать на диске без причины. Смена без кадра — законное состояние, для неё
+    // удалять нечего.
+    if (shift.checkinPhoto !== null) {
+      await this.photos.deleteByRelativePath(shift.checkinPhoto);
+    }
     this.logger.log(`Смена ${shiftId} удалена администратором`);
   }
 
@@ -537,5 +560,19 @@ export class AttendanceService {
       .where('account."isActive" = true')
       .andWhere('account."telegramChatId" IS NOT NULL')
       .getMany();
+  }
+
+  private async stagePhoto(photo: Buffer, now: Date) {
+    try {
+      return await this.photos.stage(photo, now);
+    } catch (cause) {
+      if (cause instanceof PhotoError) {
+        throw new BadRequestException(texts.PHOTO_REJECTED);
+      }
+      // Каталог пропал или диск заполнен: это не вина сотрудника и не ошибка
+      // ввода, поэтому 503, а не 400.
+      this.logger.error(`Не удалось записать кадр: ${String(cause)}`);
+      throw new ServiceUnavailableException(texts.STORAGE_UNAVAILABLE);
+    }
   }
 }

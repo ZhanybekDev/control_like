@@ -1,4 +1,7 @@
-import { UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
@@ -8,6 +11,12 @@ import type { Shift } from './entities/shift.entity';
 
 const user = { id: 1, username: 'ivan' } as AuthenticatedUser;
 const request = { headers: {}, socket: {} } as unknown as Request;
+// Форма файла от multer: сервису нужен только буфер.
+const PHOTO = {
+  buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+  mimetype: 'image/jpeg',
+  size: 4,
+};
 const account = { id: 7, isActive: true } as never;
 
 const shift = (over: Partial<Shift> = {}): Shift =>
@@ -72,7 +81,7 @@ describe('MyAttendanceController', () => {
         shift: shift(),
       });
 
-      const view = await controller.checkin(user, request);
+      const view = await controller.checkin(user, request, PHOTO);
 
       expect(view.screen).toBe('open');
       expect(view.message).toMatch(/Приход отмечен/);
@@ -84,7 +93,7 @@ describe('MyAttendanceController', () => {
         shift: shift({ checkoutAt: new Date('2026-08-26T12:00:00Z') }),
       });
 
-      const view = await controller.checkin(user, request);
+      const view = await controller.checkin(user, request, PHOTO);
 
       expect(view.screen).toBe('done');
       expect(view.message).toMatch(/один раз в сутки/);
@@ -98,10 +107,42 @@ describe('MyAttendanceController', () => {
         shift: shift({ workDate: '2026-08-25' }),
       });
 
-      const view = await controller.checkin(user, request);
+      const view = await controller.checkin(user, request, PHOTO);
 
       // Дата человеку — ДД.ММ.ГГГГ, как во всех остальных текстах проекта.
       expect(view.message).toMatch(/Не завершена смена за 25\.08\.2026/);
+    });
+
+    // Кадр обязателен и на сайте: смысл его в подтверждении присутствия, и
+    // необязательный кадр этот смысл убирает.
+    it('should_refuse_a_check_in_without_a_photo', async () => {
+      await expect(
+        controller.checkin(user, request, undefined),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(attendance.openShift).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_an_empty_file', async () => {
+      await expect(
+        controller.checkin(user, request, {
+          ...PHOTO,
+          buffer: Buffer.alloc(0),
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(attendance.openShift).not.toHaveBeenCalled();
+    });
+
+    it('should_pass_the_frame_to_the_service', async () => {
+      attendance.openShift.mockResolvedValue({
+        kind: 'opened',
+        shift: shift(),
+      });
+
+      await controller.checkin(user, request, PHOTO);
+
+      expect(attendance.openShift).toHaveBeenCalledWith(
+        expect.objectContaining({ photo: PHOTO.buffer }),
+      );
     });
   });
 

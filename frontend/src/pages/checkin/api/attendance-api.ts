@@ -88,13 +88,20 @@ export async function fetchState(initData: string): Promise<StateView> {
   )
 }
 
-// Тела у запроса нет: съёмку убрали, геопозицию приложение не запрашивало и
-// раньше. Личность подтверждает подпись в заголовке.
-export async function sendCheckin(initData: string): Promise<CheckinResult> {
+// Кадр и подпись уходят одним запросом. Content-Type не задаём: браузер сам
+// проставит multipart с границей.
+export async function sendCheckin(
+  initData: string,
+  photo: Blob,
+): Promise<CheckinResult> {
+  const form = new FormData()
+  form.append('photo', photo, 'checkin.jpg')
+
   return parse<CheckinResult>(
     await fetch(url('/checkin'), {
       method: 'POST',
       headers: { [INIT_DATA_HEADER]: initData },
+      body: form,
     }),
   )
 }

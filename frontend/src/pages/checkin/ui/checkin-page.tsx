@@ -7,6 +7,8 @@ import {
   type CheckoutResult,
   type ShiftView,
 } from '../api/attendance-api'
+import { SwitchCamera } from 'lucide-react'
+import { cn, useCamera } from '@/shared/lib'
 import { ensureTelegramSdk, hapticSuccess, initData, telegramWebApp } from './telegram'
 
 const DRAFT_KEY = 'attendance:report-draft'
@@ -48,6 +50,16 @@ export function CheckinPage() {
   const [summary, setSummary] = useState<CheckoutResult['summary'] | null>(null)
   const [report, setReport] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const {
+    videoRef,
+    state: cameraState,
+    facing,
+    canSwitch,
+    switchCamera,
+    start,
+    grabFrame,
+  } = useCamera()
 
   const showError = useCallback((message: string) => {
     setError(message)
@@ -144,7 +156,12 @@ export function CheckinPage() {
   const submitCheckin = async () => {
     setBusy(true)
     try {
-      const result = await sendCheckin(initData())
+      const frame = await grabFrame()
+      if (!frame) {
+        setNotice('Камера ещё не готова — подождите секунду.')
+        return
+      }
+      const result = await sendCheckin(initData(), frame)
 
       hapticSuccess()
       setShift(result.shift)
@@ -201,23 +218,80 @@ export function CheckinPage() {
       {screen === 'loading' && <p className="p-6 text-center opacity-70">Загружаю…</p>}
 
       {screen === 'checkin' && (
-        <div className="flex flex-1 flex-col justify-between p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <div>
-            <h1 className="mb-1 text-xl font-semibold">Отметить приход</h1>
-            <p className="opacity-70">
-              {notice || 'Отметиться можно один раз в сутки.'}
+        <>
+          <div className="relative flex-1 overflow-hidden bg-black">
+            {/* playsInline обязателен для iOS: без него видео уходит в полный
+                экран и своя разметка теряется. Зеркалим только фронтальную —
+                на тыловой перевернулся бы текст на доске или мониторе. */}
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              className={cn(
+                'absolute inset-0 h-full w-full object-cover',
+                facing === 'user' && '-scale-x-100',
+              )}
+            />
+            <p className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/60 to-transparent p-4 pb-10 text-white">
+              {cameraState === 'ready'
+                ? notice ||
+                  (facing === 'user'
+                    ? 'Посмотрите в камеру и отметьте приход'
+                    : 'Наведите камеру на рабочее место')
+                : 'Включаю камеру…'}
             </p>
+            {canSwitch && cameraState === 'ready' ? (
+              <button
+                type="button"
+                onClick={switchCamera}
+                aria-label={
+                  facing === 'user'
+                    ? 'Переключить на тыловую камеру'
+                    : 'Переключить на фронтальную камеру'
+                }
+                className="absolute right-4 bottom-4 flex size-12 items-center justify-center rounded-full bg-black/55 text-white"
+              >
+                <SwitchCamera className="size-6" />
+              </button>
+            ) : null}
           </div>
-          <button
-            type="button"
-            onClick={() => void submitCheckin()}
-            disabled={busy}
-            className="min-h-13 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] text-lg font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))] disabled:opacity-55"
-          >
-            {busy ? 'Отправляю…' : 'Отметить приход'}
-          </button>
-        </div>
+          <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={() => void submitCheckin()}
+              disabled={busy || cameraState !== 'ready'}
+              className="min-h-13 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] text-lg font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))] disabled:opacity-55"
+            >
+              {busy ? 'Отправляю…' : 'Снять и отметить приход'}
+            </button>
+          </div>
+        </>
       )}
+
+      {(cameraState === 'denied' || cameraState === 'missing') &&
+        screen === 'checkin' && (
+          <div className="absolute inset-0 bg-[var(--tg-theme-bg-color,var(--background))] p-5">
+            <h1 className="mb-2 text-xl font-semibold">Нужен доступ к камере</h1>
+            <p className="mb-3 opacity-70">
+              {cameraState === 'missing'
+                ? 'Камера не найдена или занята другим приложением.'
+                : 'Приход отмечается живым кадром, поэтому без камеры отметка не работает. Готовый файл приложить нельзя.'}
+            </p>
+            <ol className="mb-4 list-decimal pl-5 opacity-70">
+              <li>Откройте настройки Telegram → Разрешения → Камера.</li>
+              <li>Разрешите Telegram доступ к камере.</li>
+              <li>Вернитесь сюда и нажмите «Попробовать снова».</li>
+            </ol>
+            <button
+              type="button"
+              onClick={() => void start(facing)}
+              className="min-h-12 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))]"
+            >
+              Попробовать снова
+            </button>
+          </div>
+        )}
 
       {screen === 'open' && shift && (
         <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">

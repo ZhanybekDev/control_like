@@ -6,6 +6,7 @@ import {
   type RenderOptions,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/shared/ui'
@@ -42,6 +43,55 @@ export function sessionFixture(
     missingProfile: [],
     ...over,
   }
+}
+
+/**
+ * Камера в jsdom: `getUserMedia`, перечисление устройств и снимок кадра.
+ *
+ * jsdom не умеет ни того, ни другого, ни `canvas.toBlob`, поэтому подменяется
+ * всё сразу — иначе тест на съёмку проверял бы не код, а заглушки браузера.
+ *
+ * `cameras` управляет тем, покажется ли кнопка смены: она появляется только
+ * когда камер действительно больше одной.
+ */
+export function stubCamera({ cameras = 1 }: { cameras?: number } = {}) {
+  // Ограничения принимаются явно: тест на переключение камеры читает их из
+  // `mock.calls`, а безаргументная заглушка дала бы пустой кортеж.
+  const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
+    void constraints
+    return { getTracks: () => [{ stop: vi.fn() }] }
+  })
+  const enumerateDevices = vi.fn(async () =>
+    Array.from({ length: cameras }, (_, index) => ({
+      kind: 'videoinput',
+      deviceId: `cam${index}`,
+    })),
+  )
+  vi.stubGlobal('navigator', {
+    ...globalThis.navigator,
+    mediaDevices: { getUserMedia, enumerateDevices },
+  })
+
+  // Поток назначается в srcObject, play() в jsdom не реализован, а размеры
+  // кадра нужны `grabFrame`, иначе он вернёт null и решит, что камера не готова.
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+  for (const [prop, value] of [
+    ['videoWidth', 1280],
+    ['videoHeight', 720],
+  ] as const) {
+    Object.defineProperty(HTMLVideoElement.prototype, prop, {
+      configurable: true,
+      get: () => value,
+    })
+  }
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+    drawImage: vi.fn(),
+  })) as unknown as HTMLCanvasElement['getContext']
+  HTMLCanvasElement.prototype.toBlob = function toBlob(callback) {
+    callback(new Blob(['jpeg'], { type: 'image/jpeg' }))
+  }
+
+  return { getUserMedia, enumerateDevices }
 }
 
 // `route` задаёт стартовый адрес роутера — без него проверка перехода «была на

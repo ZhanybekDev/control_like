@@ -8,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import { Account } from '../accounts/entities/account.entity';
 import { AttendanceConfig } from './attendance.config';
 import { AccountsService } from '../accounts/accounts.service';
+import { PhotoStorage } from './photo-storage';
 import { AttendanceService } from './attendance.service';
 import { MIN_REPORT_LENGTH } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
@@ -67,9 +68,19 @@ function makeQueryBuilder(): QueryBuilderMock {
   return qb as QueryBuilderMock;
 }
 
+// Настоящая сигнатура JPEG: `PhotoStorage` её проверяет, и подсунуть сюда
+// произвольный буфер значило бы тестировать не то, что летит в проде.
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
+
 describe('AttendanceService', () => {
   let service: AttendanceService;
   let accountsService: { findByLoginUsername: jest.Mock };
+  let photos: {
+    stage: jest.Mock;
+    commit: jest.Mock;
+    discard: jest.Mock;
+    deleteByRelativePath: jest.Mock;
+  };
   let shifts: {
     save: jest.Mock;
     delete: jest.Mock;
@@ -116,6 +127,15 @@ describe('AttendanceService', () => {
     };
     accounts = { findOne: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
     accountsService = { findByLoginUsername: jest.fn() };
+    photos = {
+      stage: jest.fn().mockResolvedValue({
+        relativePath: '2026/08/27/a.jpg',
+        tempPath: '/tmp/a',
+      }),
+      commit: jest.fn().mockResolvedValue(undefined),
+      discard: jest.fn().mockResolvedValue(undefined),
+      deleteByRelativePath: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -124,6 +144,7 @@ describe('AttendanceService', () => {
         { provide: getRepositoryToken(Account), useValue: accounts },
         { provide: ShiftScheduleService, useValue: schedules },
         { provide: AccountsService, useValue: accountsService },
+        { provide: PhotoStorage, useValue: photos },
         {
           provide: AttendanceConfig,
           useValue: {
@@ -170,7 +191,7 @@ describe('AttendanceService', () => {
   });
 
   describe('openShift', () => {
-    const input = { account, ip: '203.0.113.10' };
+    const input = { account, photo: JPEG, ip: '203.0.113.10' };
     const NOON = new Date('2026-08-17T02:30:00Z');
 
     it('создаёт смену и проставляет день прихода в зоне приложения', async () => {

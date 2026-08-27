@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { stubCamera } from '@/shared/lib/test-utils'
 import { CheckinPage } from './checkin-page'
 
 // Mini App живёт вне провайдеров приложения: личность подтверждает подпись
@@ -32,16 +33,15 @@ const shift = {
 
 function stubApi(
   state: unknown,
-  onPost?: (url: string, body: string | null) => unknown,
+  // Тело отдаётся как есть: с приходом кадра это FormData, и `String()` над
+  // ней превратил бы проверку в сравнение с «[object FormData]».
+  onPost?: (url: string, body: BodyInit | null) => unknown,
 ): void {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, options?: RequestInit) => {
       if (options?.method === 'POST') {
-        const answer = onPost?.(
-          String(url),
-          options.body === undefined ? null : String(options.body),
-        )
+        const answer = onPost?.(String(url), options.body ?? null)
         return jsonResponse(answer ?? { screen: 'open', message: 'ок', shift })
       }
       return jsonResponse(state)
@@ -54,33 +54,56 @@ describe('CheckinPage', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('should_offer_to_check_in_when_the_day_is_untouched', async () => {
+    stubCamera()
     stubApi({ screen: 'checkin', employee: { fullName: 'Иван' }, shift: null })
     render(<CheckinPage />)
 
     expect(
-      await screen.findByRole('button', { name: /отметить приход/i }),
+      await screen.findByRole('button', { name: /снять и отметить/i }),
     ).toBeInTheDocument()
   })
 
-  // Съёмку убрали: страница не должна ни просить камеру, ни держать видео.
-  it('should_never_ask_for_the_camera', async () => {
-    const getUserMedia = vi.fn()
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia } })
+  // Правило, обратное вчерашнему: здесь страница И ЕСТЬ экран отметки, её
+  // открывают из меню бота осознанно, поэтому камера обязана стартовать сразу.
+  it('should_ask_for_the_camera_because_the_page_is_the_check_in_screen', async () => {
+    const { getUserMedia } = stubCamera()
     stubApi({ screen: 'checkin', employee: { fullName: 'Иван' }, shift: null })
     const { container } = render(<CheckinPage />)
 
-    await screen.findByRole('button', { name: /отметить приход/i })
-
-    expect(getUserMedia).not.toHaveBeenCalled()
-    expect(container.querySelector('video')).toBeNull()
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled())
+    expect(container.querySelector('video')).not.toBeNull()
   })
 
-  it('should_send_a_checkin_without_a_body', async () => {
-    let sentBody: string | null = 'не вызывали'
+  it('should_offer_switching_when_the_device_has_two_cameras', async () => {
+    stubCamera({ cameras: 2 })
+    stubApi({ screen: 'checkin', employee: { fullName: 'Иван' }, shift: null })
+    render(<CheckinPage />)
+
+    expect(
+      await screen.findByRole('button', { name: /тыловую камеру/i }),
+    ).toBeInTheDocument()
+  })
+
+  // Кнопка, которая ничего не меняет, — обещание, которого устройство не
+  // сдержит.
+  it('should_hide_switching_when_there_is_only_one_camera', async () => {
+    stubCamera({ cameras: 1 })
+    stubApi({ screen: 'checkin', employee: { fullName: 'Иван' }, shift: null })
+    const { container } = render(<CheckinPage />)
+
+    await waitFor(() => expect(container.querySelector('video')).not.toBeNull())
+    expect(
+      screen.queryByRole('button', { name: /камеру/i }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('should_send_the_captured_frame_as_multipart', async () => {
+    let sent: unknown = null
+    stubCamera()
     stubApi(
       { screen: 'checkin', employee: { fullName: 'Иван' }, shift: null },
       (_url, body) => {
-        sentBody = body
+        sent = body
         return { screen: 'open', message: 'Приход отмечен, 09:02', shift }
       },
     )
@@ -88,9 +111,10 @@ describe('CheckinPage', () => {
 
     await userEvent
       .setup()
-      .click(await screen.findByRole('button', { name: /отметить приход/i }))
+      .click(await screen.findByRole('button', { name: /снять и отметить/i }))
 
-    await waitFor(() => expect(sentBody).toBeNull())
+    await waitFor(() => expect(sent).toBeInstanceOf(FormData))
+    expect((sent as FormData).get('photo')).toBeInstanceOf(Blob)
   })
 
   // Сервер отдаёт четыре состояния. Три из них страница знала — и показывала
@@ -126,6 +150,7 @@ describe('CheckinPage', () => {
   // Повторная отметка ведёт на экран «день отмечен», у которого нет сводки:
   // раньше он требовал summary и рисовал пустую страницу.
   it('should_render_the_finished_screen_even_without_a_summary', async () => {
+    stubCamera()
     stubApi(
       { screen: 'checkin', employee: { fullName: 'Иван' }, shift: null },
       () => ({

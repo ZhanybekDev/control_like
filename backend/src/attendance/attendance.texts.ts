@@ -13,6 +13,11 @@ export const DEACTIVATED =
 export const SIGNATURE_REJECTED =
   'Не удалось подтвердить, что запрос пришёл из Telegram. Откройте приложение из бота заново.';
 
+export const PHOTO_REJECTED = 'Кадр не принят. Снимите ещё раз.';
+
+export const STORAGE_UNAVAILABLE =
+  'Хранилище кадров недоступно, отметку сейчас принять нельзя. Сообщите администратору.';
+
 export const NO_OPEN_SHIFT = 'Открытой смены нет. Сначала отметьте приход.';
 
 export const DAY_ALREADY_MARKED =

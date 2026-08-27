@@ -56,3 +56,6 @@ export function activityCsvUrl(month: string): string {
   return `/attendance/activity/export.csv?month=${month}`
 }
 
+export function shiftPhotoUrl(shiftId: number): string {
+  return `/attendance/activity/photo/${shiftId}`
+}
