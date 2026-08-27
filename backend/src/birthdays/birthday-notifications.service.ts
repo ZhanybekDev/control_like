@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import { BIRTH_DATE_REGEX } from '../common/birth-date.constants';
 import {
@@ -24,6 +25,8 @@ const SEND_AT_CRON = '0 9 * * *';
 // слал бы поздравления заново.
 export const LAST_SENT_SETTING_KEY = 'birthday_notifications_last_sent_on';
 
+const MAILING = 'mail.birthdays';
+
 @Injectable()
 export class BirthdayNotificationsService {
   private readonly logger = new Logger(BirthdayNotificationsService.name);
@@ -34,6 +37,7 @@ export class BirthdayNotificationsService {
     private readonly settings: SettingsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
+    private readonly mailings: MailingRecipientsService,
   ) {}
 
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
@@ -78,8 +82,16 @@ export class BirthdayNotificationsService {
       return { sent: 0, failed: 0 };
     }
 
+    // Подписка просеивает уже отобранных: коллег именинника считает эта служба,
+    // а решение «слать роли или нет» общее для всех рассылок.
+    const subscribed = await this.mailings.subscribedIds(
+      MAILING,
+      active.map((account) => account.id),
+    );
+    const canReceive = active.filter((account) => subscribed.has(account.id));
+
     const recipients = celebrants.flatMap((celebrant) =>
-      this.recipientsFor(celebrant, active, today),
+      this.recipientsFor(celebrant, canReceive, today),
     );
 
     const result = await this.telegram.sendReminders(recipients);
@@ -95,12 +107,12 @@ export class BirthdayNotificationsService {
   // кто нажал /start у бота (иначе слать некуда), и без самого именинника.
   private recipientsFor(
     celebrant: Account,
-    active: Account[],
+    canReceive: Account[],
     today: CalendarDate,
   ): { chatId: string; text: string }[] {
     const text = congratulationText(celebrant, today.year);
 
-    return active
+    return canReceive
       .filter(
         (colleague) =>
           colleague.pssiName === celebrant.pssiName &&

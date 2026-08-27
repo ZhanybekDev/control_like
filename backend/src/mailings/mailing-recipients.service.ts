@@ -8,6 +8,10 @@ interface RecipientRow {
   chatId: string;
 }
 
+interface SubscriberRow {
+  accountId: number;
+}
+
 export interface MailingRecipient {
   accountId: number;
   chatId: string;
@@ -53,26 +57,11 @@ export class MailingRecipientsService {
   ): Promise<MailingRecipient[]> {
     if (restrictTo !== undefined && restrictTo.length === 0) return [];
 
-    const params: unknown[] = [mailing];
-    let narrowing = '';
-    if (restrictTo !== undefined) {
-      params.push([...restrictTo]);
-      narrowing = `AND a."id" = ANY($2::int[])`;
-    }
-
-    const rows = await this.accounts.query<RecipientRow[]>(
-      `
-      SELECT a."id" AS "accountId", a."telegramChatId"::text AS "chatId"
-      FROM "account" a
-      JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
-      JOIN "role" r ON r."code" = u."role"
-      JOIN "role_permission" rp ON rp."roleId" = r."id" AND rp."permission" = $1
-      WHERE a."telegramChatId" IS NOT NULL
-        AND a."isActive" = true
-        AND u."disabledAt" IS NULL
-        ${narrowing}
-      `,
-      params,
+    const rows = await this.query<RecipientRow>(
+      'a."id" AS "accountId", a."telegramChatId"::text AS "chatId"',
+      'AND a."telegramChatId" IS NOT NULL',
+      mailing,
+      restrictTo,
     );
 
     return rows.map((row) => ({
@@ -81,9 +70,60 @@ export class MailingRecipientsService {
     }));
   }
 
-  /** Подписана ли роль этого аккаунта — для рассылок, шлющих по одному. */
-  async isSubscribed(mailing: string, accountId: number): Promise<boolean> {
-    const rows = await this.recipientsFor(mailing, [accountId]);
-    return rows.length > 0;
+  /**
+   * Кто из перечисленных подписан.
+   *
+   * Для рассылок, у которых свой отбор по данным и своя сборка текста: список
+   * кандидатов они считают сами («не отметился», «коллеги именинника»), а
+   * подписка только просеивает результат. Так текст письма остаётся там же, где
+   * был, а решение «слать или нет» становится общим.
+   *
+   * Про чат с ботом здесь не спрашивается намеренно: «роль отписана» и «человек
+   * не открыл бота» — разные вещи, и вызывающий про вторую отчитывается сам.
+   * Смешать их значило бы показать администратору «ни у кого нет чата с ботом»
+   * там, где он сам только что снял галочку.
+   */
+  async subscribedIds(
+    mailing: string,
+    candidates: readonly number[],
+  ): Promise<Set<number>> {
+    if (candidates.length === 0) return new Set();
+
+    const rows = await this.query<SubscriberRow>(
+      'a."id" AS "accountId"',
+      '',
+      mailing,
+      candidates,
+    );
+    return new Set(rows.map((row) => Number(row.accountId)));
+  }
+
+  private async query<Row>(
+    columns: string,
+    chatCondition: string,
+    mailing: string,
+    restrictTo: readonly number[] | undefined,
+  ): Promise<Row[]> {
+    const params: unknown[] = [mailing];
+    let narrowing = '';
+    if (restrictTo !== undefined) {
+      params.push([...restrictTo]);
+      narrowing = 'AND a."id" = ANY($2::int[])';
+    }
+
+    return this.accounts.query<Row[]>(
+      `
+      SELECT ${columns}
+      FROM "account" a
+      JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
+      JOIN "role" r ON r."code" = u."role"
+      JOIN "role_permission" rp ON rp."roleId" = r."id" AND rp."permission" = $1
+      WHERE a."isActive" = true
+        AND u."disabledAt" IS NULL
+        ${chatCondition}
+        ${narrowing}
+      `,
+      params,
+    );
   }
 }

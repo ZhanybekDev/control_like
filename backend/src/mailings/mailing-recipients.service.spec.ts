@@ -91,11 +91,30 @@ describe('MailingRecipientsService', () => {
     ]);
   });
 
-  it('подписан ли конкретный сотрудник', async () => {
-    accounts.query.mockResolvedValue([{ accountId: 7, chatId: '555' }]);
-    await expect(service.isSubscribed('mail.kpd', 7)).resolves.toBe(true);
+  it('отдаёт идентификаторы подписанных из переданного списка', async () => {
+    accounts.query.mockResolvedValue([{ accountId: 7 }, { accountId: 9 }]);
 
-    accounts.query.mockResolvedValue([]);
-    await expect(service.isSubscribed('mail.kpd', 9)).resolves.toBe(false);
+    const ids = await service.subscribedIds('mail.kpd', [7, 8, 9]);
+
+    expect([...ids].sort()).toEqual([7, 9]);
+  });
+
+  /**
+   * «Роль отписана» и «человек не открыл бота» — разные вещи, и вызывающий про
+   * вторую отчитывается сам. Спроси здесь про чат — и счётчик «без чата с
+   * ботом» на странице мониторинга навсегда стал бы нулём.
+   */
+  it('подписка не требует чата с ботом', async () => {
+    await service.subscribedIds('mail.kpd', [7]);
+
+    const [sql] = accounts.query.mock.calls[0] as [string];
+    expect(sql).not.toContain('telegramChatId');
+  });
+
+  it('пустой список кандидатов не превращается во «всех»', async () => {
+    await expect(service.subscribedIds('mail.kpd', [])).resolves.toEqual(
+      new Set(),
+    );
+    expect(accounts.query).not.toHaveBeenCalled();
   });
 });

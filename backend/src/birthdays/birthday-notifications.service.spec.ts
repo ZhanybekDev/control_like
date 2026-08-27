@@ -1,6 +1,7 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import {
   TELEGRAM_SENDER,
@@ -43,6 +44,13 @@ describe('BirthdayNotificationsService', () => {
   let sent: TelegramReminderRecipient[];
   let stored: Record<string, string>;
   let accounts: Account[];
+  // По умолчанию подписаны все: остальные тесты файла — про именинников,
+  // а не про подписку.
+  const mailings = {
+    subscribedIds: jest.fn((_mailing: string, ids: readonly number[]) =>
+      Promise.resolve(new Set(ids)),
+    ),
+  };
 
   const telegram: TelegramSender = {
     isConfigured: () => true,
@@ -56,6 +64,10 @@ describe('BirthdayNotificationsService', () => {
     sent = [];
     stored = {};
     accounts = [];
+    mailings.subscribedIds.mockImplementation(
+      (_mailing: string, ids: readonly number[]) =>
+        Promise.resolve(new Set(ids)),
+    );
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -75,11 +87,29 @@ describe('BirthdayNotificationsService', () => {
           },
         },
         { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: MailingRecipientsService, useValue: mailings },
       ],
     }).compile();
 
     service = module.get(BirthdayNotificationsService);
     jest.clearAllMocks();
+  });
+
+  it('should not notify roles unsubscribed from the birthday mailing', async () => {
+    mailings.subscribedIds.mockImplementation(
+      (mailing: string, ids: readonly number[]) =>
+        Promise.resolve(
+          mailing === 'mail.birthdays' ? new Set<number>() : new Set(ids),
+        ),
+    );
+    accounts = [
+      account({ id: 1, fullName: 'Именинник Иван', birthDate: '1990-07-31' }),
+      account({ id: 2, telegramChatId: '100' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent).toEqual([]);
   });
 
   it('should notify colleagues of the same unit', async () => {

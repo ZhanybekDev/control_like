@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { InstagramService } from '../instagram/instagram.service';
+import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { extractShortcode } from '../instagram/instagram.util';
 import { Account } from '../accounts/entities/account.entity';
 import {
@@ -150,7 +151,8 @@ export type RemindCommentsOutcome =
   | { status: 'sent'; recipients: number; failed: number; unreachable: number }
   | { status: 'never-checked' }
   | { status: 'everyone-commented' }
-  | { status: 'nobody-reachable'; nonCommenters: number };
+  | { status: 'nobody-reachable'; nonCommenters: number }
+  | { status: 'nobody-subscribed'; nonCommenters: number };
 
 export interface NonCommenterAccount {
   username: string;
@@ -181,6 +183,7 @@ export class MonitoringService {
     private readonly settings: SettingsService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
+    private readonly mailings: MailingRecipientsService,
   ) {}
 
   // Imports the org account's latest media into monitoring. Only new shortcodes
@@ -368,14 +371,28 @@ export class MonitoringService {
       return { status: 'everyone-commented' };
     }
 
-    // Без чата с ботом написать человеку нельзя. Молчать об этом нельзя тоже:
-    // администратор решит, что напомнили всем.
-    const reachable = nonCommenters.filter((account) => account.telegramChatId);
-    if (reachable.length === 0) {
+    // Подписка просеивает уже отобранных: кто не прокомментировал — это данные,
+    // слать роли или нет — решение администратора. Отдельно от лайков: это два
+    // разных повода написать человеку.
+    const subscribed = await this.mailings.subscribedIds(
+      'mail.comments',
+      nonCommenters.map((account) => account.id),
+    );
+    const audience = nonCommenters.filter((account) =>
+      subscribed.has(account.id),
+    );
+    // «Отписаны» и «нет чата с ботом» разведены намеренно: первое администратор
+    // чинит галочкой в ролях, второе — просьбой открыть бота. Один общий ответ
+    // отправил бы его чинить не то.
+    if (audience.length === 0) {
       return {
-        status: 'nobody-reachable',
+        status: 'nobody-subscribed',
         nonCommenters: nonCommenters.length,
       };
+    }
+    const reachable = audience.filter((account) => account.telegramChatId);
+    if (reachable.length === 0) {
+      return { status: 'nobody-reachable', nonCommenters: audience.length };
     }
 
     // `failed` не выбрасываем: троттлер считает в него 429 и идёт дальше, и без
@@ -390,7 +407,7 @@ export class MonitoringService {
       status: 'sent',
       recipients: sent,
       failed,
-      unreachable: nonCommenters.length - reachable.length,
+      unreachable: audience.length - reachable.length,
     };
   }
 
@@ -411,8 +428,15 @@ export class MonitoringService {
         'Telegram-бот не настроен (нет токена).',
       );
     }
-    const recipients = (await this.accounts.findAll())
-      .filter((account) => account.isActive && account.telegramChatId)
+    const withChat = (await this.accounts.findAll()).filter(
+      (account) => account.isActive && account.telegramChatId,
+    );
+    const subscribed = await this.mailings.subscribedIds(
+      'mail.likes',
+      withChat.map((account) => account.id),
+    );
+    const recipients = withChat
+      .filter((account) => subscribed.has(account.id))
       .map((account) => ({
         chatId: account.telegramChatId as string,
         text: buildTelegramReminder(post.postUrl, account.fullName),
