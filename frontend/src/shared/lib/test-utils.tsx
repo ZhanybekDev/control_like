@@ -51,15 +51,23 @@ export function sessionFixture(
  * jsdom не умеет ни того, ни другого, ни `canvas.toBlob`, поэтому подменяется
  * всё сразу — иначе тест на съёмку проверял бы не код, а заглушки браузера.
  *
+ * Подмена прототипов идёт через `vi.spyOn`, а не присваиванием: присвоенное
+ * `restoreAllMocks()` не откатывает, а хелпер лежит в `shared` — следующий
+ * тест в том же файле получил бы чужой `getContext` и не понял бы почему.
+ *
  * `cameras` управляет тем, покажется ли кнопка смены: она появляется только
- * когда камер действительно больше одной.
+ * когда камер действительно больше одной. `tracks` копит треки всех открытых
+ * потоков — по ним проверяется, что камеру отпустили.
  */
 export function stubCamera({ cameras = 1 }: { cameras?: number } = {}) {
+  const tracks: { stop: ReturnType<typeof vi.fn> }[] = []
   // Ограничения принимаются явно: тест на переключение камеры читает их из
   // `mock.calls`, а безаргументная заглушка дала бы пустой кортеж.
   const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
     void constraints
-    return { getTracks: () => [{ stop: vi.fn() }] }
+    const track = { kind: 'video', stop: vi.fn() }
+    tracks.push(track)
+    return { getTracks: () => [track] }
   })
   const enumerateDevices = vi.fn(async () =>
     Array.from({ length: cameras }, (_, index) => ({
@@ -75,23 +83,20 @@ export function stubCamera({ cameras = 1 }: { cameras?: number } = {}) {
   // Поток назначается в srcObject, play() в jsdom не реализован, а размеры
   // кадра нужны `grabFrame`, иначе он вернёт null и решит, что камера не готова.
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
-  for (const [prop, value] of [
-    ['videoWidth', 1280],
-    ['videoHeight', 720],
-  ] as const) {
-    Object.defineProperty(HTMLVideoElement.prototype, prop, {
-      configurable: true,
-      get: () => value,
-    })
-  }
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+  vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280)
+  vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(720)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     drawImage: vi.fn(),
-  })) as unknown as HTMLCanvasElement['getContext']
-  HTMLCanvasElement.prototype.toBlob = function toBlob(callback) {
-    callback(new Blob(['jpeg'], { type: 'image/jpeg' }))
-  }
+  } as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(
+    (callback) => callback(new Blob(['jpeg'], { type: 'image/jpeg' })),
+  )
 
-  return { getUserMedia, enumerateDevices }
+  /** Все ли открытые потоки погашены. */
+  const released = (): boolean =>
+    tracks.length > 0 && tracks.every((track) => track.stop.mock.calls.length > 0)
+
+  return { getUserMedia, enumerateDevices, tracks, released }
 }
 
 // `route` задаёт стартовый адрес роутера — без него проверка перехода «была на

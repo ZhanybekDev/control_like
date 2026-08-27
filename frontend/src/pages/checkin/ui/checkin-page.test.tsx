@@ -51,7 +51,10 @@ function stubApi(
 
 describe('CheckinPage', () => {
   beforeEach(() => stubTelegram())
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('should_offer_to_check_in_when_the_day_is_untouched', async () => {
     stubCamera()
@@ -72,6 +75,33 @@ describe('CheckinPage', () => {
 
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled())
     expect(container.querySelector('video')).not.toBeNull()
+  })
+
+  // Пришёл вечером оставить КПД — съёмки не будет. Разрешение на камеру у него
+  // спрашивать не за что, а горящий индикатор он прочтёт как слежку.
+  it('should_not_ask_for_the_camera_when_the_day_is_already_marked', async () => {
+    const { getUserMedia } = stubCamera()
+    stubApi({ screen: 'open', employee: { fullName: 'Иван' }, shift })
+    render(<CheckinPage />)
+
+    await screen.findByRole('button', { name: /завершить день/i })
+    expect(getUserMedia).not.toHaveBeenCalled()
+  })
+
+  // Съёмка закончилась вместе с отметкой: дальше человек печатает отчёт, и
+  // камера всё это время работать не должна.
+  it('should_release_the_camera_once_the_check_in_is_done', async () => {
+    const camera = stubCamera()
+    stubApi({ screen: 'checkin', employee: { fullName: 'Иван' }, shift: null })
+    render(<CheckinPage />)
+
+    const button = await screen.findByRole('button', {
+      name: /снять и отметить/i,
+    })
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.setup().click(button)
+
+    await waitFor(() => expect(camera.released()).toBe(true))
   })
 
   it('should_offer_switching_when_the_device_has_two_cameras', async () => {

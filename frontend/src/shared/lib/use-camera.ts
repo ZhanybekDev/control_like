@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type CameraState = 'starting' | 'ready' | 'denied' | 'missing'
+/** `idle` — поток не поднимали или уже погасили. */
+export type CameraState = 'idle' | 'ready' | 'denied' | 'missing'
 
 /** `user` — снять себя, `environment` — снять рабочее место. */
 export type CameraFacing = 'user' | 'environment'
@@ -11,7 +12,7 @@ const FACING_KEY = 'attendance.camera.facing'
 
 interface StreamResult {
   stream: MediaStream | null
-  state: CameraState
+  state: Exclude<CameraState, 'idle'>
 }
 
 /**
@@ -73,18 +74,31 @@ async function openStream(facing: CameraFacing): Promise<StreamResult> {
  * переменные оформления, у сайта своя дизайн-система, и один компонент на два
  * случая пришлось бы настраивать классами снаружи.
  *
- * ВАЖНО: поток поднимается при монтировании. На Главной хук нельзя держать в
- * самой карточке — он спрашивал бы разрешение на камеру у каждого, кто просто
- * открыл страницу; там он живёт внутри диалога, который открывают осознанно.
+ * ПОТОК НЕ ПОДНИМАЕТСЯ САМ. Камеру включает `start()`, гасит `stop()`, и оба
+ * зовёт тот, кто знает, нужна ли она прямо сейчас: диалог на сайте — при
+ * открытии, Mini App — только на экране отметки и только до тех пор, пока
+ * отметка не прошла. `autoStart` — исключение ровно для того случая, когда
+ * компонент существует только ради съёмки и гасить камеру в нём нечем, кроме
+ * размонтирования.
  */
-export function useCamera() {
+export function useCamera({ autoStart = false }: { autoStart?: boolean } = {}) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
-  const [state, setState] = useState<CameraState>('starting')
+  // Номер поколения отсекает ответ запроса, который успели отменить: два
+  // быстрых `start` подряд иначе оставляли бы первый поток открытым — `stop()`
+  // второго срабатывает раньше, чем первый `getUserMedia` вернётся и запишется
+  // в `streamRef`. Камера осталась бы занятой с горящим индикатором.
+  const generationRef = useRef(0)
+  // Камеру просили включить. Отдельно от `state`: свёрнутое приложение гасит
+  // поток, но намерение сохраняет — на возврате его надо поднять обратно.
+  const wantedRef = useRef(false)
+  const [state, setState] = useState<CameraState>('idle')
   const [facing, setFacing] = useState<CameraFacing>(storedFacing)
+  const facingRef = useRef(facing)
   const [canSwitch, setCanSwitch] = useState(false)
 
-  const stop = useCallback(() => {
+  const releaseTracks = useCallback(() => {
+    generationRef.current += 1
     // Без остановки треков на iOS индикатор камеры остаётся горящим после ухода
     // с экрана.
     streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -92,16 +106,11 @@ export function useCamera() {
     if (videoRef.current) videoRef.current.srcObject = null
   }, [])
 
-  const attach = useCallback((result: StreamResult) => {
-    streamRef.current = result.stream
-    if (result.stream && videoRef.current) {
-      videoRef.current.srcObject = result.stream
-      // play() может отклониться на iOS, если элемент ещё не в документе; поток
-      // уже назначен, и autoplay+muted его подхватит.
-      void videoRef.current.play().catch(() => undefined)
-    }
-    setState(result.state)
-  }, [])
+  const stop = useCallback(() => {
+    wantedRef.current = false
+    releaseTracks()
+    setState('idle')
+  }, [releaseTracks])
 
   /**
    * Сколько камер у устройства — узнаём ПОСЛЕ открытия потока.
@@ -123,56 +132,83 @@ export function useCamera() {
     }
   }, [])
 
+  // Без аргумента поднимается та сторона, что выбрана сейчас: вызывающему не
+  // нужно тащить `facing` через свои зависимости, чтобы просто повторить попытку.
   const start = useCallback(
-    async (next: CameraFacing) => {
-      stop()
-      const result = await openStream(next)
-      attach(result)
-      if (result.state === 'ready') await detectSwitchable()
-    },
-    [attach, detectSwitchable, stop],
-  )
+    async (next?: CameraFacing) => {
+      const side = next ?? facingRef.current
+      releaseTracks()
+      const generation = generationRef.current
+      wantedRef.current = true
+      facingRef.current = side
 
-  const switchCamera = useCallback(() => {
-    setFacing((current) => {
-      const next: CameraFacing = current === 'user' ? 'environment' : 'user'
-      rememberFacing(next)
-      return next
-    })
-  }, [])
-
-  // Перезапуск при смене стороны — тем же эффектом, что и первый запуск:
-  // отдельная ветка «переключили» повторяла бы его целиком.
-  useEffect(() => {
-    let cancelled = false
-    const run = async () => {
-      const result = await openStream(facing)
-      if (cancelled) {
+      const result = await openStream(side)
+      if (generation !== generationRef.current) {
+        // Пока ждали ответ, поток успели отменить или перезапросить.
         result.stream?.getTracks().forEach((track) => track.stop())
         return
       }
-      attach(result)
+
+      streamRef.current = result.stream
+      if (result.stream && videoRef.current) {
+        videoRef.current.srcObject = result.stream
+        // play() может отклониться на iOS, если элемент ещё не в документе;
+        // поток уже назначен, и autoplay+muted его подхватит.
+        void videoRef.current.play().catch(() => undefined)
+      }
+      setFacing(side)
+      setState(result.state)
       if (result.state === 'ready') await detectSwitchable()
-    }
-    void run()
-    return () => {
-      cancelled = true
-      stop()
-    }
-  }, [attach, detectSwitchable, facing, stop])
+    },
+    [detectSwitchable, releaseTracks],
+  )
+
+  const switchCamera = useCallback(() => {
+    const next: CameraFacing =
+      facingRef.current === 'user' ? 'environment' : 'user'
+    rememberFacing(next)
+    void start(next)
+  }, [start])
+
+  /**
+   * Второй, поздний путь назначения потока элементу.
+   *
+   * `<video>` может появиться в разметке ПОЗЖЕ потока: экран «нет доступа к
+   * камере» не рисует видео вовсе, и в момент, когда повторная попытка удалась,
+   * `videoRef.current` ещё null. Без этого эффекта поток открыт, индикатор
+   * горит, а в кадре чёрный прямоугольник — и отметиться нельзя, потому что
+   * `grabFrame` не видит размеров.
+   */
+  useEffect(() => {
+    const video = videoRef.current
+    const stream = streamRef.current
+    if (!video || !stream || video.srcObject === stream) return
+    video.srcObject = stream
+    void video.play().catch(() => undefined)
+  }, [state, facing])
+
+  useEffect(() => {
+    if (!autoStart) return
+    void start()
+  }, [autoStart, start])
+
+  // Единственный безусловный эффект: поток гасится при размонтировании, кто бы
+  // его ни поднял.
+  useEffect(() => releaseTracks, [releaseTracks])
 
   useEffect(() => {
     const onVisibilityChange = () => {
+      if (!wantedRef.current) return
       // Свёрнутое приложение отпускает камеру, развёрнутое забирает обратно:
       // иначе на возврате сотрудник видит замерший кадр и не понимает, что
-      // нажимать.
-      if (document.hidden) stop()
-      else void start(facing)
+      // нажимать. Намерение (`wantedRef`) при этом сохраняется.
+      if (document.hidden) releaseTracks()
+      else void start()
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () =>
       document.removeEventListener('visibilitychange', onVisibilityChange)
-  }, [facing, start, stop])
+  }, [releaseTracks, start])
 
   const grabFrame = useCallback(async (): Promise<Blob | null> => {
     const video = videoRef.current

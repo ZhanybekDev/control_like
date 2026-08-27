@@ -27,7 +27,7 @@ import { Shift } from './entities/shift.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
 import type { DayState } from './attendance-screen';
 import { isUniqueViolation } from '../common/db.constants';
-import { PhotoError, PhotoStorage } from './photo-storage';
+import { PhotoError, PhotoStorage, type StagedPhoto } from './photo-storage';
 import { workDateOf } from './work-date';
 
 export interface CheckinInput {
@@ -173,11 +173,8 @@ export class AttendanceService {
 
     const rows = inserted.raw as { id: number }[];
     if (rows.length > 0) {
-      await this.photos.commit(staged);
-      return {
-        kind: 'opened',
-        shift: await this.shifts.findOneByOrFail({ id: rows[0].id }),
-      };
+      const shift = await this.shifts.findOneByOrFail({ id: rows[0].id });
+      return { kind: 'opened', shift: await this.commitPhoto(staged, shift) };
     }
 
     // Строку отклонил индекс — кадр этой попытки не нужен ни при одном из
@@ -460,12 +457,12 @@ export class AttendanceService {
   }
 
   /**
-   * Удаление смены.
+   * Удаление смены: строка и кадр прихода вместе.
    *
-   * После сноса съёмки удалять нечего, кроме самой строки: прежде отсюда же
-   * стирался кадр прихода. Предварительное чтение осталось — оно отличает
-   * «смены не было» от «удалили», и без него администратор не узнал бы, что
-   * ошибся идентификатором.
+   * Предварительное чтение нужно дважды: оно отличает «смены не было» от
+   * «удалили» — без этого администратор не узнал бы, что ошибся
+   * идентификатором, — и оно же даёт путь к кадру, который после `DELETE`
+   * взять уже неоткуда.
    */
   async deleteShift(shiftId: number): Promise<void> {
     const shift = await this.shifts.findOne({ where: { id: shiftId } });
@@ -560,6 +557,49 @@ export class AttendanceService {
       .where('account."isActive" = true')
       .andWhere('account."telegramChatId" IS NOT NULL')
       .getMany();
+  }
+
+  /**
+   * Перенос кадра на постоянное место после того, как смена уже создана.
+   *
+   * Провал переноса не отменяет отметку и не превращается в ошибку для
+   * сотрудника: строка зафиксирована, а второй попытки у него нет — повторную
+   * отметку отобьёт `one_shift_per_day`. Ответить 500 значило бы сказать
+   * «не получилось» про уже отмеченный день. Поэтому путь в колонке гасится:
+   * смена без кадра — законное состояние, а ссылка на несуществующий файл —
+   * нет.
+   */
+  private async commitPhoto(staged: StagedPhoto, shift: Shift): Promise<Shift> {
+    try {
+      await this.photos.commit(staged);
+      return shift;
+    } catch (cause) {
+      this.logger.error(
+        `Смена ${shift.id} создана, но кадр не сохранился: ${String(cause)}`,
+      );
+      await this.photos.discard(staged);
+      await this.forgetPhotoPath(shift);
+      return shift;
+    }
+  }
+
+  /**
+   * Снять ссылку на кадр, которого нет.
+   *
+   * Путь к несуществующему файлу хуже отсутствия пути: он утверждает, что кадр
+   * есть. Провал и этой записи отметку не отменяет — день уже отмечен, сообщать
+   * сотруднику об ошибке не о чем, и в логе она громкая. Панель в этом случае
+   * всё равно покажет заглушку: маршрут просмотра проверяет файл на диске.
+   */
+  private async forgetPhotoPath(shift: Shift): Promise<void> {
+    try {
+      await this.shifts.update({ id: shift.id }, { checkinPhoto: null });
+    } catch (cause) {
+      this.logger.error(
+        `Смена ${shift.id}: не удалось снять ссылку на несохранившийся кадр: ${String(cause)}`,
+      );
+    }
+    shift.checkinPhoto = null;
   }
 
   private async stagePhoto(photo: Buffer, now: Date) {

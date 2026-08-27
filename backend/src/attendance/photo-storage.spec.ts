@@ -63,6 +63,17 @@ describe('PhotoStorage', () => {
     expect(first.relativePath).not.toBe(second.relativePath);
   });
 
+  // По UTC это ещё 26 августа, по Бишкеку — уже 27-е. Каталог обязан совпадать
+  // с `workDate` смены, иначе ранние отметки лягут в папку вчерашнего дня и
+  // ручной разбор архива на диске будет врать.
+  it('каталог — день смены в зоне приложения, а не по UTC', async () => {
+    const earlyMorning = new Date('2026-08-26T23:30:00.000Z');
+
+    const staged = await storage.stage(JPEG, earlyMorning);
+
+    expect(staged.relativePath.startsWith('2026/08/27/')).toBe(true);
+  });
+
   it('отвергает не-JPEG', async () => {
     // content-type выставляет клиент, подпись формата — нет.
     await expect(

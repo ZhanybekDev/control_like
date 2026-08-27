@@ -40,7 +40,10 @@ function stubApi(
 const REPORT = 'Разобрал заявки, закрыл три задачи, завтра отчёт'
 
 describe('WorkdayCard', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('should_offer_to_check_in_when_the_day_is_untouched', async () => {
     stubApi({ screen: 'checkin', shift: null })

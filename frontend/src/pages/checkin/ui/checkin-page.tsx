@@ -41,6 +41,10 @@ type Outcome =
  *
  * Кадр берётся только из живого видеопотока. Файловых полей, drag-and-drop и вставки
  * из буфера здесь нет — это проверяется тестом по исходникам страницы.
+ *
+ * Камера поднимается не при открытии страницы, а когда сервер ответил, что день
+ * ещё не отмечен, и гаснет сразу после отметки: экраны КПД и «день закрыт» к
+ * съёмке отношения не имеют.
  */
 export function CheckinPage() {
   const [screen, setScreen] = useState<Screen>('loading')
@@ -58,6 +62,7 @@ export function CheckinPage() {
     canSwitch,
     switchCamera,
     start,
+    stop,
     grabFrame,
   } = useCamera()
 
@@ -120,20 +125,26 @@ export function CheckinPage() {
         showError(outcome.message)
         return
       }
+      // Камера нужна ровно на одном экране из четырёх. Поднимать её на
+      // остальных значило бы просить разрешение у человека, который пришёл
+      // оставить КПД, и держать индикатор съёмки горящим, пока он печатает.
       if (outcome.kind === 'open' || outcome.kind === 'awaiting_report') {
+        stop()
         setShift(outcome.shift)
         setReport(sessionStorage.getItem(DRAFT_KEY) ?? '')
         setScreen(outcome.kind)
         return
       }
       if (outcome.kind === 'done') {
+        stop()
         setShift(outcome.shift)
         setScreen('done')
         return
       }
       setScreen('checkin')
+      void start()
     },
-    [showError],
+    [showError, start, stop],
   )
 
   const reload = useCallback(async () => {
@@ -164,6 +175,9 @@ export function CheckinPage() {
       const result = await sendCheckin(initData(), frame)
 
       hapticSuccess()
+      // Съёмка закончилась: дальше человек пишет КПД, и работающая камера на
+      // этом экране — только горящий индикатор и расход батареи.
+      stop()
       setShift(result.shift)
       setNotice(result.message)
       setReport(sessionStorage.getItem(DRAFT_KEY) ?? '')
@@ -173,6 +187,10 @@ export function CheckinPage() {
       // Сводки у отметки прихода нет — экран «день отмечен» строится из смены.
       setSummary(null)
     } catch (cause) {
+      // Экран ошибки к съёмке отношения не имеет: держать камеру включённой,
+      // пока человек читает, что отметка не дошла, незачем. Повторная попытка
+      // поднимет её заново через reload → applyOutcome.
+      stop()
       showError(
         cause instanceof AttendanceError
           ? cause.message
@@ -193,7 +211,15 @@ export function CheckinPage() {
       hapticSuccess()
       setSummary(result.summary)
       setNotice(result.message)
-      setScreen(result.screen === 'checkin' ? 'checkin' : 'done')
+      if (result.screen === 'checkin') {
+        // Сервер сейчас так не отвечает — «нечего отчитывать» контроллер
+        // отбивает ошибкой раньше. Но если ответит, экран отметки без камеры
+        // будет тупиком: кнопка останется заблокированной навсегда.
+        setScreen('checkin')
+        void start()
+      } else {
+        setScreen('done')
+      }
     } catch (cause) {
       showError(
         cause instanceof AttendanceError
@@ -285,7 +311,7 @@ export function CheckinPage() {
             </ol>
             <button
               type="button"
-              onClick={() => void start(facing)}
+              onClick={() => void start()}
               className="min-h-12 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))]"
             >
               Попробовать снова

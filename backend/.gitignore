@@ -48,6 +48,10 @@ yarn-error.log*
 # WhatsApp (Baileys) session/auth state — never commit
 /.whatsapp-auth
 
+# Кадры прихода при локальном ATTENDANCE_PHOTO_DIR=./data/... — это фотографии
+# сотрудников, и попадание их в историю git необратимо.
+/data
+
 # Runtime data
 pids
 *.pid

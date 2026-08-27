@@ -124,6 +124,38 @@ describe('CaptureCheckinDialog', () => {
     ).toBeInTheDocument()
   })
 
+  // Отказ в доступе — не тупик: разрешил в настройках, нажал «Попробовать
+  // снова» — и должен увидеть себя. Экран отказа не рисует <video>, поэтому в
+  // момент, когда поток открылся, привязывать его ещё не к чему; кадр обязан
+  // подхватиться, когда элемент появится, иначе камера работает, а в диалоге
+  // чёрный прямоугольник и отметиться нельзя.
+  it('should_show_the_picture_after_the_camera_is_allowed_on_retry', async () => {
+    const { getUserMedia } = stubCamera()
+    getUserMedia.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('no'), { name: 'NotAllowedError' })
+    })
+    stubApi()
+    renderWithProviders(<CaptureCheckinDialog />)
+    const user = await open()
+
+    await user.click(
+      await screen.findByRole('button', { name: /попробовать снова/i }),
+    )
+
+    // Сверяем с тем самым потоком, который отдала камера. `not.toBeNull()`
+    // здесь бесполезен: в jsdom у <video> нет srcObject, неназначенный читается
+    // как undefined, и проверка прошла бы над сломанным кодом.
+    const stream = await getUserMedia.mock.results.at(-1)?.value
+    await waitFor(() => {
+      const video = document.querySelector('video')
+      expect(video).not.toBeNull()
+      expect((video as HTMLVideoElement).srcObject).toBe(stream)
+    })
+    expect(
+      await screen.findByRole('button', { name: /снять и отметить/i }),
+    ).toBeEnabled()
+  })
+
   it('should_explain_a_denied_camera_instead_of_showing_nothing', async () => {
     stubApi()
     vi.stubGlobal('navigator', {

@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { AttendanceConfig } from './attendance.config';
 import { JPEG_MAGIC, MAX_PHOTO_BYTES } from './attendance.constants';
+import { workDateOf } from './work-date';
 
 export class PhotoError extends Error {}
 
@@ -110,10 +111,12 @@ export class PhotoStorage {
     return candidate;
   }
 
+  /**
+   * Каталог — день смены в зоне приложения, тот же `workDate`, что и в строке.
+   * По UTC отметка раньше шести утра по Бишкеку легла бы в папку вчерашнего
+   * дня, и ручной разбор архива на диске вводил бы в заблуждение.
+   */
   private buildRelativePath(now: Date): string {
-    const year = now.getUTCFullYear();
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(now.getUTCDate()).padStart(2, '0');
-    return `${year}/${month}/${day}/${randomUUID()}.jpg`;
+    return `${workDateOf(now).replaceAll('-', '/')}/${randomUUID()}.jpg`;
   }
 }

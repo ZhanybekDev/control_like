@@ -23,7 +23,9 @@ import { useCheckin } from '@/entities/attendance'
  * отметиться и не понял бы, почему.
  *
  * Поэтому хук живёт здесь: диалог открывают осознанно, а его закрытие
- * размонтирует компонент и гарантированно останавливает поток.
+ * размонтирует компонент и гарантированно останавливает поток. `autoStart`
+ * оправдан ровно этим — компонент существует только ради съёмки, и гасить
+ * камеру в нём нечем, кроме размонтирования.
  */
 function CaptureBody({ onDone }: { onDone: () => void }) {
   const checkin = useCheckin()
@@ -35,7 +37,7 @@ function CaptureBody({ onDone }: { onDone: () => void }) {
     switchCamera,
     start,
     grabFrame,
-  } = useCamera()
+  } = useCamera({ autoStart: true })
   const [notice, setNotice] = useState('')
 
   async function shoot(): Promise<void> {
@@ -59,7 +61,7 @@ function CaptureBody({ onDone }: { onDone: () => void }) {
         <Button
           variant="outline"
           className="w-full"
-          onClick={() => void start(facing)}
+          onClick={() => void start()}
         >
           Попробовать снова
         </Button>
