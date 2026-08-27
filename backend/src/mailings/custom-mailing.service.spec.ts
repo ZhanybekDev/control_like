@@ -248,6 +248,35 @@ describe('CustomMailingService', () => {
       expect(sender.sendReminders).not.toHaveBeenCalled();
     });
 
+    /**
+     * Письма уже у людей — вернуть строку в очередь нельзя.
+     *
+     * Не записался только итог. Возврат в `scheduled` означал бы, что через
+     * минуту крон отправит то же самое всей компании второй раз, — а это худшее
+     * из возможного.
+     */
+    it('упавшая запись итога не возвращает рассылку в очередь', async () => {
+      repo.findOneBy.mockResolvedValue(
+        mailing({
+          status: 'scheduled',
+          scheduledAt: new Date(Date.now() + 3_600_000),
+        }),
+      );
+      recipients.audienceFor.mockResolvedValue([
+        { accountId: 1, chatId: '100' },
+      ]);
+      repo.save.mockRejectedValueOnce(new Error('база недоступна'));
+
+      await expect(service.sendNow(1)).rejects.toThrow('база недоступна');
+      // Единственный update — захват строки. Возврата статуса не было.
+      expect(repo.update).toHaveBeenCalledTimes(1);
+      const [, patch] = repo.update.mock.calls[0] as [
+        unknown,
+        { status: string },
+      ];
+      expect(patch).toEqual({ status: 'sending' });
+    });
+
     it('сбой отправки возвращает рассылку в прежнее состояние', async () => {
       repo.findOneBy.mockResolvedValue(
         mailing({
@@ -353,6 +382,34 @@ describe('CustomMailingService', () => {
       repo.update.mockResolvedValue({ affected: 0 });
 
       await expect(service.dispatchDue(now)).resolves.toBe(0);
+      expect(sender.sendReminders).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Контейнер пересобирается каждым деплоем, и попасть в окно отправки можно.
+   * Сама строка из `sending` не выберется: ни крон, ни кнопка такой статус не
+   * берут.
+   */
+  describe('разбор завалов при старте', () => {
+    it('прерванную отправку возвращает в черновики', async () => {
+      repo.update.mockResolvedValue({ affected: 2 });
+
+      await service.onModuleInit();
+
+      expect(repo.update).toHaveBeenCalledWith(
+        { status: 'sending' },
+        { status: 'draft', scheduledAt: null },
+      );
+    });
+
+    // Дослать автоматически нельзя: неизвестно, сколько успело уйти, и повтор
+    // означал бы второе письмо тем, кто его уже получил.
+    it('ничего не досылает сам', async () => {
+      repo.update.mockResolvedValue({ affected: 1 });
+
+      await service.onModuleInit();
+
       expect(sender.sendReminders).not.toHaveBeenCalled();
     });
   });

@@ -3,6 +3,7 @@ import { Loader2, Plus, Send, TriangleAlert, Trash2, X } from 'lucide-react'
 import { Badge, Button, PageContainer } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib/datetime'
 import { useHasPermission } from '@/entities/session'
+import { useRoles } from '@/entities/role'
 import {
   useCancelMailing,
   useCreateMailing,
@@ -51,13 +52,22 @@ function describeResult(mailing: Mailing): string {
   return parts.join(', ')
 }
 
-function describeAudience(mailing: Mailing): string {
+// Администратор выбирал «Кадровик», а не `hr` — код роли в списке читался бы
+// как чужой технический мусор.
+function describeAudience(
+  mailing: Mailing,
+  roleNames: Map<string, string>,
+): string {
   if (mailing.audienceKind === 'all') return 'Всем сотрудникам'
-  return [...mailing.roleCodes, ...mailing.subdivisions].join(', ')
+  return [
+    ...mailing.roleCodes.map((code) => roleNames.get(code) ?? code),
+    ...mailing.subdivisions,
+  ].join(', ')
 }
 
 export function MailingsPage() {
   const mailings = useMailings()
+  const roles = useRoles()
   const canManage = useHasPermission('mailings.manage')
   const create = useCreateMailing()
   const update = useUpdateMailing()
@@ -68,6 +78,9 @@ export function MailingsPage() {
   // null — форма закрыта; объект — правим его; 'new' — пишем новую. Состояние
   // одно, потому что открытых форм тоже одна.
   const [editing, setEditing] = useState<Mailing | 'new' | null>(null)
+  // Текст рассылки человек писал руками, и восстановить его неоткуда — удаление
+  // спрашивает подтверждение прямо в строке, без модального окна.
+  const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null)
   const saveError =
     create.error?.message ?? update.error?.message ?? null
   const actionError = send.error?.message ?? cancel.error?.message ?? null
@@ -108,6 +121,9 @@ export function MailingsPage() {
   }
 
   const rows = mailings.data ?? []
+  const roleNames = new Map(
+    (roles.data ?? []).map((role) => [role.code, role.name]),
+  )
 
   return (
     <PageContainer title="Рассылки">
@@ -168,11 +184,14 @@ export function MailingsPage() {
                         {STATUS_LABEL[mailing.status]}
                       </Badge>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                    {/* Тело обрезается тремя строками: четыре тысячи символов
+                        растянули бы список до нечитаемости. Целиком текст виден
+                        в форме правки. */}
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">
                       {mailing.body}
                     </p>
                     <p className="mt-2 text-xs text-muted-foreground">
-                      {describeAudience(mailing)}
+                      {describeAudience(mailing, roleNames)}
                       {mailing.scheduledAt
                         ? ` · ${formatMoment(mailing.scheduledAt)}`
                         : ''}
@@ -210,15 +229,39 @@ export function MailingsPage() {
                           Отменить
                         </Button>
                       ) : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={remove.isPending}
-                        onClick={() => remove.mutate(mailing.id)}
-                      >
-                        <Trash2 className="size-4" />
-                        Удалить
-                      </Button>
+                      {confirmingDelete === mailing.id ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={remove.isPending}
+                            onClick={() =>
+                              remove.mutate(mailing.id, {
+                                onSuccess: () => setConfirmingDelete(null),
+                              })
+                            }
+                          >
+                            <Trash2 className="size-4" />
+                            Точно удалить
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setConfirmingDelete(null)}
+                          >
+                            Не удалять
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setConfirmingDelete(mailing.id)}
+                        >
+                          <Trash2 className="size-4" />
+                          Удалить
+                        </Button>
+                      )}
                     </div>
                   ) : null}
                 </div>

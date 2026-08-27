@@ -51,6 +51,10 @@ function stubApi(rows: Mailing[], onSend?: (url: string) => void) {
       }
       if (path.includes('auth/me')) return jsonResponse(ME)
       if (path.includes('mailings/custom')) return jsonResponse(rows)
+      if (path.includes('roles'))
+        return jsonResponse([
+          { id: 1, code: 'hr', name: 'Кадровик', permissions: [], memberCount: 1 },
+        ])
       return jsonResponse([])
     }),
   )
@@ -133,6 +137,33 @@ describe('MailingsPage', () => {
     )
 
     await waitFor(() => expect(calls).toContain('/api/mailings/custom/1/send'))
+  })
+
+  // Администратор выбирал «Кадровик», а не `hr`: код роли читался бы как чужой
+  // технический мусор.
+  it('аудиторию показывает названиями ролей, а не кодами', async () => {
+    stubApi([
+      mailing({ audienceKind: 'filtered', roleCodes: ['hr'], subdivisions: [] }),
+    ])
+    renderWithProviders(<MailingsPage />)
+
+    expect(await screen.findByText('Кадровик')).toBeInTheDocument()
+    expect(screen.queryByText('hr')).not.toBeInTheDocument()
+  })
+
+  // Текст рассылки человек писал руками, и восстановить его неоткуда.
+  it('удаление спрашивает подтверждение', async () => {
+    const calls: string[] = []
+    stubApi([mailing()], (path) => calls.push(path))
+    renderWithProviders(<MailingsPage />)
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Удалить' }))
+
+    expect(calls).toEqual([])
+    expect(
+      screen.getByRole('button', { name: 'Точно удалить' }),
+    ).toBeInTheDocument()
   })
 
   it('без единой рассылки объясняет, что список пуст', async () => {

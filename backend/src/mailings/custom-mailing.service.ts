@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -61,7 +62,7 @@ interface CleanMailing {
 const EDITABLE: CustomMailingStatus[] = ['draft', 'scheduled'];
 
 @Injectable()
-export class CustomMailingService {
+export class CustomMailingService implements OnModuleInit {
   private readonly logger = new Logger(CustomMailingService.name);
 
   constructor(
@@ -70,6 +71,29 @@ export class CustomMailingService {
     private readonly recipients: MailingRecipientsService,
     @Inject(TELEGRAM_SENDER) private readonly sender: TelegramSender,
   ) {}
+
+  /**
+   * Разбор завалов после перезапуска.
+   *
+   * Строка в `sending` — это отправка, прерванная на полуслове: контейнер
+   * пересобирается каждым деплоем, и попасть в это окно можно. Сама по себе она
+   * не выберется: ни крон, ни кнопка такой статус не берут.
+   *
+   * Дослать автоматически нельзя — неизвестно, сколько успело уйти, и повтор
+   * означал бы второе письмо тем, кто его уже получил. Возвращаем в черновики и
+   * говорим об этом в логе: решение за человеком.
+   */
+  async onModuleInit(): Promise<void> {
+    const stuck = await this.mailings.update(
+      { status: 'sending' },
+      { status: 'draft', scheduledAt: null },
+    );
+    if (stuck.affected && stuck.affected > 0) {
+      this.logger.warn(
+        `Прервана отправка ${stuck.affected} рассылок — возвращены в черновики. Часть писем могла уйти: проверьте, прежде чем отправлять снова`,
+      );
+    }
+  }
 
   async findAll(): Promise<CustomMailingView[]> {
     const rows = await this.mailings.find({ order: { createdAt: 'DESC' } });
@@ -219,28 +243,42 @@ export class CustomMailingService {
         member.chatId !== null,
     );
 
+    let result: { sent: number; failed: number };
     try {
-      const { sent, failed } = await this.sender.sendReminders(
+      result = await this.sender.sendReminders(
         reachable.map((member) => ({
           chatId: member.chatId,
           text: mailing.body,
         })),
       );
-      return this.finish(
-        mailing,
-        audience.length,
-        reachable.length,
-        sent,
-        failed,
-      );
     } catch (error) {
-      // Иначе строка осталась бы в `sending` навсегда и не досталась бы ни
-      // крону, ни кнопке.
+      // Отправка не состоялась — возвращаем в очередь, иначе строка осталась бы
+      // в `sending` навсегда и не досталась бы ни крону, ни кнопке.
       await this.mailings.update(mailing.id, {
         status: mailing.scheduledAt === null ? 'draft' : 'scheduled',
       });
       this.logger.error(
         `Рассылка «${mailing.title}» (#${mailing.id}) не ушла`,
+        error,
+      );
+      throw error;
+    }
+
+    try {
+      return await this.finish(
+        mailing,
+        audience.length,
+        reachable.length,
+        result.sent,
+        result.failed,
+      );
+    } catch (error) {
+      // Письма УЖЕ у людей, не записался только итог. Вернуть строку в очередь
+      // здесь значило бы отправить то же самое всей компании ещё раз — хуже
+      // этого ничего нет. Строка остаётся в `sending`: её видно на странице, и
+      // администратор решит, что с ней делать.
+      this.logger.error(
+        `Рассылка «${mailing.title}» (#${mailing.id}) ушла (${result.sent} из ${reachable.length}), но итог не записан`,
         error,
       );
       throw error;
