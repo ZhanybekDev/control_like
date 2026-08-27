@@ -347,6 +347,15 @@ export class ActivityService {
     return Math.round((seconds / 3600) * 10) / 10;
   }
 
+  /** Путь кадра или `null` — смены нет либо она создана без съёмки. */
+  async photoPathOf(shiftId: number): Promise<string | null> {
+    const shift = await this.shifts.findOne({
+      where: { id: shiftId },
+      select: { id: true, checkinPhoto: true },
+    });
+    return shift?.checkinPhoto ?? null;
+  }
+
   private shiftRow(shift: Shift): ShiftRow {
     return {
       id: shift.id,

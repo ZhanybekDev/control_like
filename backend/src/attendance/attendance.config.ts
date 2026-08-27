@@ -65,7 +65,17 @@ export class AttendanceConfig {
     return value;
   }
 
-  /** Каталог для кадров. Внутри контейнера — том, а не слой образа. */
+  /**
+   * Каталог кадров. В контейнере это точка монтирования тома `attendance_photos`:
+   * без тома кадры жили бы внутри контейнера и исчезали при каждой пересборке —
+   * так и было до августа 2026.
+   */
+  get photoDir(): string {
+    return (
+      this.config.get<string>('ATTENDANCE_PHOTO_DIR') ??
+      '/data/attendance-photos'
+    );
+  }
 
   /** Публичный HTTPS-адрес Mini App. Без него бот не ставит кнопку меню. */
   get miniAppUrl(): string | null {

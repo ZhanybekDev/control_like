@@ -7,8 +7,8 @@ import type { MyDayAction } from './types'
 // тот же день мог измениться из Telegram, пока страница была открыта.
 export function useCheckin() {
   const qc = useQueryClient()
-  return useMutation<MyDayAction, Error, void>({
-    mutationFn: () => myAttendanceApi.checkin(),
+  return useMutation<MyDayAction, Error, Blob>({
+    mutationFn: (photo) => myAttendanceApi.checkin(photo),
     onSuccess: () => qc.invalidateQueries({ queryKey: myDayKeys.all }),
   })
 }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderWithProviders } from '@/shared/lib/test-utils'
+import { renderWithProviders, stubCamera } from '@/shared/lib/test-utils'
 import type { MyDay, MyShift } from '@/entities/attendance'
 import { WorkdayCard } from './workday-card'
 
@@ -40,7 +40,10 @@ function stubApi(
 const REPORT = 'Разобрал заявки, закрыл три задачи, завтра отчёт'
 
 describe('WorkdayCard', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('should_offer_to_check_in_when_the_day_is_untouched', async () => {
     stubApi({ screen: 'checkin', shift: null })
@@ -52,17 +55,33 @@ describe('WorkdayCard', () => {
     expect(screen.getByText(/один раз в сутки/i)).toBeInTheDocument()
   })
 
-  it('should_send_a_checkin_without_any_body_of_its_own', async () => {
-    const calls: string[] = []
-    stubApi({ screen: 'checkin', shift: null }, (url) => calls.push(url))
+  // Главное: карточка живёт на Главной, и камера не должна запрашиваться у
+  // каждого, кто просто открыл страницу. Разрешение спрашивается только после
+  // нажатия — иначе браузер запомнит отказ для всего сайта, и человек потом не
+  // сможет отметиться, не поняв почему.
+  it('should_not_touch_the_camera_until_the_button_is_pressed', async () => {
+    const { getUserMedia } = stubCamera()
+    stubApi({ screen: 'checkin', shift: null })
+    renderWithProviders(<WorkdayCard />)
+
+    await screen.findByRole('button', { name: /отметить приход/i })
+
+    expect(getUserMedia).not.toHaveBeenCalled()
+  })
+
+  it('should_open_the_capture_dialog_on_the_button', async () => {
+    stubCamera()
+    stubApi({ screen: 'checkin', shift: null })
     renderWithProviders(<WorkdayCard />)
 
     await userEvent
       .setup()
       .click(await screen.findByRole('button', { name: /отметить приход/i }))
 
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toContain('/attendance/me/checkin')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /снять и отметить/i }),
+    ).toBeInTheDocument()
   })
 
   it('should_ask_for_the_report_while_the_shift_is_open', async () => {
@@ -141,7 +160,8 @@ describe('WorkdayCard', () => {
     ).toBeInTheDocument()
   })
 
-  it('should_surface_a_server_refusal_instead_of_failing_silently', async () => {
+  it('should_surface_a_server_refusal_inside_the_dialog', async () => {
+    stubCamera()
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string, options?: RequestInit) =>
@@ -151,11 +171,43 @@ describe('WorkdayCard', () => {
       ),
     )
     renderWithProviders(<WorkdayCard />)
+    const user = userEvent.setup()
 
-    await userEvent
-      .setup()
-      .click(await screen.findByRole('button', { name: /отметить приход/i }))
+    await user.click(
+      await screen.findByRole('button', { name: /отметить приход/i }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: /снять и отметить/i }),
+    )
 
     expect(await screen.findByText(/Ваш доступ отключён/i)).toBeInTheDocument()
+  })
+
+  // Кадр уходит multipart: сервер принимает его тем же полем, что и Telegram.
+  it('should_send_the_captured_frame_as_multipart', async () => {
+    stubCamera()
+    let sent: unknown = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options?: RequestInit) => {
+        if (options?.method === 'POST') {
+          sent = options.body
+          return jsonResponse({ screen: 'open', shift: shift(), message: 'ок' })
+        }
+        return jsonResponse({ screen: 'checkin', shift: null })
+      }),
+    )
+    renderWithProviders(<WorkdayCard />)
+    const user = userEvent.setup()
+
+    await user.click(
+      await screen.findByRole('button', { name: /отметить приход/i }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: /снять и отметить/i }),
+    )
+
+    await waitFor(() => expect(sent).toBeInstanceOf(FormData))
+    expect((sent as FormData).get('photo')).toBeInstanceOf(Blob)
   })
 })

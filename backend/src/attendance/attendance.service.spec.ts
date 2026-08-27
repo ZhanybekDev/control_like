@@ -8,13 +8,11 @@ import { Test } from '@nestjs/testing';
 import { Account } from '../accounts/entities/account.entity';
 import { AttendanceConfig } from './attendance.config';
 import { AccountsService } from '../accounts/accounts.service';
+import { PhotoStorage } from './photo-storage';
 import { AttendanceService } from './attendance.service';
 import { MIN_REPORT_LENGTH } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
-
-const OFFICE_LAT = 42.876284;
-const OFFICE_LON = 74.588332;
 
 type QueryBuilderMock = {
   insert: jest.Mock;
@@ -67,12 +65,23 @@ function makeQueryBuilder(): QueryBuilderMock {
   return qb as QueryBuilderMock;
 }
 
+// Настоящая сигнатура JPEG: `PhotoStorage` её проверяет, и подсунуть сюда
+// произвольный буфер значило бы тестировать не то, что летит в проде.
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
+
 describe('AttendanceService', () => {
   let service: AttendanceService;
   let accountsService: { findByLoginUsername: jest.Mock };
+  let photos: {
+    stage: jest.Mock;
+    commit: jest.Mock;
+    discard: jest.Mock;
+    deleteByRelativePath: jest.Mock;
+  };
   let shifts: {
     save: jest.Mock;
     delete: jest.Mock;
+    update: jest.Mock;
     findOne: jest.Mock;
     findOneBy: jest.Mock;
     findOneByOrFail: jest.Mock;
@@ -107,6 +116,7 @@ describe('AttendanceService', () => {
     shifts = {
       save: jest.fn((row: Shift) => Promise.resolve(row)),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
+      update: jest.fn().mockResolvedValue({ affected: 1 }),
       findOne: jest.fn(),
       findOneBy: jest.fn().mockResolvedValue(null),
       findOneByOrFail: jest.fn(),
@@ -116,6 +126,15 @@ describe('AttendanceService', () => {
     };
     accounts = { findOne: jest.fn(), createQueryBuilder: jest.fn(() => qb) };
     accountsService = { findByLoginUsername: jest.fn() };
+    photos = {
+      stage: jest.fn().mockResolvedValue({
+        relativePath: '2026/08/27/a.jpg',
+        tempPath: '/tmp/a',
+      }),
+      commit: jest.fn().mockResolvedValue(undefined),
+      discard: jest.fn().mockResolvedValue(undefined),
+      deleteByRelativePath: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -124,12 +143,10 @@ describe('AttendanceService', () => {
         { provide: getRepositoryToken(Account), useValue: accounts },
         { provide: ShiftScheduleService, useValue: schedules },
         { provide: AccountsService, useValue: accountsService },
+        { provide: PhotoStorage, useValue: photos },
         {
           provide: AttendanceConfig,
           useValue: {
-            officeLat: OFFICE_LAT,
-            officeLon: OFFICE_LON,
-            officeRadiusM: 200,
             officeIp: '203.0.113.10',
             workdayStart: '09:00',
             autoCloseHours: 14,
@@ -170,8 +187,46 @@ describe('AttendanceService', () => {
   });
 
   describe('openShift', () => {
-    const input = { account, ip: '203.0.113.10' };
+    const input = { account, photo: JPEG, ip: '203.0.113.10' };
     const NOON = new Date('2026-08-17T02:30:00Z');
+
+    // Строка уже зафиксирована, а второй попытки у сотрудника нет: повторную
+    // отметку отобьёт one_shift_per_day. Ответить ошибкой значило бы сказать
+    // «не получилось» про уже отмеченный день.
+    it('оставляет день отмеченным, если кадр не сохранился', async () => {
+      photos.commit.mockRejectedValue(new Error('диск отвалился'));
+      const created = { id: 42, checkinPhoto: '2026/08/27/a.jpg' } as Shift;
+      qb.execute.mockResolvedValue({ raw: [{ id: 42 }] });
+      shifts.findOneByOrFail.mockResolvedValue(created);
+
+      const outcome = await service.openShift({ ...input, photo: JPEG });
+
+      expect(outcome.kind).toBe('opened');
+      // Ссылка на файл, которого нет, хуже отсутствия ссылки: панель показала
+      // бы битый кадр вместо честной заглушки.
+      expect(shifts.update).toHaveBeenCalledWith(
+        { id: 42 },
+        { checkinPhoto: null },
+      );
+      expect(created.checkinPhoto).toBeNull();
+      // Ради отсутствия таких сирот и заведён порядок stage → commit: файл,
+      // который не переехал, остался бы на диске навсегда.
+      expect(photos.discard).toHaveBeenCalled();
+    });
+
+    // Вторая неудача ввода-вывода подряд: снять ссылку на кадр тоже не вышло.
+    // Отметку это не отменяет — день уже отмечен, и говорить сотруднику
+    // «не получилось» было бы неправдой.
+    it('оставляет день отмеченным, даже если и ссылку снять не удалось', async () => {
+      photos.commit.mockRejectedValue(new Error('диск отвалился'));
+      shifts.update.mockRejectedValue(new Error('база отвалилась'));
+      qb.execute.mockResolvedValue({ raw: [{ id: 43 }] });
+      shifts.findOneByOrFail.mockResolvedValue({ id: 43 });
+
+      const outcome = await service.openShift({ ...input, photo: JPEG });
+
+      expect(outcome.kind).toBe('opened');
+    });
 
     it('создаёт смену и проставляет день прихода в зоне приложения', async () => {
       qb.execute.mockResolvedValue({ raw: [{ id: 42 }] });

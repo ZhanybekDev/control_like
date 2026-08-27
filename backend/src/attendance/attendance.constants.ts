@@ -56,5 +56,9 @@ export const FOLLOWUP_MAX_AGE_DAYS = 3;
 // content-type, который клиент выставляет сам.
 export const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
 
+// Потолок размера кадра. Снимок 1280px с качеством 0.8 весит 200-400 КБ, так что
+// восемь мегабайт — это защита от подсунутого файла, а не рабочий предел.
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
 // Подпись initData считается свежей столько секунд.
 export const INIT_DATA_MAX_AGE_S = 3600;

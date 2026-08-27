@@ -1,7 +1,8 @@
-import { Module, OnModuleInit } from '@nestjs/common';
+import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { AccountsModule } from '../accounts/accounts.module';
+import { PhotoStorage } from './photo-storage';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { ActivityService } from './activity.service';
 import { AttendanceAdminController } from './attendance-admin.controller';
@@ -40,6 +41,7 @@ import { InitDataGuard } from './init-data.guard';
     AttendanceScheduleService,
     ShiftScheduleService,
     InitDataGuard,
+    PhotoStorage,
   ],
   exports: [
     AttendanceService,
@@ -49,9 +51,27 @@ import { InitDataGuard } from './init-data.guard';
   ],
 })
 export class AttendanceModule implements OnModuleInit {
-  constructor(private readonly config: AttendanceConfig) {}
+  private readonly logger = new Logger(AttendanceModule.name);
 
-  onModuleInit(): void {
+  constructor(
+    private readonly config: AttendanceConfig,
+    private readonly photos: PhotoStorage,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
     this.config.logDisabledChecks();
+
+    // Каталог создаётся при старте, а не при первой отметке: администратор
+    // должен узнать о проблеме из лога, а не от сотрудника, который не смог
+    // отметиться. Ошибка не роняет приложение — логин, задачи и предложения не
+    // должны падать из-за одной фичи; отметка ответит 503, когда кадр не
+    // запишется.
+    try {
+      await this.photos.ensureRoot();
+    } catch (cause) {
+      this.logger.error(
+        `Каталог для кадров ${this.photos.root} недоступен — отметка прихода будет отвечать 503. Причина: ${String(cause)}`,
+      );
+    }
   }
 }

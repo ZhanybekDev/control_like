@@ -303,20 +303,41 @@ backend/src/attendance/
 ├── init-data.util.ts / .guard.ts   проверка подписи Telegram (только `hash` вне check-string)
 ├── client-ip.ts                    X-Real-IP → правый hop XFF → сокет (подделка не проходит)
 ├── attendance-flags.ts, haversine.ts, duration.ts   чистые функции, покрыты юнит-тестами
-├── photo-storage.ts                staged → commit после вставки; traversal закрыт
+├── photo-storage.ts                staged → commit после вставки; traversal закрыт;
+│                                   каталог = workDate в зоне приложения, не UTC
 ├── attendance.service.ts           смены: открыть/закрыть/автозакрыть/адресаты рассылок
 ├── attendance-followup.service.ts  догоняющий отчёт из бота (без перехвата чужих сценариев)
 ├── attendance-schedule.service.ts  @Cron в APP_TIME_ZONE: автозакрытие, вопрос, напоминания
 ├── activity.service.ts             сводка и карточка: смены + задачи + предложения
 ├── attendance.controller.ts        Mini App: /api/attendance/{state,checkin,checkout}
-└── attendance-admin.controller.ts  панель: /api/attendance/activity/** (@Roles('admin'))
+└── attendance-admin.controller.ts  панель: /api/attendance/activity/**
+                                    (@RequirePermission('attendance.view'|'attendance.manage'),
+                                    в т.ч. photo/:shiftId — кадр прихода)
 
 backend/src/migrations/1784800000000-CreateShift.ts   таблица + one_open_shift
+backend/src/migrations/1785700000000-DropShiftPhotoAndLimitToOnePerDay.ts
+                                                      workDate + one_shift_per_day
+backend/src/migrations/1785900000000-RestoreShiftPhoto.ts
+                                                      checkinPhoto text NULL (возврат съёмки)
 backend/src/common/time.constants.ts                  APP_TIME_ZONE (переехал из birthdays)
 
+frontend/src/shared/lib/use-camera.ts    поток, выбор стороны камеры, снимок кадра
+frontend/src/features/capture-checkin/   диалог съёмки для карточки на Главной
+frontend/src/widgets/workday-card/       карточка «Мой рабочий день» (Главная)
 frontend/src/pages/checkin/    Mini App: камера, отчёт, итог дня (маршрут вне RequireAuth)
-frontend/src/pages/activity/   страница администратора (маршрут под RequireAdmin)
+frontend/src/pages/activity/   страница администратора (маршрут под RequireAdmin);
+                               shift-photo.tsx — миниатюра кадра, грузится по видимости
 ```
+
+**Кадры.** Каталог задаёт `ATTENDANCE_PHOTO_DIR`; в контейнере это точка монтирования тома
+`attendance_photos` (`docker-compose.yml`), и без тома кадры исчезали бы при каждой пересборке.
+Колонка `checkinPhoto` **nullable**: смены за сутки без съёмки кадра не имеют, обязательность
+для новых отметок держит проверка на входе.
+
+**Камера не поднимается сама нигде.** `useCamera` даёт `start()`/`stop()`, зовёт их потребитель:
+диалог на сайте — при открытии (`autoStart`), Mini App — только на экране отметки и гасит сразу
+после неё. Иначе разрешение на камеру спрашивалось бы у всех, кто просто открыл Главную, а в
+Mini App индикатор съёмки горел бы, пока человек пишет КПД.
 
 Границы: `attendance` не импортирует `telegram/telegram-bot.service`; наоборот — да
 (`TelegramModule` берёт `AttendanceFollowupService`). Рассылки идут через `TelegramSenderModule` —
