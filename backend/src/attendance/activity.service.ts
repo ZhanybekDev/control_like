@@ -1,12 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { LessThan, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { describeFlags } from './attendance-flags';
 import { formatDuration } from './duration';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
+import { workDateOf } from './work-date';
 
 const TASK_STATUS_ACCEPTED = 'Принято';
 
@@ -44,6 +45,52 @@ export interface ShiftRow {
   report: string | null;
 }
 
+/** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
+export interface DayEntry {
+  shiftId: number;
+  accountId: number;
+  fullName: string;
+  pssiName: string;
+  checkinTime: string;
+  checkoutTime: string | null;
+  duration: string | null;
+  isOpen: boolean;
+  flags: string[];
+  flagsTitle: string;
+  report: string;
+}
+
+export interface DayPerson {
+  accountId: number;
+  fullName: string;
+  pssiName: string;
+}
+
+export interface DayReport {
+  day: string;
+  /** Только смены с написанным КПД, по времени прихода. */
+  entries: DayEntry[];
+  /**
+   * Отметились, КПД нет. `isOpen` разделяет два разных разговора: «смена ещё идёт,
+   * отчёт впереди» и «ушёл и не написал».
+   */
+  withoutReport: (DayPerson & { isOpen: boolean })[];
+  /**
+   * Смены за этот день нет вовсе. `linked` отделяет дисциплину от техники: без
+   * привязанного Telegram сотрудник отметиться физически не может.
+   */
+  absent: (DayPerson & { linked: boolean })[];
+}
+
+export interface DaySlot {
+  date: string;
+  reports: number;
+  checkins: number;
+  absent: number;
+  /** Суббота или воскресенье: иначе «не отметились сорок человек» читается как авария. */
+  isWeekend: boolean;
+}
+
 export interface EmployeeCard {
   accountId: number;
   fullName: string;
@@ -64,6 +111,10 @@ interface Period {
   end: Date;
   title: string;
 }
+
+// Шаг обхода дней месяца. Зона приложения без перехода на летнее время, поэтому
+// сутки ровные; `localMidnight` всё равно берёт смещение у самой зоны.
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class ActivityService {
@@ -151,20 +202,155 @@ export class ActivityService {
     };
   }
 
-  async shiftsOfDay(day: string, onlyFlagged: boolean): Promise<ShiftRow[]> {
+  /**
+   * Что команда написала за день и от кого отчёта нет.
+   *
+   * День отбирается по колонке `workDate`, а не по диапазону `checkinAt`: `workDate`
+   * и есть календарный день смены по решению приложения — по нему стоит уникальный
+   * индекс `one_shift_per_day`, и смена с 23:50 до 00:30 остаётся в дне прихода, а не
+   * расползается по двум.
+   */
+  async dayReport(day: string): Promise<DayReport> {
     const period = this.dayPeriod(day);
-    const shifts = await this.shifts
-      .createQueryBuilder('shift')
-      .where('shift."checkinAt" >= :start AND shift."checkinAt" < :end', {
-        start: period.start,
-        end: period.end,
-      })
-      .orderBy('shift."checkinAt"', 'ASC')
-      .getMany();
 
-    return shifts
-      .filter((shift) => !onlyFlagged || shift.flags.length > 0)
-      .map((shift) => this.shiftRow(shift));
+    const shifts = await this.shifts.find({
+      where: { workDate: day },
+      order: { checkinAt: 'ASC' },
+    });
+    const staff = await this.staffAsOf(period.end);
+    const byId = new Map(staff.map((account) => [account.id, account]));
+
+    const entries: DayEntry[] = [];
+    const withoutReport: (DayPerson & { isOpen: boolean })[] = [];
+
+    for (const shift of shifts) {
+      const account = byId.get(shift.accountId);
+      // Смена уволенного или отключённого сотрудника: строка о ней остаётся, но в
+      // ленте живых людей ей не место — и в «не сдал» его тоже звать некуда.
+      if (account === undefined) continue;
+
+      const person: DayPerson = {
+        accountId: account.id,
+        fullName: account.fullName ?? account.username,
+        pssiName: account.pssiName,
+      };
+      const report = shift.report?.trim() ?? '';
+      if (report === '') {
+        withoutReport.push({ ...person, isOpen: shift.checkoutAt === null });
+        continue;
+      }
+
+      const row = this.shiftRow(shift);
+      entries.push({
+        shiftId: row.id,
+        ...person,
+        checkinTime: row.checkinTime,
+        checkoutTime: row.checkoutTime,
+        duration: row.duration,
+        isOpen: row.isOpen,
+        flags: row.flags,
+        flagsTitle: row.flagsTitle,
+        report,
+      });
+    }
+
+    const marked = new Set(shifts.map((shift) => shift.accountId));
+    const absent = staff
+      .filter((account) => !marked.has(account.id))
+      .map((account) => ({
+        accountId: account.id,
+        fullName: account.fullName ?? account.username,
+        pssiName: account.pssiName,
+        linked: account.telegramChatId !== null,
+      }));
+
+    return { day: period.title, entries, withoutReport, absent };
+  }
+
+  /**
+   * Дни месяца со счётчиками — навигация для ленты.
+   *
+   * Свежие сверху: смотрят обычно вчерашний день, а не первое число. Дни будущего не
+   * отдаются — у них не «никто не отметился», у них ещё ничего не было.
+   *
+   * Одним запросом с группировкой, а не тридцатью: иначе открытие вкладки упирается в
+   * общий Throttler на ровном месте.
+   */
+  async daysOfMonth(month: string): Promise<DaySlot[]> {
+    const period = this.monthPeriod(month);
+    const today = workDateOf(new Date());
+
+    const rows = await this.shifts
+      .createQueryBuilder('shift')
+      // Приведение к тексту обязательно. Драйвер разбирает колонку `date` в JS-Date
+      // на МЕСТНОЙ полуночи: на машине в +06 её `toISOString()` отдаёт предыдущий
+      // день, а `String()` — «Thu Aug 27 2026…», и день не сопоставляется ни с чем.
+      // С TO_CHAR из базы приходит готовая строка, и часовые пояса тут не участвуют.
+      .select(`TO_CHAR(shift."workDate", 'YYYY-MM-DD')`, 'date')
+      .addSelect('COUNT(*)::int', 'checkins')
+      .addSelect(
+        "COUNT(*) FILTER (WHERE COALESCE(TRIM(shift.report), '') <> '')::int",
+        'reports',
+      )
+      .where('shift."workDate" >= :start AND shift."workDate" < :end', {
+        start: this.dayKey(period.start),
+        end: this.dayKey(period.end),
+      })
+      .groupBy('shift."workDate"')
+      .getRawMany<{ date: string; checkins: number; reports: number }>();
+
+    const counts = new Map(rows.map((row) => [row.date, row]));
+    const staff = await this.staffAsOf(period.end);
+
+    const slots: DaySlot[] = [];
+    for (
+      let cursor = new Date(period.start);
+      cursor < period.end;
+      cursor = new Date(cursor.getTime() + DAY_MS)
+    ) {
+      const date = this.dayKey(cursor);
+      if (date > today) break;
+      const row = counts.get(date);
+      const checkins = row?.checkins ?? 0;
+      // Знаменатель — сотрудники, уже заведённые к концу того дня: иначе человек,
+      // добавленный вчера, числился бы прогулявшим весь месяц до своего появления.
+      const expected = staff.filter(
+        (account) => account.createdAt.getTime() < cursor.getTime() + DAY_MS,
+      ).length;
+      slots.push({
+        date,
+        checkins,
+        reports: row?.reports ?? 0,
+        absent: Math.max(0, expected - checkins),
+        isWeekend: this.isWeekend(date),
+      });
+    }
+
+    return slots.reverse();
+  }
+
+  /**
+   * Действующие сотрудники на конец указанного момента.
+   *
+   * `createdAt` отсекает тех, кого тогда ещё не было в системе: без этого сотрудник,
+   * заведённый вчера, попадал бы в «не отмечался» за каждый день месяца.
+   */
+  private async staffAsOf(end: Date): Promise<Account[]> {
+    return this.accounts.find({
+      where: { isActive: true, createdAt: LessThan(end) },
+      order: { fullName: 'ASC', username: 'ASC' },
+    });
+  }
+
+  /** Календарный день как `ГГГГ-ММ-ДД` из момента местной полуночи. */
+  private dayKey(moment: Date): string {
+    return workDateOf(moment);
+  }
+
+  private isWeekend(day: string): boolean {
+    const [year, month, date] = day.split('-').map(Number);
+    const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay();
+    return weekday === 0 || weekday === 6;
   }
 
   /** Одна смена в том же виде, в каком её показывает карточка. */

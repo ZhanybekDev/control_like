@@ -8,6 +8,7 @@ import {
   TabsTrigger,
   currentMonthValue,
 } from '@/shared/ui'
+import { DayTab } from './day-tab'
 import { MonthSummaryTab } from './month-summary-tab'
 
 /**
@@ -33,10 +34,14 @@ export function ActivityPage() {
       description="Отчёты о рабочем дне: что сделано и кто не написал."
       actions={<MonthPicker value={month} onChange={setMonth} />}
     >
-      <Tabs defaultValue="month">
+      <Tabs defaultValue="days">
         <TabsList className="mb-4">
+          <TabsTrigger value="days">По дням</TabsTrigger>
           <TabsTrigger value="month">Сводка за месяц</TabsTrigger>
         </TabsList>
+        <TabsContent value="days">
+          <DayTab month={month} />
+        </TabsContent>
         <TabsContent value="month">
           <MonthSummaryTab month={month} />
         </TabsContent>

@@ -20,6 +20,8 @@ import { stat } from 'node:fs/promises';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
   ActivityService,
+  type DayReport,
+  type DaySlot,
   type ActivityRow,
   type EmployeeCard,
   type ShiftRow,
@@ -30,6 +32,7 @@ import { EditShiftDto } from './dto/edit-shift.dto';
 import { ShiftScheduleDto } from './dto/shift-schedule.dto';
 import type { ShiftSchedule } from './entities/shift-schedule.entity';
 import { ShiftScheduleService } from './shift-schedule.service';
+import { workDateOf } from './work-date';
 
 // Excel и Numbers исполняют ячейку, начинающуюся с этих символов, как формулу. Отчёт
 // пишет сотрудник, а открывает файл руководитель — без экранирования это готовый канал
@@ -117,16 +120,24 @@ export class AttendanceAdminController {
     return this.activity.monthSummary(month ?? this.currentMonth());
   }
 
+  /**
+   * Лента КПД за день: что написали и от кого отчёта нет.
+   *
+   * Право `attendance.view`, как и у остального раздела: здесь тексты отчётов и
+   * поимённые списки не сдавших — это персональные данные, а не публичная сводка.
+   */
   @RequirePermission('attendance.view')
   @Get('day')
-  async day(
-    @Query('day') day?: string,
-    @Query('onlyFlagged') onlyFlagged?: string,
-  ): Promise<{ day: string; shifts: ShiftRow[] }> {
-    const target = day ?? this.currentDay();
+  async day(@Query('day') day?: string): Promise<DayReport> {
+    return this.activity.dayReport(day ?? this.currentDay());
+  }
+
+  /** Дни месяца со счётчиками — навигация для ленты. */
+  @RequirePermission('attendance.view')
+  @Get('days')
+  async days(@Query('month') month?: string): Promise<{ days: DaySlot[] }> {
     return {
-      day: target,
-      shifts: await this.activity.shiftsOfDay(target, onlyFlagged === 'true'),
+      days: await this.activity.daysOfMonth(month ?? this.currentMonth()),
     };
   }
 
@@ -223,13 +234,20 @@ export class AttendanceAdminController {
     return new StreamableFile(createReadStream(absolute));
   }
 
+  /**
+   * Умолчания считаются в зоне приложения, а не по часам сервера.
+   *
+   * Контейнер живёт в UTC, и `new Date().getDate()` первые шесть часов бишкекских
+   * суток отдавал вчерашнее число: сотрудник, открывший раздел в 03:00, видел не тот
+   * день. `workDateOf` — та же функция, которой смена помечает свой календарный день,
+   * поэтому умолчание и данные считаются по одному календарю.
+   */
   private currentMonth(): string {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return workDateOf(new Date()).slice(0, 7);
   }
 
   private currentDay(): string {
-    return `${this.currentMonth()}-${String(new Date().getDate()).padStart(2, '0')}`;
+    return workDateOf(new Date());
   }
 }
 

@@ -17,10 +17,11 @@ describe('ActivityPage', () => {
   })
 
   function stubApi(): ReturnType<typeof vi.fn> {
-    const fetchMock = vi.fn(async (url: string) => {
-      void url
-      return jsonResponse({ month: '2026-08', rows: [] })
-    })
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).includes('/activity/days')
+        ? jsonResponse({ days: [] })
+        : jsonResponse({ month: '2026-08', rows: [] }),
+    )
     vi.stubGlobal('fetch', fetchMock)
     return fetchMock
   }
@@ -43,6 +44,16 @@ describe('ActivityPage', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     const requested = String(fetchMock.mock.calls[0][0])
-    expect(requested).toMatch(/\/attendance\/activity\?month=\d{4}-\d{2}/)
+    expect(requested).toMatch(/\/attendance\/activity\/days\?month=\d{4}-\d{2}/)
+  })
+
+  // Раздел открывается на ленте: ежедневный вопрос задают чаще месячного.
+  it('should_open_on_the_day_feed_because_that_is_the_daily_question', async () => {
+    stubApi()
+    renderWithProviders(<ActivityPage />)
+
+    expect(
+      await screen.findByRole('tab', { name: 'По дням', selected: true }),
+    ).toBeInTheDocument()
   })
 })

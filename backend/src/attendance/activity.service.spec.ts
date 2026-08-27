@@ -13,6 +13,8 @@ function shift(overrides: Partial<Shift>): Shift {
     id: 1,
     accountId: 7,
     checkinAt: new Date('2026-08-17T03:00:00Z'),
+    checkinPhoto: null,
+    workDate: '2026-08-17',
     checkinLat: null,
     checkinLon: null,
     checkinAcc: null,
@@ -27,6 +29,19 @@ function shift(overrides: Partial<Shift>): Shift {
     account: {} as Account,
     ...overrides,
   };
+}
+
+function staff(overrides: Partial<Account>): Account {
+  return {
+    id: 7,
+    username: 'ivan',
+    fullName: 'Иван Иванов',
+    pssiName: 'Центральный аппарат',
+    isActive: true,
+    telegramChatId: '555',
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    ...overrides,
+  } as Account;
 }
 
 describe('ActivityService', () => {
@@ -322,24 +337,211 @@ describe('ActivityService', () => {
     });
   });
 
-  describe('смены за день', () => {
-    it('фильтр «только с флагами» убирает чистые смены', async () => {
-      qb.getMany.mockResolvedValue([
-        shift({ id: 1, flags: [] }),
-        shift({ id: 2, flags: [FLAG_LATE] }),
-      ]);
+  describe('лента КПД за день', () => {
+    const DAY = '2026-08-17';
 
-      const flagged = await service.shiftsOfDay('2026-08-17', true);
-      const all = await service.shiftsOfDay('2026-08-17', false);
-
-      expect(flagged.map((row) => row.id)).toEqual([2]);
-      expect(all).toHaveLength(2);
+    // Правило «день указывается как ГГГГ-ММ-ДД» никуда не делось — у него сменился
+    // адресат: раньше его держал shiftsOfDay, теперь dayReport.
+    it('отвергает неверный формат дня', async () => {
+      await expect(service.dayReport('17.08.2026')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
 
-    it('отвергает неверный формат дня', async () => {
-      await expect(
-        service.shiftsOfDay('17.08.2026', false),
-      ).rejects.toBeInstanceOf(BadRequestException);
+    it('в ленту попадает только смена с написанным отчётом', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7, fullName: 'Иван Иванов' }),
+        staff({ id: 8, fullName: 'Айгуль Токтосунова' }),
+      ]);
+      shifts.find.mockResolvedValue([
+        shift({ id: 1, accountId: 7, report: 'Разобрал заявки по контрактам' }),
+        shift({ id: 2, accountId: 8, report: null }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.entries.map((entry) => entry.fullName)).toEqual([
+        'Иван Иванов',
+      ]);
+      expect(report.entries[0].report).toBe('Разобрал заявки по контрактам');
+      expect(report.withoutReport.map((person) => person.fullName)).toEqual([
+        'Айгуль Токтосунова',
+      ]);
+    });
+
+    // Пробел вместо отчёта — это отсутствие отчёта, а не отчёт. Иначе пустая строка
+    // прошла бы в ленту и человек считался бы сдавшим.
+    it('пробельный отчёт считается отсутствующим', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([shift({ accountId: 7, report: '   ' })]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.entries).toHaveLength(0);
+      expect(report.withoutReport).toHaveLength(1);
+    });
+
+    // «Смена ещё идёт» и «ушёл и не написал» — разные разговоры с человеком.
+    it('незакрытая смена помечена отдельно', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([
+        shift({ accountId: 7, report: null, checkoutAt: null }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.withoutReport[0].isOpen).toBe(true);
+    });
+
+    it('не отметившиеся попадают в отдельный список с признаком Telegram', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7, fullName: 'Иван Иванов' }),
+        staff({ id: 9, fullName: 'Марат Осмонов', telegramChatId: null }),
+      ]);
+      shifts.find.mockResolvedValue([
+        shift({ accountId: 7, report: 'Отчёт за день' }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.absent).toEqual([
+        {
+          accountId: 9,
+          fullName: 'Марат Осмонов',
+          pssiName: 'Центральный аппарат',
+          linked: false,
+        },
+      ]);
+    });
+
+    it('день без единой смены перечисляет всех как не отметившихся', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 }), staff({ id: 8 })]);
+      shifts.find.mockResolvedValue([]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.entries).toHaveLength(0);
+      expect(report.withoutReport).toHaveLength(0);
+      expect(report.absent).toHaveLength(2);
+    });
+
+    // Смена отключённого сотрудника остаётся в базе — на неё ссылаются отчёты. Но в
+    // ленте живых людей ей не место, и звать его «не сдавшим» тоже некуда.
+    it('смена сотрудника вне списка действующих не попадает никуда', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([
+        shift({ accountId: 7, report: 'Отчёт' }),
+        shift({ id: 2, accountId: 99, report: 'Отчёт уволенного' }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.entries).toHaveLength(1);
+      expect(report.withoutReport).toHaveLength(0);
+      expect(report.absent).toHaveLength(0);
+    });
+
+    it('день отбирается по workDate, а не по диапазону времени прихода', async () => {
+      accounts.find.mockResolvedValue([]);
+      shifts.find.mockResolvedValue([]);
+
+      await service.dayReport(DAY);
+
+      expect(shifts.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { workDate: DAY } }),
+      );
+    });
+
+    it('флаги смены доходят до записи ленты', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([
+        shift({ accountId: 7, report: 'Отчёт', flags: [FLAG_LATE] }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.entries[0].flags).toEqual([FLAG_LATE]);
+      expect(report.entries[0].flagsTitle).not.toBe('');
+    });
+  });
+
+  describe('дни месяца', () => {
+    it('отвергает неверный формат месяца', async () => {
+      await expect(service.daysOfMonth('07.2026')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('свежие дни сверху, суббота и воскресенье помечены', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+
+      const days = await service.daysOfMonth('2026-07');
+
+      expect(days[0].date).toBe('2026-07-31');
+      expect(days.at(-1)?.date).toBe('2026-07-01');
+      const saturday = days.find((slot) => slot.date === '2026-07-04');
+      const monday = days.find((slot) => slot.date === '2026-07-06');
+      expect(saturday?.isWeekend).toBe(true);
+      expect(monday?.isWeekend).toBe(false);
+    });
+
+    it('считает отметки, отчёты и не отметившихся', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7 }),
+        staff({ id: 8 }),
+        staff({ id: 9 }),
+      ]);
+      qb.getRawMany.mockResolvedValue([
+        { date: '2026-07-06', checkins: 2, reports: 1 },
+      ]);
+
+      const days = await service.daysOfMonth('2026-07');
+      const monday = days.find((slot) => slot.date === '2026-07-06');
+
+      expect(monday).toEqual({
+        date: '2026-07-06',
+        checkins: 2,
+        reports: 1,
+        absent: 1,
+        isWeekend: false,
+      });
+    });
+
+    /**
+     * Страж, купленный дорого: без приведения к тексту сопоставление дней молча
+     * ломается, и все счётчики становятся нулями.
+     *
+     * Драйвер разбирает колонку `date` в JS-Date на МЕСТНОЙ полуночи. На машине в
+     * +06 её `toISOString()` отдаёт предыдущий день, а `String()` — «Thu Aug 27
+     * 2026…». Мок query builder'а этого не покажет: он возвращает то, что ему
+     * положили. Поймано только прогоном по живой базе — все дни показывали ноль
+     * отметок при трёх существующих сменах.
+     */
+    it('день просит у базы строкой, а не датой', async () => {
+      accounts.find.mockResolvedValue([]);
+
+      await service.daysOfMonth('2026-07');
+
+      // `qb` — мок без дженериков, поэтому его вызовы приходят как any: приводим
+      // явно, чтобы линтер видел строку, а не «неизвестно что».
+      const calls = qb.select.mock.calls as unknown as string[][];
+      const selected = calls[0][0];
+      expect(selected).toContain('TO_CHAR');
+      expect(selected).toContain('YYYY-MM-DD');
+    });
+
+    // Сотрудник, заведённый позже, не должен числиться прогулявшим время до своего
+    // появления в системе.
+    it('не считает прогулом дни до того, как сотрудника завели', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7, createdAt: new Date('2026-01-01T00:00:00Z') }),
+        staff({ id: 8, createdAt: new Date('2026-07-20T00:00:00Z') }),
+      ]);
+
+      const days = await service.daysOfMonth('2026-07');
+
+      expect(days.find((slot) => slot.date === '2026-07-06')?.absent).toBe(1);
+      expect(days.find((slot) => slot.date === '2026-07-25')?.absent).toBe(2);
     });
   });
 });
