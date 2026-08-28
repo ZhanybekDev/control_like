@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPost, apiPut } from '@/shared/api'
 import type {
   Mailing,
+  MailingScheduleRow,
   MailingTemplate,
   SaveMailingPayload,
 } from '../model/types'
@@ -29,4 +30,14 @@ export const templatesApi = {
   // ради одной строки значило бы соврать про то, что возвращает apiDelete.
   reset: (code: string): Promise<void> =>
     apiDelete(`/mailings/templates/${code}`),
+}
+
+export const schedulesApi = {
+  list: (signal?: AbortSignal): Promise<MailingScheduleRow[]> =>
+    apiGet<MailingScheduleRow[]>('/mailings/schedules', { signal }),
+  save: (mailing: string, sendAt: string): Promise<MailingScheduleRow> =>
+    apiPut<MailingScheduleRow>(`/mailings/schedules/${mailing}`, { sendAt }),
+  // Ответ не разбираем: список перечитывается целиком, а `apiDelete` отдаёт void.
+  reset: (mailing: string): Promise<void> =>
+    apiDelete(`/mailings/schedules/${mailing}`),
 }

@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import { APP_TIME_ZONE, todayInZone } from '../birthdays/birthday-date.util';
@@ -20,7 +21,9 @@ import { FundSettingsService } from './fund-settings.service';
 // пер-сервисный (~20 msg/s на каждый). В одну минуту потоки сложились бы до
 // ~40 msg/s против лимита Telegram ~30, и часть сообщений тихо потерялась бы:
 // sendReminders считает 429 в failed и идёт дальше. Не выравнивать обратно.
-const SEND_AT_CRON = '30 9 * * *';
+// Тик поминутный: время берётся из настройки. От повтора защищает отметка
+// ПЕРИОДА — сбор объявляется раз в месяц, а не раз в день.
+const SEND_AT_CRON = '* * * * *';
 
 // Крон ежедневный, а не «1-го числа»: крон вида '30 9 1 * *' означал бы, что
 // перезапуск контейнера в эту минуту отменяет сбор на весь месяц. Отметка
@@ -53,6 +56,7 @@ export class FundCollectionService {
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
+    private readonly schedules: MailingSchedulesService,
   ) {}
 
   // Крон объявляет сбор один раз за период: отметка не даёт ему повторить
@@ -60,12 +64,16 @@ export class FundCollectionService {
   // делает — администратор жмёт её осознанно, а должникам напоминание нужно
   // чаще одного раза в месяц.
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
-  async runDaily(): Promise<void> {
-    const now = new Date();
-    if (this.settings.get(LAST_NOTIFIED_SETTING_KEY) === periodOf(now)) {
-      return;
+  async runDaily(now = new Date()): Promise<void> {
+    try {
+      if (this.settings.get(LAST_NOTIFIED_SETTING_KEY) === periodOf(now)) {
+        return;
+      }
+      if (!this.schedules.timePassed('mail.fund', now)) return;
+      await this.notifyForPeriod(now);
+    } catch (error) {
+      this.logger.error('Не удалось объявить сбор', error);
     }
-    await this.notifyForPeriod(now);
   }
 
   /**

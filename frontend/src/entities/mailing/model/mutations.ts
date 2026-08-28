@@ -1,7 +1,12 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { mailingsApi, templatesApi } from '../api/mailings-api'
+import { mailingsApi, schedulesApi, templatesApi } from '../api/mailings-api'
 import { mailingKeys } from './queries'
-import type { Mailing, MailingTemplate, SaveMailingPayload } from './types'
+import type {
+  Mailing,
+  MailingScheduleRow,
+  MailingTemplate,
+  SaveMailingPayload,
+} from './types'
 
 // Любое действие меняет и саму рассылку, и её счётчики отправки — список
 // перечитывается целиком, отдельного кэша на строку нет.
@@ -66,5 +71,25 @@ export function useResetTemplate() {
   return useMutation<void, Error, string>({
     mutationFn: (code) => templatesApi.reset(code),
     onSuccess: () => refreshTemplates(qc),
+  })
+}
+
+const refreshSchedules = (qc: QueryClient): void => {
+  void qc.invalidateQueries({ queryKey: mailingKeys.schedules() })
+}
+
+export function useSaveSchedule() {
+  const qc = useQueryClient()
+  return useMutation<MailingScheduleRow, Error, { mailing: string; sendAt: string }>({
+    mutationFn: ({ mailing, sendAt }) => schedulesApi.save(mailing, sendAt),
+    onSuccess: () => refreshSchedules(qc),
+  })
+}
+
+export function useResetSchedule() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, string>({
+    mutationFn: (mailing) => schedulesApi.reset(mailing),
+    onSuccess: () => refreshSchedules(qc),
   })
 }

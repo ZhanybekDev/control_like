@@ -7,7 +7,10 @@ import {
   type TelegramSender,
 } from '../telegram/telegram-sender';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
+import { SettingsService } from '../settings/settings.service';
+import { workDateOf } from './work-date';
 import { AttendanceService } from './attendance.service';
 import { CHECKIN_REMINDER_DELAY_MIN } from './attendance.constants';
 import { ShiftScheduleService } from './shift-schedule.service';
@@ -17,7 +20,14 @@ import type { Account } from '../accounts/entities/account.entity';
 // Автозакрытие — каждый час: смена, забытая открытой, не должна тянуться сутками.
 const AUTO_CLOSE_CRON = '0 * * * *';
 // Утренний вопрос про незавершённый день — до напоминаний о приходе.
-const FOLLOWUP_CRON = '0 9 * * *';
+// Тик поминутный, а время берётся из настройки: администратор меняет его на
+// странице «Рассылки». Отправку сдерживает не расписание крона, а отметка дня.
+const FOLLOWUP_CRON = '* * * * *';
+
+// За какой день утренний вопрос уже задан, 'ГГГГ-ММ-ДД' в зоне приложения. У
+// трёх остальных рассылок такая отметка была изначально, у этой — нет, и без
+// неё поминутный тик задавал бы вопрос каждую минуту.
+export const FOLLOWUP_ASKED_KEY = 'attendance_followup_last_asked_on';
 
 /**
  * Напоминания проверяются каждые пять минут по будням, а не в два фиксированных времени.
@@ -46,6 +56,10 @@ export class AttendanceScheduleService {
     @Inject(TELEGRAM_SENDER) private readonly sender: TelegramSender,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
+    private readonly settings: SettingsService,
+    // Имя с подчёркиванием: `schedules` в этом классе уже занято графиками смен,
+    // а это — расписание рассылок, другая сущность.
+    private readonly schedules_: MailingSchedulesService,
   ) {}
 
   @Cron(AUTO_CLOSE_CRON, { timeZone: APP_TIME_ZONE })
@@ -54,15 +68,36 @@ export class AttendanceScheduleService {
     return closed.length;
   }
 
+  /**
+   * Утренний вопрос тем, у кого вчерашний день остался незавершённым.
+   *
+   * Момент времени приходит аргументом, а не читается из часов: иначе проверка
+   * расписания привязала бы тесты к времени суток.
+   */
   @Cron(FOLLOWUP_CRON, { timeZone: APP_TIME_ZONE })
-  async askForMissingReports(): Promise<number> {
-    const accounts = await this.attendance.accountsAwaitingReport();
-    return this.send(
-      accounts,
-      this.templates.render('mail.kpd', {}),
-      'утренний вопрос',
-      'mail.kpd',
-    );
+  async askForMissingReports(now = new Date()): Promise<number> {
+    try {
+      const today = workDateOf(now);
+      if (this.settings.get(FOLLOWUP_ASKED_KEY) === today) return 0;
+      if (!this.schedules_.timePassed('mail.kpd', now)) return 0;
+
+      const accounts = await this.attendance.accountsAwaitingReport();
+      const sent = await this.send(
+        accounts,
+        this.templates.render('mail.kpd', {}),
+        'утренний вопрос',
+        'mail.kpd',
+      );
+      // Отметка ставится и тогда, когда спрашивать оказалось некого: иначе
+      // служба переспрашивала бы базу каждую минуту до полуночи.
+      await this.settings.set(FOLLOWUP_ASKED_KEY, today);
+      return sent;
+    } catch (error) {
+      // Отклонённое обещание из крона никто не ждёт, а необработанное
+      // отклонение в Node валит процесс целиком.
+      this.logger.error('Не удалось задать утренний вопрос', error);
+      return 0;
+    }
   }
 
   /**

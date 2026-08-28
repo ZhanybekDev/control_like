@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import {
@@ -31,7 +32,8 @@ import { EmploymentContract } from './entities/employment-contract.entity';
 // Десять утра, а не девять: в 09:00 уходят поздравления с днём рождения, в 09:30 —
 // сбор на них. Троттлинг у каждого отправителя свой (~20 msg/s), и третья рассылка
 // в ту же минуту пробила бы общий лимит Telegram.
-const SEND_AT_CRON = '0 10 * * *';
+// Тик поминутный: время берётся из настройки, от повтора защищает отметка дня.
+const SEND_AT_CRON = '* * * * *';
 
 // За какой день рассылка уже отработала, 'YYYY-MM-DD' в зоне приложения. Защита
 // от повтора после рестарта контейнера: без неё каждый деплой в 10:0x слал бы
@@ -72,19 +74,24 @@ export class ContractNotificationsService {
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
+    private readonly schedules: MailingSchedulesService,
   ) {}
 
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
-  async runDaily(): Promise<void> {
-    const now = new Date();
-    const today = todayIsoInZone(now, APP_TIME_ZONE);
+  async runDaily(now = new Date()): Promise<void> {
+    try {
+      const today = todayIsoInZone(now, APP_TIME_ZONE);
 
-    if (this.settings.get(LAST_SENT_SETTING_KEY) === today) {
-      return;
+      if (this.settings.get(LAST_SENT_SETTING_KEY) === today) {
+        return;
+      }
+      if (!this.schedules.timePassed('mail.contracts', now)) return;
+
+      await this.notifyForToday(now);
+      await this.settings.set(LAST_SENT_SETTING_KEY, today);
+    } catch (error) {
+      this.logger.error('Не удалось разослать сводку по договорам', error);
     }
-
-    await this.notifyForToday(now);
-    await this.settings.set(LAST_SENT_SETTING_KEY, today);
   }
 
   /**

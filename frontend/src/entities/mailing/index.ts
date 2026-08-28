@@ -1,6 +1,7 @@
 export type {
   Mailing,
   MailingTemplate,
+  MailingScheduleRow,
   Placeholder,
   MailingAudienceKind,
   MailingStatus,
@@ -10,6 +11,7 @@ export {
   mailingKeys,
   useMailings,
   useMailingTemplates,
+  useMailingSchedules,
 } from './model/queries'
 export {
   useCreateMailing,
@@ -19,4 +21,6 @@ export {
   useCancelMailing,
   useSaveTemplate,
   useResetTemplate,
+  useSaveSchedule,
+  useResetSchedule,
 } from './model/mutations'
