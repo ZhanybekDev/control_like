@@ -1,18 +1,15 @@
 export type {
   Mailing,
+  MailingRow,
   MailingTemplate,
   MailingScheduleRow,
+  MailingTrigger,
   Placeholder,
   MailingAudienceKind,
   MailingStatus,
   SaveMailingPayload,
 } from './model/types'
-export {
-  mailingKeys,
-  useMailings,
-  useMailingTemplates,
-  useMailingSchedules,
-} from './model/queries'
+export { mailingKeys, useMailingList } from './model/queries'
 export {
   useCreateMailing,
   useUpdateMailing,

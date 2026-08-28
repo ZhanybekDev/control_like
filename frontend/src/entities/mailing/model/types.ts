@@ -72,3 +72,20 @@ export interface MailingScheduleRow {
   defaultTime: string
   custom: boolean
 }
+
+/** Почему у строки нет времени: по часам, по графику смен или отправкой вручную. */
+export type MailingTrigger = 'time' | 'shift-schedule' | 'manual'
+
+/** Строка единого списка: и встроенная рассылка, и своя. */
+export interface MailingRow {
+  id: string
+  kind: 'builtin' | 'custom'
+  name: string
+  hint: string
+  /** У договоров два текста, у остальных встроенных один, у своей — ни одного. */
+  texts: MailingTemplate[]
+  schedule: MailingScheduleRow | null
+  trigger: MailingTrigger
+  /** Статус, счётчики и аудитория своей рассылки; у встроенной — null. */
+  custom: Mailing | null
+}

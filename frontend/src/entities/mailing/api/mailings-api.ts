@@ -1,14 +1,17 @@
 import { apiDelete, apiGet, apiPost, apiPut } from '@/shared/api'
 import type {
   Mailing,
+  MailingRow,
   MailingScheduleRow,
   MailingTemplate,
   SaveMailingPayload,
 } from '../model/types'
 
 export const mailingsApi = {
-  list: (signal?: AbortSignal): Promise<Mailing[]> =>
-    apiGet<Mailing[]>('/mailings/custom', { signal }),
+  // Один список: и встроенные рассылки, и свои. Отдельного запроса за своими
+  // больше нет — их данные приезжают в поле `custom` строки.
+  list: (signal?: AbortSignal): Promise<MailingRow[]> =>
+    apiGet<MailingRow[]>('/mailings', { signal }),
   create: (payload: SaveMailingPayload): Promise<Mailing> =>
     apiPost<Mailing>('/mailings/custom', payload),
   update: (id: number, payload: SaveMailingPayload): Promise<Mailing> =>
