@@ -47,14 +47,15 @@
 
 Два разных вопроса в одном модуле `backend/src/mailings/`: **кому** уходят письма и **что** в них написано.
 
-- `mailing-recipients.service.ts` — получатели. `recipientsFor(код)` и `subscribedIds(код, кандидаты)` для восьми системных рассылок (подписка роли из `role_permission`), `audienceFor({roleCodes, subdivisions})` для своих. Аудитория своей рассылки подписки **не** спрашивает: список собрал человек.
+- `mailing-recipients.service.ts` — получатели. `recipientsFor(код)` и `subscribedIds(код, кандидаты)` для восьми встроенных рассылок (подписка роли из `role_permission`), `audienceFor({roleCodes, subdivisions})` для своих. Аудитория своей рассылки подписки **не** спрашивает: список собрал человек.
 - `custom-mailing.service.ts` + `entities/custom-mailing.entity.ts` — своя рассылка: текст, аудитория, статус (`draft → scheduled → sending → sent`), счётчики.
 - `custom-mailing.scheduler.ts` — минутный крон: берёт всё, чьё время наступило и что всё ещё ждёт. Не «минута в минуту» — иначе тик, пришедшийся на перезапуск контейнера, потерял бы рассылку.
 - `custom-mailing.controller.ts` — под правами `mailings.view` / `mailings.manage`.
-- `mailing-templates.catalog.ts` + `mailing-templates.service.ts` + `template.ts` — **что написано** в системных письмах. Девять редактируемых текстов (у договоров два), подстановки `{имя}`, `{ссылка}`, `{сумма}`; свой текст хранится в `mailing_template`, пустая таблица означает «всё как заводилось».
-- `mailing-schedules.catalog.ts` + `mailing-schedules.service.ts` — **когда уходят** четыре системных письма (КПД, дни рождения, сбор, договоры). `timePassed(код, now)` отвечает только на «время наступило»; отметку «сегодня уже слали» каждый сервис проверяет свою — у сбора она месячная. Своё время хранится в `mailing_schedule`, пустая таблица означает «как заводилось».
+- `mailing-templates.catalog.ts` + `mailing-templates.service.ts` + `template.ts` — **что написано** во встроенных письмах. Девять редактируемых текстов (у договоров два), подстановки `{имя}`, `{ссылка}`, `{сумма}`; свой текст хранится в `mailing_template`, пустая таблица означает «всё как заводилось».
+- `mailing-schedules.catalog.ts` + `mailing-schedules.service.ts` — **когда уходят** четыре встроенных письма (КПД, дни рождения, сбор, договоры). `timePassed(код, now)` отвечает только на «время наступило»; отметку «сегодня уже слали» каждый сервис проверяет свою — у сбора она месячная. Своё время хранится в `mailing_schedule`, пустая таблица означает «как заводилось».
 - Время напоминаний о приходе и завершении дня здесь **не** живёт: оно своё у каждого подразделения и настраивается в «Графиках смен» на странице «Конфигурация».
-- `frontend/src/entities/mailing/`, `frontend/src/features/compose-mailing/`, `frontend/src/pages/mailings/` — страница «Рассылки»: вкладки «Свои», «Системные тексты» и «Когда уходят».
+- `mailings-overview.service.ts` + `mailings-overview.controller.ts` — **единый список** (`GET /mailings`): и встроенные письма, и созданные администратором, одной строкой на рассылку. Только чтение; пишут по-прежнему специализированные маршруты текстов, расписаний и своих рассылок.
+- `frontend/src/entities/mailing/`, `frontend/src/features/compose-mailing/`, `frontend/src/pages/mailings/` — страница «Рассылки»: **один список без вкладок**, строка раскрывается в правку текста и времени.
 
 Время отправки — `timestamptz`, и момент из введённых даты и времени собирает **бэкенд** по `APP_TIME_ZONE` (`instantFromZoned` в `common/time.constants.ts`): «19:00» значит 19:00 в Бишкеке, откуда бы администратор ни зашёл.
 

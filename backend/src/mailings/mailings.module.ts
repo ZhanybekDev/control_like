@@ -9,6 +9,8 @@ import { CustomMailing } from './entities/custom-mailing.entity';
 import { MailingSchedule } from './entities/mailing-schedule.entity';
 import { MailingTemplate } from './entities/mailing-template.entity';
 import { MailingSchedulesController } from './mailing-schedules.controller';
+import { MailingsOverviewController } from './mailings-overview.controller';
+import { MailingsOverviewService } from './mailings-overview.service';
 import { MailingSchedulesService } from './mailing-schedules.service';
 import { MailingTemplatesController } from './mailing-templates.controller';
 import { MailingTemplatesService } from './mailing-templates.service';
@@ -36,6 +38,7 @@ import { MailingRecipientsService } from './mailing-recipients.service';
     CustomMailingController,
     MailingTemplatesController,
     MailingSchedulesController,
+    MailingsOverviewController,
   ],
   providers: [
     MailingRecipientsService,
@@ -43,6 +46,7 @@ import { MailingRecipientsService } from './mailing-recipients.service';
     MailingSchedulesService,
     CustomMailingService,
     CustomMailingScheduler,
+    MailingsOverviewService,
   ],
   exports: [
     MailingRecipientsService,

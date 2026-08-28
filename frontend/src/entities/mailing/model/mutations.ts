@@ -54,15 +54,11 @@ export function useCancelMailing() {
   })
 }
 
-const refreshTemplates = (qc: QueryClient): void => {
-  void qc.invalidateQueries({ queryKey: mailingKeys.templates() })
-}
-
 export function useSaveTemplate() {
   const qc = useQueryClient()
   return useMutation<MailingTemplate, Error, { code: string; body: string }>({
     mutationFn: ({ code, body }) => templatesApi.save(code, body),
-    onSuccess: () => refreshTemplates(qc),
+    onSuccess: () => refresh(qc),
   })
 }
 
@@ -70,19 +66,15 @@ export function useResetTemplate() {
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     mutationFn: (code) => templatesApi.reset(code),
-    onSuccess: () => refreshTemplates(qc),
+    onSuccess: () => refresh(qc),
   })
-}
-
-const refreshSchedules = (qc: QueryClient): void => {
-  void qc.invalidateQueries({ queryKey: mailingKeys.schedules() })
 }
 
 export function useSaveSchedule() {
   const qc = useQueryClient()
   return useMutation<MailingScheduleRow, Error, { mailing: string; sendAt: string }>({
     mutationFn: ({ mailing, sendAt }) => schedulesApi.save(mailing, sendAt),
-    onSuccess: () => refreshSchedules(qc),
+    onSuccess: () => refresh(qc),
   })
 }
 
@@ -90,6 +82,6 @@ export function useResetSchedule() {
   const qc = useQueryClient()
   return useMutation<void, Error, string>({
     mutationFn: (mailing) => schedulesApi.reset(mailing),
-    onSuccess: () => refreshSchedules(qc),
+    onSuccess: () => refresh(qc),
   })
 }
