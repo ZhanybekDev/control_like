@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
@@ -21,6 +22,16 @@ import {
 import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { renderTemplate } from '../mailings/template';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
+
+// Двойник расписания: по умолчанию время уже наступило, потому что тесты этих
+// файлов — про содержимое рассылок, а не про часы. Тест, которому нужна
+// обратная ситуация, подменяет ответ сам.
+const mailingSchedules = { timePassed: jest.fn(() => true) };
+
+beforeEach(() => {
+  mailingSchedules.timePassed.mockReturnValue(true);
+});
 
 // Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
 // проверки ниже сравнивают письма с теми же строками, что и до появления
@@ -166,6 +177,7 @@ describe('FundCollectionService', () => {
         },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
+        { provide: MailingSchedulesService, useValue: mailingSchedules },
       ],
     }).compile();
 
@@ -311,6 +323,36 @@ describe('FundCollectionService', () => {
 
       expect(stored[LAST_NOTIFIED_SETTING_KEY]).toBe('2026-08');
       expect(outcome).toEqual({ status: 'nobody-to-notify' });
+    });
+  });
+
+  describe('расписание', () => {
+    /**
+     * Тик поминутный, а эта ветка отметку периода не ставит намеренно: сумма
+     * может появиться позже. Без ограничения лог получал бы полторы тысячи
+     * одинаковых строк в сутки, и настоящая ошибка в них утонула бы.
+     */
+    it('о ненастроенном сборе предупреждает раз в день, а не каждый тик', async () => {
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      configured = null;
+
+      await service.runDaily(AUGUST_1);
+      await service.runDaily(AUGUST_1);
+      await service.runDaily(AUGUST_1);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
+    it('до назначенного времени не объявляет сбор', async () => {
+      mailingSchedules.timePassed.mockReturnValue(false);
+      accounts = [account({ id: 1, telegramChatId: '100' })];
+
+      await service.runDaily(AUGUST_1);
+
+      expect(texts).toEqual([]);
     });
   });
 

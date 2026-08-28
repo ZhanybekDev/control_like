@@ -60,3 +60,15 @@ export interface MailingTemplate {
   custom: boolean
   placeholders: Placeholder[]
 }
+
+/** Во сколько уходит системное письмо. */
+export interface MailingScheduleRow {
+  mailing: string
+  name: string
+  hint: string
+  /** Время сейчас, `ЧЧ:ММ` по Бишкеку. */
+  sendAt: string
+  /** Время из каталога — к нему возвращает «Вернуть исходное». */
+  defaultTime: string
+  custom: boolean
+}

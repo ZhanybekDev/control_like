@@ -6,7 +6,10 @@ import { CustomMailingController } from './custom-mailing.controller';
 import { CustomMailingScheduler } from './custom-mailing.scheduler';
 import { CustomMailingService } from './custom-mailing.service';
 import { CustomMailing } from './entities/custom-mailing.entity';
+import { MailingSchedule } from './entities/mailing-schedule.entity';
 import { MailingTemplate } from './entities/mailing-template.entity';
+import { MailingSchedulesController } from './mailing-schedules.controller';
+import { MailingSchedulesService } from './mailing-schedules.service';
 import { MailingTemplatesController } from './mailing-templates.controller';
 import { MailingTemplatesService } from './mailing-templates.service';
 import { MailingRecipientsService } from './mailing-recipients.service';
@@ -21,16 +24,30 @@ import { MailingRecipientsService } from './mailing-recipients.service';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Account, CustomMailing, MailingTemplate]),
+    TypeOrmModule.forFeature([
+      Account,
+      CustomMailing,
+      MailingTemplate,
+      MailingSchedule,
+    ]),
     TelegramSenderModule,
   ],
-  controllers: [CustomMailingController, MailingTemplatesController],
+  controllers: [
+    CustomMailingController,
+    MailingTemplatesController,
+    MailingSchedulesController,
+  ],
   providers: [
     MailingRecipientsService,
     MailingTemplatesService,
+    MailingSchedulesService,
     CustomMailingService,
     CustomMailingScheduler,
   ],
-  exports: [MailingRecipientsService, MailingTemplatesService],
+  exports: [
+    MailingRecipientsService,
+    MailingTemplatesService,
+    MailingSchedulesService,
+  ],
 })
 export class MailingsModule {}

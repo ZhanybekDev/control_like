@@ -23,6 +23,7 @@ import {
   type SaveMailingPayload,
 } from '@/entities/mailing'
 import { MailingForm } from '@/features/compose-mailing'
+import { ScheduleTab } from './schedule-tab'
 import { SystemTextsTab } from './system-texts-tab'
 
 const STATUS_LABEL: Record<Mailing['status'], string> = {
@@ -289,12 +290,16 @@ export function MailingsPage() {
         <TabsList className="mb-4">
           <TabsTrigger value="custom">Свои</TabsTrigger>
           <TabsTrigger value="system">Системные тексты</TabsTrigger>
+          <TabsTrigger value="schedule">Когда уходят</TabsTrigger>
         </TabsList>
         <TabsContent value="custom">
           <CustomMailingsTab />
         </TabsContent>
         <TabsContent value="system">
           <SystemTextsTab />
+        </TabsContent>
+        <TabsContent value="schedule">
+          <ScheduleTab />
         </TabsContent>
       </Tabs>
     </PageContainer>

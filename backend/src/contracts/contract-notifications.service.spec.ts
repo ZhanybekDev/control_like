@@ -17,6 +17,16 @@ import { EmploymentContract } from './entities/employment-contract.entity';
 import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { renderTemplate } from '../mailings/template';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
+
+// Двойник расписания: по умолчанию время уже наступило, потому что тесты этих
+// файлов — про содержимое рассылок, а не про часы. Тест, которому нужна
+// обратная ситуация, подменяет ответ сам.
+const mailingSchedules = { timePassed: jest.fn(() => true) };
+
+beforeEach(() => {
+  mailingSchedules.timePassed.mockReturnValue(true);
+});
 
 // Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
 // проверки ниже сравнивают письма с теми же строками, что и до появления
@@ -117,6 +127,7 @@ describe('ContractNotificationsService', () => {
         { provide: TELEGRAM_SENDER, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
+        { provide: MailingSchedulesService, useValue: mailingSchedules },
       ],
     }).compile();
     service = module.get(ContractNotificationsService);
@@ -389,6 +400,16 @@ describe('ContractNotificationsService', () => {
         kind: 'telegram-disabled',
       });
       expect(contractsRepo.find).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('расписание', () => {
+    it('до назначенного времени сводку не шлёт', async () => {
+      mailingSchedules.timePassed.mockReturnValue(false);
+
+      await service.runDaily(new Date('2026-08-28T04:00:00Z'));
+
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
   });
 

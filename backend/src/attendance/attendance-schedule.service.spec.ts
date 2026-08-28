@@ -14,6 +14,29 @@ import { ShiftScheduleService } from './shift-schedule.service';
 import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { renderTemplate } from '../mailings/template';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
+import { SettingsService } from '../settings/settings.service';
+
+// Двойник расписания: по умолчанию время уже наступило, потому что тесты этих
+// файлов — про содержимое рассылок, а не про часы. Тест, которому нужна
+// обратная ситуация, подменяет ответ сам.
+const mailingSchedules = { timePassed: jest.fn(() => true) };
+
+// Настройки — двойник поверх обычного объекта: отметка «вопрос за этот день уже
+// задан» живёт именно там, и тесты про неё читают и пишут её же.
+const stored: Record<string, string> = {};
+const settings = {
+  get: (key: string) => stored[key] ?? null,
+  set: (key: string, value: string) => {
+    stored[key] = value;
+    return Promise.resolve();
+  },
+};
+
+beforeEach(() => {
+  mailingSchedules.timePassed.mockReturnValue(true);
+  for (const key of Object.keys(stored)) delete stored[key];
+});
 
 // Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
 // проверки ниже сравнивают письма с теми же строками, что и до появления
@@ -136,6 +159,8 @@ describe('AttendanceScheduleService', () => {
         { provide: TELEGRAM_SENDER, useValue: sender },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
+        { provide: MailingSchedulesService, useValue: mailingSchedules },
+        { provide: SettingsService, useValue: settings },
       ],
     }).compile();
 
@@ -164,6 +189,41 @@ describe('AttendanceScheduleService', () => {
     expect(sender.sendReminders).toHaveBeenCalledWith([
       { chatId: '100', text: 'Не забудьте про КПД, пожалуйста.' },
     ]);
+  });
+
+  describe('расписание утреннего вопроса', () => {
+    it('до назначенного времени не спрашивает', async () => {
+      mailingSchedules.timePassed.mockReturnValue(false);
+      attendance.accountsAwaitingReport.mockResolvedValue([account(1, '100')]);
+
+      await expect(service.askForMissingReports()).resolves.toBe(0);
+      expect(sender.sendReminders).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Тик поминутный, и без отметки дня вопрос уходил бы каждую минуту до
+     * полуночи. Сорок человек получили бы его сотни раз.
+     */
+    it('за день спрашивает один раз, сколько бы ни было тиков', async () => {
+      attendance.accountsAwaitingReport.mockResolvedValue([account(1, '100')]);
+
+      await service.askForMissingReports();
+      await service.askForMissingReports();
+      await service.askForMissingReports();
+
+      expect(sender.sendReminders).toHaveBeenCalledTimes(1);
+    });
+
+    // Отметка нужна и тогда, когда спрашивать оказалось некого: иначе служба
+    // переспрашивала бы базу каждую минуту до полуночи.
+    it('в день без единого должника больше не переспрашивает базу', async () => {
+      attendance.accountsAwaitingReport.mockResolvedValue([]);
+
+      await service.askForMissingReports();
+      await service.askForMissingReports();
+
+      expect(attendance.accountsAwaitingReport).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('роль, отписанная от утреннего вопроса, его не получает', async () => {

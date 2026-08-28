@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
+import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import { BIRTH_DATE_REGEX } from '../common/birth-date.constants';
@@ -19,7 +20,8 @@ import {
 } from '../telegram/telegram-sender';
 
 // Утреннее время: поздравления имеют смысл в начале рабочего дня, а не ночью.
-const SEND_AT_CRON = '0 9 * * *';
+// Тик поминутный: время берётся из настройки, а от повтора защищает отметка дня.
+const SEND_AT_CRON = '* * * * *';
 
 // Дата последней успешной рассылки, 'YYYY-MM-DD' в зоне приложения. Защищает от
 // повторной отправки после рестарта контейнера — иначе каждый деплой в 09:0x
@@ -31,6 +33,8 @@ const MAILING = 'mail.birthdays';
 @Injectable()
 export class BirthdayNotificationsService {
   private readonly logger = new Logger(BirthdayNotificationsService.name);
+  // День последнего предупреждения «бот не настроен».
+  private warnedOn: string | null = null;
 
   constructor(
     @InjectRepository(Account)
@@ -40,11 +44,17 @@ export class BirthdayNotificationsService {
     private readonly telegram: TelegramSender,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
+    private readonly schedules: MailingSchedulesService,
   ) {}
 
   @Cron(SEND_AT_CRON, { timeZone: APP_TIME_ZONE })
-  async runDaily(): Promise<void> {
-    await this.notifyForToday(new Date());
+  async runDaily(now = new Date()): Promise<void> {
+    try {
+      if (!this.schedules.timePassed('mail.birthdays', now)) return;
+      await this.notifyForToday(now);
+    } catch (error) {
+      this.logger.error('Не удалось разослать поздравления', error);
+    }
   }
 
   /**
@@ -62,9 +72,15 @@ export class BirthdayNotificationsService {
     }
 
     if (!this.telegram.isConfigured()) {
-      this.logger.warn(
-        'TELEGRAM_BOT_TOKEN is not set — birthday notifications are skipped.',
-      );
+      // Не чаще раза в день: тик поминутный, а отметку эта ветка не ставит
+      // намеренно — токен может появиться позже, и тогда поздравления обязаны
+      // уйти. Без ограничения лог получал бы полторы тысячи строк в сутки.
+      if (this.warnedOn !== stamp) {
+        this.warnedOn = stamp;
+        this.logger.warn(
+          'TELEGRAM_BOT_TOKEN is not set — birthday notifications are skipped.',
+        );
+      }
       return { sent: 0, failed: 0 };
     }
 
