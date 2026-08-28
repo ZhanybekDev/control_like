@@ -1,18 +1,16 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { ReportBody, UserAvatar } from '@/shared/ui'
 import { cn } from '@/shared/lib'
-import type {
-  DayPerson,
-  DayReport,
-  DayWithoutReport,
-} from '../api/activity-api'
+import type { DayPerson, DayReport } from '../api/activity-api'
 
 /**
- * Лента КПД за день.
+ * Лента КПД за день — сплошные карточки, одна на сотрудника.
  *
- * Отчёты идут перепиской: кто, когда пришёл и ушёл, и что написал. Текст не
- * обрезается — руководитель открывает раздел именно читать.
+ * Порядок отвечает на вопрос «кто сдал раньше»: сверху самый ранний сданный отчёт,
+ * ниже более поздние, а в конце — отметившиеся, у которых КПД ещё нет. Отдельного
+ * блока для них не осталось намеренно: это тот же человек и тот же день, просто
+ * рассказать о нём пока нечего, кроме времени.
  *
  * Аватары рисуются инициалами, `src` не передаётся. Фото сотрудников тянутся поштучно
  * через `GET /accounts/:id/avatar`, и лента на сорок человек дала бы сорок запросов,
@@ -56,104 +54,138 @@ export function DayFeed({
           В этот день никто не отмечался.
         </p>
       ) : (
-        report.entries.map((entry) => (
-          <article key={entry.shiftId} className="flex gap-3">
-            <UserAvatar name={entry.fullName} className="size-9 text-xs" />
-            <div className="min-w-0 flex-1 rounded-lg rounded-tl-none bg-muted/50 p-3">
-              <header className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <span className="font-medium">{entry.fullName}</span>
-                <span className="text-xs text-muted-foreground">
-                  {entry.pssiName}
-                </span>
-                <span className="ml-auto text-sm tabular-nums text-muted-foreground">
-                  {entry.checkinTime} →{' '}
-                  {entry.isOpen ? 'ещё на смене' : entry.checkoutTime}
-                  {entry.duration !== null && ` · ${entry.duration}`}
-                </span>
-              </header>
-              {entry.flags.length > 0 && (
-                <p className="mb-1 text-xs text-destructive">
-                  {entry.flagsTitle}
-                </p>
-              )}
-              {/* Переносы и форматирование сотрудник ставил осмысленно. */}
-              <ReportBody
-                report={entry.report}
-                format={entry.reportFormat}
-                className="break-words text-sm"
+        <>
+          {report.entries.length === 0 && (
+            <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+              В этот день КПД не сдал никто.
+            </p>
+          )}
+          <ul className="space-y-3">
+            {report.entries.map((entry) => (
+              <ShiftCard
+                key={`shift-${entry.shiftId}`}
+                person={entry}
+                span={describeSpan(entry)}
+                flagsTitle={entry.flags.length > 0 ? entry.flagsTitle : null}
+              >
+                {/* Переносы и форматирование сотрудник ставил осмысленно. */}
+                <ReportBody
+                  report={entry.report}
+                  format={entry.reportFormat}
+                  className="break-words text-sm"
+                />
+              </ShiftCard>
+            ))}
+            {report.withoutReport.map((person) => (
+              <ShiftCard
+                key={`waiting-${person.accountId}`}
+                person={person}
+                span={describeSpan(person)}
+                flagsTitle={person.flags.length > 0 ? person.flagsTitle : null}
               />
-            </div>
-          </article>
-        ))
+            ))}
+          </ul>
+        </>
       )}
 
-      {report.entries.length === 0 && !nobodyCameAtAll && (
-        <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          В этот день КПД не сдал никто.
-        </p>
-      )}
-
-      <MissingBlock
-        title="Без отчёта"
-        hint="Отметились, но КПД не написали."
-        people={report.withoutReport}
-        note={describeTime}
-        dim={(person) => person.isOpen}
-      />
       <MissingBlock
         title="Не отмечались вовсе"
         hint="Смены за этот день нет."
         people={report.absent}
         note={(person) => (person.linked ? null : 'нет Telegram')}
-        dim={(person) => !person.linked}
       />
     </div>
   )
 }
 
 /**
- * Время человека, который отметился, но КПД не написал.
+ * Отрезок рабочего дня одной строкой: «09:20 → 18:14 · 8 ч 54 мин».
  *
- * Незакрытая смена показывает только приход и говорит об этом словами: «→ 18:30» с
- * пустым правым концом читалось бы как «ушёл в неизвестно когда», хотя человек ещё
- * работает.
+ * Формат общий для сдавших и не сдавших — иначе в одном списке соседствовали бы два
+ * разных способа написать одно и то же время.
  */
-function describeTime(person: DayWithoutReport): string {
-  // Ветка по времени ухода, а не по `isOpen`: это один и тот же факт, но здесь он
-  // ещё и сужает тип — подставлять пустую строку вместо отсутствующего времени не
-  // приходится.
-  if (person.checkoutTime === null) {
-    return `с ${person.checkinTime}, смена ещё идёт`
-  }
-  const spent = person.duration === null ? '' : ` · ${person.duration}`
-  return `${person.checkinTime} → ${person.checkoutTime}${spent}`
+function describeSpan(shift: {
+  checkinTime: string
+  checkoutTime: string | null
+  duration: string | null
+}): string {
+  // Ветка по времени ухода, а не по `isOpen`: факт тот же, но эта ветка ещё и сужает
+  // тип, так что подставлять пустую строку вместо отсутствующего времени не нужно.
+  if (shift.checkoutTime === null) return `${shift.checkinTime} → ещё на смене`
+  const spent = shift.duration === null ? '' : ` · ${shift.duration}`
+  return `${shift.checkinTime} → ${shift.checkoutTime}${spent}`
 }
 
 /**
- * Список не сдавших — перечислением, а не карточками.
+ * Карточка сотрудника за день: квадрат с инициалами, приклеенный к тексту.
  *
- * На сотне сотрудников карточки растянули бы подвал длиннее самой ленты, а список
- * читают целиком одним взглядом: он нужен, чтобы назвать имена, а не изучать каждого.
+ * Аватар — часть карточки, а не отдельный кружок рядом: список читают по левому
+ * краю, и общая рамка держит имя, время и отчёт одним объектом. Квадрат фиксирован
+ * по размеру и не тянется на всю высоту — отчёты бывают в экран длиной.
+ *
+ * `children` может не быть: у того, кто ещё не написал КПД, известно только время,
+ * и карточка честно состоит из одной шапки, вместо того чтобы занимать место
+ * объяснением, что текста нет.
+ */
+function ShiftCard({
+  person,
+  span,
+  flagsTitle,
+  children,
+}: {
+  person: DayPerson
+  span: string
+  flagsTitle: string | null
+  children?: ReactNode
+}) {
+  return (
+    <li className="flex overflow-hidden rounded-lg border border-border bg-muted/40">
+      <UserAvatar
+        name={person.fullName}
+        className="size-12 rounded-none bg-muted text-sm"
+      />
+      <div className="min-w-0 flex-1 p-3">
+        <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="font-medium">{person.fullName}</span>
+          <span className="text-xs text-muted-foreground">
+            {person.pssiName}
+          </span>
+          <span className="ml-auto text-sm tabular-nums text-muted-foreground">
+            {span}
+          </span>
+        </header>
+        {flagsTitle !== null && (
+          <p className="mt-1 text-xs text-destructive">{flagsTitle}</p>
+        )}
+        {children !== undefined && <div className="mt-1">{children}</div>}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Не отметившиеся — перечислением, а не карточками.
+ *
+ * Карточке этих людей нечем наполниться: смены нет, значит нет ни времени, ни
+ * отчёта. Список же читают целиком одним взглядом — он нужен, чтобы назвать имена.
  */
 function MissingBlock<T extends DayPerson>({
   title,
   hint,
   people,
   note,
-  dim,
 }: {
   title: string
   hint: string
   people: T[]
   note: (person: T) => string | null
-  dim: (person: T) => boolean
 }) {
   const headingId = useId()
   if (people.length === 0) return null
 
   return (
     // Имя блока привязано к заголовку: секция без имени не считается областью, и
-    // читающий с экрана не поймёт, в каком из двух списков он находится.
+    // читающий с экрана не поймёт, где он находится.
     <section
       aria-labelledby={headingId}
       className="rounded-md border border-dashed p-3"
@@ -169,7 +201,7 @@ function MissingBlock<T extends DayPerson>({
           return (
             <span key={person.accountId}>
               {index > 0 && ', '}
-              <span className={cn(dim(person) && 'text-muted-foreground')}>
+              <span className={cn(mark !== null && 'text-muted-foreground')}>
                 {person.fullName}
                 {mark !== null && ` (${mark})`}
               </span>

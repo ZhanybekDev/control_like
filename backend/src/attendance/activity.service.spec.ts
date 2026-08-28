@@ -461,6 +461,38 @@ describe('ActivityService', () => {
       expect(report.withoutReport[0].isOpen).toBe(true);
     });
 
+    // Лента отвечает на «кто сдал первым»: КПД пишут при уходе, поэтому порядок
+    // задаёт время ухода, а не прихода. Пришедший раньше мог просидеть до вечера.
+    it('сдавшие идут по времени сдачи, а не по времени прихода', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7, fullName: 'Ранний приход, поздняя сдача' }),
+        staff({ id: 8, fullName: 'Поздний приход, ранняя сдача' }),
+      ]);
+      shifts.find.mockResolvedValue([
+        shift({
+          id: 1,
+          accountId: 7,
+          report: 'Отчёт',
+          checkinAt: new Date('2026-08-17T03:00:00Z'),
+          checkoutAt: new Date('2026-08-17T14:00:00Z'),
+        }),
+        shift({
+          id: 2,
+          accountId: 8,
+          report: 'Отчёт',
+          checkinAt: new Date('2026-08-17T05:00:00Z'),
+          checkoutAt: new Date('2026-08-17T11:00:00Z'),
+        }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.entries.map((entry) => entry.fullName)).toEqual([
+        'Поздний приход, ранняя сдача',
+        'Ранний приход, поздняя сдача',
+      ]);
+    });
+
     // Пока отчёта нет, время — единственное, что вообще известно про день человека.
     // Без него список отвечает «не написал» на вопрос «а он сегодня приходил».
     it('у отметившегося без отчёта видно время прихода', async () => {
@@ -476,6 +508,19 @@ describe('ActivityService', () => {
         checkoutTime: null,
         duration: null,
       });
+    });
+
+    // Опоздал и не написал — как раз тот, к кому идут с разговором.
+    it('пометки смены едут и с теми, кто не написал', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([
+        shift({ accountId: 7, report: null, flags: ['late'] }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.withoutReport[0].flags).toEqual(['late']);
+      expect(report.withoutReport[0].flagsTitle.length).toBeGreaterThan(0);
     });
 
     it('у ушедшего без отчёта видно и уход, и сколько он пробыл', async () => {

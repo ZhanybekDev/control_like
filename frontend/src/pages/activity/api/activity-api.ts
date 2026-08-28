@@ -96,6 +96,8 @@ export interface DayWithoutReport extends DayPerson {
   checkoutTime: string | null
   duration: string | null
   isOpen: boolean
+  flags: string[]
+  flagsTitle: string
 }
 
 export interface DayReport {
