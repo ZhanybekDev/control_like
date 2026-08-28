@@ -33,6 +33,8 @@ const MAILING = 'mail.birthdays';
 @Injectable()
 export class BirthdayNotificationsService {
   private readonly logger = new Logger(BirthdayNotificationsService.name);
+  // День последнего предупреждения «бот не настроен».
+  private warnedOn: string | null = null;
 
   constructor(
     @InjectRepository(Account)
@@ -70,9 +72,15 @@ export class BirthdayNotificationsService {
     }
 
     if (!this.telegram.isConfigured()) {
-      this.logger.warn(
-        'TELEGRAM_BOT_TOKEN is not set — birthday notifications are skipped.',
-      );
+      // Не чаще раза в день: тик поминутный, а отметку эта ветка не ставит
+      // намеренно — токен может появиться позже, и тогда поздравления обязаны
+      // уйти. Без ограничения лог получал бы полторы тысячи строк в сутки.
+      if (this.warnedOn !== stamp) {
+        this.warnedOn = stamp;
+        this.logger.warn(
+          'TELEGRAM_BOT_TOKEN is not set — birthday notifications are skipped.',
+        );
+      }
       return { sent: 0, failed: 0 };
     }
 

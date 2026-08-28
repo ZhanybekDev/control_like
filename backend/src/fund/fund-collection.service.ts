@@ -45,6 +45,8 @@ const MAILING = 'mail.fund';
 @Injectable()
 export class FundCollectionService {
   private readonly logger = new Logger(FundCollectionService.name);
+  // День последнего предупреждения «слать нечем», в зоне приложения.
+  private warnedOn: string | null = null;
 
   constructor(
     @InjectRepository(Account)
@@ -85,7 +87,8 @@ export class FundCollectionService {
     const period = periodOf(now);
 
     if (!this.telegram.isConfigured()) {
-      this.logger.warn(
+      this.warnOncePerDay(
+        now,
         'TELEGRAM_BOT_TOKEN is not set — fund notifications are skipped.',
       );
       return { status: 'telegram-disabled' };
@@ -94,7 +97,8 @@ export class FundCollectionService {
     const fund = await this.fundSettings.configured();
     if (!fund) {
       // Молча не пропускаем: без суммы или QR рассылать нечем.
-      this.logger.log(
+      this.warnOncePerDay(
+        now,
         `Fund collection for ${period}: amount or QR is not set — nothing sent`,
       );
       return { status: 'not-configured' };
@@ -158,6 +162,22 @@ export class FundCollectionService {
    * Подписка пересекается с этим отбором, а не заменяет его: «не сдал» — данные,
    * «писать ли этой роли» — решение администратора.
    */
+  /**
+   * Предупреждение «слать нечем» — не чаще раза в день.
+   *
+   * Тик поминутный, а отметку периода эти ветки не ставят намеренно: токен или
+   * сумма могут появиться позже, и тогда сбор обязан уйти. Но без ограничения
+   * лог получал бы полторы тысячи одинаковых строк в сутки, и настоящая ошибка
+   * в них утонула бы.
+   */
+  private warnOncePerDay(now: Date, message: string): void {
+    const today = todayInZone(now, APP_TIME_ZONE);
+    const stamp = `${today.year}-${today.month}-${today.day}`;
+    if (this.warnedOn === stamp) return;
+    this.warnedOn = stamp;
+    this.logger.warn(message);
+  }
+
   private async unpaidRecipients(period: string): Promise<Account[]> {
     const paid = new Set(
       (await this.contributions.listForPeriod(period)).map(

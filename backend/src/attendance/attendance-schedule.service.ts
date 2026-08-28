@@ -57,9 +57,9 @@ export class AttendanceScheduleService {
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
     private readonly settings: SettingsService,
-    // Имя с подчёркиванием: `schedules` в этом классе уже занято графиками смен,
-    // а это — расписание рассылок, другая сущность.
-    private readonly schedules_: MailingSchedulesService,
+    // `schedules` в этом классе — графики смен подразделений; расписание
+    // рассылок это другая сущность, поэтому и имя другое.
+    private readonly mailingSchedules: MailingSchedulesService,
   ) {}
 
   @Cron(AUTO_CLOSE_CRON, { timeZone: APP_TIME_ZONE })
@@ -79,7 +79,7 @@ export class AttendanceScheduleService {
     try {
       const today = workDateOf(now);
       if (this.settings.get(FOLLOWUP_ASKED_KEY) === today) return 0;
-      if (!this.schedules_.timePassed('mail.kpd', now)) return 0;
+      if (!this.mailingSchedules.timePassed('mail.kpd', now)) return 0;
 
       const accounts = await this.attendance.accountsAwaitingReport();
       const sent = await this.send(

@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
@@ -326,6 +327,25 @@ describe('FundCollectionService', () => {
   });
 
   describe('расписание', () => {
+    /**
+     * Тик поминутный, а эта ветка отметку периода не ставит намеренно: сумма
+     * может появиться позже. Без ограничения лог получал бы полторы тысячи
+     * одинаковых строк в сутки, и настоящая ошибка в них утонула бы.
+     */
+    it('о ненастроенном сборе предупреждает раз в день, а не каждый тик', async () => {
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      configured = null;
+
+      await service.runDaily(AUGUST_1);
+      await service.runDaily(AUGUST_1);
+      await service.runDaily(AUGUST_1);
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      warn.mockRestore();
+    });
+
     it('до назначенного времени не объявляет сбор', async () => {
       mailingSchedules.timePassed.mockReturnValue(false);
       accounts = [account({ id: 1, telegramChatId: '100' })];
