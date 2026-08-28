@@ -33,6 +33,8 @@ const missing = (
   checkoutTime: '18:30',
   duration: '9 ч 16 мин',
   isOpen: false,
+  flags: [],
+  flagsTitle: '',
   ...overrides,
 })
 
@@ -80,9 +82,10 @@ describe('DayFeed', () => {
     expect(screen.getByText('опоздание')).toBeInTheDocument()
   })
 
-  // Два разных разговора: с первым про отчёт, со вторым про приход. Один общий список
-  // смешал бы их и обесценил оба.
-  it('should_keep_the_two_kinds_of_missing_apart', () => {
+  // Отметившийся без КПД — тот же человек и тот же день, просто рассказать о нём
+  // пока нечего. А не пришедшего в ленту звать некуда: у него нет ни времени, ни
+  // отчёта, карточке нечем наполниться.
+  it('should_keep_the_absent_out_of_the_card_list', () => {
     show(
       report({
         entries: [entry({})],
@@ -98,12 +101,35 @@ describe('DayFeed', () => {
       }),
     )
 
-    const withoutReport = screen.getByRole('region', { name: /Без отчёта/ })
+    const cards = screen.getAllByRole('listitem')
     const absent = screen.getByRole('region', { name: /Не отмечались вовсе/ })
 
-    expect(withoutReport).toHaveTextContent('Марат Осмонов')
-    expect(withoutReport).not.toHaveTextContent('Айнура Калыева')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]).toHaveTextContent('Иван Иванов')
+    expect(cards[1]).toHaveTextContent('Марат Осмонов')
     expect(absent).toHaveTextContent('Айнура Калыева')
+  })
+
+  // Ради этого порядок и переделан: руководитель смотрит, кто сдал первым, а кто
+  // тянул до вечера. Не сдавшие идут после всех — им ещё предстоит написать.
+  it('should_put_those_without_a_report_after_everyone_who_wrote', () => {
+    show(
+      report({
+        entries: [
+          entry({ shiftId: 1, accountId: 7, fullName: 'Иван Иванов' }),
+          entry({ shiftId: 2, accountId: 9, fullName: 'Айнура Калыева' }),
+        ],
+        withoutReport: [missing({})],
+      }),
+    )
+
+    expect(
+      screen.getAllByRole('listitem').map((card) => card.textContent),
+    ).toEqual([
+      expect.stringContaining('Иван Иванов'),
+      expect.stringContaining('Айнура Калыева'),
+      expect.stringContaining('Марат Осмонов'),
+    ])
   })
 
   it('should_mark_an_open_shift_in_the_without_report_list', () => {
@@ -115,7 +141,7 @@ describe('DayFeed', () => {
       }),
     )
 
-    expect(screen.getByText(/смена ещё идёт/)).toBeInTheDocument()
+    expect(screen.getByText(/ещё на смене/)).toBeInTheDocument()
   })
 
   // Без Telegram человек отметиться физически не может — это техника, а не дисциплина,
@@ -157,40 +183,44 @@ describe('DayFeed', () => {
 
   // День, когда пришли, но никто не написал, — не то же самое, что день без людей.
   it('should_distinguish_nobody_wrote_from_nobody_came', () => {
-    show(
-      report({
-        withoutReport: [missing({})],
-      }),
-    )
+    show(report({ withoutReport: [missing({})] }))
 
     expect(screen.getByText(/КПД не сдал никто/i)).toBeInTheDocument()
     expect(screen.queryByText(/никто не отмечался/i)).not.toBeInTheDocument()
   })
 
-  // Отчёта нет — значит время прихода единственное, что известно про этот день.
-  // Ради ответа на «во сколько он пришёл» в список и смотрят.
+  // Отчёта нет — значит время единственное, что известно про этот день. Ради ответа
+  // на «во сколько он пришёл» в список и смотрят.
   it('should_show_when_a_person_without_a_report_came_and_left', () => {
     show(report({ withoutReport: [missing({})] }))
 
-    const block = screen.getByRole('region', { name: /Без отчёта/ })
+    const card = screen.getByRole('listitem')
 
-    expect(block).toHaveTextContent('09:14 → 18:30')
-    expect(block).toHaveTextContent('9 ч 16 мин')
+    expect(card).toHaveTextContent('09:14 → 18:30')
+    expect(card).toHaveTextContent('9 ч 16 мин')
   })
 
-  it('should_show_only_the_arrival_while_the_shift_is_still_running', () => {
+  // Опоздал и не написал — как раз тот, к кому идут с разговором. Прятать от него
+  // пометку только потому, что отчёта нет, значит терять её на самом нужном человеке.
+  it('should_still_flag_a_late_arrival_that_has_no_report', () => {
     show(
       report({
-        withoutReport: [
-          missing({ isOpen: true, checkoutTime: null, duration: null }),
-        ],
+        withoutReport: [missing({ flags: ['late'], flagsTitle: 'опоздание' })],
       }),
     )
 
-    const block = screen.getByRole('region', { name: /Без отчёта/ })
+    expect(screen.getByText('опоздание')).toBeInTheDocument()
+  })
 
-    expect(block).toHaveTextContent('с 09:14')
-    expect(block).not.toHaveTextContent('→')
+  // Одна шапка и ничего больше: объяснять словами, что текста нет, значит занимать
+  // место ровно тем, чего не хватает.
+  it('should_show_nothing_but_the_time_when_there_is_no_report_yet', () => {
+    show(report({ withoutReport: [missing({})] }))
+
+    const card = screen.getByRole('listitem')
+
+    expect(card).toHaveTextContent('Марат Осмонов')
+    expect(card.textContent).not.toMatch(/КПД|отч[её]т/i)
   })
 
   it('should_report_a_failure_instead_of_rendering_nothing', () => {

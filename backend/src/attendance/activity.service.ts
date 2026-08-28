@@ -88,11 +88,14 @@ export type DayWithoutReport = DayPerson & {
   checkoutTime: string | null;
   duration: string | null;
   isOpen: boolean;
+  /** Опоздание и прочие пометки смены: без отчёта они тем более к делу. */
+  flags: string[];
+  flagsTitle: string;
 };
 
 export interface DayReport {
   day: string;
-  /** Только смены с написанным КПД, по времени прихода. */
+  /** Только смены с написанным КПД, по времени сдачи: кто сдал раньше — тот выше. */
   entries: DayEntry[];
   /**
    * Отметились, КПД нет. `isOpen` разделяет два разных разговора: «смена ещё идёт,
@@ -276,7 +279,9 @@ export class ActivityService {
     const staff = await this.staffAsOf(period.end);
     const byId = new Map(staff.map((account) => [account.id, account]));
 
-    const entries: DayEntry[] = [];
+    // Ключ сортировки несём рядом с записью: в самой `DayEntry` времена уже строки
+    // для показа, и сортировать по «09:00» пришлось бы разбором обратно в дату.
+    const written: { submittedAt: number; entry: DayEntry }[] = [];
     const withoutReport: DayWithoutReport[] = [];
 
     for (const shift of shifts) {
@@ -299,23 +304,35 @@ export class ActivityService {
           checkoutTime: row.checkoutTime,
           duration: row.duration,
           isOpen: row.isOpen,
+          flags: row.flags,
+          flagsTitle: row.flagsTitle,
         });
         continue;
       }
 
-      entries.push({
-        shiftId: row.id,
-        ...person,
-        checkinTime: row.checkinTime,
-        checkoutTime: row.checkoutTime,
-        duration: row.duration,
-        isOpen: row.isOpen,
-        flags: row.flags,
-        flagsTitle: row.flagsTitle,
-        report,
-        reportFormat: shift.reportFormat,
+      written.push({
+        // КПД пишут при уходе, поэтому «когда сдал» — это `checkoutAt`. У открытой
+        // смены отчёт мог появиться только правкой администратора; такую ставим по
+        // приходу, иначе она вывалилась бы из порядка совсем.
+        submittedAt: (shift.checkoutAt ?? shift.checkinAt).getTime(),
+        entry: {
+          shiftId: row.id,
+          ...person,
+          checkinTime: row.checkinTime,
+          checkoutTime: row.checkoutTime,
+          duration: row.duration,
+          isOpen: row.isOpen,
+          flags: row.flags,
+          flagsTitle: row.flagsTitle,
+          report,
+          reportFormat: shift.reportFormat,
+        },
       });
     }
+
+    const entries = written
+      .sort((a, b) => a.submittedAt - b.submittedAt)
+      .map((item) => item.entry);
 
     const marked = new Set(shifts.map((shift) => shift.accountId));
     const absent = staff
