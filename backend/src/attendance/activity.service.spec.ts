@@ -461,6 +461,42 @@ describe('ActivityService', () => {
       expect(report.withoutReport[0].isOpen).toBe(true);
     });
 
+    // Пока отчёта нет, время — единственное, что вообще известно про день человека.
+    // Без него список отвечает «не написал» на вопрос «а он сегодня приходил».
+    it('у отметившегося без отчёта видно время прихода', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([
+        shift({ accountId: 7, report: null, checkoutAt: null }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.withoutReport[0]).toMatchObject({
+        checkinTime: '09:00',
+        checkoutTime: null,
+        duration: null,
+      });
+    });
+
+    it('у ушедшего без отчёта видно и уход, и сколько он пробыл', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([
+        shift({
+          accountId: 7,
+          report: null,
+          checkoutAt: new Date('2026-08-17T12:30:00Z'),
+        }),
+      ]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.withoutReport[0]).toMatchObject({
+        checkinTime: '09:00',
+        checkoutTime: '18:30',
+        duration: '9 ч 30 мин',
+      });
+    });
+
     it('не отметившиеся попадают в отдельный список с признаком Telegram', async () => {
       accounts.find.mockResolvedValue([
         staff({ id: 7, fullName: 'Иван Иванов' }),

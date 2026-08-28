@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import type { DayEntry, DayReport } from '../api/activity-api'
+import type {
+  DayEntry,
+  DayReport,
+  DayWithoutReport,
+} from '../api/activity-api'
 import { DayFeed } from './day-feed'
 
 const entry = (overrides: Partial<DayEntry>): DayEntry => ({
@@ -16,6 +20,19 @@ const entry = (overrides: Partial<DayEntry>): DayEntry => ({
   flagsTitle: '',
   report: 'Разобрал заявки по контрактам',
   reportFormat: 'text',
+  ...overrides,
+})
+
+const missing = (
+  overrides: Partial<DayWithoutReport>,
+): DayWithoutReport => ({
+  accountId: 8,
+  fullName: 'Марат Осмонов',
+  pssiName: 'ПССИ Ош',
+  checkinTime: '09:14',
+  checkoutTime: '18:30',
+  duration: '9 ч 16 мин',
+  isOpen: false,
   ...overrides,
 })
 
@@ -69,14 +86,7 @@ describe('DayFeed', () => {
     show(
       report({
         entries: [entry({})],
-        withoutReport: [
-          {
-            accountId: 8,
-            fullName: 'Марат Осмонов',
-            pssiName: 'ПССИ Ош',
-            isOpen: false,
-          },
-        ],
+        withoutReport: [missing({})],
         absent: [
           {
             accountId: 9,
@@ -100,12 +110,7 @@ describe('DayFeed', () => {
     show(
       report({
         withoutReport: [
-          {
-            accountId: 8,
-            fullName: 'Марат Осмонов',
-            pssiName: 'ПССИ Ош',
-            isOpen: true,
-          },
+          missing({ isOpen: true, checkoutTime: null, duration: null }),
         ],
       }),
     )
@@ -154,19 +159,38 @@ describe('DayFeed', () => {
   it('should_distinguish_nobody_wrote_from_nobody_came', () => {
     show(
       report({
-        withoutReport: [
-          {
-            accountId: 8,
-            fullName: 'Марат Осмонов',
-            pssiName: 'ПССИ Ош',
-            isOpen: false,
-          },
-        ],
+        withoutReport: [missing({})],
       }),
     )
 
     expect(screen.getByText(/КПД не сдал никто/i)).toBeInTheDocument()
     expect(screen.queryByText(/никто не отмечался/i)).not.toBeInTheDocument()
+  })
+
+  // Отчёта нет — значит время прихода единственное, что известно про этот день.
+  // Ради ответа на «во сколько он пришёл» в список и смотрят.
+  it('should_show_when_a_person_without_a_report_came_and_left', () => {
+    show(report({ withoutReport: [missing({})] }))
+
+    const block = screen.getByRole('region', { name: /Без отчёта/ })
+
+    expect(block).toHaveTextContent('09:14 → 18:30')
+    expect(block).toHaveTextContent('9 ч 16 мин')
+  })
+
+  it('should_show_only_the_arrival_while_the_shift_is_still_running', () => {
+    show(
+      report({
+        withoutReport: [
+          missing({ isOpen: true, checkoutTime: null, duration: null }),
+        ],
+      }),
+    )
+
+    const block = screen.getByRole('region', { name: /Без отчёта/ })
+
+    expect(block).toHaveTextContent('с 09:14')
+    expect(block).not.toHaveTextContent('→')
   })
 
   it('should_report_a_failure_instead_of_rendering_nothing', () => {
