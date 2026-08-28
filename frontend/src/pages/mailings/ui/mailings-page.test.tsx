@@ -65,6 +65,23 @@ const customRow = (mailing: Mailing = custom()): MailingRow => ({
   custom: mailing,
 })
 
+/** Встроенная рассылка со своим часом отправки — на ней проверяется время. */
+const scheduledRow = (over: Partial<MailingRow> = {}): MailingRow =>
+  builtinRow({
+    id: 'mail.fund',
+    name: 'Сбор на подарок',
+    trigger: 'time',
+    schedule: {
+      mailing: 'mail.fund',
+      name: 'Сбор на подарок',
+      hint: 'Напоминание сдать взнос.',
+      sendAt: '09:30',
+      defaultTime: '09:30',
+      custom: false,
+    },
+    ...over,
+  })
+
 const ME = {
   id: 1,
   username: 'admin',
@@ -262,6 +279,52 @@ describe('MailingsPage', () => {
       expect(writes[0].body).toEqual({ body: 'Отметьтесь, пожалуйста.' })
     })
 
+    /**
+     * После «Вернуть исходный» в поле должен оказаться встроенный текст.
+     *
+     * Черновик берётся при монтировании, поэтому редактор пересоздаётся по
+     * признаку правки. Без этого сервер вернёт исходный текст, а в поле
+     * останется старый — и следующее сохранение вернёт то, что человек только
+     * что просил убрать. Страница здесь НЕ перемонтируется: иначе тест прошёл
+     * бы и без ключа, проверяя не то.
+     */
+    it('после сброса в поле встроенный текст, а не прежний свой', async () => {
+      let rows = [
+        builtinRow({ texts: [template({ custom: true, body: 'Свой текст' })] }),
+      ]
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          const path = String(url)
+          if (init?.method === 'DELETE') {
+            // Сервер удалил свой текст — список теперь отдаёт встроенный.
+            rows = [builtinRow()]
+            return jsonResponse({})
+          }
+          if (path.includes('auth/me')) return jsonResponse(ME)
+          if (path.includes('roles')) return jsonResponse([])
+          return jsonResponse(rows)
+        }),
+      )
+      renderWithProviders(<MailingsPage />)
+      const { user } = await open('Напоминание отметить приход')
+
+      const field = await screen.findByLabelText(
+        'Текст: Напоминание отметить приход',
+      )
+      expect(field).toHaveValue('Свой текст')
+
+      await user.click(
+        screen.getByRole('button', { name: /Вернуть исходный/ }),
+      )
+
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText('Текст: Напоминание отметить приход'),
+        ).toHaveValue('Доброе утро. Отметьте приход.'),
+      )
+    })
+
     it('время правится там же', async () => {
       const writes: { method: string; path: string; body: unknown }[] = []
       stubApi(
@@ -297,6 +360,142 @@ describe('MailingsPage', () => {
       await waitFor(() => expect(writes).toHaveLength(1))
       expect(writes[0].path).toContain('/mailings/schedules/mail.fund')
       expect(writes[0].body).toEqual({ sendAt: '11:30' })
+    })
+
+    // Без списка подстановок администратор не знает, что можно вставить, и
+    // напишет имя переменной наугад.
+    it('перечисляет подстановки и помечает обязательные', async () => {
+      stubApi([
+        builtinRow({
+          texts: [
+            template({
+              placeholders: [
+                { token: 'обращение', hint: 'Готовое приветствие.', required: false },
+                { token: 'ссылка', hint: 'Ссылка на пост.', required: true },
+              ],
+            }),
+          ],
+        }),
+      ])
+      renderWithProviders(<MailingsPage />)
+      await open('Напоминание отметить приход')
+
+      expect(await screen.findByText('{ссылка}')).toBeInTheDocument()
+      expect(screen.getByText('{обращение}')).toBeInTheDocument()
+      expect(screen.getByText(/обязательна/)).toBeInTheDocument()
+    })
+
+    it('нетронутый текст и нетронутое время сохранить нечем', async () => {
+      stubApi([scheduledRow()])
+      renderWithProviders(<MailingsPage />)
+      await open('Сбор на подарок')
+
+      expect(
+        await screen.findByRole('button', { name: 'Сохранить текст' }),
+      ).toBeDisabled()
+      expect(
+        screen.getByRole('button', { name: 'Сохранить время' }),
+      ).toBeDisabled()
+    })
+
+    // Возврат к исходному предлагается только там, где есть что возвращать.
+    it('«Вернуть исходный» и «Вернуть исходное» есть только у изменённых', async () => {
+      stubApi([scheduledRow()])
+      const { unmount } = renderWithProviders(<MailingsPage />)
+      await open('Сбор на подарок')
+
+      expect(
+        screen.queryByRole('button', { name: /Вернуть исходный/ }),
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /Вернуть исходное/ }),
+      ).not.toBeInTheDocument()
+      unmount()
+
+      stubApi([
+        scheduledRow({
+          texts: [template({ custom: true, body: 'Свой текст' })],
+          schedule: {
+            mailing: 'mail.fund',
+            name: 'Сбор на подарок',
+            hint: 'Напоминание сдать взнос.',
+            sendAt: '18:00',
+            defaultTime: '09:30',
+            custom: true,
+          },
+        }),
+      ])
+      renderWithProviders(<MailingsPage />)
+      await open('Сбор на подарок')
+
+      expect(
+        await screen.findByRole('button', { name: /Вернуть исходный/ }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: /Вернуть исходное/ }),
+      ).toBeInTheDocument()
+    })
+
+    it('сбросы бьют в свои маршруты', async () => {
+      const writes: { method: string; path: string }[] = []
+      stubApi(
+        [
+          scheduledRow({
+            texts: [template({ custom: true, body: 'Свой текст' })],
+            schedule: {
+              mailing: 'mail.fund',
+              name: 'Сбор на подарок',
+              hint: 'Напоминание сдать взнос.',
+              sendAt: '18:00',
+              defaultTime: '09:30',
+              custom: true,
+            },
+          }),
+        ],
+        { onWrite: (method, path) => writes.push({ method, path }) },
+      )
+      renderWithProviders(<MailingsPage />)
+      const { user } = await open('Сбор на подарок')
+
+      await user.click(
+        await screen.findByRole('button', { name: /Вернуть исходный/ }),
+      )
+      await user.click(screen.getByRole('button', { name: /Вернуть исходное/ }))
+
+      await waitFor(() => expect(writes).toHaveLength(2))
+      expect(writes[0]).toMatchObject({ method: 'DELETE' })
+      expect(writes[0].path).toContain('/mailings/templates/mail.checkin')
+      expect(writes[1].path).toContain('/mailings/schedules/mail.fund')
+    })
+
+    it('отказ сервера показывается, а не проглатывается', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          const path = String(url)
+          if (init?.method === 'PUT') {
+            return new Response(
+              JSON.stringify({ message: 'Без {ссылка} письмо теряет смысл' }),
+              { status: 400, headers: { 'Content-Type': 'application/json' } },
+            )
+          }
+          if (path.includes('auth/me')) return jsonResponse(ME)
+          if (path.includes('roles')) return jsonResponse([])
+          return jsonResponse([builtinRow()])
+        }),
+      )
+      renderWithProviders(<MailingsPage />)
+      const { user } = await open('Напоминание отметить приход')
+
+      const field = await screen.findByLabelText(
+        'Текст: Напоминание отметить приход',
+      )
+      await user.type(field, ' и ещё раз')
+      await user.click(screen.getByRole('button', { name: 'Сохранить текст' }))
+
+      expect(
+        await screen.findByText(/Без \{ссылка\} письмо теряет смысл/),
+      ).toBeInTheDocument()
     })
 
     /**

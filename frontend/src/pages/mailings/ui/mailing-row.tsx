@@ -373,9 +373,20 @@ export function MailingRow({
                   «Графики смен»: там оно своё у каждого подразделения.
                 </p>
               ) : null}
-              <ScheduleEditor row={row} />
+              {/* Тот же приём, что у текста: сброс времени пересоздаёт
+                  редактор, и в поле оказывается время из каталога. */}
+              <ScheduleEditor
+                key={`${row.id}:${String(row.schedule?.custom ?? false)}`}
+                row={row}
+              />
               {row.texts.map((template) => (
-                <TextEditor key={template.code} template={template} />
+                // Ключ по коду И признаку правки: после «Вернуть исходный»
+                // редактор пересоздаётся, и черновик начинается с встроенного
+                // текста, а не с того, что человек только что просил убрать.
+                <TextEditor
+                  key={`${template.code}:${String(template.custom)}`}
+                  template={template}
+                />
               ))}
             </>
           ) : null}
