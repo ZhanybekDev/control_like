@@ -4,6 +4,7 @@ import { Account } from '../accounts/entities/account.entity';
 import { AccountsModule } from '../accounts/accounts.module';
 import { PhotoStorage } from './photo-storage';
 import { MailingsModule } from '../mailings/mailings.module';
+import { SettingsModule } from '../settings/settings.module';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { ActivityService } from './activity.service';
 import { AttendanceAdminController } from './attendance-admin.controller';
@@ -26,6 +27,8 @@ import { InitDataGuard } from './init-data.guard';
     TypeOrmModule.forFeature([Shift, ShiftSchedule, Account]),
     TelegramSenderModule,
     MailingsModule,
+    // Отметка «утренний вопрос за этот день уже задан» живёт в `app_setting`.
+    SettingsModule,
     // Резолв сотрудника по логину сайта. Цикла нет: TelegramModule → AttendanceModule,
     // а AccountsModule уходит в Instagram/Roles/Settings/Users и до Telegram не доходит.
     AccountsModule,
