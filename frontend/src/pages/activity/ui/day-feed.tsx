@@ -2,7 +2,11 @@ import { useId } from 'react'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { ReportBody, UserAvatar } from '@/shared/ui'
 import { cn } from '@/shared/lib'
-import type { DayPerson, DayReport } from '../api/activity-api'
+import type {
+  DayPerson,
+  DayReport,
+  DayWithoutReport,
+} from '../api/activity-api'
 
 /**
  * Лента КПД за день.
@@ -93,16 +97,36 @@ export function DayFeed({
         title="Без отчёта"
         hint="Отметились, но КПД не написали."
         people={report.withoutReport}
-        note={(person) => (person.isOpen ? 'смена ещё идёт' : null)}
+        note={describeTime}
+        dim={(person) => person.isOpen}
       />
       <MissingBlock
         title="Не отмечались вовсе"
         hint="Смены за этот день нет."
         people={report.absent}
         note={(person) => (person.linked ? null : 'нет Telegram')}
+        dim={(person) => !person.linked}
       />
     </div>
   )
+}
+
+/**
+ * Время человека, который отметился, но КПД не написал.
+ *
+ * Незакрытая смена показывает только приход и говорит об этом словами: «→ 18:30» с
+ * пустым правым концом читалось бы как «ушёл в неизвестно когда», хотя человек ещё
+ * работает.
+ */
+function describeTime(person: DayWithoutReport): string {
+  // Ветка по времени ухода, а не по `isOpen`: это один и тот же факт, но здесь он
+  // ещё и сужает тип — подставлять пустую строку вместо отсутствующего времени не
+  // приходится.
+  if (person.checkoutTime === null) {
+    return `с ${person.checkinTime}, смена ещё идёт`
+  }
+  const spent = person.duration === null ? '' : ` · ${person.duration}`
+  return `${person.checkinTime} → ${person.checkoutTime}${spent}`
 }
 
 /**
@@ -116,11 +140,13 @@ function MissingBlock<T extends DayPerson>({
   hint,
   people,
   note,
+  dim,
 }: {
   title: string
   hint: string
   people: T[]
   note: (person: T) => string | null
+  dim: (person: T) => boolean
 }) {
   const headingId = useId()
   if (people.length === 0) return null
@@ -143,7 +169,7 @@ function MissingBlock<T extends DayPerson>({
           return (
             <span key={person.accountId}>
               {index > 0 && ', '}
-              <span className={cn(mark !== null && 'text-muted-foreground')}>
+              <span className={cn(dim(person) && 'text-muted-foreground')}>
                 {person.fullName}
                 {mark !== null && ` (${mark})`}
               </span>

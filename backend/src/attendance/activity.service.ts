@@ -76,6 +76,20 @@ export interface DayPerson {
   pssiName: string;
 }
 
+/**
+ * Отметившийся, у которого КПД ещё нет.
+ *
+ * Время здесь не для полноты: пока отчёта нет, оно единственное, что вообще известно
+ * про день этого человека. Без него список отвечает «не написал» на вопрос «а он
+ * сегодня приходил и во сколько ушёл».
+ */
+export type DayWithoutReport = DayPerson & {
+  checkinTime: string;
+  checkoutTime: string | null;
+  duration: string | null;
+  isOpen: boolean;
+};
+
 export interface DayReport {
   day: string;
   /** Только смены с написанным КПД, по времени прихода. */
@@ -84,7 +98,7 @@ export interface DayReport {
    * Отметились, КПД нет. `isOpen` разделяет два разных разговора: «смена ещё идёт,
    * отчёт впереди» и «ушёл и не написал».
    */
-  withoutReport: (DayPerson & { isOpen: boolean })[];
+  withoutReport: DayWithoutReport[];
   /**
    * Смены за этот день нет вовсе. `linked` отделяет дисциплину от техники: без
    * привязанного Telegram сотрудник отметиться физически не может.
@@ -263,7 +277,7 @@ export class ActivityService {
     const byId = new Map(staff.map((account) => [account.id, account]));
 
     const entries: DayEntry[] = [];
-    const withoutReport: (DayPerson & { isOpen: boolean })[] = [];
+    const withoutReport: DayWithoutReport[] = [];
 
     for (const shift of shifts) {
       const account = byId.get(shift.accountId);
@@ -276,13 +290,19 @@ export class ActivityService {
         fullName: account.fullName ?? account.username,
         pssiName: account.pssiName,
       };
+      const row = this.shiftRow(shift);
       const report = shift.report?.trim() ?? '';
       if (report === '') {
-        withoutReport.push({ ...person, isOpen: shift.checkoutAt === null });
+        withoutReport.push({
+          ...person,
+          checkinTime: row.checkinTime,
+          checkoutTime: row.checkoutTime,
+          duration: row.duration,
+          isOpen: row.isOpen,
+        });
         continue;
       }
 
-      const row = this.shiftRow(shift);
       entries.push({
         shiftId: row.id,
         ...person,

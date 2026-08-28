@@ -85,11 +85,24 @@ export interface DayPerson {
   pssiName: string
 }
 
+/**
+ * Отметившийся без КПД.
+ *
+ * Время здесь единственное, что известно про его день: отчёта, из которого обычно
+ * видно приход и уход, ещё нет.
+ */
+export interface DayWithoutReport extends DayPerson {
+  checkinTime: string
+  checkoutTime: string | null
+  duration: string | null
+  isOpen: boolean
+}
+
 export interface DayReport {
   day: string
   entries: DayEntry[]
   /** Отметились, КПД нет. `isOpen` — смена ещё идёт, отчёт впереди. */
-  withoutReport: (DayPerson & { isOpen: boolean })[]
+  withoutReport: DayWithoutReport[]
   /** Смены нет вовсе. `linked` отделяет дисциплину от техники. */
   absent: (DayPerson & { linked: boolean })[]
 }
