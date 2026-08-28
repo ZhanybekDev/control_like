@@ -59,5 +59,23 @@ ssh "$SERVER" "cd $REMOTE_DIR && docker compose up -d --build"
 echo "→ [3/3] Статус:"
 ssh "$SERVER" "cd $REMOTE_DIR && docker compose ps --format '  {{.Service}}: {{.State}} ({{.Status}})'"
 
+# Контейнер, поднявшийся секунду назад, ещё ничего не доказывает: приложение
+# может падать на старте и уходить в цикл перезапуска, а `docker compose ps`
+# покажет бодрое «Up 1 second». Так однажды и вышло — сломанный граф зависимостей
+# Nest прошёл все локальные гейты (в юнит-тестах службы подменены двойниками) и
+# положил прод. Поэтому деплой не считается успешным, пока бэкенд не ответил.
+echo "→ Жду, пока бэкенд ответит…"
+for _ in $(seq 1 30); do
+  code=$(ssh "$SERVER" "curl -s -o /dev/null -w '%{http_code}' http://localhost/api/health" 2>/dev/null || echo 000)
+  if [ "$code" = "200" ]; then
+    echo ""
+    echo "✅ Готово! Бэкенд отвечает. Проверь: https://ssi-dev.com"
+    exit 0
+  fi
+  sleep 2
+done
+
 echo ""
-echo "✅ Готово! Проверь: https://ssi-dev.com"
+echo "❌ Бэкенд не ответил за минуту — приложение не поднялось."
+echo "   Смотри причину: ssh $SERVER 'cd $REMOTE_DIR && docker compose logs backend --tail 50'"
+exit 1
