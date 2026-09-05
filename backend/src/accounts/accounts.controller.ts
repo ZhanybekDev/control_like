@@ -99,6 +99,43 @@ export class AccountsController {
     return this.accountsService.updateMyProfile(user.username, dto);
   }
 
+  // Self-service: сотрудник ставит и снимает СВОЁ фото.
+  //
+  // Аккаунт резолвится из сессии, а не из адреса, поэтому чужой аватар этим
+  // маршрутом не тронуть — как и в `PATCH me`. Права `accounts.manage` здесь не
+  // нужны намеренно: своё лицо человек выбирает сам, а до сих пор за этим
+  // приходилось идти к администратору.
+  //
+  // Оба маршрута обязаны стоять ВЫШЕ `:id/avatar`: ParseIntPipe там споткнулся
+  // бы о литерал "me" и ответил 400.
+  @Post('me/avatar')
+  @UseInterceptors(FileInterceptor('file'))
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async uploadMyAvatar(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({ maxSize: MAX_AVATAR_BYTES }),
+          new FileTypeValidator({ fileType: AVATAR_MIME }),
+        ],
+      }),
+    )
+    file: UploadedImage,
+  ): Promise<void> {
+    await this.accountsService.setMyAvatar(
+      user.username,
+      file.buffer,
+      file.mimetype,
+    );
+  }
+
+  @Delete('me/avatar')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeMyAvatar(@CurrentUser() user: AuthenticatedUser): Promise<void> {
+    await this.accountsService.removeMyAvatar(user.username);
+  }
+
   // Карточка целиком — тем же, кому и список: здесь ПИН, телефон и Telegram.
   @RequirePermission('accounts.view')
   @Get(':id')

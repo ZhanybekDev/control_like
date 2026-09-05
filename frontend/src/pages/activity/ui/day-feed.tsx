@@ -125,11 +125,16 @@ function describeSpan(shift: {
 }
 
 /**
- * Карточка сотрудника за день: квадрат с инициалами, приклеенный к тексту.
+ * Карточка сотрудника за день: аватар в шапке, отчёт под ней во всю ширину.
  *
- * Аватар — часть карточки, а не отдельный кружок рядом: список читают по левому
- * краю, и общая рамка держит имя, время и отчёт одним объектом. Квадрат фиксирован
- * по размеру и не тянется на всю высоту — отчёты бывают в экран длиной.
+ * Раньше аватар был квадратом, приклеенным к левому краю карточки. Высота
+ * карточки зависит от длины отчёта, а квадрат фиксирован — под ним оставалась
+ * полоса фона, и он читался как обрезанный блок, висящий в углу. Растянуть его
+ * на всю высоту нельзя: отчёты бывают в экран длиной, и колонка с инициалами
+ * посреди пустоты выглядела бы ещё хуже.
+ *
+ * Поэтому аватар стал круглым и встал в строку с именем — как и везде в
+ * приложении. Отчёт при этом получает всю ширину карточки.
  *
  * `children` может не быть: у того, кто ещё не написал КПД, известно только время,
  * и карточка честно состоит из одной шапки, вместо того чтобы занимать место
@@ -147,26 +152,22 @@ function ShiftCard({
   children?: ReactNode
 }) {
   return (
-    <li className="flex overflow-hidden rounded-lg border border-border bg-muted/40">
-      <UserAvatar
-        name={person.fullName}
-        className="size-12 rounded-none bg-muted text-sm"
-      />
-      <div className="min-w-0 flex-1 p-3">
-        <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <span className="font-medium">{person.fullName}</span>
-          <span className="text-xs text-muted-foreground">
-            {person.pssiName}
-          </span>
-          <span className="ml-auto text-sm tabular-nums text-muted-foreground">
-            {span}
-          </span>
-        </header>
-        {flagsTitle !== null && (
-          <p className="mt-1 text-xs text-destructive">{flagsTitle}</p>
-        )}
-        {children !== undefined && <div className="mt-1">{children}</div>}
-      </div>
+    <li className="min-w-0 rounded-lg border border-border bg-muted/40 p-3">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <UserAvatar
+          name={person.fullName}
+          className="size-9 bg-muted text-xs"
+        />
+        <span className="font-medium">{person.fullName}</span>
+        <span className="text-xs text-muted-foreground">{person.pssiName}</span>
+        <span className="ml-auto text-sm tabular-nums text-muted-foreground">
+          {span}
+        </span>
+      </header>
+      {flagsTitle !== null && (
+        <p className="mt-2 text-xs text-destructive">{flagsTitle}</p>
+      )}
+      {children !== undefined && <div className="mt-2">{children}</div>}
     </li>
   )
 }

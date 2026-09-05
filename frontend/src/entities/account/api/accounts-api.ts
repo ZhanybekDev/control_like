@@ -26,6 +26,14 @@ export const accountsApi = {
     apiPatch<Account>(`/accounts/${id}`, payload),
   setRole: (id: number, role: AccountRole): Promise<Account> =>
     apiPatch<Account>(`/accounts/${id}/role`, { role }),
+  // Своё фото: аккаунт сервер берёт из сессии, идентификатор не передаётся —
+  // чужую карточку этим маршрутом не тронуть.
+  uploadMyAvatar: (file: File): Promise<void> => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiUpload<void>('/accounts/me/avatar', form)
+  },
+  removeMyAvatar: (): Promise<void> => apiDelete('/accounts/me/avatar'),
   uploadAvatar: (id: number, file: File): Promise<void> => {
     const form = new FormData()
     form.append('file', file)

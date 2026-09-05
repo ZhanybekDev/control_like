@@ -902,6 +902,47 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('своё фото', () => {
+    // Аккаунт резолвится из логина сессии, а не приходит идентификатором: этим
+    // маршрутом нельзя тронуть чужую карточку даже опечаткой в адресе.
+    it('should_save_the_photo_to_the_account_behind_the_login', async () => {
+      const account = buildAccount({ id: 42, telegramUsername: 'john_tg' });
+      repository.find.mockResolvedValueOnce([account]);
+      repository.findOne.mockResolvedValue(account);
+
+      await service.setMyAvatar('john_tg', Buffer.from([1, 2]), 'image/jpeg');
+
+      expect(account.avatarMime).toBe('image/jpeg');
+      expect(repository.save).toHaveBeenCalledWith(account);
+    });
+
+    it('should_clear_the_photo_of_the_account_behind_the_login', async () => {
+      const account = buildAccount({
+        id: 42,
+        telegramUsername: 'john_tg',
+        avatarMime: 'image/jpeg',
+      });
+      repository.find.mockResolvedValueOnce([account]);
+      repository.findOne.mockResolvedValue(account);
+
+      await service.removeMyAvatar('john_tg');
+
+      expect(account.avatarMime).toBeNull();
+      expect(account.avatar).toBeNull();
+    });
+
+    // Служебный логин без карточки: ставить фото некуда, и тихо ничего не
+    // делать значило бы соврать интерфейсу об успехе.
+    it('should_refuse_when_the_login_has_no_account', async () => {
+      repository.find.mockResolvedValue([]);
+
+      await expect(
+        service.setMyAvatar('admin', Buffer.from([1]), 'image/jpeg'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('updateMyProfile', () => {
     it('should_apply_only_safe_personal_fields', async () => {
       const account = buildAccount({ telegramUsername: 'john_tg' });

@@ -141,7 +141,10 @@ describe("AboutMePage", () => {
     expect(screen.queryByRole("button", { name: /Редактировать/ })).not.toBeInTheDocument();
   });
 
-  it("exposes no photo upload/remove controls", async () => {
+  // Фото сотрудник ставит себе сам: до этого за собственным лицом приходилось
+  // идти к администратору. Право `accounts.manage` тут не нужно — аккаунт
+  // сервер берёт из сессии.
+  it("lets the employee set their own photo", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -152,9 +155,29 @@ describe("AboutMePage", () => {
     );
 
     renderWithProviders(<AboutMePage />);
-    await userEvent.click(await screen.findByRole("button", { name: /Редактировать/ }));
 
-    expect(screen.queryByRole("button", { name: /Загрузить фото/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Удалить фото/ })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Загрузить фото/ }),
+    ).toBeInTheDocument();
+  });
+
+  // Служебному логину без карточки ставить фото некуда: сервер ответил бы 404,
+  // а кнопка обещала бы работу, которой не будет.
+  it("offers no photo controls to a login with no account", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/users/me")) return jsonResponse(admin);
+        if (url.endsWith("/accounts/me")) return jsonResponse(null);
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderWithProviders(<AboutMePage />);
+
+    expect(await screen.findByText(/Профиль не привязан/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Загрузить фото/ }),
+    ).not.toBeInTheDocument();
   });
 });

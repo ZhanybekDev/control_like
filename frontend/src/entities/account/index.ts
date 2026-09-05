@@ -19,6 +19,8 @@ export {
   useDeleteAccount,
   useSetAccountRole,
   useUploadAccountAvatar,
+  useUploadMyAvatar,
+  useRemoveMyAvatar,
   useRemoveAccountAvatar,
   useRefreshAccountSubscription,
 } from './model/mutations'

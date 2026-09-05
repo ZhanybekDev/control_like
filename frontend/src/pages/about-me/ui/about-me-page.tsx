@@ -3,7 +3,8 @@ import { Loader2, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react'
 import { Badge, Card, PageContainer, UserAvatar } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib'
 import { useMyProfile } from '@/entities/user'
-import { AccountAvatar, useMyAccount } from '@/entities/account'
+import { useMyAccount } from '@/entities/account'
+import { MyAvatarEditor } from '@/features/edit-my-avatar'
 import { ProfileCard } from './profile-card'
 
 function formatDate(iso: string): string {
@@ -48,11 +49,10 @@ export function AboutMePage() {
       ) : profile ? (
         <Card className="overflow-hidden pt-0">
           <div className="flex flex-col items-center gap-4 border-b bg-muted/40 px-6 py-6 text-center sm:flex-row sm:text-left">
+            {/* Фото человек меняет сам. Логину без карточки (служебный admin)
+                менять нечего — там остаются инициалы. */}
             {accountQuery.data ? (
-              <AccountAvatar
-                account={accountQuery.data}
-                className="size-16 text-xl"
-              />
+              <MyAvatarEditor account={accountQuery.data} />
             ) : (
               <UserAvatar name={profile.username} className="size-16 text-xl" />
             )}

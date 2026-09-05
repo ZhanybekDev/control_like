@@ -181,6 +181,34 @@ export class AccountsService {
     await this.accountsRepository.save(account);
   }
 
+  /**
+   * Своё фото: сотрудник ставит его сам.
+   *
+   * Аккаунт резолвится из логина сессии, а не приходит идентификатором, — этим
+   * маршрутом нельзя тронуть чужую карточку даже опечаткой в адресе.
+   */
+  async setMyAvatar(
+    login: string,
+    buffer: Buffer,
+    mime: string,
+  ): Promise<void> {
+    await this.setAvatar(await this.ownAccountId(login), buffer, mime);
+  }
+
+  async removeMyAvatar(login: string): Promise<void> {
+    await this.removeAvatar(await this.ownAccountId(login));
+  }
+
+  // Логин без привязанного аккаунта — это служебная учётка вроде `admin`:
+  // карточки у неё нет, и ставить фото некуда. Отказ явный, а не тихий.
+  private async ownAccountId(login: string): Promise<number> {
+    const account = await this.findByLoginUsername(login);
+    if (!account) {
+      throw new NotFoundException('Профиль не привязан к аккаунту');
+    }
+    return account.id;
+  }
+
   // Clears an account's avatar photo (falls back to initials).
   async removeAvatar(id: number): Promise<void> {
     const account = await this.findOne(id);

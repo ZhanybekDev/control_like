@@ -50,6 +50,24 @@ export function useSetAccountRole() {
 
 // Uploads (or replaces) an account's avatar photo, then refetches so the new
 // image shows everywhere the account appears.
+// Своё фото. Обновляет и карточку «Обо мне», и списки: аватар человека виден
+// коллегам в справочнике и в ленте КПД.
+export function useUploadMyAvatar() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, File>({
+    mutationFn: (file) => accountsApi.uploadMyAvatar(file),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+  })
+}
+
+export function useRemoveMyAvatar() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, void>({
+    mutationFn: () => accountsApi.removeMyAvatar(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+  })
+}
+
 export function useUploadAccountAvatar() {
   const qc = useQueryClient()
   return useMutation<void, Error, { id: number; file: File }>({
