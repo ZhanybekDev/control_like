@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type {
   DayEntry,
   DayReport,
@@ -110,6 +111,41 @@ describe('DayFeed', () => {
     expect(cards[0]).toHaveTextContent('Иван Иванов')
     expect(cards[1]).toHaveTextContent('Марат Осмонов')
     expect(absent).toHaveTextContent('Айнура Калыева')
+  })
+
+  // Почти половина КПД длиннее четырёхсот символов. Читать их прокруткой внутри
+  // карточки значит держать второй скролл поверх горизонтальной дорожки, поэтому
+  // карточка открывает отчёт целиком в диалоге.
+  it('should_open_the_full_report_in_a_dialog', async () => {
+    const user = userEvent.setup()
+    show(
+      report({
+        entries: [
+          entry({
+            fullName: 'Иван Иванов',
+            report: 'Очень длинный отчёт про весь рабочий день',
+          }),
+        ],
+      }),
+    )
+
+    await user.click(
+      screen.getByRole('button', { name: 'Открыть отчёт: Иван Иванов' }),
+    )
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Иван Иванов')
+    expect(dialog).toHaveTextContent('Очень длинный отчёт про весь рабочий день')
+  })
+
+  // У того, кто КПД ещё не написал, открывать нечего: кнопка обещала бы текст,
+  // которого нет.
+  it('should_not_offer_to_open_a_report_that_does_not_exist', () => {
+    show(report({ withoutReport: [missing({ fullName: 'Марат Осмонов' })] }))
+
+    expect(
+      screen.queryByRole('button', { name: /Открыть отчёт/ }),
+    ).not.toBeInTheDocument()
   })
 
   // Водитель отмечает день так же, но рассказывать ему нечего. Пустая карточка

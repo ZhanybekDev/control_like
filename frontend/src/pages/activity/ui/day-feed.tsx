@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -6,9 +6,17 @@ import {
   MessageCircleOff,
   TriangleAlert,
 } from 'lucide-react'
-import { Badge, Button, ReportBody } from '@/shared/ui'
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  ReportBody,
+} from '@/shared/ui'
 import { cn } from '@/shared/lib'
-import type { DayPerson, DayReport } from '../api/activity-api'
+import type { DayEntry, DayPerson, DayReport } from '../api/activity-api'
 import { ShiftPhoto } from './shift-photo'
 
 /**
@@ -38,6 +46,10 @@ export function DayFeed({
   isPending: boolean
   isError: boolean
 }) {
+  // Открытый отчёт — один на всю ленту: диалог на каждую карточку означал бы
+  // сорок смонтированных диалогов ради одного видимого.
+  const [opened, setOpened] = useState<DayEntry | null>(null)
+
   if (isPending) {
     return (
       <p className="flex items-center gap-2 p-4 text-muted-foreground">
@@ -80,6 +92,7 @@ export function DayFeed({
                 shiftId={entry.shiftId}
                 span={describeSpan(entry)}
                 flagsTitle={entry.flags.length > 0 ? entry.flagsTitle : null}
+                onOpen={() => setOpened(entry)}
               >
                 {/* Переносы и форматирование сотрудник ставил осмысленно. */}
                 <ReportBody
@@ -119,7 +132,59 @@ export function DayFeed({
         hint="Смены за этот день нет."
         people={report.absent}
       />
+
+      <ReportDialog entry={opened} onClose={() => setOpened(null)} />
     </div>
+  )
+}
+
+/**
+ * Отчёт целиком: крупный кадр и полный текст.
+ *
+ * Длинный КПД читать в карточке нельзя — почти половина отчётов длиннее
+ * четырёхсот символов, и прокрутка внутри карточки означала бы второй скролл
+ * поверх горизонтальной дорожки: жест уходил бы то в ленту, то в текст. Здесь
+ * скролл один, привычный, а строка вдвое шире карточной.
+ */
+function ReportDialog({
+  entry,
+  onClose,
+}: {
+  entry: DayEntry | null
+  onClose: () => void
+}) {
+  return (
+    <Dialog
+      open={entry !== null}
+      onOpenChange={(next) => (next ? undefined : onClose())}
+    >
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+        {entry !== null ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{entry.fullName}</DialogTitle>
+            </DialogHeader>
+            <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+              <span>{entry.pssiName}</span>
+              <span className="tabular-nums">{describeSpan(entry)}</span>
+            </p>
+            {entry.flags.length > 0 ? (
+              <p className="text-sm text-destructive">{entry.flagsTitle}</p>
+            ) : null}
+            <ShiftPhoto
+              shiftId={entry.shiftId}
+              className="h-64 w-full rounded-lg"
+              emptyLabel="Кадра прихода нет"
+            />
+            <ReportBody
+              report={entry.report}
+              format={entry.reportFormat}
+              className="space-y-2 break-words text-sm"
+            />
+          </>
+        ) : null}
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -197,45 +262,105 @@ function CardRail({ children }: { children: ReactNode }) {
 /**
  * Карточка сотрудника за день: кадр прихода сверху, под ним — что сделано.
  *
+ * Отчёт показан превью, а не целиком: почти половина КПД длиннее четырёхсот
+ * символов, и прокрутка внутри карточки означала бы второй скролл поверх
+ * горизонтальной дорожки — жест уходил бы то в текст, то в ленту. Что не
+ * поместилось, гасится градиентом, а вся карточка открывает отчёт целиком.
+ *
  * Ширина и высота фиксированы: иначе соседние карточки разъезжались бы вслед
- * за длиной отчёта, и низ дорожки выглядел бы рваным. Отчёты бывают в экран
- * длиной, поэтому текст прокручивается внутри карточки, а не растягивает её.
+ * за длиной отчёта, и низ дорожки выглядел бы рваным.
  */
 function ShiftCard({
   person,
   shiftId,
   span,
   flagsTitle,
+  onOpen,
   children,
 }: {
   person: DayPerson
   shiftId: number
   span: string
   flagsTitle: string | null
+  /** Есть — карточка кликабельна и открывает отчёт целиком. */
+  onOpen?: () => void
   children?: ReactNode
 }) {
-  return (
-    <li className="flex h-[28rem] w-80 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border bg-muted/40">
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  const [clipped, setClipped] = useState(false)
+
+  // Обрезан ли текст, решает измерение, а не длина строки: `doc`-отчёт состоит
+  // из блоков, и посчитать по символам, поместится ли он, нельзя. Наблюдатель
+  // вместо разовой проверки — потому что ширина карточки меняется вместе с
+  // окном, а вместе с ней и число строк.
+  useEffect(() => {
+    const body = bodyRef.current
+    if (!body) return
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      setClipped(body.scrollHeight > body.clientHeight + 1)
+    })
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [children])
+
+  const card = (
+    <>
       <ShiftPhoto
         shiftId={shiftId}
         className="h-56 w-full rounded-none"
         emptyLabel="Кадра прихода нет"
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
-        <span className="truncate font-medium" title={person.fullName}>
-          {person.fullName}
-        </span>
+      <div className="flex min-h-0 flex-1 flex-col gap-1 p-3 text-left">
+        <span className="font-medium">{person.fullName}</span>
         <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-          <span className="truncate">{person.pssiName}</span>
+          <span>{person.pssiName}</span>
           <span className="tabular-nums">{span}</span>
         </span>
         {flagsTitle !== null && (
           <p className="text-xs text-destructive">{flagsTitle}</p>
         )}
         {children !== undefined && (
-          <div className="mt-1 min-h-0 flex-1 overflow-y-auto">{children}</div>
+          <div className="relative mt-1 min-h-0 flex-1">
+            <div ref={bodyRef} className="h-full overflow-hidden">
+              {children}
+            </div>
+            {clipped ? (
+              // Градиент ровно цвета карточки — поэтому фон у неё непрозрачный:
+              // поверх полупрозрачного любая заливка читалась бы светлой
+              // полосой, а не растворением текста.
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"
+              />
+            ) : null}
+          </div>
         )}
+        {onOpen !== undefined && clipped ? (
+          <span className="mt-1 text-xs font-medium text-primary">
+            Читать полностью
+          </span>
+        ) : null}
       </div>
+    </>
+  )
+
+  return (
+    <li className="flex h-[28rem] w-80 shrink-0 snap-start overflow-hidden rounded-xl border border-border bg-card">
+      {onOpen !== undefined ? (
+        // Кнопка, а не div с onClick: карточку открывают и с клавиатуры, а
+        // читающему с экрана нужно знать, что это действие, а не текст.
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Открыть отчёт: ${person.fullName}`}
+          className="flex min-w-0 flex-1 cursor-pointer flex-col text-left transition-colors hover:bg-muted/30"
+        >
+          {card}
+        </button>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col">{card}</div>
+      )}
     </li>
   )
 }
