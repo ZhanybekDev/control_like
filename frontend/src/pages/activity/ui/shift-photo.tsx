@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ENV } from '@/shared/config'
+import { cn } from '@/shared/lib'
 import { shiftPhotoUrl } from '../api/activity-api'
 
 /**
@@ -12,7 +13,16 @@ import { shiftPhotoUrl } from '../api/activity-api'
  * Тянется через fetch, а не через `src`: так можно показать понятную заглушку, когда
  * кадра нет, вместо «битой картинки» браузера.
  */
-export function ShiftPhoto({ shiftId }: { shiftId: number }) {
+export function ShiftPhoto({
+  shiftId,
+  className = 'size-14',
+  emptyLabel = 'нет кадра',
+}: {
+  shiftId: number
+  /** Размер и форма кадра. Миниатюра в списке и обложка карточки — разные. */
+  className?: string
+  emptyLabel?: string
+}) {
   const holderRef = useRef<HTMLDivElement | null>(null)
   const [visible, setVisible] = useState(false)
   const [url, setUrl] = useState<string | null>(null)
@@ -76,20 +86,32 @@ export function ShiftPhoto({ shiftId }: { shiftId: number }) {
     return (
       <div
         ref={holderRef}
-        className="size-14 flex-none rounded-md bg-muted text-center text-[10px] leading-[3.5rem] text-muted-foreground"
+        className={cn(
+          'flex flex-none items-center justify-center rounded-md bg-muted text-[10px] text-muted-foreground',
+          className,
+        )}
       >
-        нет кадра
+        {emptyLabel}
       </div>
     )
   }
 
   if (url === null) {
-    return <div ref={holderRef} className="size-14 flex-none animate-pulse rounded-md bg-muted" />
+    return (
+      <div
+        ref={holderRef}
+        className={cn('flex-none animate-pulse rounded-md bg-muted', className)}
+      />
+    )
   }
 
   return (
     <div ref={holderRef} className="flex-none">
-      <img src={url} alt="Кадр прихода" className="size-14 rounded-md object-cover" />
+      <img
+        src={url}
+        alt="Кадр прихода"
+        className={cn('rounded-md object-cover', className)}
+      />
     </div>
   )
 }

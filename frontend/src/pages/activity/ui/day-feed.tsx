@@ -1,21 +1,33 @@
-import { useId, type ReactNode } from 'react'
-import { Loader2, MessageCircleOff, TriangleAlert } from 'lucide-react'
-import { Badge, ReportBody, UserAvatar } from '@/shared/ui'
+import { useId, useRef, type ReactNode } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MessageCircleOff,
+  TriangleAlert,
+} from 'lucide-react'
+import { Badge, Button, ReportBody } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { DayPerson, DayReport } from '../api/activity-api'
+import { ShiftPhoto } from './shift-photo'
 
 /**
- * Лента КПД за день — сплошные карточки, одна на сотрудника.
+ * Лента КПД за день — карточки с кадром прихода, листаются вбок.
  *
  * Порядок отвечает на вопрос «кто сдал раньше»: сверху самый ранний сданный отчёт,
  * ниже более поздние, а в конце — отметившиеся, у которых КПД ещё нет. Отдельного
  * блока для них не осталось намеренно: это тот же человек и тот же день, просто
  * рассказать о нём пока нечего, кроме времени.
  *
- * Аватары рисуются инициалами, `src` не передаётся. Фото сотрудников тянутся поштучно
- * через `GET /accounts/:id/avatar`, и лента на сорок человек дала бы сорок запросов,
- * которые общий ThrottlerGuard считает по IP: страница упёрлась бы в лимит на ровном
- * месте. На этих граблях уже стояла миниатюра кадра прихода.
+ * Обложка карточки — кадр прихода, а не аватар: селфи есть у 102 смен из 123, а
+ * аватар заполнен у одного человека из сорока шести. `ShiftPhoto` грузит кадр
+ * только когда карточка попала в область видимости, поэтому лента на сорок
+ * человек не превращается в сорок одновременных запросов — их общий
+ * ThrottlerGuard считает по IP, и страница упёрлась бы в лимит на ровном месте.
+ *
+ * У отметившихся без КПД карточка та же, но вместо отчёта — время и объяснение,
+ * почему текста нет. Отдельным блоком их не выносим: это тот же человек и тот же
+ * день, просто рассказать о нём пока нечего.
  */
 export function DayFeed({
   report,
@@ -60,11 +72,12 @@ export function DayFeed({
               В этот день КПД не сдал никто.
             </p>
           )}
-          <ul className="space-y-3">
+          <CardRail>
             {report.entries.map((entry) => (
               <ShiftCard
                 key={`shift-${entry.shiftId}`}
                 person={entry}
+                shiftId={entry.shiftId}
                 span={describeSpan(entry)}
                 flagsTitle={entry.flags.length > 0 ? entry.flagsTitle : null}
               >
@@ -80,20 +93,24 @@ export function DayFeed({
               <ShiftCard
                 key={`waiting-${person.accountId}`}
                 person={person}
+                shiftId={person.shiftId}
                 span={describeSpan(person)}
                 flagsTitle={person.flags.length > 0 ? person.flagsTitle : null}
               >
                 {/* Пустая карточка у того, кто КПД не сдаёт, выглядела бы так
                     же, как у забывшего написать. Разница существенная: одного
                     надо спросить, другого — нет. */}
+                {/* Тому, кто просто ещё не написал, словами это не объясняем:
+                    занимать место ровно тем, чего не хватает, незачем. А вот
+                    «и не должен» — другой смысл, его сказать нужно. */}
                 {!person.writesKpd ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     КПД по должности не требуется
                   </p>
                 ) : null}
               </ShiftCard>
             ))}
-          </ul>
+          </CardRail>
         </>
       )}
 
@@ -125,49 +142,100 @@ function describeSpan(shift: {
 }
 
 /**
- * Карточка сотрудника за день: аватар в шапке, отчёт под ней во всю ширину.
+ * Дорожка карточек: листается вбок колесом, пальцем и стрелками.
  *
- * Раньше аватар был квадратом, приклеенным к левому краю карточки. Высота
- * карточки зависит от длины отчёта, а квадрат фиксирован — под ним оставалась
- * полоса фона, и он читался как обрезанный блок, висящий в углу. Растянуть его
- * на всю высоту нельзя: отчёты бывают в экран длиной, и колонка с инициалами
- * посреди пустоты выглядела бы ещё хуже.
+ * Прокрутка с «прилипанием» (`snap`), чтобы карточка не замирала на середине.
+ * Стрелки — для мыши без горизонтального колеса; на телефоне их прячем, там
+ * листают пальцем.
  *
- * Поэтому аватар стал круглым и встал в строку с именем — как и везде в
- * приложении. Отчёт при этом получает всю ширину карточки.
+ * Это `ul` со `li` внутри, а не набор `div`: список остаётся списком для тех,
+ * кто читает страницу с экрана, — карусель здесь способ показа, а не смысл.
+ */
+function CardRail({ children }: { children: ReactNode }) {
+  const railRef = useRef<HTMLUListElement | null>(null)
+
+  function scrollBy(direction: 1 | -1): void {
+    const rail = railRef.current
+    if (!rail) return
+    // Шаг — видимая ширина минус карточка: так следующий экран начинается с
+    // той, что была наполовину видна, и ничего не перепрыгивается.
+    rail.scrollBy({ left: direction * (rail.clientWidth - 96), behavior: 'smooth' })
+  }
+
+  return (
+    <div className="relative">
+      <ul
+        ref={railRef}
+        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:thin]"
+      >
+        {children}
+      </ul>
+      <div className="mt-2 hidden justify-end gap-2 sm:flex">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label="Предыдущие карточки"
+          onClick={() => scrollBy(-1)}
+        >
+          <ChevronLeft />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label="Следующие карточки"
+          onClick={() => scrollBy(1)}
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Карточка сотрудника за день: кадр прихода сверху, под ним — что сделано.
  *
- * `children` может не быть: у того, кто ещё не написал КПД, известно только время,
- * и карточка честно состоит из одной шапки, вместо того чтобы занимать место
- * объяснением, что текста нет.
+ * Ширина и высота фиксированы: иначе соседние карточки разъезжались бы вслед
+ * за длиной отчёта, и низ дорожки выглядел бы рваным. Отчёты бывают в экран
+ * длиной, поэтому текст прокручивается внутри карточки, а не растягивает её.
  */
 function ShiftCard({
   person,
+  shiftId,
   span,
   flagsTitle,
   children,
 }: {
   person: DayPerson
+  shiftId: number
   span: string
   flagsTitle: string | null
   children?: ReactNode
 }) {
   return (
-    <li className="min-w-0 rounded-lg border border-border bg-muted/40 p-3">
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <UserAvatar
-          name={person.fullName}
-          className="size-9 bg-muted text-xs"
-        />
-        <span className="font-medium">{person.fullName}</span>
-        <span className="text-xs text-muted-foreground">{person.pssiName}</span>
-        <span className="ml-auto text-sm tabular-nums text-muted-foreground">
-          {span}
+    <li className="flex h-80 w-64 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border bg-muted/40">
+      <ShiftPhoto
+        shiftId={shiftId}
+        className="h-40 w-full rounded-none"
+        emptyLabel="Кадра прихода нет"
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
+        <span className="truncate font-medium" title={person.fullName}>
+          {person.fullName}
         </span>
-      </header>
-      {flagsTitle !== null && (
-        <p className="mt-2 text-xs text-destructive">{flagsTitle}</p>
-      )}
-      {children !== undefined && <div className="mt-2">{children}</div>}
+        <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+          <span className="truncate">{person.pssiName}</span>
+          <span className="tabular-nums">{span}</span>
+        </span>
+        {flagsTitle !== null && (
+          <p className="text-xs text-destructive">{flagsTitle}</p>
+        )}
+        {children !== undefined && (
+          <div className="mt-1 min-h-0 flex-1 overflow-y-auto">{children}</div>
+        )}
+      </div>
     </li>
   )
 }

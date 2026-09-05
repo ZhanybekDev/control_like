@@ -27,6 +27,7 @@ const missing = (
   overrides: Partial<DayWithoutReport>,
 ): DayWithoutReport => ({
   accountId: 8,
+  shiftId: 2,
   writesKpd: true,
   fullName: 'Марат Осмонов',
   pssiName: 'ПССИ Ош',

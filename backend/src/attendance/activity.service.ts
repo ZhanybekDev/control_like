@@ -87,6 +87,9 @@ export interface DayPerson {
  * сегодня приходил и во сколько ушёл».
  */
 export type DayWithoutReport = DayPerson & {
+  // Смена у него есть — значит есть и кадр прихода, который лента показывает
+  // обложкой карточки.
+  shiftId: number;
   // Роль этого человека КПД не сдаёт: пустой отчёт у него — норма, а не
   // недоработка, и лента обязана различать одно от другого.
   writesKpd: boolean;
@@ -338,6 +341,7 @@ export class ActivityService {
       if (report === '') {
         withoutReport.push({
           ...person,
+          shiftId: row.id,
           writesKpd: !exemptFromKpd.has(account.id),
           checkinTime: row.checkinTime,
           checkoutTime: row.checkoutTime,
