@@ -100,7 +100,9 @@ describe('AccountDetailsDialog', () => {
     )
 
     expect(await screen.findByText('ПИН')).toBeInTheDocument()
-    expect(screen.getByText('20910200300383')).toBeInTheDocument()
+    // ПИН показан по смыслу групп — ведущая цифра, день, месяц, год, номер:
+    // так его сверяют с паспортом.
+    expect(screen.getByText('2 09 10 2003 00383')).toBeInTheDocument()
     expect(screen.getByText('+996509311322')).toBeInTheDocument()
   })
 

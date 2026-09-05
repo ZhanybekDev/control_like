@@ -144,7 +144,7 @@ describe("AccountSetupDialog", () => {
     const field = await screen.findByLabelText("ПИН (14 цифр)");
     await userEvent.type(field, "123123112312312312312312312312");
 
-    expect(field).toHaveValue("1231 2311 2312 31");
+    expect(field).toHaveValue("1 23 12 3112 31231");
     expect(screen.queryByText("ПИН — ровно 14 цифр.")).not.toBeInTheDocument();
   });
 
@@ -163,7 +163,11 @@ describe("AccountSetupDialog", () => {
       initialSelectionEnd: 2,
     });
 
-    expect(field).toHaveValue("1293 4567 8901 23");
+    // Вставка идёт во вторую позицию строки, а группы теперь смысловые
+    // («1 23 45 6789 01234»), поэтому цифра встаёт сразу после ведущей. Суть
+    // проверки прежняя: каретка осталась у набранной цифры, а не улетела в
+    // конец поля.
+    expect(field).toHaveValue("1 92 34 5678 90123");
     expect(field.selectionStart).toBe(3);
   });
 
@@ -351,7 +355,7 @@ describe("AccountSetupDialog", () => {
         missingProfile: ["position"],
       });
 
-      expect(await screen.findByLabelText("ПИН (14 цифр)")).toHaveValue("2091 0200 3003 83");
+      expect(await screen.findByLabelText("ПИН (14 цифр)")).toHaveValue("2 09 10 2003 00383");
       expect(screen.getByLabelText("Должность")).toHaveValue("Оператор");
     });
 

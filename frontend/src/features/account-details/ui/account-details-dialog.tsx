@@ -9,7 +9,12 @@ import {
   DialogTitle,
   WhatsappLink,
 } from '@/shared/ui'
-import { APP_TIME_ZONE, cn, formatBirthDate } from '@/shared/lib'
+import {
+  APP_TIME_ZONE,
+  cn,
+  formatBirthDate,
+  formatPinForDisplay,
+} from '@/shared/lib'
 import { useHasPermission } from '@/entities/session'
 import {
   AccountAvatar,
@@ -116,7 +121,9 @@ export function AccountDetailsDialog({
             <Row label="Название ПССИ">{full.pssiName || '—'}</Row>
             <Row label="Должность">{full.position || '—'}</Row>
             <Row label="ПИН">
-              <span className="tabular-nums">{full.pin || '—'}</span>
+              <span className="tabular-nums">
+                {full.pin ? formatPinForDisplay(full.pin) : '—'}
+              </span>
             </Row>
             <Row label="Дата рождения">
               <span className="tabular-nums">

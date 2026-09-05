@@ -85,20 +85,41 @@ export function birthDateFromPin(
   return parsed.ok ? parsed.birthDate : null
 }
 
-// What a PIN field accepts as it is typed, mirroring formatKgPhoneInput: only
-// digits, never more than fourteen of them, grouped the way the placeholder
-// promises («1234 5678 9012 34»). Capping here rather than only validating on
-// submit means a fifteenth digit simply does not appear, so «ПИН — это ровно 14
-// цифр» can now only mean too short.
+/**
+ * Разбивка ПИНа при вводе — по его смыслу, а не на равные куски.
+ *
+ * ПИН не однородная строка: первая цифра, день, месяц, год и порядковый номер
+ * («1 01 01 1991 00123»). Прежняя группировка по четыре («1010 1199 1000 01»)
+ * резала дату посередине, и сверить ПИН с паспортом глазами было нельзя — год
+ * оказывался расколот между двумя группами.
+ *
+ * Лишние цифры обрезаются здесь, а не только проверяются при отправке: тогда
+ * пятнадцатая просто не появляется, и «ПИН — это ровно 14 цифр» может означать
+ * только «слишком коротко».
+ */
 export function formatPinInput(value: string): string {
   const digits = normalizePin(value).slice(0, PIN_DIGITS)
   const groups = [
-    digits.slice(0, 4),
-    digits.slice(4, 8),
-    digits.slice(8, 12),
-    digits.slice(12, 14),
+    digits.slice(0, 1),
+    digits.slice(1, 3),
+    digits.slice(3, 5),
+    digits.slice(5, 9),
+    digits.slice(9, 14),
   ].filter(Boolean)
   return groups.join(' ')
+}
+
+/**
+ * Тот же формат для показа готового ПИНа.
+ *
+ * Отдельная функция, потому что вход разный: сюда приходит значение из базы, и
+ * обрезать его молча нельзя — если в базе оказалось не четырнадцать цифр, это
+ * надо увидеть, а не спрятать за форматированием.
+ */
+export function formatPinForDisplay(pin: string | null | undefined): string {
+  const digits = normalizePin(pin ?? '')
+  if (digits.length !== PIN_DIGITS) return pin ?? ''
+  return formatPinInput(digits)
 }
 
 // Where the caret belongs after a masked field has been reformatted.

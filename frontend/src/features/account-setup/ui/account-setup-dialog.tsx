@@ -248,7 +248,7 @@ function SetupForm({
                 id="setup-pin"
                 inputMode="numeric"
                 autoFocus
-                placeholder="1234 5678 9012 34"
+                placeholder="1 01 01 1991 00123"
                 ref={pinRef}
                 value={pin}
                 onChange={onPinChange}

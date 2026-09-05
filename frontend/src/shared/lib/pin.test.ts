@@ -11,24 +11,29 @@ import {
 } from './pin'
 
 describe('formatPinInput', () => {
-  it('should_group_digits_the_way_the_placeholder_promises', () => {
-    expect(formatPinInput('12345678901234')).toBe('1234 5678 9012 34')
+  // Группы повторяют смысл ПИНа: ведущая цифра, день, месяц, год, номер.
+  // Прежняя разбивка по четыре резала год пополам, и сверить ПИН с паспортом
+  // глазами было нельзя.
+  it('should_group_digits_by_what_they_mean', () => {
+    expect(formatPinInput('10101199100123')).toBe('1 01 01 1991 00123')
+    expect(formatPinInput('20910200300383')).toBe('2 09 10 2003 00383')
   })
 
   // Раньше поле принимало сколько угодно и ругалось после ввода.
   it('should_never_grow_past_fourteen_digits', () => {
-    expect(formatPinInput('123123112312312312312312')).toBe('1231 2311 2312 31')
+    expect(formatPinInput('123123112312312312312312')).toBe('1 23 12 3112 31231')
     expect(normalizePin(formatPinInput('9'.repeat(40)))).toHaveLength(14)
   })
 
   it('should_drop_anything_that_is_not_a_digit', () => {
-    expect(formatPinInput('12a34-56 78/9012 34')).toBe('1234 5678 9012 34')
+    expect(formatPinInput('1a01-01 19/91 00123')).toBe('1 01 01 1991 00123')
   })
 
   it('should_grow_group_by_group_as_it_is_typed', () => {
     expect(formatPinInput('1')).toBe('1')
-    expect(formatPinInput('12345')).toBe('1234 5')
-    expect(formatPinInput('123456789')).toBe('1234 5678 9')
+    expect(formatPinInput('101')).toBe('1 01')
+    expect(formatPinInput('10101')).toBe('1 01 01')
+    expect(formatPinInput('101011991')).toBe('1 01 01 1991')
   })
 
   it('should_stay_empty_for_an_empty_field', () => {
@@ -67,13 +72,16 @@ describe('caret helpers', () => {
     expect(caretAfterDigits('', 3)).toBe(0)
   })
 
-  // Именно этот путь проходит поле на каждый ввод.
+  // Именно этот путь проходит поле на каждый ввод. Якорь — число цифр перед
+  // кареткой, а не смещение в символах, поэтому смена группировки его не рушит:
+  // каретка остаётся на той же цифре, хотя пробелы разъехались.
   it('should_survive_a_round_trip_through_the_formatter', () => {
     const typed = '12934 5678 9012 34'
     const digits = digitsBeforeCaret(typed, 3)
     const formatted = formatPinInput(typed)
-    expect(formatted).toBe('1293 4567 8901 23')
-    expect(caretAfterDigits(formatted, digits)).toBe(3)
+    expect(formatted).toBe('1 29 34 5678 90123')
+    // Три цифры позади — каретка сразу после «1 29».
+    expect(caretAfterDigits(formatted, digits)).toBe(4)
   })
 })
 

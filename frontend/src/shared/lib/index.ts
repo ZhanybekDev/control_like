@@ -25,6 +25,7 @@ export {
   caretAfterDigits,
   digitsBeforeCaret,
   formatPinInput,
+  formatPinForDisplay,
   normalizePin,
   isValidPin,
   parsePin,

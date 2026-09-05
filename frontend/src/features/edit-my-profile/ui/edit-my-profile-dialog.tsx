@@ -16,6 +16,7 @@ import {
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   formatKgPhoneInput,
+  formatPinInput,
   isValidBirthDate,
   isValidKgPhone,
   normalizeBirthDate,
@@ -73,7 +74,7 @@ export function EditMyProfileDialog({
     setFullName(account.fullName ?? '')
     setPssiName(account.pssiName)
     setPosition(account.position ?? '')
-    setPin(account.pin ?? '')
+    setPin(formatPinInput(account.pin ?? ''))
     setBirthDate(account.birthDate ?? '')
     setPhone(formatKgPhoneInput(account.phone))
     update.reset()
@@ -168,10 +169,10 @@ export function EditMyProfileDialog({
               id="my-pin"
               value={pin}
               inputMode="numeric"
-              onChange={(event) =>
-                setPin(event.target.value.replace(/\D/g, '').slice(0, 14))
-              }
-              placeholder="14 цифр"
+              // Тот же формат, что в мастере первого входа: группы повторяют
+              // смысл ПИНа, и лишние цифры не появляются вовсе.
+              onChange={(event) => setPin(formatPinInput(event.target.value))}
+              placeholder="1 01 01 1991 00123"
               aria-label="ПИН"
               aria-invalid={!pinValid}
             />

@@ -2,7 +2,7 @@ import { type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
-import { formatBirthDate } from '@/shared/lib'
+import { formatBirthDate, formatPinForDisplay } from '@/shared/lib'
 import { type Account } from '@/entities/account'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
 import { EditMyProfileDialog } from '@/features/edit-my-profile'
@@ -44,7 +44,9 @@ export function ProfileCard({
 
         <Field label="Должность">{account.position || DASH}</Field>
 
-        <Field label="ПИН">{account.pin || DASH}</Field>
+        <Field label="ПИН">
+          {account.pin ? formatPinForDisplay(account.pin) : DASH}
+        </Field>
 
         <Field label="Дата рождения">
           {account.birthDate ? formatBirthDate(account.birthDate) : DASH}
