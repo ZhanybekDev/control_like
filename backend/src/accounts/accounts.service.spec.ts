@@ -160,6 +160,38 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('findAllWithRoles — ПИН', () => {
+    /**
+     * ПИН это ключ входа: увидеть чужой значит суметь войти под ним, пока
+     * пароль у человека общий. Право «просматривать» для этого мало, и решает
+     * сервер — вырезать поле на клиенте поздно, оно уже в браузере.
+     *
+     * Это не теория: право `accounts.view` однажды оказалось у роли «Сотрудник»,
+     * и 33 человека получали ПИНы всей организации.
+     */
+    it('should_not_hand_out_pins_without_the_manage_right', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 1, username: 'john', pin: '20910200300383' }),
+      ]);
+      users.findAll.mockResolvedValue([]);
+
+      const [entry] = await service.findAllWithRoles(false);
+
+      expect(entry.pin).toBeNull();
+    });
+
+    it('should_hand_out_pins_to_someone_who_manages_accounts', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 1, username: 'john', pin: '20910200300383' }),
+      ]);
+      users.findAll.mockResolvedValue([]);
+
+      const [entry] = await service.findAllWithRoles(true);
+
+      expect(entry.pin).toBe('20910200300383');
+    });
+  });
+
   describe('create', () => {
     it('should_normalize_username_and_persist_when_username_is_free', async () => {
       repository.findOne.mockResolvedValue(null);
@@ -600,7 +632,7 @@ describe('AccountsService', () => {
         { username: 'iguser', role: 'admin' },
       ]);
 
-      const result = await service.findAllWithRoles();
+      const result = await service.findAllWithRoles(true);
 
       // No login → default 'user'.
       expect(result[0].role).toBe('user');

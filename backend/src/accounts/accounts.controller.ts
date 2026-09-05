@@ -54,12 +54,24 @@ export class AccountsController {
     return this.accountsService.create(dto);
   }
 
-  // Полный список — только тем, кто ведёт учёт: он отдаёт сущность целиком,
-  // включая ПИН и телефон. Остальным — `directory` ниже.
+  /**
+   * Полный список: имя, контакты, роль. Остальным — `directory` ниже.
+   *
+   * ПИН уходит только тому, у кого есть `accounts.manage`. Право `accounts.view`
+   * для этого мало намеренно: ПИН — ключ входа, и увидеть чужой значит суметь
+   * войти под ним, пока пароль у человека общий. Решает сервер, а не интерфейс:
+   * спрятанное в разметке всё равно доехало бы в браузер, и одна ошибочная
+   * галочка на странице ролей снова раздала бы ПИНы всей организации — так уже
+   * было.
+   */
   @RequirePermission('accounts.view')
   @Get()
-  findAll(): Promise<AccountWithRole[]> {
-    return this.accountsService.findAllWithRoles();
+  findAll(
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<AccountWithRole[]> {
+    const managesAccounts =
+      current.isSuperuser || current.permissions.includes('accounts.manage');
+    return this.accountsService.findAllWithRoles(managesAccounts);
   }
 
   /**

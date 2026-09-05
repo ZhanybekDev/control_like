@@ -161,7 +161,13 @@ export class AccountsService {
     }));
   }
 
-  async findAllWithRoles(): Promise<AccountWithRole[]> {
+  /**
+   * Аккаунты вместе с ролью их логина.
+   *
+   * `withPin` — не косметика: без права управлять учётками ПИН не кладётся в
+   * ответ вовсе. Отфильтровать его на клиенте нельзя, там уже поздно.
+   */
+  async findAllWithRoles(withPin: boolean): Promise<AccountWithRole[]> {
     const accounts = await this.findAll();
     const loginByUsername = new Map(
       (await this.users.findAll()).map((user) => [user.username, user]),
@@ -173,6 +179,7 @@ export class AccountsService {
           : undefined) ?? loginByUsername.get(account.username);
       return {
         ...account,
+        pin: withPin ? account.pin : null,
         role: login?.role ?? 'user',
         // Интерфейс обязан знать про владельца заранее: иначе выпадающий список
         // ролей выглядел бы рабочим ровно до отказа сервера.
