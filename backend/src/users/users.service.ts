@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -124,7 +125,47 @@ export class UsersService {
     return this.users.save(user);
   }
 
+  // Владельца не понижают и не удаляют. Проверка стоит в сервисе, а не в
+  // контроллере: до этой строки ведут два разных маршрута (`/users/:id` и
+  // `/accounts/:id`), и защита, поставленная у одного входа, оставила бы
+  // открытым второй.
+  //
+  // Причина отказа называется прямо. Разжаловать владельца — не ошибка ввода, а
+  // осмысленное действие, которое система не выполнит; молчаливое «403» здесь
+  // выглядело бы поломкой прав.
+  async assertNotOwner(userId: number, action: string): Promise<void> {
+    const user = await this.users.findOne({ where: { id: userId } });
+    this.refuseIfOwner(user, action);
+  }
+
+  // Тот же запрет со стороны аккаунтов: там человек известен по ключу логина, а
+  // не по id. Логина может не быть вовсе — тогда и владельцем он не является.
+  async assertNotOwnerByUsername(
+    loginUsername: string,
+    action: string,
+  ): Promise<void> {
+    const username = loginUsername.trim().toLowerCase();
+    if (!username) return;
+    const user = await this.users.findOne({ where: { username } });
+    this.refuseIfOwner(user, action);
+  }
+
+  private refuseIfOwner(user: User | null, action: string): void {
+    if (!user?.isOwner) return;
+    throw new ForbiddenException(
+      `${action} нельзя: это владелец системы. Такой доступ не снимается из интерфейса — ни другим администратором, ни им самим.`,
+    );
+  }
+
+  // Владелец в базе один, и знать его нужно интерфейсу: иначе список ролей
+  // выглядел бы рабочим ровно до отказа сервера.
+  async ownerUsername(): Promise<string | null> {
+    const owner = await this.users.findOne({ where: { isOwner: true } });
+    return owner?.username ?? null;
+  }
+
   async remove(id: number): Promise<void> {
+    await this.assertNotOwner(id, 'Удалить эту учётную запись');
     const result = await this.users.delete(id);
     if (result.affected === 0) {
       throw new NotFoundException(`Пользователь #${id} не найден`);
@@ -136,6 +177,7 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException(`Пользователь #${id} не найден`);
     }
+    await this.assertNotOwner(id, 'Изменить роль');
     await this.roles.assertRoleExists(role);
     // Снятие роли с последнего человека, который может раздавать доступы,
     // оставило бы приложение без администратора — и вернуть право было бы

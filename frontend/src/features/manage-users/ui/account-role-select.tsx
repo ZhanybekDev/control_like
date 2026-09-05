@@ -13,7 +13,10 @@ const selectClass =
 // перечень здесь разошёлся бы с базой на первой же новой роли.
 //
 // Свою роль менять нельзя — сервер откажет, и выпадающий список заблокирован,
-// чтобы человек не упирался в отказ.
+// чтобы человек не упирался в отказ. Роль владельца системы не меняет никто, и
+// список у него заблокирован по той же причине: администраторы в роли `admin`
+// равны и могли бы разжаловать друг друга, а владелец — тот, кого это не
+// касается.
 export function AccountRoleSelect({
   account,
   currentUsername,
@@ -37,8 +40,16 @@ export function AccountRoleSelect({
         className={selectClass}
         aria-label={`Роль: ${account.fullName || account.username}`}
         value={role}
-        disabled={isSelf || setRole.isPending || roles.isLoading}
-        title={isSelf ? 'Нельзя изменить свою роль' : 'Роль'}
+        disabled={
+          isSelf || account.isOwner || setRole.isPending || roles.isLoading
+        }
+        title={
+          isSelf
+            ? 'Нельзя изменить свою роль'
+            : account.isOwner
+              ? 'Владелец системы — эту роль не меняет никто'
+              : 'Роль'
+        }
         onChange={(event) =>
           setRole.mutate({
             id: account.id,

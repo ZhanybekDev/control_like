@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -52,6 +53,7 @@ describe('AccountsService', () => {
     findAll: jest.fn(),
     findByUsername: jest.fn(),
     setRoleByUsername: jest.fn(),
+    assertNotOwnerByUsername: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -625,6 +627,46 @@ describe('AccountsService', () => {
         BadRequestException,
       );
       expect(users.setRoleByUsername).not.toHaveBeenCalled();
+    });
+
+    // Страница «Пользователи» ходит именно сюда, а не в /users/:id/role, так
+    // что запрет, поставленный только там, оставил бы этот путь открытым.
+    it('should_ask_whether_the_target_is_the_owner_before_touching_the_role', async () => {
+      repository.findOne.mockResolvedValue(
+        buildAccount({ id: 7, username: 'ivan', telegramUsername: 'ivan_tg' }),
+      );
+      users.findByUsername.mockResolvedValue({ id: 3, username: 'ivan_tg' });
+      users.assertNotOwnerByUsername.mockRejectedValue(
+        new ForbiddenException('владелец'),
+      );
+
+      await expect(service.setRole(7, 'user', 42)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(users.assertNotOwnerByUsername).toHaveBeenCalledWith(
+        'ivan_tg',
+        'Изменить роль',
+      );
+      expect(users.setRoleByUsername).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('remove — владелец', () => {
+    // Удаление сотрудника гасит его логин: для владельца это то же понижение,
+    // просто через другую кнопку.
+    it('should_refuse_to_delete_the_owner_and_keep_the_row', async () => {
+      repository.findOne.mockResolvedValue(
+        buildAccount({ id: 7, username: 'owner' }),
+      );
+      users.assertNotOwnerByUsername.mockRejectedValue(
+        new ForbiddenException('владелец'),
+      );
+
+      await expect(service.remove(7)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repository.remove).not.toHaveBeenCalled();
+      expect(users.disableLogin).not.toHaveBeenCalled();
     });
   });
 

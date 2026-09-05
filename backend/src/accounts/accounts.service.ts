@@ -27,7 +27,11 @@ const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
 // An account plus the role of its app-login and whether it has an avatar photo.
 // People with no login default to 'user' — everyone is a regular user until an
 // admin promotes them.
-export type AccountWithRole = Account & { role: UserRole; hasAvatar: boolean };
+export type AccountWithRole = Account & {
+  role: UserRole;
+  hasAvatar: boolean;
+  isOwner: boolean;
+};
 
 /**
  * Что сотруднику можно знать о коллеге: имя, фото, день рождения и Instagram.
@@ -149,19 +153,23 @@ export class AccountsService {
 
   async findAllWithRoles(): Promise<AccountWithRole[]> {
     const accounts = await this.findAll();
-    const roleByUsername = new Map(
-      (await this.users.findAll()).map((user) => [user.username, user.role]),
+    const loginByUsername = new Map(
+      (await this.users.findAll()).map((user) => [user.username, user]),
     );
-    return accounts.map((account) => ({
-      ...account,
-      role:
+    return accounts.map((account) => {
+      const login =
         (account.telegramUsername
-          ? roleByUsername.get(account.telegramUsername)
-          : undefined) ??
-        roleByUsername.get(account.username) ??
-        'user',
-      hasAvatar: Boolean(account.avatarMime),
-    }));
+          ? loginByUsername.get(account.telegramUsername)
+          : undefined) ?? loginByUsername.get(account.username);
+      return {
+        ...account,
+        role: login?.role ?? 'user',
+        // Интерфейс обязан знать про владельца заранее: иначе выпадающий список
+        // ролей выглядел бы рабочим ровно до отказа сервера.
+        isOwner: login?.isOwner ?? false,
+        hasAvatar: Boolean(account.avatarMime),
+      };
+    });
   }
 
   // Stores (or replaces) an account's avatar photo.
@@ -208,12 +216,20 @@ export class AccountsService {
     if (existingLogin && existingLogin.id === actingUserId) {
       throw new BadRequestException('Нельзя изменить свою роль');
     }
+    await this.users.assertNotOwnerByUsername(loginUsername, 'Изменить роль');
     await this.roles.assertRoleExists(role);
     if (existingLogin) {
       await this.roles.assertNotLastRoleManager(existingLogin.id);
     }
     await this.users.setRoleByUsername(loginUsername, role);
-    return { ...account, role, hasAvatar: Boolean(account.avatarMime) };
+    // Владельца сюда не пускает проверка выше, поэтому изменённый логин заведомо
+    // не его.
+    return {
+      ...account,
+      role,
+      isOwner: false,
+      hasAvatar: Boolean(account.avatarMime),
+    };
   }
 
   async create(dto: CreateAccountDto): Promise<Account> {
@@ -567,6 +583,9 @@ export class AccountsService {
   async remove(id: number): Promise<void> {
     const account = await this.findOne(id);
     const login = this.loginUsernameFor(account);
+    // Удаление сотрудника гасит его логин — для владельца это то же понижение,
+    // только другим путём: доступ пропал бы целиком.
+    await this.users.assertNotOwnerByUsername(login, 'Удалить этого человека');
     await this.accountsRepository.remove(account);
 
     // Ключ логина — `telegramUsername ?? username`, а Telegram-хэндл уникальным
