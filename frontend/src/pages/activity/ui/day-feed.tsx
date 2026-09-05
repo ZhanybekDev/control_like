@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
-import { Loader2, TriangleAlert } from 'lucide-react'
-import { ReportBody, UserAvatar } from '@/shared/ui'
+import { Loader2, MessageCircleOff, TriangleAlert } from 'lucide-react'
+import { Badge, ReportBody, UserAvatar } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { DayPerson, DayReport } from '../api/activity-api'
 
@@ -92,7 +92,6 @@ export function DayFeed({
         title="Не отмечались вовсе"
         hint="Смены за этот день нет."
         people={report.absent}
-        note={(person) => (person.linked ? null : 'нет Telegram')}
       />
     </div>
   )
@@ -164,24 +163,37 @@ function ShiftCard({
 }
 
 /**
- * Не отметившиеся — перечислением, а не карточками.
+ * Не отметившиеся — бэджами, а не сплошной строкой.
  *
- * Карточке этих людей нечем наполниться: смены нет, значит нет ни времени, ни
- * отчёта. Список же читают целиком одним взглядом — он нужен, чтобы назвать имена.
+ * Два десятка имён через запятую читаются как один абзац: чтобы найти в нём
+ * конкретного человека, приходится вчитываться в текст целиком. Бэдж даёт каждому
+ * имени границу, и список сканируется взглядом.
+ *
+ * Цвет делит его на два разных случая, которые прежде различались только скобкой
+ * в конце имени. Красный — человека нет в Telegram, напоминание до него физически
+ * не дойдёт: это чинит администратор. Зелёный — человек в системе, бот до него
+ * достучался, значит вопрос к самому сотруднику. Цвет при этом не единственный
+ * носитель признака: у красного есть иконка, подпись для читающих с экрана и
+ * счётчик над списком — иначе блок был бы нечитаем для тех, кто этих двух цветов
+ * не различает.
+ *
+ * Бэджи намеренно НЕ список из `li`: карточки смен выше — единственный список на
+ * странице, и тест `should_keep_the_absent_out_of_the_card_list` охраняет именно
+ * это. Здесь перечисление визуальное, а имя блока читающему с экрана даёт секция.
  */
-function MissingBlock<T extends DayPerson>({
+function MissingBlock({
   title,
   hint,
   people,
-  note,
 }: {
   title: string
   hint: string
-  people: T[]
-  note: (person: T) => string | null
+  people: (DayPerson & { linked: boolean })[]
 }) {
   const headingId = useId()
   if (people.length === 0) return null
+
+  const unlinkedCount = people.filter((person) => !person.linked).length
 
   return (
     // Имя блока привязано к заголовку: секция без имени не считается областью, и
@@ -194,21 +206,34 @@ function MissingBlock<T extends DayPerson>({
         {title}{' '}
         <span className="text-muted-foreground">({people.length})</span>
       </h3>
-      <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
-      <p className="text-sm">
-        {people.map((person, index) => {
-          const mark = note(person)
-          return (
-            <span key={person.accountId}>
-              {index > 0 && ', '}
-              <span className={cn(mark !== null && 'text-muted-foreground')}>
-                {person.fullName}
-                {mark !== null && ` (${mark})`}
-              </span>
-            </span>
-          )
-        })}
-      </p>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+      {unlinkedCount > 0 && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Красным — {unlinkedCount} без Telegram: напоминание до них не доходит.
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {people.map((person) => (
+          <Badge
+            key={person.accountId}
+            variant={person.linked ? 'secondary' : 'destructive'}
+            className={cn(
+              'max-w-full',
+              person.linked &&
+                'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+            )}
+            title={
+              person.linked
+                ? person.pssiName
+                : `${person.pssiName} · нет Telegram`
+            }
+          >
+            {!person.linked && <MessageCircleOff aria-hidden />}
+            <span className="truncate">{person.fullName}</span>
+            {!person.linked && <span className="sr-only">— нет Telegram</span>}
+          </Badge>
+        ))}
+      </div>
     </section>
   )
 }
