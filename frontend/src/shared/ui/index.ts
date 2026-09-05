@@ -65,3 +65,4 @@ export {
   type SearchableSelectOption,
 } from './searchable-select'
 export { ReportBody } from './report-body'
+export { WhatsappLink } from './whatsapp-link'

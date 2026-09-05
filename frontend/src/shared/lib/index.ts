@@ -5,6 +5,7 @@ export {
   normalizeKgPhone,
   isValidKgPhone,
   formatKgPhoneInput,
+  whatsappChatUrl,
 } from './phone'
 export {
   INSTAGRAM_USERNAME_REGEX,

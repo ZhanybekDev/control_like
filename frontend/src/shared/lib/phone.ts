@@ -35,3 +35,18 @@ export function formatKgPhoneInput(value: string): string {
   ].filter(Boolean)
   return `+996 ${groups.join(' ')}`
 }
+
+/**
+ * Ссылка на чат в WhatsApp по номеру.
+ *
+ * `wa.me` принимает только цифры — плюс и пробелы ломают ссылку. Формат
+ * отображения при этом остаётся человеческим: пользователь видит
+ * «+996 509 311 322», а уходит по «996509311322».
+ *
+ * Пустой номер даёт `null`, а не ссылку в никуда: у части перенесённых записей
+ * телефона нет, и «открыть чат» без номера открыл бы пустой WhatsApp.
+ */
+export function whatsappChatUrl(phone: string | null | undefined): string | null {
+  const digits = (phone ?? '').replace(/\D/g, '')
+  return digits.length === 0 ? null : `https://wa.me/${digits}`
+}

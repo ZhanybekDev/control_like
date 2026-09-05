@@ -7,6 +7,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  WhatsappLink,
 } from '@/shared/ui'
 import { APP_TIME_ZONE, cn, formatBirthDate } from '@/shared/lib'
 import { useHasPermission } from '@/entities/session'
@@ -123,7 +124,7 @@ export function AccountDetailsDialog({
               </span>
             </Row>
             <Row label="Телефон">
-              <span className="tabular-nums">{full.phone}</span>
+              <WhatsappLink phone={full.phone} />
             </Row>
             {/* Привязан — значит есть чат, куда бот может написать. @username в
                 Telegram необязателен, и у привязанного сотрудника его часто нет:

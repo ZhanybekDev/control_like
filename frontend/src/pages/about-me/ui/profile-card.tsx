@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
-import { Button } from '@/shared/ui'
+import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
 import { formatBirthDate } from '@/shared/lib'
 import { type Account } from '@/entities/account'
@@ -50,7 +50,9 @@ export function ProfileCard({
           {account.birthDate ? formatBirthDate(account.birthDate) : DASH}
         </Field>
 
-        <Field label="WhatsApp">{account.phone}</Field>
+        <Field label="WhatsApp">
+          <WhatsappLink phone={account.phone} />
+        </Field>
 
         <Field label="Telegram">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
