@@ -14,6 +14,18 @@ import {
   FundReceiptsService,
   type ReceiptOutcome,
 } from '../fund/fund-receipts.service';
+import { UsersService } from '../users/users.service';
+import {
+  CYRILLIC_PASSWORD_COMMAND,
+  PASSWORD_CHANGED,
+  PASSWORD_CHANGED_BUT_KEPT,
+  PASSWORD_IN_GROUP,
+  PASSWORD_NO_ACCOUNT,
+  PASSWORD_NO_LOGIN,
+  PASSWORD_TOO_OFTEN,
+  PasswordAttemptLimiter,
+  parseNewPassword,
+} from './password-command';
 
 // Пауза между отправками рассылки — держим ниже лимита Telegram (~30 msg/s
 // на разных получателей), чтобы не ловить 429.
@@ -45,7 +57,12 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly fundReceipts: FundReceiptsService,
     private readonly attendanceConfig: AttendanceConfig,
     private readonly attendanceFollowup: AttendanceFollowupService,
+    private readonly users: UsersService,
   ) {}
+
+  // Живёт в сервисе, а не в модуле: счётчик нужен на весь процесс, и переживать
+  // перерегистрацию хендлеров ему не требуется.
+  private readonly passwordAttempts = new PasswordAttemptLimiter();
 
   onModuleInit(): void {
     const token = this.config.get<string>('TELEGRAM_BOT_TOKEN');
@@ -374,6 +391,17 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         reply_markup: keyboard,
       });
     });
+    // Смена пароля прямо из чата — для тех, кто пароль забыл. Латинское
+    // написание регистрируется командой (попадает в меню бота), кириллическое
+    // ловится текстом: Telegram считает командой только латиницу, поэтому
+    // `/новый-пароль` до `bot.command` не доходит вовсе.
+    bot.command('newpassword', (ctx) =>
+      this.handlePasswordCommand(ctx, ctx.match),
+    );
+    bot.hears(CYRILLIC_PASSWORD_COMMAND, (ctx) =>
+      this.handlePasswordCommand(ctx, ctx.match[1]),
+    );
+
     bot.command('day', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       // Заодно обновляем кнопку: адрес Mini App мог измениться с прошлого раза.
@@ -467,6 +495,86 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
    * методом, чтобы guard приватного чата можно было покрыть тестом: именно он
    * не даёт боту принять фото из рабочей группы за чек и ответить туда же.
    */
+  /**
+   * Смена пароля из личного чата: `/newpassword <пароль>`.
+   *
+   * Старый пароль не спрашивается — команда для тех, кто его забыл. Личность
+   * подтверждает сам канал: `telegramChatId` проставляется только при привязке
+   * через бота, значит написать может лишь владелец этого Telegram-аккаунта.
+   *
+   * Присланное сообщение удаляется сразу после смены. Иначе пароль остался бы
+   * в переписке навсегда — на всех устройствах человека и в облаке Telegram, —
+   * и любой, кто получит доступ к разблокированному телефону, прочитал бы его.
+   * Bot API разрешает боту удалять входящие сообщения в личных чатах, и это
+   * единственное, что делает такую команду приемлемой.
+   */
+  async handlePasswordCommand(
+    ctx: Context,
+    rawPassword: string | undefined,
+  ): Promise<void> {
+    if (ctx.chat?.type !== 'private') {
+      await ctx.reply(PASSWORD_IN_GROUP);
+      return;
+    }
+
+    const parsed = parseNewPassword(rawPassword);
+    if (!parsed.ok) {
+      // Подсказку шлём, но сообщение всё равно убираем: в нём мог быть пароль,
+      // просто слишком короткий — он от этого не перестаёт быть паролем.
+      await this.deleteIncoming(ctx);
+      await ctx.reply(parsed.reply);
+      return;
+    }
+
+    const chatId = String(ctx.chat.id);
+    if (!this.passwordAttempts.allow(chatId)) {
+      await this.deleteIncoming(ctx);
+      await ctx.reply(PASSWORD_TOO_OFTEN);
+      return;
+    }
+
+    // Сообщение убирается ДО обращения к базе: хэширование пароля намеренно
+    // небыстрое, и всё это время пароль висел бы в чате.
+    const deleted = await this.deleteIncoming(ctx);
+
+    const result = await this.users.changePasswordFromTelegram(
+      chatId,
+      parsed.password,
+    );
+    if (result.outcome === 'account-not-found') {
+      await ctx.reply(PASSWORD_NO_ACCOUNT);
+      return;
+    }
+    if (result.outcome === 'no-login') {
+      await ctx.reply(PASSWORD_NO_LOGIN);
+      return;
+    }
+
+    this.logger.log(`Password changed from Telegram for login ${result.login}`);
+    await ctx.reply(deleted ? PASSWORD_CHANGED : PASSWORD_CHANGED_BUT_KEPT);
+  }
+
+  /**
+   * Убирает присланное сообщение из чата. Возвращает, получилось ли.
+   *
+   * Провал не прерывает смену пароля, но и не замалчивается: человеку отвечают
+   * другим текстом — с просьбой удалить сообщение вручную. Молча оставить пароль
+   * в переписке хуже, чем признать промах.
+   */
+  private async deleteIncoming(ctx: Context): Promise<boolean> {
+    try {
+      await ctx.deleteMessage();
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Не удалось удалить сообщение с паролем в чате ${String(ctx.chat?.id)}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    }
+  }
+
   async handleReceiptPhoto(ctx: Context): Promise<void> {
     if (ctx.chat?.type !== 'private') return;
 

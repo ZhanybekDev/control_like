@@ -6,6 +6,7 @@ import { LikesModule } from '../likes/likes.module';
 import { MailingsModule } from '../mailings/mailings.module';
 import { MonitoringModule } from '../monitoring/monitoring.module';
 import { SubmissionsModule } from '../submissions/submissions.module';
+import { UsersModule } from '../users/users.module';
 import { TelegramCommandsService } from './telegram-commands.service';
 import { TelegramBotService } from './telegram-bot.service';
 import { TelegramController } from './telegram.controller';
@@ -22,6 +23,9 @@ import { TelegramController } from './telegram.controller';
     MailingsModule,
     MonitoringModule,
     SubmissionsModule,
+    // Смена пароля командой `/newpassword` — доменная логика паролей живёт в
+    // UsersModule, бот только принимает сообщение и убирает его из чата.
+    UsersModule,
   ],
   controllers: [TelegramController],
   providers: [TelegramCommandsService, TelegramBotService],

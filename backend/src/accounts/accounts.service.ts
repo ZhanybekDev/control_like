@@ -20,6 +20,7 @@ import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { Account, DEFAULT_PSSI_NAME } from './entities/account.entity';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { isUniqueViolation } from '../common/db.constants';
+import { loginUsernameOf } from '../common/login-username';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
@@ -107,7 +108,7 @@ export class AccountsService {
   // present, otherwise their Instagram login (so people without Telegram can
   // still be assigned a role — a login is provisioned under that name).
   private loginUsernameFor(account: Account): string {
-    return (account.telegramUsername ?? account.username).trim().toLowerCase();
+    return loginUsernameOf(account);
   }
 
   // Accounts enriched with their app-login role for the admin table. One users
