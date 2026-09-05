@@ -95,12 +95,16 @@ describe('WorkdayCard', () => {
     expect(screen.queryByLabelText('КПД за день')).not.toBeInTheDocument()
   })
 
+  // Вкладка указана в адресе: у того, кто видит чужие отчёты, раздел
+  // открывается на общей ленте, и без ?tab=mine кнопка приводила бы его туда,
+  // где своего КПД написать негде — ровно так администраторы и оставались без
+  // способа сдать отчёт с сайта.
   it('should_lead_to_the_kpd_section_to_finish_the_day', async () => {
     stubApi({ screen: 'open', shift: shift() })
     renderWithProviders(<WorkdayCard />)
 
     const link = await screen.findByRole('link', { name: /завершить день/i })
-    expect(link).toHaveAttribute('href', '/activity')
+    expect(link).toHaveAttribute('href', '/activity?tab=mine')
   })
 
   // Автозакрытие ставит уход, но отчёт оставляет пустым, и бот наутро просит
@@ -113,7 +117,7 @@ describe('WorkdayCard', () => {
     renderWithProviders(<WorkdayCard />)
 
     const link = await screen.findByRole('link', { name: /написать кпд/i })
-    expect(link).toHaveAttribute('href', '/activity')
+    expect(link).toHaveAttribute('href', '/activity?tab=mine')
     expect(screen.getByText(/закрылась\s+автоматически/i)).toBeInTheDocument()
   })
 

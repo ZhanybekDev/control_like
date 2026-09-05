@@ -55,6 +55,29 @@ describe('ActivityPage', () => {
     )
   })
 
+  // Тот, кто видит чужие отчёты, — такой же сотрудник и так же отмечает день.
+  // Без своей вкладки кнопка «Завершить день» с Главной приводила его в общую
+  // ленту, где писать негде, и единственным способом сдать КПД оставался бот.
+  it('should_give_its_own_kpd_tab_even_to_someone_who_sees_everyone', async () => {
+    stubApi(['attendance.view'])
+    renderWithProviders(<ActivityPage />)
+
+    expect(
+      await screen.findByRole('tab', { name: 'Мой КПД' }),
+    ).toBeInTheDocument()
+  })
+
+  // Карточка рабочего дня ведёт сюда ссылкой `?tab=mine`, и раздел обязан
+  // открыться сразу на ней — иначе человек снова окажется в чужой ленте.
+  it('should_open_the_tab_named_in_the_address', async () => {
+    stubApi(['attendance.view'])
+    renderWithProviders(<ActivityPage />, { route: '/activity?tab=mine' })
+
+    expect(
+      await screen.findByRole('tab', { name: 'Мой КПД', selected: true }),
+    ).toBeInTheDocument()
+  })
+
   // Раздел открывается на ленте: ежедневный вопрос задают чаще месячного.
   it('should_open_on_the_day_feed_because_that_is_the_daily_question', async () => {
     stubApi()

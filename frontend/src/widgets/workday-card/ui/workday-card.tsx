@@ -128,11 +128,17 @@ export function WorkdayCard() {
   )
 }
 
-/** Написание КПД живёт в разделе — карточка только ведёт туда. */
+/**
+ * Написание КПД живёт в разделе — карточка только ведёт туда.
+ *
+ * Вкладка указана явно: у того, кто видит чужие отчёты, раздел открывается на
+ * общей ленте, и без `?tab=mine` кнопка приводила бы его туда, где своего
+ * отчёта написать нельзя.
+ */
 function WriteKpdLink({ label }: { label: string }) {
   return (
     <Button asChild className="w-full">
-      <Link to="/activity">
+      <Link to="/activity?tab=mine">
         <PenLine className="size-4" />
         {label}
       </Link>
