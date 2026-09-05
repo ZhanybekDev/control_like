@@ -14,7 +14,9 @@ export type AccountRole = string
 export interface DirectoryEntry {
   id: number
   fullName: string | null
-  username: string
+  // `null` — сотрудник скрыл Instagram от коллег. Именно null, а не пустая
+  // строка: «скрыл» и «не заполнен» — разные вещи, и подписи у них разные.
+  username: string | null
   pssiName: string
   birthDate: string | null
   isActive: boolean
@@ -50,6 +52,9 @@ export interface Account {
   // Whether an avatar photo is set (served via GET /accounts/:id/avatar). Present
   // on the list endpoint; absent → treat as no avatar (initials fallback).
   hasAvatar?: boolean
+  // Показывать ли Instagram-логин коллегам в справочнике. Приходит с полной
+  // карточки и с `/accounts/me`; у администратора логин виден всегда.
+  showsInstagram?: boolean
   // Владелец системы: его роль не меняет никто и удалить его нельзя. Приходит
   // со списка аккаунтов; на create/update ответах отсутствует, и отсутствие
   // читается как «не владелец» — владелец в базе ровно один и заводится не так.
@@ -85,4 +90,7 @@ export interface MyProfilePayload {
   pin?: string
   birthDate?: string
   phone?: string
+  // Показывать ли Instagram-логин коллегам. Сам логин отсюда не меняется —
+  // только решение о его видимости.
+  showsInstagram?: boolean
 }

@@ -70,6 +70,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * не попадают, и не «скрываются в разметке», а физически не приходят: лента и
  * календарь тянут `GET /accounts/directory`, где этих полей нет вовсе. Прятать
  * их только здесь было бы обманом — данные всё равно лежали бы в браузере.
+ *
+ * Служебная часть — ПИН, статус, подписка и даты — отделена ещё раз, уже по
+ * `accounts.manage`. ПИН это ключ входа, а не справочная строка: увидеть чужой
+ * значит суметь войти под ним, пока пароль у человека общий. Право просмотра
+ * есть и у заместителя директора, право управления — только у администратора.
  */
 export function AccountDetailsDialog({
   account,
@@ -81,6 +86,8 @@ export function AccountDetailsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const canSeeEverything = useHasPermission('accounts.view')
+  // Служебные поля — только тому, кто ведёт учёт. См. комментарий выше.
+  const canManage = useHasPermission('accounts.manage')
   const full = canSeeEverything && account !== null && 'phone' in account
       ? (account as Account)
       : null
@@ -91,7 +98,13 @@ export function AccountDetailsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{account ? `@${account.username}` : 'Пользователь'}</DialogTitle>
+          <DialogTitle>
+            {account === null
+              ? 'Пользователь'
+              : account.username !== null
+                ? `@${account.username}`
+                : account.fullName || 'Коллега'}
+          </DialogTitle>
           <DialogDescription>
             {full ? 'Полная информация о пользователе.' : 'Коллега'}
           </DialogDescription>
@@ -104,7 +117,17 @@ export function AccountDetailsDialog({
             </div>
             <dl className="divide-y divide-border/60">
               <Row label="ФИО">{account.fullName || '—'}</Row>
-              <Row label="Instagram">@{account.username}</Row>
+              <Row label="Instagram">
+                {account.username !== null ? (
+                  `@${account.username}`
+                ) : (
+                  // Не прочерк: прочерк читался бы как «у человека нет
+                  // Instagram», а он есть — просто не показан.
+                  <span className="text-muted-foreground">
+                    Сотрудник скрыл свой логин
+                  </span>
+                )}
+              </Row>
               <Row label="Дата рождения">
                 <span className="tabular-nums">
                   {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
@@ -117,14 +140,25 @@ export function AccountDetailsDialog({
         {full ? (
           <dl className="divide-y divide-border/60">
             <Row label="ФИО">{full.fullName || '—'}</Row>
-            <Row label="Instagram">@{full.username}</Row>
+            <Row label="Instagram">
+              @{full.username}
+              {full.showsInstagram === false ? (
+                // Администратор видит логин всегда — он ключ входа. Но знать,
+                // что коллегам его не показывают, тоже нужно.
+                <span className="ml-2 text-xs text-muted-foreground">
+                  скрыт от коллег
+                </span>
+              ) : null}
+            </Row>
             <Row label="Название ПССИ">{full.pssiName || '—'}</Row>
             <Row label="Должность">{full.position || '—'}</Row>
-            <Row label="ПИН">
-              <span className="tabular-nums">
-                {full.pin ? formatPinForDisplay(full.pin) : '—'}
-              </span>
-            </Row>
+            {canManage ? (
+              <Row label="ПИН">
+                <span className="tabular-nums">
+                  {full.pin ? formatPinForDisplay(full.pin) : '—'}
+                </span>
+              </Row>
+            ) : null}
             <Row label="Дата рождения">
               <span className="tabular-nums">
                 {full.birthDate ? formatBirthDate(full.birthDate) : '—'}
@@ -143,34 +177,38 @@ export function AccountDetailsDialog({
                   ? 'Привязан'
                   : '—'}
             </Row>
-            <Row label="Статус">
-              <Badge
-                variant={full.isActive ? 'secondary' : 'outline'}
-                className="font-normal"
-              >
-                {full.isActive ? 'Активен' : 'Выключен'}
-              </Badge>
-            </Row>
-            <Row label="Подписка">
-              <span className="flex flex-wrap items-center gap-1.5">
-                {sub && SubIcon ? (
+            {canManage ? (
+              <>
+                <Row label="Статус">
                   <Badge
-                    variant={full.isSubscribed ? 'secondary' : 'outline'}
-                    className={cn('font-normal', sub.className)}
+                    variant={full.isActive ? 'secondary' : 'outline'}
+                    className="font-normal"
                   >
-                    <SubIcon />
-                    {sub.label}
+                    {full.isActive ? 'Активен' : 'Выключен'}
                   </Badge>
-                ) : null}
-                {full.subscriptionCheckedAt ? (
-                  <span className="text-xs text-muted-foreground">
-                    проверено {formatDateTime(full.subscriptionCheckedAt)}
+                </Row>
+                <Row label="Подписка">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    {sub && SubIcon ? (
+                      <Badge
+                        variant={full.isSubscribed ? 'secondary' : 'outline'}
+                        className={cn('font-normal', sub.className)}
+                      >
+                        <SubIcon />
+                        {sub.label}
+                      </Badge>
+                    ) : null}
+                    {full.subscriptionCheckedAt ? (
+                      <span className="text-xs text-muted-foreground">
+                        проверено {formatDateTime(full.subscriptionCheckedAt)}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-              </span>
-            </Row>
-            <Row label="Добавлен">{formatDateTime(full.createdAt)}</Row>
-            <Row label="Обновлён">{formatDateTime(full.updatedAt)}</Row>
+                </Row>
+                <Row label="Добавлен">{formatDateTime(full.createdAt)}</Row>
+                <Row label="Обновлён">{formatDateTime(full.updatedAt)}</Row>
+              </>
+            ) : null}
           </dl>
         ) : null}
       </DialogContent>

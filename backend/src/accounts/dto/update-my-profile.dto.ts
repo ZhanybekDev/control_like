@@ -1,5 +1,11 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import {
   KYRGYZSTAN_PHONE_REGEX,
   PHONE_FORMAT_MESSAGE,
@@ -55,4 +61,10 @@ export class UpdateMyProfileDto {
   @IsString()
   @Matches(KYRGYZSTAN_PHONE_REGEX, { message: PHONE_FORMAT_MESSAGE })
   phone?: string;
+
+  // Показывать ли Instagram-логин коллегам. Сам логин отсюда изменить нельзя —
+  // только решение о его видимости.
+  @IsOptional()
+  @IsBoolean()
+  showsInstagram?: boolean;
 }

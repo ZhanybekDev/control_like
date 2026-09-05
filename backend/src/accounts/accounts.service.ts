@@ -42,7 +42,15 @@ export type AccountWithRole = Account & {
 export interface DirectoryEntry {
   id: number;
   fullName: string | null;
-  username: string;
+  /**
+   * Instagram-логин — или `null`, если сотрудник скрыл его от коллег.
+   *
+   * Именно `null`, а не пустая строка: интерфейсу нужно отличить «скрыл» от
+   * «не заполнен», иначе он напишет прочерк вместо объяснения. И скрытый логин
+   * не приходит вовсе — прятать его в разметке было бы обманом, данные всё
+   * равно лежали бы в браузере.
+   */
+  username: string | null;
   pssiName: string;
   birthDate: string | null;
   isActive: boolean;
@@ -131,6 +139,7 @@ export class AccountsService {
         id: true,
         fullName: true,
         username: true,
+        showsInstagram: true,
         pssiName: true,
         birthDate: true,
         isActive: true,
@@ -143,7 +152,7 @@ export class AccountsService {
     return rows.map((row) => ({
       id: row.id,
       fullName: row.fullName,
-      username: row.username,
+      username: row.showsInstagram ? row.username : null,
       pssiName: row.pssiName,
       birthDate: row.birthDate,
       isActive: row.isActive,
@@ -440,6 +449,9 @@ export class AccountsService {
     }
     if (dto.phone !== undefined) {
       account.phone = dto.phone;
+    }
+    if (dto.showsInstagram !== undefined) {
+      account.showsInstagram = dto.showsInstagram;
     }
     return this.accountsRepository.save(account);
   }

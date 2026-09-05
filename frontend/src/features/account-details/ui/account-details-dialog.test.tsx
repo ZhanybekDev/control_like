@@ -93,8 +93,40 @@ describe('AccountDetailsDialog', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('should_show_everything_to_someone_with_accounts_view', async () => {
+  // Право просмотра даёт контакты — по ним коллегу и ищут.
+  it('should_show_the_contacts_to_someone_with_accounts_view', async () => {
     stubSession(['accounts.view'])
+    renderWithProviders(
+      <AccountDetailsDialog account={fullAccount} open onOpenChange={() => {}} />,
+    )
+
+    expect(await screen.findByText('+996509311322')).toBeInTheDocument()
+    expect(screen.getByText('Должность')).toBeInTheDocument()
+  })
+
+  /**
+   * ПИН — ключ входа, а не справочная строка: увидеть чужой значит суметь войти
+   * под ним, пока пароль у человека общий. Поэтому служебная часть карточки
+   * отделена вторым правом: просмотр есть и у заместителя директора, управление
+   * — только у администратора.
+   */
+  it('should_hide_the_pin_and_the_service_fields_without_accounts_manage', async () => {
+    stubSession(['accounts.view'])
+    renderWithProviders(
+      <AccountDetailsDialog account={fullAccount} open onOpenChange={() => {}} />,
+    )
+
+    await screen.findByText('+996509311322')
+    expect(screen.queryByText('ПИН')).not.toBeInTheDocument()
+    expect(screen.queryByText('2 09 10 2003 00383')).not.toBeInTheDocument()
+    expect(screen.queryByText('Статус')).not.toBeInTheDocument()
+    expect(screen.queryByText('Подписка')).not.toBeInTheDocument()
+    expect(screen.queryByText('Добавлен')).not.toBeInTheDocument()
+    expect(screen.queryByText('Обновлён')).not.toBeInTheDocument()
+  })
+
+  it('should_show_the_service_fields_to_someone_who_manages_accounts', async () => {
+    stubSession(['accounts.view', 'accounts.manage'])
     renderWithProviders(
       <AccountDetailsDialog account={fullAccount} open onOpenChange={() => {}} />,
     )
@@ -103,7 +135,52 @@ describe('AccountDetailsDialog', () => {
     // ПИН показан по смыслу групп — ведущая цифра, день, месяц, год, номер:
     // так его сверяют с паспортом.
     expect(screen.getByText('2 09 10 2003 00383')).toBeInTheDocument()
-    expect(screen.getByText('+996509311322')).toBeInTheDocument()
+    expect(screen.getByText('Добавлен')).toBeInTheDocument()
+  })
+
+  /**
+   * Скрытый Instagram — выбор самого сотрудника, и коллеге он не приходит вовсе:
+   * сервер отдаёт `null`. Прятать логин только в разметке было бы обманом —
+   * данные всё равно лежали бы в браузере.
+   *
+   * Пометка вместо прочерка не случайна: прочерк читался бы как «у человека нет
+   * Instagram», а он есть, просто не показан.
+   */
+  it('should_explain_a_hidden_instagram_instead_of_a_dash', async () => {
+    stubSession([])
+    renderWithProviders(
+      <AccountDetailsDialog
+        account={{ ...directoryEntry, username: null }}
+        open
+        onOpenChange={() => {}}
+      />,
+    )
+
+    expect(
+      await screen.findByText('Сотрудник скрыл свой логин'),
+    ).toBeInTheDocument()
+    // Заголовок обычно «@логин» — у скрытого его заменяет имя.
+    expect(
+      screen.getByRole('heading', { name: 'Иванов Иван Иванович' }),
+    ).toBeInTheDocument()
+  })
+
+  // Администратору логин виден всегда: по нему заводится вход. Но знать, что
+  // коллегам его не показывают, тоже нужно.
+  it('should_still_show_a_hidden_login_to_an_admin_with_a_note', async () => {
+    stubSession(['accounts.view', 'accounts.manage'])
+    renderWithProviders(
+      <AccountDetailsDialog
+        account={{ ...fullAccount, showsInstagram: false }}
+        open
+        onOpenChange={() => {}}
+      />,
+    )
+
+    // Логин встречается дважды — в заголовке и в строке «Instagram»; берём
+    // строку, потому что пометка живёт рядом с ней.
+    expect(await screen.findByText('скрыт от коллег')).toBeInTheDocument()
+    expect(screen.getAllByText(/@ivan_insta/).length).toBeGreaterThan(0)
   })
 
   // Право есть, но пришла справочная запись — из ленты дней рождения. Показывать

@@ -54,14 +54,16 @@ export function AccountAvatar({
   // метка кэша.
   account: Pick<Account, 'id' | 'hasAvatar' | 'updatedAt'> & {
     fullName: string | null
-    username: string
+    // Может быть `null`: сотрудник вправе скрыть Instagram от коллег. Тогда
+    // инициалы берутся из имени, а при его отсутствии — заглушка.
+    username: string | null
   }
   className?: string
 }) {
   const src = useAvatarUrl(account)
   return (
     <UserAvatar
-      name={account.fullName || account.username}
+      name={account.fullName || account.username || '?'}
       src={src}
       className={className}
     />

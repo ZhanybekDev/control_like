@@ -106,9 +106,27 @@ describe('AccountsService', () => {
         'id',
         'isActive',
         'pssiName',
+        // Читается, но наружу не отдаётся: по нему решается, показывать логин
+        // коллегам или отдать `null`.
+        'showsInstagram',
         'updatedAt',
         'username',
       ]);
+    });
+
+    // Скрытый логин не приходит вовсе: прятать его в разметке было бы обманом,
+    // данные всё равно лежали бы в браузере.
+    it('should_hand_out_null_instead_of_a_hidden_instagram_login', async () => {
+      repository.find.mockResolvedValue([
+        buildAccount({ id: 1, username: 'visible', showsInstagram: true }),
+        buildAccount({ id: 2, username: 'secret', showsInstagram: false }),
+      ]);
+
+      const entries = await service.directory();
+
+      expect(entries.map((entry) => entry.username)).toEqual(['visible', null]);
+      // Признак наружу не уходит: коллеге достаточно самого факта `null`.
+      expect(entries[1]).not.toHaveProperty('showsInstagram');
     });
 
     it('should_never_expose_the_pin_the_phone_or_telegram', async () => {

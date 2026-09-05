@@ -82,6 +82,12 @@ export class Account {
   @Column({ default: true })
   isActive: boolean;
 
+  // Показывать ли Instagram-логин коллегам в справочнике. Выбор самого
+  // сотрудника: аккаунт личный, а справочник видит вся организация.
+  // Администратора это не касается — ему логин нужен как ключ входа.
+  @Column({ default: true })
+  showsInstagram: boolean;
+
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })
   isSubscribed: boolean | null;

@@ -38,9 +38,10 @@ function leadingBlanks(year: number, month: number): number {
   return (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % DAYS_IN_WEEK
 }
 
-// В чипе помещается только фамилия; у аккаунтов без ФИО показываем логин.
+// В чипе помещается только фамилия; у аккаунтов без ФИО показываем логин, а
+// если он ещё и скрыт от коллег — честный прочерк вместо пустоты.
 function shortName(account: DirectoryEntry): string {
-  if (account.fullName === null) return account.username
+  if (account.fullName === null) return account.username ?? '—'
   return account.fullName.split(' ')[0]
 }
 
