@@ -1,7 +1,8 @@
-import { Trash2, TriangleAlert, Users } from 'lucide-react'
+import { Pencil, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { Badge, Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useDeleteRole, type Role } from '@/entities/role'
+import { RenameRoleDialog } from './rename-role-dialog'
 
 export function RolesList({
   roles,
@@ -54,6 +55,20 @@ export function RolesList({
                   </span>
                 </span>
               </button>
+              {/* Название правится у любой роли, включая системную: код при
+                  этом не меняется, а подпись в интерфейсе — дело вкуса. */}
+              <RenameRoleDialog
+                role={role}
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Переименовать роль ${role.name}`}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                }
+              />
               {/* Системную роль и роль с людьми сервер удалить не даст —
                   не показываем кнопку, чтобы не звать на заведомый отказ. */}
               {!role.isSystem && role.memberCount === 0 ? (

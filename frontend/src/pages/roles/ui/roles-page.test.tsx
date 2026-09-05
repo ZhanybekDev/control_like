@@ -104,6 +104,53 @@ describe('RolesPage', () => {
     ).not.toBeInTheDocument()
   })
 
+  // Название роли — подпись в интерфейсе, и правится она у любой роли, включая
+  // системную. Код при этом остаётся прежним: на него ссылается user.role.
+  it('should_rename_a_role_without_touching_its_code', async () => {
+    const user = userEvent.setup()
+    let patched: { path: string; body: unknown } | undefined
+    stubApi(['roles.view', 'roles.manage'], (path, options) => {
+      if (options?.method === 'PATCH') {
+        patched = { path, body: JSON.parse(String(options.body)) }
+      }
+    })
+    renderWithProviders(<RolesPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Переименовать роль Кадровик' }),
+    )
+
+    const field = await screen.findByLabelText('Название')
+    await user.clear(field)
+    await user.type(field, 'Специалист по кадрам')
+
+    // Код показан, но правке не поддаётся — иначе смена роли у каждого логина
+    // превратилась бы в миграцию данных по нажатию кнопки.
+    expect(screen.getByLabelText('Код латиницей')).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() => expect(patched).toBeDefined())
+    expect(patched?.path).toContain('/roles/2')
+    expect(patched?.body).toEqual({ name: 'Специалист по кадрам' })
+  })
+
+  // Кнопка «Сохранить» при неизменённом названии не должна слать запрос:
+  // пустая правка засоряла бы историю и мигала бы списком без причины.
+  it('should_keep_save_disabled_until_the_name_actually_changes', async () => {
+    const user = userEvent.setup()
+    stubApi(['roles.view', 'roles.manage'])
+    renderWithProviders(<RolesPage />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Переименовать роль Кадровик' }),
+    )
+
+    expect(
+      await screen.findByRole('button', { name: 'Сохранить' }),
+    ).toBeDisabled()
+  })
+
   // Сервер откажет удалить роль, на которой сидят люди. Кнопку не показываем,
   // чтобы не звать на заведомый отказ.
   it('should_offer_deletion_only_for_an_empty_non_system_role', async () => {
