@@ -10,6 +10,7 @@ import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Account } from '../accounts/entities/account.entity';
 import { isUniqueViolation } from '../common/db.constants';
+import { loginUsernameOf } from '../common/login-username';
 import { RolesService } from '../roles/roles.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User, UserRole } from './entities/user.entity';
@@ -22,6 +23,14 @@ export interface AssignablePerson {
   username: string;
   fullName: string | null;
 }
+
+// Чем закончилась смена пароля из бота. Отдельный тип, потому что ответ человеку
+// в чате различается по каждой ветке, а исключения тут не подходят: команда бота
+// — не HTTP-запрос.
+export type TelegramPasswordChange =
+  | { outcome: 'changed'; login: string }
+  | { outcome: 'account-not-found' }
+  | { outcome: 'no-login' };
 
 // Matches the cost factor used to seed the admin in the CreateUser migration.
 const BCRYPT_ROUNDS = 10;
@@ -336,5 +345,49 @@ export class UsersService {
       passwordHash,
       mustChangePassword: false,
     });
+  }
+
+  /**
+   * Смена пароля из личного чата с ботом.
+   *
+   * Старый пароль не спрашивается, и это осознанно: команда существует ровно для
+   * тех, кто пароль забыл. Личность подтверждает канал — `telegramChatId`
+   * проставляется только при привязке через бота, значит написать может лишь тот,
+   * кто владеет этим Telegram-аккаунтом. Это тот самый side-channel, которого
+   * требуют рекомендации по восстановлению пароля: он отделён от пути входа
+   * (веб, ПИН + пароль).
+   *
+   * Результат — объект, а не исключение: у команды бота нет HTTP-кода, зато есть
+   * человек по ту сторону, которому надо ответить понятной фразой. Причины
+   * различаются, потому что здесь их различать безопасно: разговор уже идёт с
+   * подтверждённым владельцем чата, и «перечисления аккаунтов» тут не возникает.
+   */
+  async changePasswordFromTelegram(
+    chatId: string,
+    newPassword: string,
+  ): Promise<TelegramPasswordChange> {
+    // Тот же fail-closed, что и в `findByTelegramChatId`: уникального индекса на
+    // колонке нет, и при двух совпадениях сменить пароль «кому-нибудь из них»
+    // хуже, чем отказать.
+    const accounts = await this.accounts.find({
+      where: { telegramChatId: chatId },
+    });
+    if (accounts.length !== 1) {
+      return { outcome: 'account-not-found' };
+    }
+
+    const login = loginUsernameOf(accounts[0]);
+    const user = await this.users.findOne({ where: { username: login } });
+    if (!user || user.disabledAt !== null) {
+      return { outcome: 'no-login' };
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await this.users.update(user.id, {
+      passwordHash,
+      // Пароль человек выбрал сам — требовать сменить его при входе не за что.
+      mustChangePassword: false,
+    });
+    return { outcome: 'changed', login };
   }
 }
