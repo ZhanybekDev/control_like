@@ -29,6 +29,15 @@ export function useRenameRole() {
   })
 }
 
+export function useSetRoleWritesKpd() {
+  const qc = useQueryClient()
+  return useMutation<Role, Error, { id: number; name: string; writesKpd: boolean }>({
+    mutationFn: ({ id, name, writesKpd }) =>
+      rolesApi.setWritesKpd(id, name, writesKpd),
+    onSuccess: () => refresh(qc),
+  })
+}
+
 export function useSetRolePermissions() {
   const qc = useQueryClient()
   return useMutation<Role, Error, { id: number; permissions: Permission[] }>({

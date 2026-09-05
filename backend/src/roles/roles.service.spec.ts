@@ -24,6 +24,7 @@ const role = (over: RoleRow = {}): RoleRow => ({
   isSystem: false,
   isSuperuser: false,
   isDefault: false,
+  writesKpd: true,
   permissions: [],
   ...over,
 });
@@ -192,6 +193,32 @@ describe('RolesService', () => {
       expect(created.permissions.filter((code) => !isMailing(code))).toEqual(
         [],
       );
+    });
+
+    // КПД сдают почти все, и роль, заведённая без раздумий, обязана вести себя
+    // как прежние: иначе выкат признака молча снял бы отчёты со всех новых
+    // ролей разом.
+    it('should_expect_kpd_by_default', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({
+        code: 'buhgalter',
+        name: 'Бухгалтер',
+      });
+
+      expect(created.writesKpd).toBe(true);
+    });
+
+    it('should_create_a_role_exempt_from_kpd_when_asked', async () => {
+      roles.exists.mockResolvedValue(false);
+
+      const created = await service.create({
+        code: 'voditel',
+        name: 'Водитель',
+        writesKpd: false,
+      });
+
+      expect(created.writesKpd).toBe(false);
     });
 
     /**

@@ -1,6 +1,8 @@
 import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { User } from '../users/entities/user.entity';
+import { RolesModule } from '../roles/roles.module';
 import { AccountsModule } from '../accounts/accounts.module';
 import { PhotoStorage } from './photo-storage';
 import { MailingsModule } from '../mailings/mailings.module';
@@ -24,7 +26,7 @@ import { InitDataGuard } from './init-data.guard';
 // догоняющего отчёта.
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Shift, ShiftSchedule, Account]),
+    TypeOrmModule.forFeature([Shift, ShiftSchedule, Account, User]),
     TelegramSenderModule,
     MailingsModule,
     // Отметка «утренний вопрос за этот день уже задан» живёт в `app_setting`.
@@ -32,6 +34,9 @@ import { InitDataGuard } from './init-data.guard';
     // Резолв сотрудника по логину сайта. Цикла нет: TelegramModule → AttendanceModule,
     // а AccountsModule уходит в Instagram/Roles/Settings/Users и до Telegram не доходит.
     AccountsModule,
+    // Признак «эта роль сдаёт КПД» живёт на роли. Цикла нет: RolesModule знает
+    // только про свои таблицы и User.
+    RolesModule,
   ],
   controllers: [
     AttendanceController,

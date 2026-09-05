@@ -10,6 +10,7 @@ import { Account } from '../accounts/entities/account.entity';
 import { AttendanceConfig } from './attendance.config';
 import { AccountsService } from '../accounts/accounts.service';
 import { PhotoStorage } from './photo-storage';
+import { RolesService } from '../roles/roles.service';
 import { AttendanceService } from './attendance.service';
 import { FLAG_EDITED, MIN_REPORT_LENGTH } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
@@ -70,6 +71,10 @@ function makeQueryBuilder(): QueryBuilderMock {
 // произвольный буфер значило бы тестировать не то, что летит в проде.
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
 
+// Роли, освобождённые от КПД. По умолчанию их нет: утренний вопрос уходит всем,
+// как и до появления признака.
+const rolesService = { roleCodesWithoutKpd: jest.fn() };
+
 describe('AttendanceService', () => {
   let service: AttendanceService;
   let accountsService: { findByLoginUsername: jest.Mock };
@@ -113,6 +118,8 @@ describe('AttendanceService', () => {
   };
 
   beforeEach(async () => {
+    rolesService.roleCodesWithoutKpd.mockReset();
+    rolesService.roleCodesWithoutKpd.mockResolvedValue([]);
     qb = makeQueryBuilder();
     shifts = {
       save: jest.fn((row: Shift) => Promise.resolve(row)),
@@ -145,6 +152,8 @@ describe('AttendanceService', () => {
         { provide: ShiftScheduleService, useValue: schedules },
         { provide: AccountsService, useValue: accountsService },
         { provide: PhotoStorage, useValue: photos },
+        // Освобождённых от КПД ролей по умолчанию нет — поведение как раньше.
+        { provide: RolesService, useValue: rolesService },
         {
           provide: AttendanceConfig,
           useValue: {
@@ -751,6 +760,37 @@ describe('AttendanceService', () => {
         NotFoundException,
       );
       expect(shifts.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  // Ради этого признак и заводился: спрашивать отчёт у того, кто его не сдаёт,
+  // — способ приучить человека отмахиваться от бота.
+  describe('accountsAwaitingReport — роли без КПД', () => {
+    it('не добавляет лишнего условия, когда освобождённых ролей нет', async () => {
+      qb.getMany.mockResolvedValue([]);
+
+      await service.accountsAwaitingReport(new Date('2026-09-05T06:00:00Z'));
+
+      const conditions = (qb.andWhere.mock.calls as unknown[][]).map((call) =>
+        String(call[0]),
+      );
+      expect(conditions.some((sql) => sql.includes('"user"'))).toBe(false);
+    });
+
+    it('исключает людей, чья роль КПД не сдаёт', async () => {
+      rolesService.roleCodesWithoutKpd.mockResolvedValue(['voditel']);
+      qb.getMany.mockResolvedValue([]);
+
+      await service.accountsAwaitingReport(new Date('2026-09-05T06:00:00Z'));
+
+      const exclusion = (qb.andWhere.mock.calls as unknown[][])
+        .map((call) => String(call[0]))
+        .find((sql) => sql.includes('"user"'));
+      expect(exclusion).toBeDefined();
+      expect(exclusion).toContain('NOT EXISTS');
+      // Роль лежит на логине, а логин выводится из Telegram-хэндла, иначе из
+      // Instagram — та же формула, что и при заведении логина.
+      expect(exclusion).toContain('telegramUsername');
     });
   });
 });

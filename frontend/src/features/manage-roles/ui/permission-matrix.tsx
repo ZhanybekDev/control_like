@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Loader2, ShieldCheck, TriangleAlert } from 'lucide-react'
-import { Button } from '@/shared/ui'
+import { Button, Label, Switch } from '@/shared/ui'
 import { isMailingCode, type Permission } from '@/shared/model'
 import {
   usePermissionCatalog,
   useSetRolePermissions,
+  useSetRoleWritesKpd,
   type Role,
 } from '@/entities/role'
 
@@ -114,6 +115,8 @@ function RoleMatrix({ role }: { role: Role }) {
 
   return (
     <div className="space-y-6">
+      <KpdToggle role={role} />
+
       {role.isSuperuser ? (
         <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
@@ -264,6 +267,46 @@ function RoleMatrix({ role }: { role: Role }) {
           </Button>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Сдают ли люди этой роли КПД.
+ *
+ * Сохраняется сразу по переключению, без кнопки: галочка одна, и подтверждать
+ * её отдельным нажатием — лишний шаг. Права рядом сохраняются кнопкой потому,
+ * что там набор, который правят пачкой.
+ */
+function KpdToggle({ role }: { role: Role }) {
+  const save = useSetRoleWritesKpd()
+
+  return (
+    <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+      <div className="space-y-1">
+        <Label htmlFor={`kpd-${role.id}`} className="text-sm font-medium">
+          Сдают КПД
+        </Label>
+        <p className="text-sm text-muted-foreground">
+          Выключите для тех, чей день не описывается отчётом, — водителей,
+          охраны. Бот не спросит у них КПД, а в ленте их молчание не будет
+          читаться как недоработка.
+        </p>
+        {save.isError ? (
+          <p className="flex items-start gap-2 text-sm text-destructive">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+            {save.error.message}
+          </p>
+        ) : null}
+      </div>
+      <Switch
+        id={`kpd-${role.id}`}
+        checked={role.writesKpd}
+        disabled={save.isPending}
+        onCheckedChange={(next) =>
+          save.mutate({ id: role.id, name: role.name, writesKpd: next })
+        }
+      />
     </div>
   )
 }

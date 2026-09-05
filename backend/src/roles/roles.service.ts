@@ -30,6 +30,9 @@ export interface RoleView {
   isSystem: boolean;
   isSuperuser: boolean;
   isDefault: boolean;
+  // Ждут ли от людей этой роли КПД. Интерфейсу нужно и для галочки в форме, и
+  // чтобы объяснить, почему у человека нет отчёта.
+  writesKpd: boolean;
   permissions: string[];
   memberCount: number;
 }
@@ -105,6 +108,18 @@ export class RolesService {
     return role.code;
   }
 
+  /**
+   * Коды ролей, от которых КПД не ждут.
+   *
+   * Отдаётся именно список «освобождённых», а не «обязанных»: обязаны почти все,
+   * и пустой ответ здесь означает «поведение как раньше» — по нему вызывающий
+   * может сразу пропустить всю дополнительную работу.
+   */
+  async roleCodesWithoutKpd(): Promise<string[]> {
+    const roles = await this.roles.find({ where: { writesKpd: false } });
+    return roles.map((role) => role.code);
+  }
+
   async assertRoleExists(code: string): Promise<void> {
     const exists = await this.roles.exists({ where: { code } });
     if (!exists) {
@@ -142,6 +157,7 @@ export class RolesService {
         isSystem: false,
         isSuperuser: false,
         isDefault: false,
+        writesKpd: dto.writesKpd ?? true,
       });
       if (DEFAULT_MAILINGS.length > 0) {
         await manager.insert(
@@ -170,6 +186,12 @@ export class RolesService {
       throw new ConflictException(`Роль с названием «${name}» уже есть`);
     }
     role.name = name;
+    // Отсутствие поля — «не трогать»: форма переименования шлёт одно название,
+    // и читать её молчание как «снять галочку» значило бы менять то, чего никто
+    // не просил.
+    if (dto.writesKpd !== undefined) {
+      role.writesKpd = dto.writesKpd;
+    }
     await this.roles.save(role);
     this.invalidate();
     return this.findOneView(role.id);
@@ -296,6 +318,7 @@ export class RolesService {
       isSystem: role.isSystem,
       isSuperuser: role.isSuperuser,
       isDefault: role.isDefault,
+      writesKpd: role.writesKpd,
       // Полный доступ синтезирует ПРАВА, но не подписки: последние у любой роли
       // читаются из базы. Иначе страница показала бы администратору каждую
       // рассылку отмеченной, а приходить они не будут — интерфейс соврал бы.

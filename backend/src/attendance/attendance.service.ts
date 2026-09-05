@@ -12,6 +12,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
+import { RolesService } from '../roles/roles.service';
 import { APP_TIME_ZONE, timeInZone } from '../common/time.constants';
 import { AttendanceConfig } from './attendance.config';
 import { computeCheckinFlags } from './attendance-flags';
@@ -95,6 +96,7 @@ export class AttendanceService {
     private readonly schedules: ShiftScheduleService,
     private readonly accountsService: AccountsService,
     private readonly photos: PhotoStorage,
+    private readonly roles: RolesService,
   ) {}
 
   /**
@@ -601,16 +603,31 @@ export class AttendanceService {
   async accountsAwaitingReport(now = new Date()): Promise<Account[]> {
     const since = new Date(now.getTime() - FOLLOWUP_WINDOW_HOURS * HOUR_MS);
 
-    return this.accounts
+    const query = this.accounts
       .createQueryBuilder('account')
       .innerJoin(Shift, 'shift', 'shift."accountId" = account."id"')
       .where('account."isActive" = true')
       .andWhere('account."telegramChatId" IS NOT NULL')
       .andWhere('shift."report" IS NULL')
       .andWhere(':flag = ANY(shift."flags")', { flag: FLAG_AUTO_CLOSED })
-      .andWhere('shift."checkoutAt" > :since', { since })
-      .distinct(true)
-      .getMany();
+      .andWhere('shift."checkoutAt" > :since', { since });
+
+    // Спрашивать отчёт у того, кто его не сдаёт, — способ приучить человека
+    // отмахиваться от бота. Роль лежит на логине, поэтому связь идёт через ключ
+    // логина: та же формула `telegramUsername ?? username`, что и при заведении.
+    const exemptRoles = await this.roles.roleCodesWithoutKpd();
+    if (exemptRoles.length > 0) {
+      query.andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM "user" u
+          WHERE lower(u."username") = lower(COALESCE(account."telegramUsername", account."username"))
+            AND u."role" IN (:...exemptRoles)
+        )`,
+        { exemptRoles },
+      );
+    }
+
+    return query.distinct(true).getMany();
   }
 
   /** Активные сотрудники со связанным Telegram и без открытой смены. */

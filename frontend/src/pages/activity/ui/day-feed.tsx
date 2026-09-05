@@ -82,7 +82,16 @@ export function DayFeed({
                 person={person}
                 span={describeSpan(person)}
                 flagsTitle={person.flags.length > 0 ? person.flagsTitle : null}
-              />
+              >
+                {/* Пустая карточка у того, кто КПД не сдаёт, выглядела бы так
+                    же, как у забывшего написать. Разница существенная: одного
+                    надо спросить, другого — нет. */}
+                {!person.writesKpd ? (
+                  <p className="text-xs text-muted-foreground">
+                    КПД по должности не требуется
+                  </p>
+                ) : null}
+              </ShiftCard>
             ))}
           </ul>
         </>

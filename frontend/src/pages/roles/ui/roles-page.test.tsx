@@ -195,6 +195,9 @@ describe('RolesPage', () => {
     expect(created).toEqual({
       name: 'Главный бухгалтер',
       code: 'glavnyy_buhgalter',
+      // КПД сдают почти все, и переключатель в форме включён по умолчанию:
+      // роль, заведённая без раздумий, ведёт себя как прежние.
+      writesKpd: true,
     })
   })
 

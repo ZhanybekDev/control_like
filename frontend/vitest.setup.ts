@@ -21,3 +21,14 @@ if (!window.matchMedia) {
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {}
 }
+
+// jsdom не реализует ResizeObserver, а Radix меряет им элементы (Switch и
+// прочие компоненты с «большим пальцем»). Измерения — поведение браузера, не
+// логика приложения, поэтому заглушка живёт здесь, рядом с остальными.
+if (!('ResizeObserver' in globalThis)) {
+  globalThis.ResizeObserver = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+}

@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, LessThan, Repository } from 'typeorm';
+import { Between, In, LessThan, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { User } from '../users/entities/user.entity';
+import { RolesService } from '../roles/roles.service';
+import { loginUsernameOf } from '../common/login-username';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { describeFlags } from './attendance-flags';
 import { formatDuration } from './duration';
@@ -84,6 +87,9 @@ export interface DayPerson {
  * сегодня приходил и во сколько ушёл».
  */
 export type DayWithoutReport = DayPerson & {
+  // Роль этого человека КПД не сдаёт: пустой отчёт у него — норма, а не
+  // недоработка, и лента обязана различать одно от другого.
+  writesKpd: boolean;
   checkinTime: string;
   checkoutTime: string | null;
   duration: string | null;
@@ -180,7 +186,38 @@ export class ActivityService {
   constructor(
     @InjectRepository(Shift) private readonly shifts: Repository<Shift>,
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
+    @InjectRepository(User) private readonly users: Repository<User>,
+    private readonly roles: RolesService,
   ) {}
+
+  /**
+   * Кто из этих людей КПД не сдаёт — по признаку их роли.
+   *
+   * Роль лежит на логине (`user`), а не на сотруднике, поэтому сопоставление
+   * идёт через ключ логина — ту же формулу, по которой логин и заводится.
+   *
+   * Освобождённых ролей обычно нет вовсе: тогда возвращается пустое множество,
+   * не потревожив базу вторым запросом.
+   */
+  private async accountsExemptFromKpd(
+    accounts: Account[],
+  ): Promise<Set<number>> {
+    const exemptRoles = await this.roles.roleCodesWithoutKpd();
+    if (exemptRoles.length === 0) return new Set();
+
+    const logins = await this.users.find({
+      where: { role: In(exemptRoles) },
+      select: { username: true },
+    });
+    const exemptLogins = new Set(
+      logins.map((login) => login.username.toLowerCase()),
+    );
+    return new Set(
+      accounts
+        .filter((account) => exemptLogins.has(loginUsernameOf(account)))
+        .map((account) => account.id),
+    );
+  }
 
   /**
    * Сводка за месяц: одна строка на сотрудника.
@@ -278,6 +315,7 @@ export class ActivityService {
     });
     const staff = await this.staffAsOf(period.end);
     const byId = new Map(staff.map((account) => [account.id, account]));
+    const exemptFromKpd = await this.accountsExemptFromKpd(staff);
 
     // Ключ сортировки несём рядом с записью: в самой `DayEntry` времена уже строки
     // для показа, и сортировать по «09:00» пришлось бы разбором обратно в дату.
@@ -300,6 +338,7 @@ export class ActivityService {
       if (report === '') {
         withoutReport.push({
           ...person,
+          writesKpd: !exemptFromKpd.has(account.id),
           checkinTime: row.checkinTime,
           checkoutTime: row.checkoutTime,
           duration: row.duration,
