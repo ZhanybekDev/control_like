@@ -10,6 +10,9 @@ export interface Role {
   isSuperuser: boolean
   // Эту роль получают новые логины.
   isDefault: boolean
+  // Ждут ли КПД от людей этой роли. У водителя или охранника день такой же —
+  // приход и уход, — но рассказывать о нём нечего.
+  writesKpd: boolean
   permissions: Permission[]
   // Сколько активных логинов сидит на роли. Роль с людьми не удаляется.
   memberCount: number
@@ -18,4 +21,5 @@ export interface Role {
 export interface CreateRolePayload {
   code: string
   name: string
+  writesKpd: boolean
 }

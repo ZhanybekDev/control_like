@@ -5,6 +5,8 @@ import { Account } from '../accounts/entities/account.entity';
 import { ActivityService, plainReport } from './activity.service';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
+import { User } from '../users/entities/user.entity';
+import { RolesService } from '../roles/roles.service';
 
 const BISHKEK_OFFSET_HOURS = 6;
 
@@ -124,6 +126,9 @@ describe('ActivityService', () => {
     query: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
+  let users: { find: jest.Mock };
+  // Освобождённых ролей по умолчанию нет: старые ожидания остаются в силе.
+  const rolesService = { roleCodesWithoutKpd: jest.fn() };
   let qb: Record<string, jest.Mock>;
 
   beforeEach(async () => {
@@ -154,12 +159,19 @@ describe('ActivityService', () => {
       query: jest.fn().mockResolvedValue([]),
       createQueryBuilder: jest.fn(() => qb),
     };
+    users = { find: jest.fn().mockResolvedValue([]) };
+    rolesService.roleCodesWithoutKpd.mockReset();
+    rolesService.roleCodesWithoutKpd.mockResolvedValue([]);
 
     const module = await Test.createTestingModule({
       providers: [
         ActivityService,
         { provide: getRepositoryToken(Shift), useValue: shifts },
         { provide: getRepositoryToken(Account), useValue: accounts },
+        { provide: getRepositoryToken(User), useValue: users },
+        // Освобождённых от КПД ролей по умолчанию нет: лента ведёт себя так же,
+        // как до появления признака, и старые ожидания остаются в силе.
+        { provide: RolesService, useValue: rolesService },
       ],
     }).compile();
 
@@ -435,6 +447,43 @@ describe('ActivityService', () => {
       expect(report.withoutReport.map((person) => person.fullName)).toEqual([
         'Айгуль Токтосунова',
       ]);
+    });
+
+    // Водитель отмечает день так же, но рассказывать ему нечего. Без признака
+    // его пустая карточка выглядела бы точно как у забывшего написать, и
+    // руководитель шёл бы спрашивать отчёт, которого не ждут.
+    it('у роли без КПД отсутствие отчёта помечено как норма', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7, username: 'ivanov', telegramUsername: null }),
+        staff({ id: 8, username: 'driver', telegramUsername: null }),
+      ]);
+      shifts.find.mockResolvedValue([
+        shift({ id: 1, accountId: 7, report: null }),
+        shift({ id: 2, accountId: 8, report: null }),
+      ]);
+      rolesService.roleCodesWithoutKpd.mockResolvedValue(['voditel']);
+      users.find.mockResolvedValue([{ username: 'driver' }]);
+
+      const report = await service.dayReport(DAY);
+
+      const byId = new Map(
+        report.withoutReport.map((person) => [person.accountId, person]),
+      );
+      expect(byId.get(8)?.writesKpd).toBe(false);
+      expect(byId.get(7)?.writesKpd).toBe(true);
+    });
+
+    // Освобождённых ролей обычно нет вовсе — тогда лишний запрос к логинам не
+    // нужен, и признак у всех остаётся прежним.
+    it('без освобождённых ролей логины не запрашиваются', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 7 })]);
+      shifts.find.mockResolvedValue([shift({ accountId: 7, report: null })]);
+      rolesService.roleCodesWithoutKpd.mockResolvedValue([]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(users.find).not.toHaveBeenCalled();
+      expect(report.withoutReport[0].writesKpd).toBe(true);
     });
 
     // Пробел вместо отчёта — это отсутствие отчёта, а не отчёт. Иначе пустая строка

@@ -10,6 +10,7 @@ import {
   DialogTrigger,
   Input,
   Label,
+  Switch,
 } from '@/shared/ui'
 import { useCreateRole } from '@/entities/role'
 
@@ -46,6 +47,9 @@ export function CreateRoleDialog({
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [codeTouched, setCodeTouched] = useState(false)
+  // По умолчанию включено: КПД сдают почти все, и роль, заведённая не глядя,
+  // должна вести себя как прежние.
+  const [writesKpd, setWritesKpd] = useState(true)
 
   const effectiveCode = codeTouched ? code : toCode(name)
 
@@ -57,6 +61,7 @@ export function CreateRoleDialog({
     setName('')
     setCode('')
     setCodeTouched(false)
+    setWritesKpd(true)
     create.reset()
     setOpen(false)
   }
@@ -66,7 +71,7 @@ export function CreateRoleDialog({
     const trimmed = name.trim()
     if (!trimmed || !effectiveCode) return
     create.mutate(
-      { name: trimmed, code: effectiveCode },
+      { name: trimmed, code: effectiveCode, writesKpd },
       {
         onSuccess: (role) => {
           close()
@@ -124,6 +129,22 @@ export function CreateRoleDialog({
               Подставляется из названия. После создания не меняется: на код
               ссылаются логины сотрудников.
             </p>
+          </div>
+
+          <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+            <div className="space-y-1">
+              <Label htmlFor="role-kpd">Сдают КПД</Label>
+              <p className="text-xs text-muted-foreground">
+                Выключите для тех, чей день не описывается отчётом, — водителей,
+                охраны. Бот не станет спрашивать у них КПД, а в ленте их
+                молчание не будет читаться как недоработка.
+              </p>
+            </div>
+            <Switch
+              id="role-kpd"
+              checked={writesKpd}
+              onCheckedChange={setWritesKpd}
+            />
           </div>
 
           {create.isError ? (

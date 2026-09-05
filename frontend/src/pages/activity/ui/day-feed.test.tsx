@@ -27,6 +27,7 @@ const missing = (
   overrides: Partial<DayWithoutReport>,
 ): DayWithoutReport => ({
   accountId: 8,
+  writesKpd: true,
   fullName: 'Марат Осмонов',
   pssiName: 'ПССИ Ош',
   checkinTime: '09:14',
@@ -108,6 +109,26 @@ describe('DayFeed', () => {
     expect(cards[0]).toHaveTextContent('Иван Иванов')
     expect(cards[1]).toHaveTextContent('Марат Осмонов')
     expect(absent).toHaveTextContent('Айнура Калыева')
+  })
+
+  // Водитель отмечает день так же, но рассказывать ему нечего. Пустая карточка
+  // без пояснения читалась бы как «забыл написать», и руководитель пошёл бы
+  // спрашивать отчёт, которого от человека не ждут.
+  it('should_say_when_a_report_is_not_expected_from_this_person', () => {
+    show(
+      report({
+        withoutReport: [
+          missing({ accountId: 8, fullName: 'Марат Осмонов', writesKpd: false }),
+          missing({ accountId: 9, fullName: 'Иван Иванов', writesKpd: true }),
+        ],
+      }),
+    )
+
+    const exempt = screen.getByText('Марат Осмонов').closest('li')
+    const expected = screen.getByText('Иван Иванов').closest('li')
+
+    expect(exempt?.textContent).toContain('КПД по должности не требуется')
+    expect(expected?.textContent).not.toContain('не требуется')
   })
 
   // Два случая, которые нельзя лечить одинаково: без Telegram напоминание не

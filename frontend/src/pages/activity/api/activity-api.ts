@@ -92,6 +92,9 @@ export interface DayPerson {
  * видно приход и уход, ещё нет.
  */
 export interface DayWithoutReport extends DayPerson {
+  // Роль этого человека КПД не сдаёт: пустая карточка у него — норма, и лента
+  // обязана сказать об этом, иначе руководитель прочтёт молчание как прогул.
+  writesKpd: boolean
   checkinTime: string
   checkoutTime: string | null
   duration: string | null

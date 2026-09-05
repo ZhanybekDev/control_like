@@ -55,6 +55,7 @@ const role = (over: Partial<Role> = {}): Role => ({
   isSystem: false,
   isSuperuser: false,
   isDefault: false,
+  writesKpd: true,
   permissions: [],
   memberCount: 1,
   ...over,

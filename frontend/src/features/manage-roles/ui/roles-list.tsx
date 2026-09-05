@@ -40,6 +40,11 @@ export function RolesList({
                   {role.isDefault ? (
                     <Badge variant="outline">по умолчанию</Badge>
                   ) : null}
+                  {/* Видно сразу в списке: иначе, чтобы узнать, ждут ли от
+                      роли КПД, пришлось бы открывать каждую по очереди. */}
+                  {!role.writesKpd ? (
+                    <Badge variant="outline">без КПД</Badge>
+                  ) : null}
                 </span>
                 <span className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="font-mono">{role.code}</span>
