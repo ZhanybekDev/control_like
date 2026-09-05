@@ -36,6 +36,14 @@ export class User {
   @Column({ default: false })
   mustChangePassword: boolean;
 
+  // Владелец системы: его роль не меняет никто, и удалить его нельзя — ни
+  // другому администратору, ни ему самому. Роль `admin` даёт полный доступ, но
+  // делает администраторов равными, а равные могут разжаловать друг друга.
+  // Такой логин в базе ровно один — это держит частичный уникальный индекс
+  // `UQ_user_single_owner`: два владельца снова означали бы равных.
+  @Column({ default: false })
+  isOwner: boolean;
+
   // Set when the person's account was deleted. The row itself stays: tasks,
   // comments and proposals reference it with ON DELETE CASCADE, so deleting the
   // login would silently destroy work — including tasks this person handed to

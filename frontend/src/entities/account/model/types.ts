@@ -50,6 +50,10 @@ export interface Account {
   // Whether an avatar photo is set (served via GET /accounts/:id/avatar). Present
   // on the list endpoint; absent → treat as no avatar (initials fallback).
   hasAvatar?: boolean
+  // Владелец системы: его роль не меняет никто и удалить его нельзя. Приходит
+  // со списка аккаунтов; на create/update ответах отсутствует, и отсутствие
+  // читается как «не владелец» — владелец в базе ровно один и заводится не так.
+  isOwner?: boolean
   // Whether the account follows the subscription target. null = never checked.
   isSubscribed: boolean | null
   subscriptionCheckedAt: string | null

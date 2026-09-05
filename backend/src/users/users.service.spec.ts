@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -434,6 +435,76 @@ describe('UsersService', () => {
       await expect(service.changeRole(9, 'admin')).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+
+    // Роль `admin` делает администраторов равными, а равные разжалуют друг
+    // друга. Владелец — единственный, кого не понижает никто: ни коллега по
+    // роли, ни он сам (свою роль и так менять нельзя).
+    it('should_refuse_to_change_the_owner_role', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 2,
+        username: 'owner',
+        role: 'admin',
+        isOwner: true,
+      });
+
+      await expect(service.changeRole(2, 'user')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('владелец системы', () => {
+    it('should_refuse_to_delete_the_owner', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 2,
+        username: 'owner',
+        isOwner: true,
+      });
+
+      await expect(service.remove(2)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
+    // Удаление сотрудника гасит его логин — тот же обрыв доступа, только с
+    // другой стороны, поэтому запрет обязан ловить и обращение по имени логина.
+    it('should_refuse_by_login_name_too', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 2,
+        username: 'owner',
+        isOwner: true,
+      });
+
+      await expect(
+        service.assertNotOwnerByUsername('Owner', 'Удалить этого человека'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('should_let_everyone_else_through', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        username: 'ivan',
+        isOwner: false,
+      });
+
+      await expect(
+        service.assertNotOwnerByUsername('ivan', 'Изменить роль'),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.assertNotOwner(5, 'Изменить роль'),
+      ).resolves.toBeUndefined();
+    });
+
+    // Человек без логина владельцем быть не может, и лишнего запроса в базу
+    // такой случай не стоит.
+    it('should_treat_a_missing_login_as_not_the_owner', async () => {
+      await expect(
+        service.assertNotOwnerByUsername('  ', 'Изменить роль'),
+      ).resolves.toBeUndefined();
+      expect(repo.findOne).not.toHaveBeenCalled();
     });
   });
 });

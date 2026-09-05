@@ -110,6 +110,44 @@ describe('DayFeed', () => {
     expect(absent).toHaveTextContent('Айнура Калыева')
   })
 
+  // Два случая, которые нельзя лечить одинаково: без Telegram напоминание не
+  // доходит физически (чинит администратор), а с Telegram — дошло, но человек не
+  // написал. Раньше их различала только скобка в конце имени внутри сплошного
+  // абзаца; теперь различает цвет, и подпись обязана остаться для тех, кто цвет
+  // не видит.
+  it('should_mark_those_without_telegram_apart_from_the_rest', () => {
+    show(
+      report({
+        absent: [
+          {
+            accountId: 9,
+            fullName: 'Айнура Калыева',
+            pssiName: 'ПССИ Нарын',
+            linked: true,
+          },
+          {
+            accountId: 10,
+            fullName: 'Азамат Апыев',
+            pssiName: 'ПССИ Ош',
+            linked: false,
+          },
+        ],
+      }),
+    )
+
+    const linked = screen.getByText('Айнура Калыева').closest('[data-slot="badge"]')
+    const unlinked = screen.getByText('Азамат Апыев').closest('[data-slot="badge"]')
+
+    expect(linked?.className).toContain('emerald')
+    expect(linked?.textContent).not.toContain('нет Telegram')
+    expect(unlinked?.className).toContain('destructive')
+    // Признак не только цветом: подпись читается с экрана, счётчик — глазами.
+    expect(unlinked?.textContent).toContain('нет Telegram')
+    expect(
+      screen.getByText(/Красным — 1 без Telegram/),
+    ).toBeInTheDocument()
+  })
+
   // Ради этого порядок и переделан: руководитель смотрит, кто сдал первым, а кто
   // тянул до вечера. Не сдавшие идут после всех — им ещё предстоит написать.
   it('should_put_those_without_a_report_after_everyone_who_wrote', () => {

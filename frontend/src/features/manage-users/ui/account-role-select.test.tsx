@@ -109,6 +109,26 @@ describe("AccountRoleSelect", () => {
     expect(screen.getByRole("combobox")).toBeDisabled();
   });
 
+  // Администраторы в роли `admin` равны и могли бы разжаловать друг друга.
+  // Владелец — исключение: его роль не меняет никто, и список заблокирован,
+  // чтобы человек не упирался в отказ сервера.
+  it("should_disable_the_dropdown_for_the_owner_even_for_another_admin", () => {
+    stubRoles();
+    renderWithProviders(
+      <AccountRoleSelect
+        account={{ ...account, role: "admin", isOwner: true }}
+        currentUsername="somebody_else"
+      />,
+    );
+
+    const select = screen.getByRole("combobox");
+    expect(select).toBeDisabled();
+    expect(select).toHaveAttribute(
+      "title",
+      "Владелец системы — эту роль не меняет никто",
+    );
+  });
+
   it("should_patch_the_account_role_on_change", async () => {
     let patched: { url: string; method?: string } | undefined;
     stubRoles((url, options) => {
