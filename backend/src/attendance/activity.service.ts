@@ -11,7 +11,7 @@ import { formatDuration } from './duration';
 import { FLAG_LATE } from './attendance.constants';
 import { Shift } from './entities/shift.entity';
 import { reportDocText, sanitizeReportDoc } from './report-doc';
-import { workDateOf } from './work-date';
+import { isWeekendDay, workDateOf } from './work-date';
 
 const TASK_STATUS_ACCEPTED = 'Принято';
 
@@ -569,9 +569,7 @@ export class ActivityService {
   }
 
   private isWeekend(day: string): boolean {
-    const [year, month, date] = day.split('-').map(Number);
-    const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay();
-    return weekday === 0 || weekday === 6;
+    return isWeekendDay(day);
   }
 
   /** Одна смена в том же виде, в каком её показывает карточка. */

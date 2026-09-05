@@ -10,7 +10,7 @@ import { MailingRecipientsService } from '../mailings/mailing-recipients.service
 import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
-import { workDateOf } from './work-date';
+import { isWeekendDay, workDateOf } from './work-date';
 import { AttendanceService } from './attendance.service';
 import { CHECKIN_REMINDER_DELAY_MIN } from './attendance.constants';
 import { ShiftScheduleService } from './shift-schedule.service';
@@ -106,6 +106,15 @@ export class AttendanceScheduleService {
    * Для каждого подразделения считается его время напоминания: приход — через
    * CHECKIN_REMINDER_DELAY_MIN после начала дня, завершение — в конец дня. Отправляем
    * тем, чьё время попало в текущее пятиминутное окно.
+   *
+   * В субботу и воскресенье «отметься на работе» не уходит: людей звали
+   * отмечаться в их выходной, и напоминание, приходящее не по делу, приучает
+   * отмахиваться от бота заодно и в будни.
+   *
+   * Напоминание «заверши день» в выходные остаётся. Оно уходит только тем, у
+   * кого смена ОТКРЫТА, то есть кто сегодня работал (или забыл закрыть вчерашнюю)
+   * — по делу в любой день недели. Возможность отметиться в выходной этим
+   * запретом не затрагивается вовсе: вышел — отметился, смена засчитана.
    */
   @Cron(REMINDERS_CRON, { timeZone: APP_TIME_ZONE })
   async sendDueReminders(now = new Date()): Promise<number> {
@@ -130,7 +139,7 @@ export class AttendanceScheduleService {
     }
 
     let sent = 0;
-    if (checkinDue.length > 0) {
+    if (checkinDue.length > 0 && !isWeekendDay(workDateOf(now))) {
       const accounts = await this.attendance.accountsWithoutOpenShift();
       sent += await this.send(
         accounts.filter((account) => checkinDue.includes(account.pssiName)),

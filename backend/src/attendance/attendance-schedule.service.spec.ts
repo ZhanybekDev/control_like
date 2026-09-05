@@ -82,9 +82,13 @@ const schedule = (
     autoCloseHours: 14,
   }) as ShiftSchedule;
 
-// 03:00 UTC = 09:00 в Бишкеке; 12:30 UTC = 18:30.
+// 03:00 UTC = 09:00 в Бишкеке; 12:30 UTC = 18:30. 17 августа 2026 — понедельник.
 const atBishkek = (hours: number, minutes: number): Date =>
   new Date(Date.UTC(2026, 7, 17, hours - 6, minutes, 0));
+
+// Тот же час, но в выходной: 22 августа — суббота, 23-е — воскресенье.
+const atBishkekOn = (day: number, hours: number, minutes: number): Date =>
+  new Date(Date.UTC(2026, 7, day, hours - 6, minutes, 0));
 
 describe('shiftMinutes', () => {
   it('прибавляет минуты внутри часа', () => {
@@ -293,6 +297,46 @@ describe('AttendanceScheduleService', () => {
       ]);
 
       await service.sendDueReminders(atBishkek(18, 30));
+
+      expect(sender.sendReminders).toHaveBeenCalledWith([
+        { chatId: '100', text: texts.BOT_REMINDER_CHECKOUT },
+      ]);
+    });
+
+    // Людей звали отмечаться в их выходной. Напоминание не по делу приучает
+    // отмахиваться от бота заодно и в будни.
+    it.each([
+      [22, 'субботу'],
+      [23, 'воскресенье'],
+    ])('в %s (%s) не зовёт отмечаться', async (day) => {
+      schedules.findAll.mockResolvedValue([
+        schedule('ПССИ Ош', '09:00', '18:30'),
+      ]);
+      attendance.accountsWithoutOpenShift.mockResolvedValue([
+        account(1, '100', 'ПССИ Ош'),
+      ]);
+
+      await expect(
+        service.sendDueReminders(atBishkekOn(day, 9, 15)),
+      ).resolves.toBe(0);
+      expect(sender.sendReminders).not.toHaveBeenCalled();
+      // Список даже не запрашивается: незачем ходить в базу за теми, кому
+      // всё равно не напишут.
+      expect(attendance.accountsWithoutOpenShift).not.toHaveBeenCalled();
+    });
+
+    // Кто вышел в субботу — работает, и закрыть день ему надо так же, как в
+    // будни. Это напоминание уходит только тем, у кого смена ОТКРЫТА, то есть
+    // по делу в любой день недели.
+    it('в выходной всё равно напоминает завершить открытую смену', async () => {
+      schedules.findAll.mockResolvedValue([
+        schedule('ПССИ Ош', '09:00', '18:30'),
+      ]);
+      attendance.accountsWithOpenShift.mockResolvedValue([
+        account(1, '100', 'ПССИ Ош'),
+      ]);
+
+      await service.sendDueReminders(atBishkekOn(22, 18, 30));
 
       expect(sender.sendReminders).toHaveBeenCalledWith([
         { chatId: '100', text: texts.BOT_REMINDER_CHECKOUT },

@@ -355,6 +355,22 @@ describe('AttendanceService', () => {
       expect(values.workDate).toBe('2026-08-17');
     });
 
+    // Бот в выходные не зовёт отмечаться, но вышедший на работу отмечается как
+    // обычно, и день ему засчитывается. Тишина напоминаний и запрет отметки —
+    // разные вещи, и путать их нельзя.
+    it('отмечает день и в субботу — выходной ничего не запрещает', async () => {
+      qb.execute.mockResolvedValue({ raw: [{ id: 55 }] });
+      shifts.findOneByOrFail.mockResolvedValue({ id: 55 });
+      // 22 августа 2026 — суббота.
+      const saturday = new Date('2026-08-22T04:00:00Z');
+
+      const outcome = await service.openShift(input, saturday);
+
+      expect(outcome).toEqual({ kind: 'opened', shift: { id: 55 } });
+      const values = (qb.values.mock.calls as [{ workDate: string }][])[0][0];
+      expect(values.workDate).toBe('2026-08-22');
+    });
+
     // Два часа на одну строку разошлись бы в полночь: `checkinAt` из дефолта БД
     // и `workDate` из приложения дали бы смену, чей день не совпадает с приходом.
     it('вставляет checkinAt тем же моментом, из которого считает workDate', async () => {
