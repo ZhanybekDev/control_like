@@ -155,6 +155,11 @@ describe("AboutMePage", () => {
     );
 
     renderWithProviders(<AboutMePage />);
+    // Управление фото живёт в форме под карандашом, а не в шапке: иначе кнопки
+    // висели бы рядом с именем и у того, кто просто смотрит свою карточку.
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Редактировать/ }),
+    );
 
     expect(
       await screen.findByRole("button", { name: /Загрузить фото/ }),
@@ -176,6 +181,10 @@ describe("AboutMePage", () => {
     renderWithProviders(<AboutMePage />);
 
     expect(await screen.findByText(/Профиль не привязан/)).toBeInTheDocument();
+    // Ни кнопки правки, ни управления фото: править нечего.
+    expect(
+      screen.queryByRole("button", { name: /Редактировать/ }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Загрузить фото/ }),
     ).not.toBeInTheDocument();

@@ -12,19 +12,19 @@ import {
   useUploadMyAvatar,
   type Account,
 } from '@/entities/account'
+import { AvatarCropDialog } from './avatar-crop-dialog'
 
 /**
- * Своё фото на странице «Обо мне».
+ * Своё фото: выбор файла, кадрирование и удаление.
  *
- * До сих пор аватар ставил только администратор из карточки сотрудника — за
- * собственным лицом человеку приходилось идти к нему. Маршрут здесь другой
- * (`/accounts/me/avatar`): аккаунт сервер берёт из сессии, поэтому право
- * `accounts.manage` не нужно и чужую карточку не тронуть.
+ * Живёт внутри диалога редактирования профиля, а не в шапке страницы: кнопки
+ * рядом с именем висели там всегда, даже когда человек просто смотрел свою
+ * карточку.
  *
- * Показ — сразу, не дожидаясь ответа сервера: снимок уже выбран, и ждать
- * загрузки, глядя на прежнее фото, незачем. Если запрос провалится, превью
- * снимается и появляется причина — иначе человек ушёл бы со страницы уверенным,
- * что фото сохранено.
+ * Порядок шагов: файл → `prepareImageForUpload` (HEIC с айфона в JPEG, ужать) →
+ * кадрирование → отправка. Подготовка идёт ДО кадрирования не случайно: HEIC
+ * браузер не нарисует вовсе, а полноразмерный кадр с телефона тормозил бы
+ * перетаскивание.
  */
 export function MyAvatarEditor({ account }: { account: Account }) {
   const upload = useUploadMyAvatar()
@@ -34,6 +34,7 @@ export function MyAvatarEditor({ account }: { account: Account }) {
   const [preview, setPreview] = useState<{ url: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [converting, setConverting] = useState(false)
+  const [cropping, setCropping] = useState<File | null>(null)
 
   const busy = converting || upload.isPending || remove.isPending
 
@@ -50,19 +51,7 @@ export function MyAvatarEditor({ account }: { account: Account }) {
 
     setConverting(true)
     try {
-      // HEIC с айфона конвертируется в JPEG, любое изображение ужимается: в
-      // базе лежит компактный кадр, который откроет любой браузер.
-      const prepared = await prepareImageForUpload(file, 'avatar')
-      const url = URL.createObjectURL(prepared)
-      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
-      previewUrlRef.current = url
-      setPreview({ url })
-      upload.mutate(prepared, {
-        onError: (cause) => {
-          setPreview(null)
-          setError(cause.message)
-        },
-      })
+      setCropping(await prepareImageForUpload(file, 'avatar'))
     } catch {
       setError('Не удалось обработать изображение — попробуйте другое.')
     } finally {
@@ -70,14 +59,26 @@ export function MyAvatarEditor({ account }: { account: Account }) {
     }
   }
 
+  function onCropped(cropped: File): void {
+    const url = URL.createObjectURL(cropped)
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+    previewUrlRef.current = url
+    setPreview({ url })
+    setCropping(null)
+    upload.mutate(cropped, {
+      onError: (cause) => {
+        setPreview(null)
+        setError(cause.message)
+      },
+    })
+  }
+
   const shown: Account =
-    preview === null
-      ? account
-      : { ...account, hasAvatar: preview.url !== null }
+    preview === null ? account : { ...account, hasAvatar: preview.url !== null }
 
   return (
-    <div className="flex flex-col items-center gap-3 sm:items-start">
-      <div className="relative">
+    <div className="flex items-center gap-4">
+      <div className="relative shrink-0">
         {preview?.url ? (
           <img
             src={preview.url}
@@ -95,55 +96,65 @@ export function MyAvatarEditor({ account }: { account: Account }) {
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*,.heic,.heif"
-          className="hidden"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            // Значение сбрасывается, иначе повторный выбор ТОГО ЖЕ файла не
-            // вызовет onChange, и человек решит, что кнопка сломалась.
-            event.target.value = ''
-            if (file) void onPick(file)
-          }}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => inputRef.current?.click()}
-        >
-          <Camera />
-          {shown.hasAvatar ? 'Заменить фото' : 'Загрузить фото'}
-        </Button>
-        {shown.hasAvatar ? (
+      <div className="min-w-0 space-y-2">
+        <div className="flex flex-wrap gap-2">
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*,.heic,.heif"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              // Значение сбрасывается, иначе повторный выбор ТОГО ЖЕ файла не
+              // вызовет onChange, и человек решит, что кнопка сломалась.
+              event.target.value = ''
+              if (file) void onPick(file)
+            }}
+          />
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() =>
-              remove.mutate(undefined, {
-                onSuccess: () => setPreview({ url: null }),
-                onError: (cause) => setError(cause.message),
-              })
-            }
+            onClick={() => inputRef.current?.click()}
           >
-            <Trash2 />
-            Удалить
+            <Camera />
+            {shown.hasAvatar ? 'Заменить фото' : 'Загрузить фото'}
           </Button>
+          {shown.hasAvatar ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                remove.mutate(undefined, {
+                  onSuccess: () => setPreview({ url: null }),
+                  onError: (cause) => setError(cause.message),
+                })
+              }
+            >
+              <Trash2 />
+              Удалить
+            </Button>
+          ) : null}
+        </div>
+
+        {error !== null ? (
+          <p className="flex items-start gap-2 text-sm text-destructive">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+            {error}
+          </p>
         ) : null}
       </div>
 
-      {error !== null ? (
-        <p className="flex items-start gap-2 text-sm text-destructive">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          {error}
-        </p>
-      ) : null}
+      <AvatarCropDialog
+        file={cropping}
+        open={cropping !== null}
+        busy={upload.isPending}
+        onCancel={() => setCropping(null)}
+        onCropped={onCropped}
+      />
     </div>
   )
 }
