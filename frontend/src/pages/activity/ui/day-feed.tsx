@@ -215,10 +215,10 @@ function ShiftCard({
   children?: ReactNode
 }) {
   return (
-    <li className="flex h-80 w-64 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border bg-muted/40">
+    <li className="flex h-[28rem] w-80 shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-border bg-muted/40">
       <ShiftPhoto
         shiftId={shiftId}
-        className="h-40 w-full rounded-none"
+        className="h-56 w-full rounded-none"
         emptyLabel="Кадра прихода нет"
       />
       <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
