@@ -39,6 +39,18 @@ const SAME_IN_BOTH_LANGUAGES = new Set([
   'activity.shiftEdit.report',
   // «Сом» — название валюты, одинаковое в обоих языках.
   'fund.settings.som',
+  // Интернационализмы: в кыргызском те же слова.
+  'cv.vacancy',
+  'cv.passport',
+  'cv.sections.motivation',
+  // Имена и топонимы в примерах-заполнителях не переводятся.
+  'cvForm.lastNamePlaceholder',
+  'cvForm.firstNamePlaceholder',
+  'cvForm.middleNamePlaceholder',
+  'cvForm.nationalityPlaceholder',
+  'cvForm.districtPlaceholder',
+  'cvForm.passportIssuerPlaceholder',
+  'cvForm.specialityPlaceholder',
 ])
 
 describe('locales', () => {

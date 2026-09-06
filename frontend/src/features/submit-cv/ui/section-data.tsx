@@ -1,4 +1,5 @@
 import { Controller, useFieldArray, useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   CV_GENDER_LABELS,
@@ -28,9 +29,10 @@ const GENDER_OPTIONS = CV_GENDERS.map((gender) => ({
   label: CV_GENDER_LABELS[gender],
 }))
 
-const DRAFT_HINT = 'Не сохраняется в черновике'
+const DRAFT_HINT_KEY = 'cvForm.draftHint'
 
 export function SectionData({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     control,
     register,
@@ -58,45 +60,45 @@ export function SectionData({ id, title }: { id: string; title: string }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           id="lastName"
-          label="Фамилия"
+          label={t('cvForm.lastName')}
           required
           error={errors.lastName?.message}
         >
           <Input
             id="lastName"
-            placeholder="Иванова"
+            placeholder={t('cvForm.lastNamePlaceholder')}
             aria-invalid={!!errors.lastName}
             {...register('lastName')}
           />
         </Field>
         <Field
           id="firstName"
-          label="Имя"
+          label={t('cvForm.firstName')}
           required
           error={errors.firstName?.message}
         >
           <Input
             id="firstName"
-            placeholder="Айгерим"
+            placeholder={t('cvForm.firstNamePlaceholder')}
             aria-invalid={!!errors.firstName}
             {...register('firstName')}
           />
         </Field>
         <Field
           id="middleName"
-          label="Отчество"
+          label={t('cvForm.middleName')}
           error={errors.middleName?.message}
         >
           <Input
             id="middleName"
-            placeholder="Бакытовна"
+            placeholder={t('cvForm.middleNamePlaceholder')}
             aria-invalid={!!errors.middleName}
             {...register('middleName')}
           />
         </Field>
         <Field
           id="birthDate"
-          label="Дата рождения"
+          label={t('fields.birthDate')}
           required
           error={errors.birthDate?.message}
         >
@@ -122,7 +124,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
           render={({ field }) => (
             <Field
               id="gender"
-              label="Пол"
+              label={t('cv.gender')}
               required
               error={errors.personal?.gender?.message}
             >
@@ -138,24 +140,24 @@ export function SectionData({ id, title }: { id: string; title: string }) {
         />
         <Field
           id="nationality"
-          label="Национальность"
+          label={t('cv.nationality')}
           error={errors.personal?.nationality?.message}
         >
           <Input
             id="nationality"
-            placeholder="Кыргыз"
+            placeholder={t('cvForm.nationalityPlaceholder')}
             aria-invalid={!!errors.personal?.nationality}
             {...register('personal.nationality')}
           />
         </Field>
         <Field
           id="citizenship"
-          label="Гражданство"
+          label={t('cv.citizenship')}
           error={errors.personal?.citizenship?.message}
         >
           <Input
             id="citizenship"
-            placeholder="Кыргызская Республика"
+            placeholder={t('cvForm.citizenshipPlaceholder')}
             aria-invalid={!!errors.personal?.citizenship}
             {...register('personal.citizenship')}
           />
@@ -167,7 +169,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
           render={({ field }) => (
             <Field
               id="city"
-              label="Город / регион проживания"
+              label={t('cvForm.cityRegion')}
               required
               error={errors.city?.message}
             >
@@ -183,12 +185,12 @@ export function SectionData({ id, title }: { id: string; title: string }) {
         />
         <Field
           id="district"
-          label="Район города"
+          label={t('cvForm.district')}
           error={errors.district?.message}
         >
           <Input
             id="district"
-            placeholder="Аламедин-1"
+            placeholder={t('cvForm.districtPlaceholder')}
             aria-invalid={!!errors.district}
             {...register('district')}
           />
@@ -200,7 +202,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
           render={({ field }) => (
             <Field
               id="phone"
-              label="Мобильный телефон"
+              label={t('cvForm.mobilePhone')}
               required
               error={errors.phone?.message}
             >
@@ -224,7 +226,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
           render={({ field }) => (
             <Field
               id="vacancy"
-              label="Вакантная должность"
+              label={t('cvForm.vacancy')}
               required
               error={errors.vacancy?.message}
             >
@@ -244,9 +246,9 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             empty box after a reload is expected rather than a lost answer. */}
         <Field
           id="passportNumber"
-          label="Паспорт: серия и номер"
+          label={t('cvForm.passportNumber')}
           error={errors.personal?.passportNumber?.message}
-          hint={<p className="text-xs text-muted-foreground">{DRAFT_HINT}</p>}
+          hint={<p className="text-xs text-muted-foreground">{t(DRAFT_HINT_KEY)}</p>}
         >
           <Input
             id="passportNumber"
@@ -257,26 +259,26 @@ export function SectionData({ id, title }: { id: string; title: string }) {
         </Field>
         <Field
           id="passportIssuedBy"
-          label="Кем выдан"
+          label={t('cv.passportIssuer')}
           error={errors.personal?.passportIssuedBy?.message}
-          hint={<p className="text-xs text-muted-foreground">{DRAFT_HINT}</p>}
+          hint={<p className="text-xs text-muted-foreground">{t(DRAFT_HINT_KEY)}</p>}
         >
           <Input
             id="passportIssuedBy"
-            placeholder="МКК 50-08"
+            placeholder={t('cvForm.passportIssuerPlaceholder')}
             aria-invalid={!!errors.personal?.passportIssuedBy}
             {...register('personal.passportIssuedBy')}
           />
         </Field>
         <Field
           id="homeAddress"
-          label="Домашний адрес"
+          label={t('cv.address')}
           className="sm:col-span-2"
           error={errors.personal?.homeAddress?.message}
         >
           <Input
             id="homeAddress"
-            placeholder="г. Бишкек, ул. Киевская, д. 100, кв. 5"
+            placeholder={t('cvForm.addressPlaceholder')}
             aria-invalid={!!errors.personal?.homeAddress}
             {...register('personal.homeAddress')}
           />
@@ -284,10 +286,10 @@ export function SectionData({ id, title }: { id: string; title: string }) {
       </div>
 
       <RepeatableBlock
-        label="Образование"
+        label={t('cv.sections.education')}
         required
         error={errors.education?.message ?? errors.education?.root?.message}
-        addLabel="Добавить образование"
+        addLabel={t('cvForm.addEducation')}
         onAdd={() => education.append(emptyEducationRow())}
       >
         {education.fields.map((row, index) => {
@@ -297,48 +299,48 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             <RowCard
               key={row.id}
               title={`Образование ${index + 1}`}
-              removeLabel="Удалить запись об образовании"
+              removeLabel={t('cvForm.removeEducation')}
               canRemove={education.fields.length > 1}
               onRemove={() => education.remove(index)}
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
-                  label="Учебное заведение"
+                  label={t('cv.education.institution')}
                   required
                   error={rowErrors?.institution?.message}
                   className="sm:col-span-2"
                 >
                   <Input
-                    placeholder="КНУ им. Баласагына"
-                    aria-label="Учебное заведение"
+                    placeholder={t('cvForm.institutionPlaceholder')}
+                    aria-label={t('cv.education.institution')}
                     aria-invalid={!!rowErrors?.institution}
                     {...register(`education.${index}.institution`)}
                   />
                 </Field>
                 <Field
-                  label="Специальность"
+                  label={t('cv.education.speciality')}
                   error={rowErrors?.speciality?.message}
                 >
                   <Input
-                    placeholder="Экономика"
-                    aria-label="Специальность"
+                    placeholder={t('cvForm.specialityPlaceholder')}
+                    aria-label={t('cv.education.speciality')}
                     aria-invalid={!!rowErrors?.speciality}
                     {...register(`education.${index}.speciality`)}
                   />
                 </Field>
                 <Field
-                  label="Форма обучения"
+                  label={t('cvForm.studyForm')}
                   error={rowErrors?.form?.message}
                 >
                   <Input
-                    placeholder="Очная"
-                    aria-label="Форма обучения"
+                    placeholder={t('cvForm.studyFormPlaceholder')}
+                    aria-label={t('cvForm.studyForm')}
                     aria-invalid={!!rowErrors?.form}
                     {...register(`education.${index}.form`)}
                   />
                 </Field>
                 <Field
-                  label="Начало"
+                  label={t('cv.education.start')}
                   required
                   error={rowErrors?.startDate?.message}
                 >
@@ -349,7 +351,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                       <DatePicker
                         className="w-full"
                         allowEmpty
-                        ariaLabel="Начало обучения"
+                        ariaLabel={t('cvForm.studyStart')}
                         invalid={!!rowErrors?.startDate}
                         value={field.value ?? ''}
                         onChange={field.onChange}
@@ -358,7 +360,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                   />
                 </Field>
                 <Field
-                  label="Окончание"
+                  label={t('cv.education.end')}
                   required={!stillStudying}
                   error={rowErrors?.endDate?.message}
                   hint={
@@ -379,7 +381,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                       <DatePicker
                         className="w-full"
                         allowEmpty
-                        ariaLabel="Окончание обучения"
+                        ariaLabel={t('cvForm.studyEnd')}
                         disabled={stillStudying}
                         invalid={!!rowErrors?.endDate}
                         value={field.value ?? ''}
@@ -395,10 +397,10 @@ export function SectionData({ id, title }: { id: string; title: string }) {
       </RepeatableBlock>
 
       <RepeatableBlock
-        label="Знание языков"
+        label={t('cv.sections.languages')}
         required
         error={errors.languages?.message ?? errors.languages?.root?.message}
-        addLabel="Добавить язык"
+        addLabel={t('cvForm.addLanguage')}
         onAdd={() => languages.append(emptyLanguageRow())}
       >
         {languages.fields.map((row, index) => {
@@ -407,19 +409,19 @@ export function SectionData({ id, title }: { id: string; title: string }) {
             <RowCard
               key={row.id}
               title={`Язык ${index + 1}`}
-              removeLabel="Удалить запись о языке"
+              removeLabel={t('cvForm.removeLanguage')}
               canRemove={languages.fields.length > 1}
               onRemove={() => languages.remove(index)}
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
-                  label="Язык"
+                  label={t('cv.languages.language')}
                   required
                   error={rowErrors?.language?.message}
                 >
                   <Input
-                    placeholder="Кыргызский"
-                    aria-label="Язык"
+                    placeholder={t('cvForm.languagePlaceholder')}
+                    aria-label={t('cv.languages.language')}
                     aria-invalid={!!rowErrors?.language}
                     {...register(`languages.${index}.language`)}
                   />
@@ -436,7 +438,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                         max={CV_LANGUAGE_LEVEL_MAX}
                         value={field.value ?? null}
                         onChange={field.onChange}
-                        ariaLabel="Уровень языка"
+                        ariaLabel={t('cvForm.languageLevel')}
                         invalid={!!rowErrors?.level}
                       />
                     )}

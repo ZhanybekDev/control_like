@@ -462,5 +462,88 @@
     "reminderComment": "Бул постко комментарий калтырбагандардан комментарий калтырууну суранабыз:",
     "copyNonLikers": "Лайк баспагандарды көчүрүү ({{count}})",
     "copyNonCommenters": "Комментарий калтырбагандарды көчүрүү ({{count}})"
+  },
+  "cv": {
+    "city": "Шаар / район",
+    "vacancy": "Вакансия",
+    "gender": "Жынысы",
+    "nationality": "Улуту",
+    "citizenship": "Жарандыгы",
+    "passport": "Паспорт",
+    "passportIssuer": "Ким берген",
+    "address": "Үй дареги",
+    "sections": {
+      "personal": "Жеке маалыматтар",
+      "education": "Билими",
+      "languages": "Тилдерди билүү",
+      "additional": "Кошумча маалыматтар",
+      "experience": "Иш тажрыйбасы",
+      "motivation": "Мотивация",
+      "behaviour": "Жүрүм-турум суроолору",
+      "selfAssessment": "Өзүн баалоо",
+      "family": "Үй-бүлө курамы",
+      "documents": "Документтер",
+      "aboutMe": "Өзү жөнүндө"
+    },
+    "education": {
+      "institution": "Окуу жайы",
+      "speciality": "Адистиги",
+      "form": "Формасы",
+      "start": "Башталышы",
+      "end": "Аякташы",
+      "stillStudying": "Дагы окууда"
+    },
+    "languages": {
+      "language": "Тил",
+      "level": "Деңгээли"
+    },
+    "experience": {
+      "organization": "Уюм",
+      "period": "Мезгили",
+      "achievements": "Жетишкендиктери",
+      "leaveReason": "Кетүү себеби"
+    },
+    "self": {
+      "quality": "Сапаты",
+      "score": "Баасы",
+      "example": "Мисал"
+    },
+    "family": {
+      "relation": "Ким болот",
+      "age": "Жашы",
+      "workplace": "Иштеген жери",
+      "conviction": "Жакын туугандарынын соттолгондугу"
+    }
+  },
+  "cvForm": {
+    "draftHint": "Кара нускада сакталбайт",
+    "lastName": "Фамилиясы",
+    "lastNamePlaceholder": "Иванова",
+    "firstName": "Аты",
+    "firstNamePlaceholder": "Айгерим",
+    "middleName": "Атасынын аты",
+    "middleNamePlaceholder": "Бакытовна",
+    "nationalityPlaceholder": "Кыргыз",
+    "citizenshipPlaceholder": "Кыргыз Республикасы",
+    "cityRegion": "Жашаган шаары / аймагы",
+    "district": "Шаардын району",
+    "districtPlaceholder": "Аламедин-1",
+    "mobilePhone": "Мобилдик телефон",
+    "vacancy": "Бош кызмат орду",
+    "passportNumber": "Паспорт: сериясы жана номери",
+    "passportIssuerPlaceholder": "МКК 50-08",
+    "addressPlaceholder": "Бишкек ш., Киев көчөсү, 100-үй, 5-батир",
+    "addEducation": "Билим кошуу",
+    "removeEducation": "Билим тууралуу жазууну өчүрүү",
+    "institutionPlaceholder": "Баласагын атындагы КУУ",
+    "specialityPlaceholder": "Экономика",
+    "studyForm": "Окуу формасы",
+    "studyFormPlaceholder": "Күндүзгү",
+    "studyStart": "Окуунун башталышы",
+    "studyEnd": "Окуунун аякташы",
+    "addLanguage": "Тил кошуу",
+    "removeLanguage": "Тил тууралуу жазууну өчүрүү",
+    "languagePlaceholder": "Кыргызча",
+    "languageLevel": "Тилди билүү деңгээли"
   }
 }

@@ -472,5 +472,88 @@
     "reminderComment": "Просьба оставить комментарий под этим постом тем, кто не оставил:",
     "copyNonLikers": "Скопировать не лайкнувших ({{count}})",
     "copyNonCommenters": "Скопировать не оставивших комментарий ({{count}})"
+  },
+  "cv": {
+    "city": "Город / район",
+    "vacancy": "Вакансия",
+    "gender": "Пол",
+    "nationality": "Национальность",
+    "citizenship": "Гражданство",
+    "passport": "Паспорт",
+    "passportIssuer": "Кем выдан",
+    "address": "Домашний адрес",
+    "sections": {
+      "personal": "Личные данные",
+      "education": "Образование",
+      "languages": "Знание языков",
+      "additional": "Дополнительные сведения",
+      "experience": "Опыт работы",
+      "motivation": "Мотивация",
+      "behaviour": "Поведенческие вопросы",
+      "selfAssessment": "Самооценка",
+      "family": "Состав семьи",
+      "documents": "Документы",
+      "aboutMe": "О себе"
+    },
+    "education": {
+      "institution": "Учебное заведение",
+      "speciality": "Специальность",
+      "form": "Форма",
+      "start": "Начало",
+      "end": "Окончание",
+      "stillStudying": "Ещё учится"
+    },
+    "languages": {
+      "language": "Язык",
+      "level": "Уровень"
+    },
+    "experience": {
+      "organization": "Организация",
+      "period": "Период",
+      "achievements": "Достижения",
+      "leaveReason": "Причина ухода"
+    },
+    "self": {
+      "quality": "Качество",
+      "score": "Оценка",
+      "example": "Пример"
+    },
+    "family": {
+      "relation": "Кем приходится",
+      "age": "Возраст",
+      "workplace": "Место работы",
+      "conviction": "Судимость у близких родственников"
+    }
+  },
+  "cvForm": {
+    "draftHint": "Не сохраняется в черновике",
+    "lastName": "Фамилия",
+    "lastNamePlaceholder": "Иванова",
+    "firstName": "Имя",
+    "firstNamePlaceholder": "Айгерим",
+    "middleName": "Отчество",
+    "middleNamePlaceholder": "Бакытовна",
+    "nationalityPlaceholder": "Кыргыз",
+    "citizenshipPlaceholder": "Кыргызская Республика",
+    "cityRegion": "Город / регион проживания",
+    "district": "Район города",
+    "districtPlaceholder": "Аламедин-1",
+    "mobilePhone": "Мобильный телефон",
+    "vacancy": "Вакантная должность",
+    "passportNumber": "Паспорт: серия и номер",
+    "passportIssuerPlaceholder": "МКК 50-08",
+    "addressPlaceholder": "г. Бишкек, ул. Киевская, д. 100, кв. 5",
+    "addEducation": "Добавить образование",
+    "removeEducation": "Удалить запись об образовании",
+    "institutionPlaceholder": "КНУ им. Баласагына",
+    "specialityPlaceholder": "Экономика",
+    "studyForm": "Форма обучения",
+    "studyFormPlaceholder": "Очная",
+    "studyStart": "Начало обучения",
+    "studyEnd": "Окончание обучения",
+    "addLanguage": "Добавить язык",
+    "removeLanguage": "Удалить запись о языке",
+    "languagePlaceholder": "Кыргызский",
+    "languageLevel": "Уровень языка"
   }
 }

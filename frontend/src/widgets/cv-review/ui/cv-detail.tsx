@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FileDown, FileText, Loader2 } from 'lucide-react'
 import {
   CV_DOCUMENTS,
@@ -139,6 +140,7 @@ function Documents({ cv }: { cv: CvApplication }) {
 }
 
 function CvBody({ cv }: { cv: CvApplication }) {
+  const { t } = useTranslation()
   const { answers } = cv
   const fullName = [cv.lastName, cv.firstName, cv.middleName]
     .filter(Boolean)
@@ -149,14 +151,14 @@ function CvBody({ cv }: { cv: CvApplication }) {
       <div className="flex flex-wrap items-start gap-4">
         <CvPhoto id={cv.id} name={fullName} className="size-24 rounded-lg" />
         <div className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Pair label="ФИО" value={fullName} />
-          <Pair label="Дата рождения" value={date(cv.birthDate)} />
-          <Pair label="Телефон" value={cv.phone} />
+          <Pair label={t('fields.fio')} value={fullName} />
+          <Pair label={t('fields.birthDate')} value={date(cv.birthDate)} />
+          <Pair label={t('fields.phone')} value={cv.phone} />
           <Pair
-            label="Город / район"
+            label={t('cv.city')}
             value={`${cv.city}${cv.district ? `, ${cv.district}` : ''}`}
           />
-          <Pair label="Вакансия" value={cv.vacancy} />
+          <Pair label={t('cv.vacancy')} value={cv.vacancy} />
         </div>
         <div className="flex flex-col items-end gap-2">
           <CvStatusSelect id={cv.id} status={cv.status} />
@@ -173,48 +175,48 @@ function CvBody({ cv }: { cv: CvApplication }) {
 
       {/* Kept out of the header: it is a summary of who this is, and eleven
           fields there make the dialog scroll before the first answer. */}
-      <Block title="Личные данные">
+      <Block title={t('cv.sections.personal')}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Pair label="Пол" value={formatCvGender(answers.personal.gender)} />
+          <Pair label={t('cv.gender')} value={formatCvGender(answers.personal.gender)} />
           <Pair
-            label="Национальность"
+            label={t('cv.nationality')}
             value={dash(answers.personal.nationality)}
           />
-          <Pair label="Гражданство" value={dash(answers.personal.citizenship)} />
-          <Pair label="Паспорт" value={dash(answers.personal.passportNumber)} />
+          <Pair label={t('cv.citizenship')} value={dash(answers.personal.citizenship)} />
+          <Pair label={t('cv.passport')} value={dash(answers.personal.passportNumber)} />
           <Pair
-            label="Кем выдан"
+            label={t('cv.passportIssuer')}
             value={dash(answers.personal.passportIssuedBy)}
           />
           <Pair
-            label="Домашний адрес"
+            label={t('cv.address')}
             value={dash(answers.personal.homeAddress)}
           />
         </div>
       </Block>
 
-      <Block title="Образование">
+      <Block title={t('cv.sections.education')}>
         <DataTable
           headers={[
-            'Учебное заведение',
-            'Специальность',
-            'Форма',
-            'Начало',
-            'Окончание',
+            t('cv.education.institution'),
+            t('cv.education.speciality'),
+            t('cv.education.form'),
+            t('cv.education.start'),
+            t('cv.education.end'),
           ]}
           rows={answers.education.map((row) => [
             row.institution,
             dash(row.speciality),
             dash(row.form),
             date(row.startDate),
-            row.stillStudying ? 'Ещё учится' : date(row.endDate),
+            row.stillStudying ? t('cv.education.stillStudying') : date(row.endDate),
           ])}
         />
       </Block>
 
-      <Block title="Знание языков">
+      <Block title={t('cv.sections.languages')}>
         <DataTable
-          headers={['Язык', 'Уровень']}
+          headers={[t('cv.languages.language'), t('cv.languages.level')]}
           rows={answers.languages.map((row) => [
             row.language,
             `${row.level} из 5`,
@@ -222,7 +224,7 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
-      <Block title="Дополнительные сведения">
+      <Block title={t('cv.sections.additional')}>
         {CV_SERVICE_RECORD_QUESTIONS.map((question) => (
           <Answer
             key={question.key}
@@ -232,14 +234,14 @@ function CvBody({ cv }: { cv: CvApplication }) {
         ))}
       </Block>
 
-      <Block title="Опыт работы">
+      <Block title={t('cv.sections.experience')}>
         <DataTable
           headers={[
-            'Организация',
-            'Период',
-            'Должность',
-            'Достижения',
-            'Причина ухода',
+            t('cv.experience.organization'),
+            t('cv.experience.period'),
+            t('fields.position'),
+            t('cv.experience.achievements'),
+            t('cv.experience.leaveReason'),
           ]}
           rows={answers.experience.map((row) => [
             row.organization,
@@ -251,7 +253,7 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
-      <Block title="Мотивация">
+      <Block title={t('cv.sections.motivation')}>
         <Answer
           label="4.1. Что привлекло в вакансии"
           value={answers.motivation.attraction}
@@ -285,7 +287,7 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
-      <Block title="Поведенческие вопросы">
+      <Block title={t('cv.sections.behaviour')}>
         <Answer
           label="5.1. Самая сложная ситуация"
           value={answers.behavioural.hardestSituation}
@@ -305,9 +307,9 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
-      <Block title="Самооценка">
+      <Block title={t('cv.sections.selfAssessment')}>
         <DataTable
-          headers={['Качество', 'Оценка', 'Пример']}
+          headers={[t('cv.self.quality'), t('cv.self.score'), t('cv.self.example')]}
           rows={answers.selfRatings.map((row) => [
             row.trait,
             `${row.score} из 5`,
@@ -316,9 +318,15 @@ function CvBody({ cv }: { cv: CvApplication }) {
         />
       </Block>
 
-      <Block title="Состав семьи">
+      <Block title={t('cv.sections.family')}>
         <DataTable
-          headers={['Кем приходится', 'ФИО', 'Дата рождения', 'Возраст', 'Место работы']}
+          headers={[
+            t('cv.family.relation'),
+            t('fields.fio'),
+            t('fields.birthDate'),
+            t('cv.family.age'),
+            t('cv.family.workplace'),
+          ]}
           rows={answers.family.map((row) => [
             row.relation,
             row.fullName,
@@ -328,17 +336,17 @@ function CvBody({ cv }: { cv: CvApplication }) {
           ])}
         />
         <Pair
-          label="Судимость у близких родственников"
+          label={t('cv.family.conviction')}
           value={CV_RELATIVE_CONVICTION_LABELS[answers.relativesConvicted]}
         />
       </Block>
 
-      <Block title="Документы">
+      <Block title={t('cv.sections.documents')}>
         <Documents cv={cv} />
       </Block>
 
-      <Block title="О себе">
-        <Answer label="О себе" value={answers.aboutMe} />
+      <Block title={t('cv.sections.aboutMe')}>
+        <Answer label={t('cv.sections.aboutMe')} value={answers.aboutMe} />
       </Block>
     </div>
   )
