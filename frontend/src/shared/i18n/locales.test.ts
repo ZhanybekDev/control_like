@@ -53,6 +53,7 @@ const SAME_IN_BOTH_LANGUAGES = new Set([
   'cvForm.specialityPlaceholder',
   'cvForm.relativeNamePlaceholder',
   'register.namePlaceholder',
+  'tasks.comment',
 ])
 
 describe('locales', () => {

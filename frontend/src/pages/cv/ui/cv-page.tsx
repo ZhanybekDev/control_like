@@ -1,4 +1,5 @@
 import { MapPin, TriangleAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useConfigOptions, type ConfigCategory } from '@/entities/config-option'
 import { ConfigCategoryEditor } from '@/features/manage-config-options'
 import { DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
@@ -45,6 +46,7 @@ function EmptyListsWarning({ empty }: { empty: readonly string[] }) {
 }
 
 export function CvPage() {
+  const { t } = useTranslation()
   const { data } = useConfigOptions()
   const options = data ?? []
   const countOf = (category: ConfigCategory): number =>
@@ -61,8 +63,8 @@ export function CvPage() {
 
   return (
     <PageContainer
-      title="Анкеты"
-      description="Анкеты кандидатов с публичной страницы /apply. «Вакантная должность» берётся из списка «Должности» на странице «Конфигурация»."
+      title={t('nav.cv')}
+      description={t('cvList.subtitle')}
     >
       <div className="space-y-4">
         {/* The warning is gated on a loaded response: while the query is still
@@ -76,7 +78,7 @@ export function CvPage() {
               icon={list.icon}
               title={list.title}
               summary={
-                <TileMetric value={countOf(list.category)} label="вариантов" />
+                <TileMetric value={countOf(list.category)} label={t('configuration.options')} />
               }
               modalTitle={list.modalTitle}
             >

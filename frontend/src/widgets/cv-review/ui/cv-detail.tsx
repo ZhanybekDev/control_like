@@ -255,11 +255,11 @@ function CvBody({ cv }: { cv: CvApplication }) {
 
       <Block title={t('cv.sections.motivation')}>
         <Answer
-          label="4.1. Что привлекло в вакансии"
+          label={t('cv.questions.q41')}
           value={answers.motivation.attraction}
         />
         <Pair
-          label="4.2. Любимые задачи"
+          label={t('cv.questions.q42')}
           value={
             <>
               <List values={answers.motivation.favouriteTasks} />
@@ -271,9 +271,9 @@ function CvBody({ cv }: { cv: CvApplication }) {
             </>
           }
         />
-        <Answer label="4.3. Планы" value={answers.motivation.plans} />
+        <Answer label={t('cv.questions.q43')} value={answers.motivation.plans} />
         <Pair
-          label="4.4. Что не нравилось на прошлой работе"
+          label={t('cv.questions.q44')}
           value={
             <>
               <List values={answers.motivation.dislikes} />
@@ -289,20 +289,20 @@ function CvBody({ cv }: { cv: CvApplication }) {
 
       <Block title={t('cv.sections.behaviour')}>
         <Answer
-          label="5.1. Самая сложная ситуация"
+          label={t('cv.questions.q51')}
           value={answers.behavioural.hardestSituation}
         />
         <Answer
-          label="5.2. Самая большая ошибка"
+          label={t('cv.questions.q52')}
           value={answers.behavioural.biggestMistake}
         />
-        <Answer label="5.3. Конфликт" value={answers.behavioural.conflict} />
+        <Answer label={t('cv.questions.q53')} value={answers.behavioural.conflict} />
         <Answer
-          label="5.4. Ответственность сверх обязанностей"
+          label={t('cv.questions.q54')}
           value={answers.behavioural.extraResponsibility}
         />
         <Answer
-          label="5.5. Достижение"
+          label={t('cv.questions.q55')}
           value={answers.behavioural.achievement}
         />
       </Block>

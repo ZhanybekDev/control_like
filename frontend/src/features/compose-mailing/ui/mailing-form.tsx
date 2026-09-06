@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { Button, DatePicker, Input, Textarea, TimePicker } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib/datetime'
@@ -92,6 +93,7 @@ export function MailingForm({
   onSave: (payload: SaveMailingPayload) => void
   onCancel: () => void
 }) {
+  const { t } = useTranslation()
   const roles = useRoles()
   const options = useConfigOptions()
   const [draft, setDraft] = useState<Draft>(() => draftOf(mailing))
@@ -141,7 +143,7 @@ export function MailingForm({
           id="mailing-title"
           value={draft.title}
           disabled={saving}
-          placeholder="Для чего эта рассылка — видно только вам"
+          placeholder={t('mailings.notePlaceholder')}
           onChange={(event) =>
             setDraft((current) => ({ ...current, title: event.target.value }))
           }
@@ -157,7 +159,7 @@ export function MailingForm({
           rows={7}
           value={draft.body}
           disabled={saving}
-          placeholder="Это увидят сотрудники в Telegram"
+          placeholder={t('mailings.bodyPlaceholder')}
           onChange={(event) =>
             setDraft((current) => ({ ...current, body: event.target.value }))
           }
@@ -287,7 +289,7 @@ export function MailingForm({
           <div className="flex flex-wrap items-center gap-3">
             <DatePicker
               value={draft.date}
-              ariaLabel="Дата отправки"
+              ariaLabel={t('mailings.sendDate')}
               allowEmpty
               disabled={saving}
               onChange={(value) =>
@@ -296,7 +298,7 @@ export function MailingForm({
             />
             <TimePicker
               value={draft.time}
-              ariaLabel="Время отправки"
+              ariaLabel={t('mailings.sendTime')}
               allowEmpty
               onChange={(value) =>
                 setDraft((current) => ({ ...current, time: value }))

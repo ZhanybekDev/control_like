@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Search, Trash2 } from 'lucide-react'
 import {
   CV_STATUSES,
@@ -53,6 +54,7 @@ function matchesQuery(cv: CvApplicationSummary, query: string): boolean {
 // The admin list of candidate questionnaires: search, filters, pagination, and
 // a row that opens the full CV.
 export function CvApplicationsTable() {
+  const { t } = useTranslation()
   const { data: applications, isLoading } = useCvApplications()
   const remove = useDeleteCvApplication()
   const [query, setQuery] = useState('')
@@ -91,15 +93,15 @@ export function CvApplicationsTable() {
           <Input
             value={query}
             onChange={(event) => resetPage(setQuery)(event.target.value)}
-            placeholder="Поиск: ФИО, телефон, город, вакансия…"
+            placeholder={t('cvList.searchPlaceholder')}
             className="pl-8"
-            aria-label="Поиск по анкетам"
+            aria-label={t('cvList.searchLabel')}
           />
         </div>
         <select
           className={cn(selectClass, "w-full sm:w-auto")}
           value={status}
-          aria-label="Фильтр по статусу"
+          aria-label={t('cvList.statusFilter')}
           onChange={(event) =>
             resetPage(setStatus)(event.target.value as CvStatus | typeof ANY)
           }
@@ -157,7 +159,7 @@ export function CvApplicationsTable() {
                       type="button"
                       onClick={() => setViewing(cv)}
                       className="flex flex-col text-left transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
-                      title="Открыть анкету"
+                      title={t('cvList.open')}
                     >
                       <span className="font-medium">{fullName(cv)}</span>
                       <span className="text-xs text-muted-foreground">

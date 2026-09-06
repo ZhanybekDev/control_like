@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, Loader2, Save, TriangleAlert } from 'lucide-react'
 import { Button, Input, Label, PasswordInput } from '@/shared/ui'
 import {
@@ -100,6 +101,7 @@ function SecretRow({
 }
 
 export function InstagramCredentialsForm({ enabled }: { enabled: boolean }) {
+  const { t } = useTranslation()
   const credentials = useInstagramCredentials(enabled)
   const update = useUpdateInstagramCredentials()
 
@@ -179,8 +181,8 @@ export function InstagramCredentialsForm({ enabled }: { enabled: boolean }) {
 
       <SecretRow
         id="ig-login-password"
-        label="Пароль"
-        hint="Новый пароль"
+        label={t('login.password')}
+        hint={t('instagram.passwordHint')}
         isSet={stored.hasPassword}
         state={secrets.password}
         onEdit={() => setSecret('password', { mode: 'editing', value: '' })}
@@ -193,8 +195,8 @@ export function InstagramCredentialsForm({ enabled }: { enabled: boolean }) {
 
       <SecretRow
         id="ig-login-totp"
-        label="Ключ 2FA (TOTP)"
-        hint="Base32-семя из приложения-аутентификатора"
+        label={t('instagram.totpKey')}
+        hint={t('instagram.totpHint')}
         isSet={stored.hasTotp}
         state={secrets.totpSeed}
         onEdit={() => setSecret('totpSeed', { mode: 'editing', value: '' })}

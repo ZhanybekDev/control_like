@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, Send, Trash2, TriangleAlert } from 'lucide-react'
 import { Button, Textarea } from '@/shared/ui'
 import {
@@ -25,6 +26,7 @@ export function TaskComments({
   taskId: number
   viewerId: number
 }) {
+  const { t } = useTranslation()
   const comments = useTaskComments(taskId)
   const add = useAddComment(taskId)
   const remove = useRemoveComment(taskId)
@@ -73,7 +75,7 @@ export function TaskComments({
                 {comment.author.id === viewerId ? (
                   <button
                     type="button"
-                    aria-label="Удалить комментарий"
+                    aria-label={t('tasks.deleteComment')}
                     className="text-muted-foreground transition-colors hover:text-destructive"
                     disabled={remove.isPending}
                     onClick={() => remove.mutate(comment.id)}
@@ -97,8 +99,8 @@ export function TaskComments({
 
       <div className="flex flex-col gap-2">
         <Textarea
-          aria-label="Комментарий"
-          placeholder="Написать… (Ctrl+Enter — отправить)"
+          aria-label={t('tasks.comment')}
+          placeholder={t('tasks.commentPlaceholder')}
           value={text}
           maxLength={5000}
           rows={2}

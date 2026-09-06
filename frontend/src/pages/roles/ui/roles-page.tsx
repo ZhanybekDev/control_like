@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer } from '@/shared/ui'
 import { useRoles } from '@/entities/role'
@@ -14,6 +15,7 @@ import {
 // решение всё равно принимает сервер, здесь мы только не показываем органы
 // управления тому, кто ими всё равно не воспользуется.
 export function RolesPage() {
+  const { t } = useTranslation()
   const { data: roles, isLoading, isError, error } = useRoles()
   const canManage = useHasPermission('roles.manage')
   // null означает «человек ещё ничего не выбирал» — тогда показываем первую
@@ -24,7 +26,7 @@ export function RolesPage() {
 
   if (isLoading) {
     return (
-      <PageContainer title="Роли и доступы">
+      <PageContainer title={t('nav.roles')}>
         <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
           Загружаем роли…
@@ -35,7 +37,7 @@ export function RolesPage() {
 
   if (isError) {
     return (
-      <PageContainer title="Роли и доступы">
+      <PageContainer title={t('nav.roles')}>
         <div className="flex items-center gap-2 py-16 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
           {error.message}
@@ -50,8 +52,8 @@ export function RolesPage() {
 
   return (
     <PageContainer
-      title="Роли и доступы"
-      description="Роль отвечает на вопрос «что человеку можно нажать в системе». Это не должность: должность — кадровый атрибут и на доступ не влияет."
+      title={t('nav.roles')}
+      description={t('roles.subtitle')}
       actions={
         canManage ? <CreateRoleDialog onCreated={setSelectedId} /> : undefined
       }
@@ -62,7 +64,7 @@ export function RolesPage() {
         </p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
-          <section aria-label="Список ролей">
+          <section aria-label={t('roles.list')}>
             {canManage ? (
               <RolesList
                 roles={list}
@@ -86,7 +88,7 @@ export function RolesPage() {
             )}
           </section>
 
-          <section aria-label="Права роли" className="min-w-0">
+          <section aria-label={t('roles.permissions')} className="min-w-0">
             {selected ? (
               <>
                 <h2 className="mb-4 text-lg font-medium">

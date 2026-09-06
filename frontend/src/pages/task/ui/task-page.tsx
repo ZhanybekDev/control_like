@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft, CalendarClock, Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer } from '@/shared/ui'
 import { cn } from '@/shared/lib'
@@ -25,6 +26,7 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 export function TaskPage() {
+  const { t } = useTranslation()
   const { id } = useParams()
   const taskId = Number(id)
   const { data: me } = useCurrentUser()
@@ -32,7 +34,7 @@ export function TaskPage() {
 
   if (query.isLoading || !me) {
     return (
-      <PageContainer title="Задание">
+      <PageContainer title={t('tasks.one')}>
         <div className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Загрузка…
         </div>
@@ -42,7 +44,7 @@ export function TaskPage() {
 
   if (query.isError) {
     return (
-      <PageContainer title="Задание">
+      <PageContainer title={t('tasks.one')}>
         <div className="flex flex-col items-start gap-4">
           <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             <TriangleAlert className="size-4 shrink-0" />
@@ -97,9 +99,9 @@ export function TaskPage() {
         )}
 
         <div className="grid gap-4 rounded-lg border border-border/70 p-4 sm:grid-cols-3">
-          <Field label="Исполнитель" value={task.assignee.username} />
-          <Field label="Выдал" value={task.assignedBy.username} />
-          <Field label="Завёл" value={task.createdBy.username} />
+          <Field label={t('tasks.create.given.person')} value={task.assignee.username} />
+          <Field label={t('tasks.givenBy')} value={task.assignedBy.username} />
+          <Field label={t('tasks.createdBy')} value={task.createdBy.username} />
         </div>
 
         <TaskStatusActions task={task} viewerId={me.id} />
