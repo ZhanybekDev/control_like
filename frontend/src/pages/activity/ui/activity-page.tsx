@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import {
   MonthPicker,
@@ -29,6 +30,7 @@ import { MyKpdTab } from './my-kpd-tab'
  * пользуются.
  */
 export function ActivityPage() {
+  const { t } = useTranslation()
   const [month, setMonth] = useState(currentMonthValue())
   const seesEveryone = useHasPermission('attendance.view')
 
@@ -44,8 +46,8 @@ export function ActivityPage() {
   if (!seesEveryone) {
     return (
       <PageContainer
-        title="КПД"
-        description="Свои отчёты о рабочем дне: что сделано за каждый день."
+        title={t('activity.title')}
+        description={t('activity.subtitleMine')}
         actions={<MonthPicker value={month} onChange={setMonth} />}
       >
         <MyKpdTab month={month} />
@@ -55,8 +57,8 @@ export function ActivityPage() {
 
   return (
     <PageContainer
-      title="КПД"
-      description="Отчёты о рабочем дне: что сделано и кто не написал."
+      title={t('activity.title')}
+      description={t('activity.subtitle')}
       actions={<MonthPicker value={month} onChange={setMonth} />}
     >
       <Tabs
@@ -66,13 +68,13 @@ export function ActivityPage() {
         }
       >
         <TabsList className="mb-4">
-          <TabsTrigger value="days">По дням</TabsTrigger>
-          <TabsTrigger value="month">Сводка за месяц</TabsTrigger>
+          <TabsTrigger value="days">{t('activity.tabs.days')}</TabsTrigger>
+          <TabsTrigger value="month">{t('activity.tabs.month')}</TabsTrigger>
           {/* Свой КПД нужен и тому, кто видит чужие: он такой же сотрудник и
               так же отмечает день. Без этой вкладки «Завершить день» с главной
               приводило администратора в общую ленту, где писать негде, и
               единственным способом сдать отчёт оставался бот. */}
-          <TabsTrigger value="mine">Мой КПД</TabsTrigger>
+          <TabsTrigger value="mine">{t('activity.tabs.mine')}</TabsTrigger>
         </TabsList>
         <TabsContent value="days">
           <DayTab month={month} />

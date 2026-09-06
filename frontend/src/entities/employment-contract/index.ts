@@ -10,7 +10,7 @@ export type {
 export { missingContractFields } from './lib/contract-completeness'
 export {
   CONTRACT_STATUS_CLASSES,
-  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUS_LABEL_KEYS,
   remainingLabel,
 } from './lib/contract-status'
 export { contractKeys, useContracts } from './model/queries'

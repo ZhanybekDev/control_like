@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ENV } from '@/shared/config'
 import { cn } from '@/shared/lib'
 import { shiftPhotoUrl } from '../api/activity-api'
@@ -16,13 +17,17 @@ import { shiftPhotoUrl } from '../api/activity-api'
 export function ShiftPhoto({
   shiftId,
   className = 'size-14',
-  emptyLabel = 'нет кадра',
+  emptyLabel,
 }: {
   shiftId: number
   /** Размер и форма кадра. Миниатюра в списке и обложка карточки — разные. */
   className?: string
   emptyLabel?: string
 }) {
+  const { t } = useTranslation()
+  // Подпись по умолчанию — из перевода, а не из значения параметра: иначе она
+  // осталась бы русской на кыргызском интерфейсе.
+  const emptyText = emptyLabel ?? t('activity.noPhoto')
   const holderRef = useRef<HTMLDivElement | null>(null)
   const [visible, setVisible] = useState(false)
   const [url, setUrl] = useState<string | null>(null)
@@ -91,7 +96,7 @@ export function ShiftPhoto({
           className,
         )}
       >
-        {emptyLabel}
+        {emptyText}
       </div>
     )
   }
@@ -109,7 +114,7 @@ export function ShiftPhoto({
     <div ref={holderRef} className="flex-none">
       <img
         src={url}
-        alt="Кадр прихода"
+        alt={t('activity.checkinPhoto')}
         className={cn('rounded-md object-cover', className)}
       />
     </div>

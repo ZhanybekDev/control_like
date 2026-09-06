@@ -1,19 +1,27 @@
 import { describe, expect, it } from 'vitest'
+import ru from '@/shared/i18n/locales/ru.json'
 import {
   CONTRACT_STATUS_CLASSES,
-  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUS_LABEL_KEYS,
   remainingLabel,
 } from './contract-status'
 
-describe('CONTRACT_STATUS_LABELS', () => {
-  it('называет каждое состояние по-русски', () => {
-    expect(CONTRACT_STATUS_LABELS).toEqual({
-      upcoming: 'Не начался',
-      active: 'Действует',
-      expiring: 'Истекает',
-      expired: 'Просрочен',
-      terminated: 'Расторгнут',
+describe('CONTRACT_STATUS_LABEL_KEYS', () => {
+  it('называет каждое состояние ключом, который есть в переводах', () => {
+    expect(CONTRACT_STATUS_LABEL_KEYS).toEqual({
+      upcoming: 'contracts.status.upcoming',
+      active: 'contracts.status.active',
+      expiring: 'contracts.status.expiring',
+      expired: 'contracts.status.expired',
+      terminated: 'contracts.status.terminated',
     })
+  })
+
+  it('каждый ключ переведён — иначе на экране окажется сам ключ', () => {
+    const russian = ru.contracts.status as Record<string, string>
+    for (const key of Object.values(CONTRACT_STATUS_LABEL_KEYS)) {
+      expect(russian[key.split('.').at(-1) as string]).toBeTruthy()
+    }
   })
 
   it('красным помечен только просроченный', () => {

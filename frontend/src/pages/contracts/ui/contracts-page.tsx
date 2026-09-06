@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { Button, PageContainer } from '@/shared/ui'
 import { cn } from '@/shared/lib'
@@ -10,6 +11,7 @@ import { ContractsTable } from '@/widgets/contracts-table'
 // отдельный эндпойнт сводки был бы вторым источником тех же чисел и вторым
 // поводом им разойтись.
 function Counters() {
+  const { t } = useTranslation()
   const { data: contracts } = useContracts()
 
   const counts = useMemo(() => {
@@ -24,15 +26,15 @@ function Counters() {
 
   const tiles = [
     {
-      label: 'Просрочены',
+      label: t('contracts.tiles.expired'),
       value: counts.expired,
       // Красный только здесь: если подсветить им же «истекает», глаз перестанет
       // отличать «решить в этом месяце» от «человек уже работает без договора».
       accent: counts.expired > 0 ? 'border-destructive/50 text-destructive' : '',
     },
-    { label: 'Истекают', value: counts.expiring, accent: counts.expiring > 0 ? 'border-amber-500/40 text-amber-300' : '' },
-    { label: 'Действуют', value: counts.active, accent: '' },
-    { label: 'Всего', value: counts.total, accent: '' },
+    { label: t('contracts.tiles.expiring'), value: counts.expiring, accent: counts.expiring > 0 ? 'border-amber-500/40 text-amber-300' : '' },
+    { label: t('contracts.tiles.active'), value: counts.active, accent: '' },
+    { label: t('contracts.tiles.total'), value: counts.total, accent: '' },
   ]
 
   return (
@@ -51,10 +53,11 @@ function Counters() {
 }
 
 export function ContractsPage() {
+  const { t } = useTranslation()
   return (
     <PageContainer
-      title="Контракты"
-      description="Срочные контракты сотрудников. Система напомнит о сроке заранее и будет напоминать каждый день, пока просроченный контракт не продлят или не расторгнут."
+      title={t('contracts.title')}
+      description={t('contracts.subtitle')}
       actions={
         <ContractFormDialog
           mode={{ kind: 'create' }}

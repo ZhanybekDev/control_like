@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CalendarPlus, Pencil, Search, Trash2, XCircle } from 'lucide-react'
 import {
   Button,
@@ -20,7 +21,7 @@ import {
 } from '@/shared/ui'
 import { cn, toDisplayDate } from '@/shared/lib'
 import {
-  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUS_LABEL_KEYS,
   remainingLabel,
   useContracts,
   type ContractStatus,
@@ -37,13 +38,13 @@ import {
 
 // Порядок фильтра — от «требует действия» к «уже неважно». Просроченные первыми
 // не случайно: ради них весь раздел и существует.
-const FILTERS: { value: ContractStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'Все' },
-  { value: 'expired', label: CONTRACT_STATUS_LABELS.expired },
-  { value: 'expiring', label: CONTRACT_STATUS_LABELS.expiring },
-  { value: 'active', label: CONTRACT_STATUS_LABELS.active },
-  { value: 'upcoming', label: CONTRACT_STATUS_LABELS.upcoming },
-  { value: 'terminated', label: CONTRACT_STATUS_LABELS.terminated },
+const FILTERS: { value: ContractStatus | 'all'; labelKey: string }[] = [
+  { value: 'all', labelKey: 'contracts.filter.all' },
+  { value: 'expired', labelKey: CONTRACT_STATUS_LABEL_KEYS.expired },
+  { value: 'expiring', labelKey: CONTRACT_STATUS_LABEL_KEYS.expiring },
+  { value: 'active', labelKey: CONTRACT_STATUS_LABEL_KEYS.active },
+  { value: 'upcoming', labelKey: CONTRACT_STATUS_LABEL_KEYS.upcoming },
+  { value: 'terminated', labelKey: CONTRACT_STATUS_LABEL_KEYS.terminated },
 ]
 
 const COLUMN_COUNT = 7
@@ -114,30 +115,33 @@ function RowAction({
  * раньше: кнопка была серой и молчала.
  */
 function ExtendAction({ contract }: { contract: EmploymentContract }) {
+  const { t } = useTranslation()
   const missing = missingContractFields(contract)
 
   if (missing.length > 0) {
     return (
       <RowAction
-        hint={`Сначала заполните ${missing.join(', ')} — нажмите карандаш «Изменить»`}
+        hint={t('contracts.actions.fillFirst', { fields: missing.join(', ') })}
       >
         <Button
           variant="outline"
           size="sm"
           aria-disabled
           className="opacity-50"
-          aria-label={`Продлить нельзя: не заполнено ${missing.join(', ')}`}
+          aria-label={t('contracts.actions.cannotExtend', {
+            fields: missing.join(', '),
+          })}
           onClick={(event) => event.preventDefault()}
         >
           <CalendarPlus />
-          Продлить
+          {t('contracts.actions.extendShort')}
         </Button>
       </RowAction>
     )
   }
 
   return (
-    <RowAction hint="Продлить срок договора">
+    <RowAction hint={t('contracts.actions.extend')}>
       <ExtendContractDialog
         contract={contract}
         trigger={
@@ -152,6 +156,7 @@ function ExtendAction({ contract }: { contract: EmploymentContract }) {
 }
 
 export function ContractsTable() {
+  const { t } = useTranslation()
   const { data: contracts, isLoading } = useContracts()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<ContractStatus | 'all'>('all')
@@ -194,9 +199,9 @@ export function ContractsTable() {
           <Input
             value={query}
             onChange={(event) => setQueryFromStart(event.target.value)}
-            placeholder="Поиск: ФИО, район, должность, ПИН, номер договора…"
+            placeholder={t('contracts.searchPlaceholder')}
             className="pl-8"
-            aria-label="Поиск по контрактам"
+            aria-label={t('contracts.searchLabel')}
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -208,7 +213,7 @@ export function ContractsTable() {
               variant={status === filter.value ? 'default' : 'outline'}
               onClick={() => setStatusFromStart(filter.value)}
             >
-              {filter.label}
+              {t(filter.labelKey)}
             </Button>
           ))}
         </div>
@@ -219,12 +224,12 @@ export function ContractsTable() {
           <TableHeader>
             <TableRow>
               <TableRowNumberHead />
-              <TableHead>Сотрудник</TableHead>
-              <TableHead>Район</TableHead>
-              <TableHead>ПИН</TableHead>
-              <TableHead>Срок</TableHead>
-              <TableHead>Осталось</TableHead>
-              <TableHead className="text-right">Действия</TableHead>
+              <TableHead>{t('activity.summary.employee')}</TableHead>
+              <TableHead>{t('accounts.filters.subdivision')}</TableHead>
+              <TableHead>{t('fields.pin')}</TableHead>
+              <TableHead>{t('contracts.columns.term')}</TableHead>
+              <TableHead>{t('contracts.columns.left')}</TableHead>
+              <TableHead className="text-right">{t('accounts.columns.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -243,8 +248,8 @@ export function ContractsTable() {
                   className="py-10 text-center text-muted-foreground"
                 >
                   {contracts && contracts.length > 0
-                    ? 'Ничего не найдено по заданному фильтру.'
-                    : 'Контрактов пока нет. Оформите первый кнопкой сверху.'}
+                    ? t('contracts.emptyFiltered')
+                    : t('contracts.empty')}
                 </TableCell>
               </TableRow>
             ) : (
@@ -258,15 +263,15 @@ export function ContractsTable() {
                     <div className="flex flex-col">
                       <span className="font-medium">{contract.fullName}</span>
                       <span className="text-xs text-muted-foreground">
-                        {contract.position ?? 'Должность не указана'}
+                        {contract.position ?? t('contracts.noPosition')}
                       </span>
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {contract.district ?? <MissingField label="нет района" />}
+                    {contract.district ?? <MissingField label={t('contracts.noDistrict')} />}
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">
-                    {contract.pin ?? <MissingField label="нет ПИН" />}
+                    {contract.pin ?? <MissingField label={t('contracts.noPin')} />}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="flex flex-col">
@@ -290,7 +295,7 @@ export function ContractsTable() {
                       {contract.extensions.length > 0 ? (
                         <span className="text-xs text-muted-foreground">
                           продлевался {contract.extensions.length}{' '}
-                          {contract.extensions.length === 1 ? 'раз' : 'раза'}
+                          {t('contracts.extendedTimes', { count: contract.extensions.length })}
                         </span>
                       ) : null}
                     </div>
@@ -314,7 +319,7 @@ export function ContractsTable() {
                     <div className="flex justify-end gap-1.5">
                       <ExtendAction contract={contract} />
                       {contract.terminatedOn === null ? (
-                        <RowAction hint="Расторгнуть договор досрочно">
+                        <RowAction hint={t('contracts.actions.terminate')}>
                           <TerminateContractDialog
                             contract={contract}
                             trigger={
@@ -330,7 +335,7 @@ export function ContractsTable() {
                           />
                         </RowAction>
                       ) : null}
-                      <RowAction hint="Изменить данные договора">
+                      <RowAction hint={t('contracts.actions.edit')}>
                         <ContractFormDialog
                           mode={{ kind: 'edit', contract }}
                           trigger={
@@ -344,7 +349,7 @@ export function ContractsTable() {
                           }
                         />
                       </RowAction>
-                      <RowAction hint="Удалить договор из реестра">
+                      <RowAction hint={t('contracts.actions.delete')}>
                         <DeleteContractButton
                           contract={contract}
                           trigger={

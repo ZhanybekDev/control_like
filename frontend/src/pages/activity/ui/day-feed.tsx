@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   ChevronLeft,
   ChevronRight,
@@ -46,6 +47,7 @@ export function DayFeed({
   isPending: boolean
   isError: boolean
 }) {
+  const { t } = useTranslation()
   // Открытый отчёт — один на всю ленту: диалог на каждую карточку означал бы
   // сорок смонтированных диалогов ради одного видимого.
   const [opened, setOpened] = useState<DayEntry | null>(null)
@@ -128,8 +130,8 @@ export function DayFeed({
       )}
 
       <MissingBlock
-        title="Не отмечались вовсе"
-        hint="Смены за этот день нет."
+        title={t('activity.neverCheckedIn')}
+        hint={t('activity.noShiftThatDay')}
         people={report.absent}
       />
 
@@ -153,6 +155,8 @@ function ReportDialog({
   entry: DayEntry | null
   onClose: () => void
 }) {
+  const { t } = useTranslation()
+
   return (
     <Dialog
       open={entry !== null}
@@ -174,7 +178,7 @@ function ReportDialog({
             <ShiftPhoto
               shiftId={entry.shiftId}
               className="h-64 w-full rounded-lg"
-              emptyLabel="Кадра прихода нет"
+              emptyLabel={t('activity.noCheckinPhoto')}
             />
             <ReportBody
               report={entry.report}
@@ -217,6 +221,7 @@ function describeSpan(shift: {
  * кто читает страницу с экрана, — карусель здесь способ показа, а не смысл.
  */
 function CardRail({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
   const railRef = useRef<HTMLUListElement | null>(null)
 
   function scrollBy(direction: 1 | -1): void {
@@ -240,7 +245,7 @@ function CardRail({ children }: { children: ReactNode }) {
           type="button"
           variant="outline"
           size="icon-sm"
-          aria-label="Предыдущие карточки"
+          aria-label={t('activity.previousCards')}
           onClick={() => scrollBy(-1)}
         >
           <ChevronLeft />
@@ -249,7 +254,7 @@ function CardRail({ children }: { children: ReactNode }) {
           type="button"
           variant="outline"
           size="icon-sm"
-          aria-label="Следующие карточки"
+          aria-label={t('activity.nextCards')}
           onClick={() => scrollBy(1)}
         >
           <ChevronRight />
@@ -286,6 +291,7 @@ function ShiftCard({
   onOpen?: () => void
   children?: ReactNode
 }) {
+  const { t } = useTranslation()
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const [clipped, setClipped] = useState(false)
 
@@ -309,7 +315,7 @@ function ShiftCard({
       <ShiftPhoto
         shiftId={shiftId}
         className="h-56 w-full rounded-none"
-        emptyLabel="Кадра прихода нет"
+        emptyLabel={t('activity.noCheckinPhoto')}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-1 p-3 text-left">
         <span className="font-medium">{person.fullName}</span>

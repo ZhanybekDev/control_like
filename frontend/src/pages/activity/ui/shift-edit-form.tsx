@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { Button, DatePicker, Label, Textarea, TimePicker } from '@/shared/ui'
 import { nowTimeValue, todayValue } from '@/shared/lib'
@@ -45,6 +46,7 @@ export function ShiftEditForm({
   onCancel: () => void
   onSubmit: (payload: ShiftEditPayload) => void
 }) {
+  const { t } = useTranslation()
   const [checkin, setCheckin] = useState(() => partsFromRow(shift.date, shift.checkinTime))
   const [checkout, setCheckout] = useState(() => partsFromRow(shift.date, shift.checkoutTime))
   // Текстовая проекция, а не сам отчёт: у форматированного в `report` лежит
@@ -56,14 +58,14 @@ export function ShiftEditForm({
     event.preventDefault()
     const checkinAt = toIso(checkin)
     if (checkinAt === null) {
-      setLocalError('Укажите дату и время прихода.')
+      setLocalError(t('activity.shiftEdit.checkinRequired'))
       return
     }
     // Пустое время ухода — это «смена снова открыта», допустимый исход правки, если
     // ночной сценарий закрыл её ошибочно.
     const checkoutAt = checkout.time === '' ? null : toIso(checkout)
     if (checkout.time !== '' && checkoutAt === null) {
-      setLocalError('Не удалось разобрать время ухода.')
+      setLocalError(t('activity.shiftEdit.badCheckout'))
       return
     }
 
@@ -84,16 +86,16 @@ export function ShiftEditForm({
       {/* Один столбец на всю ширину: в двух колонках внутри узкого столбца карточки у
           поля даты обрезался год. */}
       <fieldset className="space-y-1">
-        <Label htmlFor={`in-date-${shift.id}`}>Приход</Label>
+        <Label htmlFor={`in-date-${shift.id}`}>{t('workday.checkin')}</Label>
         <div className="flex items-center gap-2">
           <DatePicker
-            ariaLabel="Дата прихода"
+            ariaLabel={t('activity.shiftEdit.checkinDate')}
             className="flex-1"
             value={checkin.date}
             onChange={(date) => setCheckin({ ...checkin, date })}
           />
           <TimePicker
-            ariaLabel="Время прихода"
+            ariaLabel={t('activity.shiftEdit.checkinTime')}
             className="w-32"
             value={checkin.time}
             onChange={(time) => setCheckin({ ...checkin, time })}
@@ -102,17 +104,17 @@ export function ShiftEditForm({
       </fieldset>
 
       <fieldset className="space-y-1">
-        <Label htmlFor={`out-date-${shift.id}`}>Уход</Label>
+        <Label htmlFor={`out-date-${shift.id}`}>{t('workday.checkout')}</Label>
         <div className="flex flex-wrap items-center gap-2">
           <DatePicker
-            ariaLabel="Дата ухода"
+            ariaLabel={t('activity.shiftEdit.checkoutDate')}
             className="flex-1"
             allowEmpty
             value={checkout.date}
             onChange={(date) => setCheckout({ ...checkout, date })}
           />
           <TimePicker
-            ariaLabel="Время ухода"
+            ariaLabel={t('activity.shiftEdit.checkoutTime')}
             className="w-32"
             allowEmpty
             value={checkout.time}
@@ -129,12 +131,12 @@ export function ShiftEditForm({
       </fieldset>
 
       <fieldset className="space-y-1">
-        <Label htmlFor={`report-${shift.id}`}>Отчёт</Label>
+        <Label htmlFor={`report-${shift.id}`}>{t('activity.shiftEdit.report')}</Label>
         <Textarea
           id={`report-${shift.id}`}
           value={report}
           onChange={(event) => setReport(event.target.value)}
-          placeholder="Пусто — отчёта нет"
+          placeholder={t('activity.shiftEdit.emptyReport')}
           rows={5}
         />
       </fieldset>
@@ -148,7 +150,7 @@ export function ShiftEditForm({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" size="sm" disabled={saving}>
-          {saving ? 'Сохраняю…' : 'Сохранить'}
+          {saving ? t('common.saving') : t('common.save')}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
           Отмена

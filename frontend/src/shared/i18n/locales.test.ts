@@ -34,8 +34,9 @@ const SAME_IN_BOTH_LANGUAGES = new Set([
   'accounts.columns.pssi',
   'accounts.filters.subdivision',
   'accounts.filters.subdivisionAria',
-  // «Телефон» в кыргызском пишется так же.
+  // «Телефон» и «Отчёт» в кыргызском пишутся так же.
   'fields.phone',
+  'activity.shiftEdit.report',
 ])
 
 describe('locales', () => {

@@ -4,12 +4,14 @@ import type { ContractStatus } from '../model/types'
 // Только отображение: подпись, цвет и человеческая фраза про остаток. Дат этот
 // модуль не считает — `status` и `daysLeft` приходят посчитанными с сервера.
 
-export const CONTRACT_STATUS_LABELS: Record<ContractStatus, string> = {
-  upcoming: 'Не начался',
-  active: 'Действует',
-  expiring: 'Истекает',
-  expired: 'Просрочен',
-  terminated: 'Расторгнут',
+// Ключи перевода, а не подписи: таблица нужна и вне React (сортировки,
+// фильтры), где `t()` недоступен, а язык меняется без её пересоздания.
+export const CONTRACT_STATUS_LABEL_KEYS: Record<ContractStatus, string> = {
+  upcoming: 'contracts.status.upcoming',
+  active: 'contracts.status.active',
+  expiring: 'contracts.status.expiring',
+  expired: 'contracts.status.expired',
+  terminated: 'contracts.status.terminated',
 }
 
 // Классы бейджа. Просроченный — единственный красный: если красным подсветить и

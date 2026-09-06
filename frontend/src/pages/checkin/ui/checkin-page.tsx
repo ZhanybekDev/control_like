@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AttendanceError,
   fetchState,
@@ -47,6 +48,7 @@ type Outcome =
  * съёмке отношения не имеют.
  */
 export function CheckinPage() {
+  const { t } = useTranslation()
   const [screen, setScreen] = useState<Screen>('loading')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -81,7 +83,7 @@ export function CheckinPage() {
       return {
         kind: 'error',
         message:
-          'Не удалось загрузить Telegram. Проверьте интернет и откройте приложение из бота заново.',
+          t('checkin.telegramFailed'),
       }
     }
 
@@ -92,7 +94,7 @@ export function CheckinPage() {
     if (initData() === '') {
       return {
         kind: 'error',
-        message: 'Откройте приложение кнопкой в боте — так Telegram подтверждает, кто вы.',
+        message: t('checkin.openFromBot'),
       }
     }
     try {
@@ -114,7 +116,7 @@ export function CheckinPage() {
         message:
           cause instanceof AttendanceError
             ? cause.message
-            : 'Нет связи с сервером. Проверьте интернет и попробуйте снова.',
+            : t('checkin.noConnection'),
       }
     }
   }, [])
@@ -169,7 +171,7 @@ export function CheckinPage() {
     try {
       const frame = await grabFrame()
       if (!frame) {
-        setNotice('Камера ещё не готова — подождите секунду.')
+        setNotice(t('checkin.cameraNotReady'))
         return
       }
       const result = await sendCheckin(initData(), frame)
@@ -194,7 +196,7 @@ export function CheckinPage() {
       showError(
         cause instanceof AttendanceError
           ? cause.message
-          : 'Не удалось отправить отметку. Проверьте связь и попробуйте снова.',
+          : t('checkin.sendFailed'),
       )
     } finally {
       setBusy(false)
@@ -224,7 +226,7 @@ export function CheckinPage() {
       showError(
         cause instanceof AttendanceError
           ? cause.message
-          : 'Не удалось отправить отчёт. Черновик сохранён — попробуйте снова.',
+          : t('checkin.reportFailed'),
       )
     } finally {
       setBusy(false)
@@ -241,7 +243,7 @@ export function CheckinPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--tg-theme-bg-color,var(--background))] text-[var(--tg-theme-text-color,var(--foreground))]">
-      {screen === 'loading' && <p className="p-6 text-center opacity-70">Загружаю…</p>}
+      {screen === 'loading' && <p className="p-6 text-center opacity-70">{t('common.loading')}</p>}
 
       {screen === 'checkin' && (
         <>
@@ -263,9 +265,9 @@ export function CheckinPage() {
               {cameraState === 'ready'
                 ? notice ||
                   (facing === 'user'
-                    ? 'Посмотрите в камеру и отметьте приход'
-                    : 'Наведите камеру на рабочее место')
-                : 'Включаю камеру…'}
+                    ? t('checkin.lookAtCamera')
+                    : t('checkin.pointAtWorkplace'))
+                : t('checkin.startingCamera')}
             </p>
             {canSwitch && cameraState === 'ready' ? (
               <button
@@ -273,8 +275,8 @@ export function CheckinPage() {
                 onClick={switchCamera}
                 aria-label={
                   facing === 'user'
-                    ? 'Переключить на тыловую камеру'
-                    : 'Переключить на фронтальную камеру'
+                    ? t('checkin.switchToBack')
+                    : t('checkin.switchToFront')
                 }
                 className="absolute right-4 bottom-4 flex size-12 items-center justify-center rounded-full bg-black/55 text-white"
               >
@@ -289,7 +291,7 @@ export function CheckinPage() {
               disabled={busy || cameraState !== 'ready'}
               className="min-h-13 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] text-lg font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))] disabled:opacity-55"
             >
-              {busy ? 'Отправляю…' : 'Снять и отметить приход'}
+              {busy ? t('checkin.sending') : t('checkin.captureAndCheckin')}
             </button>
           </div>
         </>
@@ -298,39 +300,39 @@ export function CheckinPage() {
       {(cameraState === 'denied' || cameraState === 'missing') &&
         screen === 'checkin' && (
           <div className="absolute inset-0 bg-[var(--tg-theme-bg-color,var(--background))] p-5">
-            <h1 className="mb-2 text-xl font-semibold">Нужен доступ к камере</h1>
+            <h1 className="mb-2 text-xl font-semibold">{t('checkin.cameraNeeded')}</h1>
             <p className="mb-3 opacity-70">
               {cameraState === 'missing'
-                ? 'Камера не найдена или занята другим приложением.'
-                : 'Приход отмечается живым кадром, поэтому без камеры отметка не работает. Готовый файл приложить нельзя.'}
+                ? t('checkin.cameraBusy')
+                : t('checkin.cameraWhy')}
             </p>
             <ol className="mb-4 list-decimal pl-5 opacity-70">
-              <li>Откройте настройки Telegram → Разрешения → Камера.</li>
-              <li>Разрешите Telegram доступ к камере.</li>
-              <li>Вернитесь сюда и нажмите «Попробовать снова».</li>
+              <li>{t('checkin.step1')}</li>
+              <li>{t('checkin.step2')}</li>
+              <li>{t('checkin.step3')}</li>
             </ol>
             <button
               type="button"
               onClick={() => void start()}
               className="min-h-12 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))]"
             >
-              Попробовать снова
+              {t('checkin.retry')}
             </button>
           </div>
         )}
 
       {screen === 'open' && shift && (
         <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <h1 className="mb-1 text-xl font-semibold">Завершить день</h1>
-          <p className="mb-4 opacity-70">{notice || 'Отчёт увидит руководитель — пишите по делу.'}</p>
+          <h1 className="mb-1 text-xl font-semibold">{t('workday.finishDay')}</h1>
+          <p className="mb-4 opacity-70">{notice || t('checkin.reportHint')}</p>
 
           <dl className="mb-4 rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-4">
             <div className="flex justify-between py-1">
-              <dt className="opacity-70">Приход</dt>
+              <dt className="opacity-70">{t('workday.checkin')}</dt>
               <dd className="font-semibold">{shift.checkinTime}</dd>
             </div>
             <div className="flex justify-between py-1">
-              <dt className="opacity-70">На смене</dt>
+              <dt className="opacity-70">{t('workday.onShift')}</dt>
               <dd className="font-semibold">{shift.duration}</dd>
             </div>
           </dl>
@@ -338,11 +340,11 @@ export function CheckinPage() {
           <textarea
             value={report}
             onChange={(event) => onReportChange(event.target.value)}
-            placeholder="Что сделал сегодня, что осталось на завтра, что мешало"
+            placeholder={t('checkin.reportPlaceholder')}
             className="min-h-37 w-full rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-3"
           />
           <p className="mt-1 mb-4 text-sm opacity-70">
-            {left > 0 ? `Ещё ${left} ${plural(left)}` : 'Можно отправлять'}
+            {left > 0 ? t('checkin.charsLeft', { count: left }) : t('checkin.canSend')}
           </p>
 
           <button
@@ -351,7 +353,7 @@ export function CheckinPage() {
             disabled={busy || left > 0}
             className="min-h-13 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] text-lg font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))] disabled:opacity-55"
           >
-            {busy ? 'Отправляю…' : 'Завершить день'}
+            {busy ? t('checkin.sending') : t('workday.finishDay')}
           </button>
         </div>
       )}
@@ -364,24 +366,24 @@ export function CheckinPage() {
           <h1 className="mb-1 text-xl font-semibold">{notice}</h1>
           <p className="mb-4 opacity-70">
             {summary
-              ? 'Отчёт сохранён. Хорошего вечера.'
-              : 'Отметиться можно один раз в сутки — следующая отметка завтра.'}
+              ? t('checkin.reportSaved')
+              : t('checkin.onePerDay')}
           </p>
           <dl className="mb-4 rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-4">
             <div className="flex justify-between py-1">
-              <dt className="opacity-70">Приход</dt>
+              <dt className="opacity-70">{t('workday.checkin')}</dt>
               <dd className="font-semibold">
                 {summary?.checkinTime ?? shift?.checkinTime}
               </dd>
             </div>
             {summary ? (
               <div className="flex justify-between py-1">
-                <dt className="opacity-70">Уход</dt>
+                <dt className="opacity-70">{t('workday.checkout')}</dt>
                 <dd className="font-semibold">{summary.checkoutTime}</dd>
               </div>
             ) : null}
             <div className="flex justify-between py-1">
-              <dt className="opacity-70">Всего</dt>
+              <dt className="opacity-70">{t('workday.total')}</dt>
               <dd className="font-semibold">
                 {summary?.duration ?? shift?.duration}
               </dd>
@@ -392,26 +394,26 @@ export function CheckinPage() {
             onClick={() => telegramWebApp()?.close()}
             className="min-h-12 w-full rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))]"
           >
-            Закрыть
+            {t('common.close')}
           </button>
         </div>
       )}
 
       {screen === 'awaiting_report' && shift && (
         <div className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <h1 className="mb-1 text-xl font-semibold">Остался КПД</h1>
+          <h1 className="mb-1 text-xl font-semibold">{t('checkin.kpdLeft')}</h1>
           <p className="mb-4 opacity-70">
             {notice ||
-              'Смена закрылась автоматически. Опишите тот день — и всё.'}
+              t('checkin.autoClosedHint')}
           </p>
 
           <dl className="mb-4 rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-4">
             <div className="flex justify-between py-1">
-              <dt className="opacity-70">Приход</dt>
+              <dt className="opacity-70">{t('workday.checkin')}</dt>
               <dd className="font-semibold">{shift.checkinTime}</dd>
             </div>
             <div className="flex justify-between py-1">
-              <dt className="opacity-70">Всего</dt>
+              <dt className="opacity-70">{t('workday.total')}</dt>
               <dd className="font-semibold">{shift.duration}</dd>
             </div>
           </dl>
@@ -419,11 +421,11 @@ export function CheckinPage() {
           <textarea
             value={report}
             onChange={(event) => onReportChange(event.target.value)}
-            placeholder="Что сделал в тот день"
+            placeholder={t('checkin.reportPlaceholderPast')}
             className="min-h-37 w-full rounded-xl bg-[var(--tg-theme-secondary-bg-color,var(--muted))] p-3"
           />
           <p className="mt-1 mb-4 text-sm opacity-70">
-            {left > 0 ? `Ещё ${left} ${plural(left)}` : 'Можно отправлять'}
+            {left > 0 ? t('checkin.charsLeft', { count: left }) : t('checkin.canSend')}
           </p>
 
           <button
@@ -432,7 +434,7 @@ export function CheckinPage() {
             disabled={busy || left > 0}
             className="min-h-13 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] text-lg font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))] disabled:opacity-55"
           >
-            {busy ? 'Отправляю…' : 'Оставить КПД'}
+            {busy ? t('checkin.sending') : t('checkin.submitKpd')}
           </button>
         </div>
       )}
@@ -456,11 +458,3 @@ export function CheckinPage() {
   )
 }
 
-function plural(count: number): string {
-  const tail = Math.abs(count) % 100
-  const last = tail % 10
-  if (tail > 10 && tail < 20) return 'символов'
-  if (last > 1 && last < 5) return 'символа'
-  if (last === 1) return 'символ'
-  return 'символов'
-}

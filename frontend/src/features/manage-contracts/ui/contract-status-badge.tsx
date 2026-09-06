@@ -1,11 +1,13 @@
 import { cn } from '@/shared/lib'
+import { useTranslation } from 'react-i18next'
 import {
   CONTRACT_STATUS_CLASSES,
-  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUS_LABEL_KEYS,
   type ContractStatus,
 } from '@/entities/employment-contract'
 
 export function ContractStatusBadge({ status }: { status: ContractStatus }) {
+  const { t } = useTranslation()
   return (
     <span
       className={cn(
@@ -13,7 +15,7 @@ export function ContractStatusBadge({ status }: { status: ContractStatus }) {
         CONTRACT_STATUS_CLASSES[status],
       )}
     >
-      {CONTRACT_STATUS_LABELS[status]}
+      {t(CONTRACT_STATUS_LABEL_KEYS[status])}
     </span>
   )
 }

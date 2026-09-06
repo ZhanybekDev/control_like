@@ -1,4 +1,5 @@
 import { Suspense, lazy, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui'
@@ -24,10 +25,12 @@ import {
 // всё равно он — короткий КПД отклоняется тем же правилом и в Telegram.
 const MIN_REPORT_LENGTH = 30
 
-const STATE_TITLES: Record<MyDayState, string> = {
-  reported: 'КПД сдан',
-  no_report: 'нет КПД',
-  absent: 'не отмечался',
+// Ключи перевода, а не подписи: таблица объявлена вне компонента, где `t()`
+// ещё нет.
+const STATE_TITLE_KEYS: Record<MyDayState, string> = {
+  reported: 'activity.state.reported',
+  no_report: 'activity.state.noReport',
+  absent: 'activity.state.absent',
 }
 
 /**
@@ -38,6 +41,7 @@ const STATE_TITLES: Record<MyDayState, string> = {
  * вовсе — аккаунт сервер берёт из куки.
  */
 export function MyKpdTab({ month }: { month: string }) {
+  const { t } = useTranslation()
   const [picked, setPicked] = useState<string | null>(null)
 
   const days = useQuery({
@@ -64,8 +68,8 @@ export function MyKpdTab({ month }: { month: string }) {
   return (
     <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
       <div className="rounded-lg border md:max-h-[70vh] md:overflow-y-auto">
-        {days.isPending && <Notice icon="spinner">Загружаю дни…</Notice>}
-        {days.isError && <Notice icon="alert">Не удалось загрузить дни.</Notice>}
+        {days.isPending && <Notice icon="spinner">{t('activity.loadingDays')}</Notice>}
+        {days.isError && <Notice icon="alert">{t('activity.loadDaysFailed')}</Notice>}
         <ul>
           {slots.map((slot) => (
             <li key={slot.date}>
@@ -82,9 +86,9 @@ export function MyKpdTab({ month }: { month: string }) {
       <div className="rounded-lg border p-4 md:max-h-[70vh] md:overflow-y-auto">
         {day === null ? (
           days.isPending ? (
-            <Notice icon="spinner">Загружаю дни…</Notice>
+            <Notice icon="spinner">{t('activity.loadingDays')}</Notice>
           ) : days.isError ? (
-            <Notice icon="alert">Не удалось загрузить дни.</Notice>
+            <Notice icon="alert">{t('activity.loadDaysFailed')}</Notice>
           ) : (
             <p className="text-sm text-muted-foreground">
               В этом месяце ещё не было рабочих дней — выберите другой месяц в
@@ -92,9 +96,9 @@ export function MyKpdTab({ month }: { month: string }) {
             </p>
           )
         ) : detail.isPending ? (
-          <Notice icon="spinner">Загружаю день…</Notice>
+          <Notice icon="spinner">{t('activity.loadingDay')}</Notice>
         ) : detail.isError ? (
-          <Notice icon="alert">Не удалось загрузить день.</Notice>
+          <Notice icon="alert">{t('activity.loadDayFailed')}</Notice>
         ) : shift === null ? (
           <p className="text-sm text-muted-foreground">
             За {toDisplayDate(day)} отметки нет. КПД привязан к смене: пока день
@@ -119,6 +123,7 @@ function ReportForm({
   day: string
   shift: NonNullable<MyDay['shift']>
 }) {
+  const { t } = useTranslation()
   const queryClient = useQueryClient()
   // Старые отчёты — обычный текст. Открытый на правку, он становится документом
   // из одного абзаца: переносить всю базу ради этого незачем, а потерять текст
@@ -161,7 +166,7 @@ function ReportForm({
               <span className="font-medium">{toDisplayDate(day)}</span>
               <span className="text-sm tabular-nums text-muted-foreground">
                 {shift.checkinTime} →{' '}
-                {shift.isOpen ? 'ещё на смене' : shift.checkoutTime}
+                {shift.isOpen ? t('activity.stillOnShift') : shift.checkoutTime}
                 {shift.duration !== null && ` · ${shift.duration}`}
               </span>
               {shift.flags.length > 0 && (
@@ -177,7 +182,7 @@ function ReportForm({
               }
             >
               <RichTextEditor
-                ariaLabel="КПД за день"
+                ariaLabel={t('activity.dayReport')}
                 value={draft}
                 onChange={setDraft}
               />
@@ -195,7 +200,7 @@ function ReportForm({
                 {busy && <Loader2 className="size-4 animate-spin" />}
                 {/* Названия разные не для красоты: первое необратимо
                     заканчивает рабочий день, второе только правит текст. */}
-                {shift.isOpen ? 'Завершить день' : 'Сохранить'}
+                {shift.isOpen ? t('workday.finishDay') : t('common.save')}
               </Button>
               {tooShort ? (
                 <span className="text-xs text-muted-foreground">
@@ -244,6 +249,7 @@ function DayButton({
   active: boolean
   onSelect: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <button
       type="button"
@@ -260,7 +266,9 @@ function DayButton({
         {toDisplayDate(slot.date)}
       </span>
       {slot.isWeekend && (
-        <span className="text-xs text-muted-foreground">вых.</span>
+        <span className="text-xs text-muted-foreground">
+          {t('activity.weekendShort')}
+        </span>
       )}
       <span
         className={cn(
@@ -272,7 +280,7 @@ function DayButton({
             : 'text-muted-foreground',
         )}
       >
-        {STATE_TITLES[slot.state]}
+        {t(STATE_TITLE_KEYS[slot.state])}
       </span>
     </button>
   )

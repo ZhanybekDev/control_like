@@ -1,4 +1,5 @@
 import { ShiftPhoto } from './shift-photo'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { Loader2, Pencil, Trash2, TriangleAlert } from 'lucide-react'
@@ -30,6 +31,7 @@ export function EmployeeCardPanel({
   query: UseQueryResult<EmployeeCard>
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const [editing, setEditing] = useState<number | null>(null)
   const [confirming, setConfirming] = useState<number | null>(null)
@@ -69,7 +71,7 @@ export function EmployeeCardPanel({
           <DialogDescription>
             {query.data
               ? `${query.data.month} · ${query.data.hours} ч по завершённым сменам`
-              : 'Смены, отчёты, задачи и предложения за месяц'}
+              : t('activity.employee.subtitle')}
           </DialogDescription>
         </DialogHeader>
 
@@ -90,9 +92,9 @@ export function EmployeeCardPanel({
         {query.isSuccess && (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
-              <h3 className="mb-2 font-medium">Смены и отчёты</h3>
+              <h3 className="mb-2 font-medium">{t('activity.employee.shifts')}</h3>
               {query.data.shifts.length === 0 && (
-                <p className="text-muted-foreground">Смен за месяц нет.</p>
+                <p className="text-muted-foreground">{t('activity.employee.noShifts')}</p>
               )}
               <ul className="space-y-3">
                 {query.data.shifts.map((shift) => (
@@ -118,7 +120,7 @@ export function EmployeeCardPanel({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label="Изменить смену"
+                          aria-label={t('activity.employee.editShift')}
                           onClick={() => {
                             setEditing(editing === shift.id ? null : shift.id)
                             setConfirming(null)
@@ -131,7 +133,7 @@ export function EmployeeCardPanel({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label="Удалить смену"
+                          aria-label={t('activity.employee.deleteShift')}
                           onClick={() => {
                             setConfirming(confirming === shift.id ? null : shift.id)
                             setEditing(null)
@@ -159,7 +161,7 @@ export function EmployeeCardPanel({
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
                         {/* Кадр удаляется вместе со сменой — предупреждаем, потому что
                             восстановить его будет нечем. */}
-                        <span>Удалить смену вместе с кадром?</span>
+                        <span>{t('activity.employee.deleteConfirm')}</span>
                         <Button
                           type="button"
                           size="sm"
@@ -167,7 +169,7 @@ export function EmployeeCardPanel({
                           disabled={remove.isPending}
                           onClick={() => remove.mutate(shift.id)}
                         >
-                          {remove.isPending ? 'Удаляю…' : 'Удалить'}
+                          {remove.isPending ? t('activity.employee.deleting') : t('common.delete')}
                         </Button>
                         <Button
                           type="button"
@@ -203,9 +205,9 @@ export function EmployeeCardPanel({
 
             <div className="space-y-6">
               <div>
-                <h3 className="mb-2 font-medium">Задачи</h3>
+                <h3 className="mb-2 font-medium">{t('activity.employee.tasks')}</h3>
                 {query.data.tasks.length === 0 && (
-                  <p className="text-muted-foreground">Задач за месяц нет.</p>
+                  <p className="text-muted-foreground">{t('activity.employee.noTasks')}</p>
                 )}
                 <ul className="space-y-2">
                   {query.data.tasks.map((task) => (
@@ -221,9 +223,9 @@ export function EmployeeCardPanel({
               </div>
 
               <div>
-                <h3 className="mb-2 font-medium">Предложения</h3>
+                <h3 className="mb-2 font-medium">{t('activity.employee.proposals')}</h3>
                 {query.data.proposals.length === 0 && (
-                  <p className="text-muted-foreground">Предложений за месяц нет.</p>
+                  <p className="text-muted-foreground">{t('activity.employee.noProposals')}</p>
                 )}
                 <ul className="space-y-2">
                   {query.data.proposals.map((proposal) => (

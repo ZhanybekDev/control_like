@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { SearchableSelect } from '@/shared/ui'
@@ -17,12 +18,24 @@ import {
 
 type SortKey = 'fullName' | 'pssiName' | 'shifts' | 'hours' | 'late'
 
-const COLUMNS: { key: SortKey; label: string; numeric: boolean; hint?: string }[] = [
-  { key: 'fullName', label: 'Сотрудник', numeric: false },
-  { key: 'pssiName', label: 'ПССИ', numeric: false },
-  { key: 'shifts', label: 'Смен', numeric: true },
-  { key: 'hours', label: 'Часов', numeric: true, hint: 'Только по завершённым сменам' },
-  { key: 'late', label: 'Опозданий', numeric: true },
+// Ключи перевода, а не подписи: таблица объявлена вне компонента, где `t()`
+// ещё нет, и переживает смену языка без пересоздания.
+const COLUMNS: {
+  key: SortKey
+  labelKey: string
+  numeric: boolean
+  hintKey?: string
+}[] = [
+  { key: 'fullName', labelKey: 'activity.summary.employee', numeric: false },
+  { key: 'pssiName', labelKey: 'accounts.columns.pssi', numeric: false },
+  { key: 'shifts', labelKey: 'activity.summary.shifts', numeric: true },
+  {
+    key: 'hours',
+    labelKey: 'activity.summary.hours',
+    numeric: true,
+    hintKey: 'activity.summary.finishedOnly',
+  },
+  { key: 'late', labelKey: 'activity.summary.lateCount', numeric: true },
 ]
 
 const STATUS_STYLES: Record<Status, string> = {
@@ -44,6 +57,7 @@ const STATUS_STYLES: Record<Status, string> = {
  * приводит номер к диапазону сам, ради этого он и написан.
  */
 export function MonthSummaryTab({ month }: { month: string }) {
+  const { t } = useTranslation()
   const [status, setStatus] = useState<Status | 'all'>('all')
   const [pssi, setPssi] = useState<string>('all')
   const [search, setSearch] = useState('')
@@ -100,7 +114,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <StatusChip
-              label="Все"
+              label={t('activity.summary.all')}
               count={withinPssi.length}
               active={status === 'all'}
               onClick={() => {
@@ -124,13 +138,13 @@ export function MonthSummaryTab({ month }: { month: string }) {
 
             <SearchableSelect
               className="w-full sm:w-56"
-              ariaLabel="Фильтр по ПССИ"
+              ariaLabel={t('activity.summary.filterPssi')}
               value={pssi}
               onChange={(value) => {
                 setPssi(value)
                 reset()
               }}
-              searchPlaceholder="Поиск по ПССИ"
+              searchPlaceholder={t('activity.summary.searchPssi')}
               options={[
                 { value: 'all', label: `Все ПССИ (${all.length})` },
                 ...pssiOptions(all).map((name) => ({ value: name, label: name })),
@@ -144,7 +158,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                 setSearch(event.target.value)
                 reset()
               }}
-              placeholder="Поиск по имени"
+              placeholder={t('activity.summary.searchName')}
               className="rounded-md border bg-background px-2 py-1 text-sm"
             />
           </div>
@@ -157,7 +171,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
           )}
 
           {filtered.length === 0 ? (
-            <p className="text-muted-foreground">Под фильтр никто не попал.</p>
+            <p className="text-muted-foreground">{t('activity.summary.noMatches')}</p>
           ) : (
             <>
               <div className="overflow-x-auto rounded-lg border">
@@ -174,7 +188,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                         <th
                           key={column.key}
                           scope="col"
-                          title={column.hint}
+                          title={column.hintKey}
                           className={cn(
                             'px-3 py-2 font-medium',
                             column.numeric ? 'text-right' : 'text-left',
@@ -191,7 +205,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                             }}
                             className="hover:underline"
                           >
-                            {column.label}
+                            {t(column.labelKey)}
                             {sort.key === column.key && (sort.desc ? ' ↓' : ' ↑')}
                           </button>
                         </th>
@@ -254,7 +268,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                 </span>
 
                 <label className="flex items-center gap-2">
-                  <span className="text-muted-foreground">На странице</span>
+                  <span className="text-muted-foreground">{t('activity.summary.onPage')}</span>
                   <select
                     value={pageSize}
                     onChange={(event) => {
