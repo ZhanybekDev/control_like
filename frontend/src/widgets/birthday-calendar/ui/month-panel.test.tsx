@@ -12,6 +12,7 @@ function account(id: number, fullName: string | null): DirectoryEntry {
     username: `user${id}`,
     fullName,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
+    secondedTo: null,
     birthDate: "1990-07-20",
     isActive: true,
     hasAvatar: false,

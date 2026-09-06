@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { effectiveSubdivision } from '../accounts/lib/secondment';
 import { Cron } from '@nestjs/schedule';
-import { APP_TIME_ZONE } from '../common/time.constants';
+import { APP_TIME_ZONE, todayIsoInAppZone } from '../common/time.constants';
 import {
   TELEGRAM_SENDER,
   type TelegramReminderRecipient,
@@ -138,11 +139,17 @@ export class AttendanceScheduleService {
       }
     }
 
+    // Напоминание идёт по подразделению, где человек работает сегодня: иначе
+    // откомандированного зовут на смену по графику района, из которого он уехал.
+    const today = todayIsoInAppZone(now);
+
     let sent = 0;
     if (checkinDue.length > 0 && !isWeekendDay(workDateOf(now))) {
       const accounts = await this.attendance.accountsWithoutOpenShift();
       sent += await this.send(
-        accounts.filter((account) => checkinDue.includes(account.pssiName)),
+        accounts.filter((account) =>
+          checkinDue.includes(effectiveSubdivision(account, today)),
+        ),
         this.templates.render('mail.checkin', {}),
         `напоминание о приходе (${checkinDue.join(', ')})`,
         'mail.checkin',
@@ -151,7 +158,9 @@ export class AttendanceScheduleService {
     if (checkoutDue.length > 0) {
       const accounts = await this.attendance.accountsWithOpenShift();
       sent += await this.send(
-        accounts.filter((account) => checkoutDue.includes(account.pssiName)),
+        accounts.filter((account) =>
+          checkoutDue.includes(effectiveSubdivision(account, today)),
+        ),
         this.templates.render('mail.workday_end', {}),
         `напоминание о завершении дня (${checkoutDue.join(', ')})`,
         'mail.workday_end',

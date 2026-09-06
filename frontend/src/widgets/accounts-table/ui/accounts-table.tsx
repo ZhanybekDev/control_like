@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Pencil, Search } from 'lucide-react'
+import { Pencil, Plane, Search } from 'lucide-react'
 import {
+  Badge,
   Button,
   DEFAULT_PAGE_SIZE,
   Input,
@@ -19,7 +20,13 @@ import {
   TooltipTrigger,
 } from '@/shared/ui'
 import { formatBirthDate } from '@/shared/lib'
-import { AccountAvatar, useAccounts, type Account } from '@/entities/account'
+import {
+  AccountAvatar,
+  effectiveSubdivision,
+  isSeconded,
+  useAccounts,
+  type Account,
+} from '@/entities/account'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import { AccountDetailsDialog } from '@/features/account-details'
 import { EditAccountDialog } from '@/features/edit-account'
@@ -169,7 +176,29 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                     </button>
                   </TableCell>
                   <TableCell className="whitespace-normal">
-                    {account.pssiName || '—'}
+                    {effectiveSubdivision(account) || '—'}
+                    {/* Командировка называется прямо в строке: иначе кадровик,
+                        отобравший район, не поймёт, почему человек оказался не
+                        там, где числится. */}
+                    {isSeconded(account) ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Badge
+                            variant="secondary"
+                            className="ml-2 font-normal"
+                          >
+                            <Plane className="size-3" />
+                            Откомандирован
+                          </Badge>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {`Основное: ${account.pssiName}`}
+                          {account.secondedUntil
+                            ? `, до ${formatBirthDate(account.secondedUntil)}`
+                            : ', срок не назначен'}
+                        </TooltipContent>
+                      </Tooltip>
+                    ) : null}
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     {account.position || '—'}

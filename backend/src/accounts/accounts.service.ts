@@ -18,6 +18,9 @@ import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { Account, DEFAULT_PSSI_NAME } from './entities/account.entity';
+import { todayIsoInAppZone } from '../common/time.constants';
+import { secondmentProblem } from './lib/secondment.validator';
+import { isSeconded } from './lib/secondment';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
@@ -52,6 +55,14 @@ export interface DirectoryEntry {
    */
   username: string | null;
   pssiName: string;
+  /**
+   * Куда сотрудник откомандирован сегодня, или `null`, если он у себя.
+   *
+   * Отдаётся уже посчитанным на сегодняшнюю дату: клиенту незачем знать сроки,
+   * ему нужно понять, кто кому коллега, а срок он всё равно не проверит теми же
+   * часами, что сервер.
+   */
+  secondedTo: string | null;
   birthDate: string | null;
   isActive: boolean;
   hasAvatar: boolean;
@@ -141,6 +152,12 @@ export class AccountsService {
         username: true,
         showsInstagram: true,
         pssiName: true,
+        // Командировка входит сюда не для показа: по фактическому месту лента
+        // дней рождения и календарь решают, кто кому коллега. Колонки
+        // перечислены явно, и без этой строки поля бы не приехали.
+        secondedTo: true,
+        secondedFrom: true,
+        secondedUntil: true,
         birthDate: true,
         isActive: true,
         avatarMime: true,
@@ -149,11 +166,14 @@ export class AccountsService {
       order: { fullName: 'ASC' },
     });
 
+    const today = todayIsoInAppZone();
+
     return rows.map((row) => ({
       id: row.id,
       fullName: row.fullName,
       username: row.showsInstagram ? row.username : null,
       pssiName: row.pssiName,
+      secondedTo: isSeconded(row, today) ? row.secondedTo : null,
       birthDate: row.birthDate,
       isActive: row.isActive,
       hasAvatar: Boolean(row.avatarMime),
@@ -295,6 +315,9 @@ export class AccountsService {
       phone: dto.phone,
       isActive: dto.isActive ?? true,
     });
+    // Сотрудника заводят и уже откомандированным — принять поля и потерять их
+    // молча значило бы ответить «создан» на запрос, который выполнен наполовину.
+    this.applySecondment(account, dto);
     const saved = await this.accountsRepository.save(account);
     // Новый аккаунт — прежнего логина нет, переносить нечего.
     await this.ensureLogin(saved);
@@ -425,6 +448,31 @@ export class AccountsService {
     return { ...account, hasAvatar: Boolean(account.avatarMime) };
   }
 
+  /**
+   * Переносит поля командировки из запроса в карточку и проверяет её целиком.
+   *
+   * Проверка идёт по итоговому состоянию, а не по присланным полям: частичный
+   * `PATCH` может прислать одну дату возврата, не повторяя ни места, ни даты
+   * отъезда, и понять, сходится ли она, можно только вместе с уже сохранённым.
+   */
+  private applySecondment(
+    account: Account,
+    dto: {
+      secondedTo?: string | null;
+      secondedFrom?: string | null;
+      secondedUntil?: string | null;
+    },
+  ): void {
+    if (dto.secondedTo !== undefined) account.secondedTo = dto.secondedTo;
+    if (dto.secondedFrom !== undefined) account.secondedFrom = dto.secondedFrom;
+    if (dto.secondedUntil !== undefined) {
+      account.secondedUntil = dto.secondedUntil;
+    }
+
+    const problem = secondmentProblem(account);
+    if (problem !== null) throw new BadRequestException(problem);
+  }
+
   // Applies a user's edits to their OWN profile. Restricted to safe personal
   // fields (identity, role and active status are untouched), so no login
   // re-mapping is ever needed.
@@ -460,6 +508,7 @@ export class AccountsService {
     if (dto.showsInstagram !== undefined) {
       account.showsInstagram = dto.showsInstagram;
     }
+    this.applySecondment(account, dto);
     return this.accountsRepository.save(account);
   }
 
@@ -617,6 +666,7 @@ export class AccountsService {
     if (dto.isActive !== undefined) {
       account.isActive = dto.isActive;
     }
+    this.applySecondment(account, dto);
 
     const saved = await this.accountsRepository.save(account);
     await this.syncLogin(saved, previousLogin);

@@ -106,6 +106,11 @@ describe('AccountsService', () => {
         'id',
         'isActive',
         'pssiName',
+        // Командировка: по фактическому месту лента дней рождения и календарь
+        // решают, кто кому коллега.
+        'secondedFrom',
+        'secondedTo',
+        'secondedUntil',
         // Читается, но наружу не отдаётся: по нему решается, показывать логин
         // коллегам или отдать `null`.
         'showsInstagram',
@@ -993,6 +998,49 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('create — командировка', () => {
+    it('сохраняет сотрудника, заведённого уже откомандированным', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([]);
+      repository.create.mockImplementation(
+        (a: Partial<Account>) => a as Account,
+      );
+      repository.save.mockImplementation((a: Account) => Promise.resolve(a));
+
+      await service.create({
+        username: 'newcomer',
+        phone: '+996700111222',
+        pssiName: 'Центральный аппарат',
+        secondedTo: 'ПССИ Нарын',
+        secondedFrom: '2026-09-10',
+      });
+
+      expect(repository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: '2026-09-10',
+        }),
+      );
+    });
+
+    it('отвергает командировку без даты отъезда при создании', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([]);
+      repository.create.mockImplementation(
+        (a: Partial<Account>) => a as Account,
+      );
+
+      await expect(
+        service.create({
+          username: 'newcomer',
+          phone: '+996700111222',
+          secondedTo: 'ПССИ Нарын',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+  });
+
   describe('updateMyProfile', () => {
     it('should_apply_only_safe_personal_fields', async () => {
       const account = buildAccount({ telegramUsername: 'john_tg' });
@@ -1022,6 +1070,89 @@ describe('AccountsService', () => {
           isActive: true,
         }),
       );
+    });
+
+    // Командировку сотрудник оформляет себе сам — так решил заказчик: кадровик
+    // не всегда рядом, а работать в другом районе человек начинает сегодня.
+    it('сохраняет командировку, оформленную самим сотрудником', async () => {
+      const account = buildAccount({ telegramUsername: 'john_tg' });
+      repository.find.mockResolvedValueOnce([account]);
+      repository.save.mockImplementation((a: Account) => Promise.resolve(a));
+
+      await service.updateMyProfile('john_tg', {
+        secondedTo: 'ПССИ Нарын',
+        secondedFrom: '2026-09-10',
+        secondedUntil: '2026-09-20',
+      });
+
+      expect(repository.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: '2026-09-10',
+          secondedUntil: '2026-09-20',
+        }),
+      );
+    });
+
+    it('снимает командировку пустыми значениями', async () => {
+      const account = buildAccount({
+        telegramUsername: 'john_tg',
+        secondedTo: 'ПССИ Нарын',
+        secondedFrom: '2026-09-10',
+        secondedUntil: '2026-09-20',
+      });
+      repository.find.mockResolvedValueOnce([account]);
+      repository.save.mockImplementation((a: Account) => Promise.resolve(a));
+
+      await service.updateMyProfile('john_tg', {
+        secondedTo: null,
+        secondedFrom: null,
+        secondedUntil: null,
+      });
+
+      expect(repository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ secondedTo: null, secondedFrom: null }),
+      );
+    });
+
+    // Даты без места ничего не описывают: возвращать некого и неоткуда.
+    it('отвергает даты без места командировки', async () => {
+      const account = buildAccount({ telegramUsername: 'john_tg' });
+      repository.find.mockResolvedValueOnce([account]);
+
+      await expect(
+        service.updateMyProfile('john_tg', { secondedFrom: '2026-09-10' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    // Частичный PATCH присылает одну дату — судить о ней можно только вместе с
+    // тем, что уже лежит в базе.
+    it('отвергает возвращение раньше отъезда, зная сохранённую дату отъезда', async () => {
+      const account = buildAccount({
+        telegramUsername: 'john_tg',
+        secondedTo: 'ПССИ Нарын',
+        secondedFrom: '2026-09-20',
+      });
+      repository.find.mockResolvedValueOnce([account]);
+
+      await expect(
+        service.updateMyProfile('john_tg', { secondedUntil: '2026-09-10' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('не пускает командировку в собственное подразделение', async () => {
+      const account = buildAccount({ telegramUsername: 'john_tg' });
+      repository.find.mockResolvedValueOnce([account]);
+
+      await expect(
+        service.updateMyProfile('john_tg', {
+          secondedTo: account.pssiName,
+          secondedFrom: '2026-09-10',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
     });
 
     it('should_404_when_the_login_has_no_account', async () => {

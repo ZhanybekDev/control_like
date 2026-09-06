@@ -204,6 +204,46 @@ describe('BirthdayNotificationsService', () => {
     expect(sent.map((r) => r.chatId)).toEqual(['100']);
   });
 
+  // Уехавший в командировку на полгода не должен выпасть из родного коллектива,
+  // а в принимающем его уже знают — поздравляют обе стороны.
+  it('поздравляет откомандированного силами обоих подразделений', async () => {
+    accounts = [
+      account({
+        id: 1,
+        birthDate: '1990-07-31',
+        secondedTo: 'ПССИ Ош',
+        secondedFrom: '2026-07-01',
+        secondedUntil: '2026-12-31',
+      }),
+      account({ id: 2, telegramChatId: '100' }),
+      account({ id: 3, telegramChatId: '999', pssiName: 'ПССИ Ош' }),
+      account({ id: 4, telegramChatId: '777', pssiName: 'ПССИ Талас' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent.map((r) => r.chatId).sort()).toEqual(['100', '999']);
+  });
+
+  // Срок вышел — коллеги принимающего района о его дне рождения уже не узнают.
+  it('после возвращения поздравляет только родное подразделение', async () => {
+    accounts = [
+      account({
+        id: 1,
+        birthDate: '1990-07-31',
+        secondedTo: 'ПССИ Ош',
+        secondedFrom: '2026-01-01',
+        secondedUntil: '2026-06-30',
+      }),
+      account({ id: 2, telegramChatId: '100' }),
+      account({ id: 3, telegramChatId: '999', pssiName: 'ПССИ Ош' }),
+    ];
+
+    await service.notifyForToday(JULY_31);
+
+    expect(sent.map((r) => r.chatId)).toEqual(['100']);
+  });
+
   it('should skip people who never started the bot', async () => {
     accounts = [
       account({ id: 1, birthDate: '1990-07-31' }),

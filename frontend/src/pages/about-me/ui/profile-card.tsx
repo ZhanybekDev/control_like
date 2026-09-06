@@ -3,7 +3,7 @@ import { Pencil } from 'lucide-react'
 import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
 import { formatBirthDate, formatPinForDisplay } from '@/shared/lib'
-import { type Account } from '@/entities/account'
+import { isSeconded, type Account } from '@/entities/account'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
   EditMyProfileDialog,
@@ -44,6 +44,16 @@ export function ProfileCard({
         <Field label="Instagram">{`@${account.username}`}</Field>
 
         <Field label="Название ПССИ">{account.pssiName}</Field>
+
+        <Field label="Откомандирование">
+          {isSeconded(account)
+            ? `${account.secondedTo}${
+                account.secondedUntil
+                  ? ` — до ${formatBirthDate(account.secondedUntil)}`
+                  : ' — срок не назначен'
+              }`
+            : DASH}
+        </Field>
 
         <Field label="Должность">{account.position || DASH}</Field>
 

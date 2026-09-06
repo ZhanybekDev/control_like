@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/shared/lib/test-utils";
+import {
+  pickDate,
+  pickOption,
+  renderWithProviders,
+} from "@/shared/lib/test-utils";
 import { AboutMePage } from "./about-me-page";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -243,5 +247,53 @@ describe("AboutMePage", () => {
 
     // Молчаливый откат переключателя человек прочитал бы как «сохранилось».
     expect(await screen.findByText(/Не удалось сохранить/)).toBeInTheDocument();
+  });
+  // Командировку сотрудник оформляет себе сам: кадровик не всегда рядом, а
+  // работать в другом районе человек начинает сегодня.
+  it("lets the employee record their own secondment", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({
+          url,
+          method: init?.method ?? "GET",
+          body: init?.body ? JSON.parse(init.body as string) : undefined,
+        });
+        if (url.endsWith("/users/me")) return jsonResponse(user);
+        if (url.endsWith("/accounts/me")) return jsonResponse(account);
+        if (url.endsWith("/config-options")) return jsonResponse([
+          { id: 1, category: "subdivision", value: "ПССИ Нарын" },
+          { id: 2, category: "subdivision", value: "Центральный аппарат" },
+        ]);
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderWithProviders(<AboutMePage />);
+    const person = userEvent.setup();
+
+    await person.click(await screen.findByRole("button", { name: /Редактировать/ }));
+    await pickOption(
+      person,
+      screen.getByLabelText("Район командировки"),
+      /^ПССИ Нарын/,
+    );
+    await pickDate(person, screen.getByLabelText("Дата отъезда"), "2026-09-10");
+    await person.click(screen.getByRole("button", { name: /Сохранить/ }));
+
+    const patch = await waitFor(() => {
+      const found = calls.find(
+        (c) => c.method === "PATCH" && c.url.endsWith("/accounts/me"),
+      );
+      if (!found) throw new Error("no PATCH yet");
+      return found;
+    });
+    expect(patch.body).toMatchObject({
+      secondedTo: "ПССИ Нарын",
+      secondedFrom: "2026-09-10",
+      // Срок не назначен — это законная бессрочная командировка.
+      secondedUntil: null,
+    });
   });
 });

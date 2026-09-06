@@ -20,6 +20,7 @@ function account(
     username: `user${overrides.id}`,
     fullName: null,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
+    secondedTo: null,
     birthDate: null,
     isActive: true,
     hasAvatar: false,
@@ -103,6 +104,38 @@ describe('birthdaysByDay', () => {
         account({ id: 1, birthDate: '1990-06-15', pssiName: 'ПССИ Ош' }),
         account({ id: 2, birthDate: '1991-06-15', pssiName: 'ПССИ Нарын' }),
       ],
+      2026,
+      SCOPE,
+    )
+
+    expect(result.size).toBe(0)
+  })
+
+  // Уехавший в командировку виден обеим сторонам: в родном районе его знают
+  // дольше всех, а в принимающем он работает прямо сейчас.
+  it('показывает откомандированного и дома, и в принимающем районе', () => {
+    const seconded = account({
+      id: 3,
+      birthDate: '1990-06-15',
+      pssiName: 'ПССИ Ош',
+      secondedTo: CENTRAL_OFFICE_PSSI_NAME,
+    })
+
+    const atHost = birthdaysByDay([seconded], 2026, SCOPE)
+    const atHome = birthdaysByDay([seconded], 2026, {
+      today: JULY_16,
+      pssiName: 'ПССИ Ош',
+    })
+
+    expect(atHost.get('06-15')?.map((event) => event.account.id)).toEqual([3])
+    expect(atHome.get('06-15')?.map((event) => event.account.id)).toEqual([3])
+  })
+
+  // Справочник отдаёт уже посчитанное сервером место: сроков у него нет, и
+  // считать по ним значило бы всегда получать «не откомандирован».
+  it('не показывает в чужом районе того, кто туда не откомандирован', () => {
+    const result = birthdaysByDay(
+      [account({ id: 4, birthDate: '1990-06-15', pssiName: 'ПССИ Ош' })],
       2026,
       SCOPE,
     )

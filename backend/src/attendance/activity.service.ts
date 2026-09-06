@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { effectiveSubdivision } from '../accounts/lib/secondment';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, LessThan, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
@@ -249,13 +250,17 @@ export class ActivityService {
     const taskStats = await this.taskStats(period);
     const proposalStats = await this.proposalStats(period);
 
+    // Подразделение в сводке — то, где человек работал в конце этого месяца:
+    // сводку открывают за прошедший период, и «сегодня» о нём ничего не говорит.
+    const onDate = this.dayKey(new Date(period.end.getTime() - DAY_MS));
+
     const rows = accounts.map((account) => {
       const shifts = shiftStats.get(account.id);
       const tasks = taskStats.get(account.id);
       return {
         accountId: account.id,
         fullName: account.fullName ?? account.username,
-        pssiName: account.pssiName,
+        pssiName: effectiveSubdivision(account, onDate),
         linked: account.telegramChatId !== null,
         shifts: shifts?.shifts ?? 0,
         hours: shifts?.hours ?? 0,
@@ -334,7 +339,7 @@ export class ActivityService {
       const person: DayPerson = {
         accountId: account.id,
         fullName: account.fullName ?? account.username,
-        pssiName: account.pssiName,
+        pssiName: effectiveSubdivision(account, day),
       };
       const row = this.shiftRow(shift);
       const report = shift.report?.trim() ?? '';
@@ -383,7 +388,7 @@ export class ActivityService {
       .map((account) => ({
         accountId: account.id,
         fullName: account.fullName ?? account.username,
-        pssiName: account.pssiName,
+        pssiName: effectiveSubdivision(account, day),
         linked: account.telegramChatId !== null,
       }));
 

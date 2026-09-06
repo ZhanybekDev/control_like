@@ -1,3 +1,5 @@
+import { effectiveSubdivision } from '../accounts/lib/secondment';
+import { effectiveSubdivisionSql } from '../accounts/lib/secondment.sql';
 import {
   BadRequestException,
   ConflictException,
@@ -13,7 +15,11 @@ import { In, IsNull, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { RolesService } from '../roles/roles.service';
-import { APP_TIME_ZONE, timeInZone } from '../common/time.constants';
+import {
+  APP_TIME_ZONE,
+  timeInZone,
+  todayIsoInAppZone,
+} from '../common/time.constants';
 import { AttendanceConfig } from './attendance.config';
 import { computeCheckinFlags } from './attendance-flags';
 import {
@@ -146,8 +152,12 @@ export class AttendanceService {
     input: CheckinInput,
     now = new Date(),
   ): Promise<CheckinOutcome> {
-    // Начало дня берётся по подразделению сотрудника: у ПССИ в разных городах свой график.
-    const schedule = await this.schedules.effectiveFor(input.account.pssiName);
+    // Начало дня берётся по подразделению, где сотрудник работает в этот день:
+    // у ПССИ в разных городах свой график, и откомандированный живёт по графику
+    // принимающего. Дата — та же, что уйдёт в `workDate` смены.
+    const schedule = await this.schedules.effectiveFor(
+      effectiveSubdivision(input.account, workDateOf(now)),
+    );
 
     const flags = computeCheckinFlags(
       { ip: input.ip, localTime: timeInZone(now, APP_TIME_ZONE) },
@@ -344,9 +354,12 @@ export class AttendanceService {
     const rows = await this.schedules.findAll();
     const conditions: string[] = [];
     const parameters: Record<string, unknown> = {};
+    // Подразделение берётся фактическое: смена откомандированного закрывается
+    // по сроку принимающего района, а не того, откуда он уехал.
+    const subdivision = effectiveSubdivisionSql('account');
     rows.forEach((row, index) => {
       conditions.push(
-        `(account."pssiName" = :name${index} AND shift."checkinAt" < :threshold${index})`,
+        `(${subdivision} = :name${index} AND shift."checkinAt" < :threshold${index})`,
       );
       parameters[`name${index}`] = row.subdivision;
       parameters[`threshold${index}`] = new Date(
@@ -354,6 +367,7 @@ export class AttendanceService {
       );
     });
 
+    parameters.onDate = todayIsoInAppZone(now);
     const configured = rows.map((row) => row.subdivision);
     parameters.fallbackThreshold = new Date(
       now.getTime() - this.config.autoCloseHours * HOUR_MS,
@@ -362,7 +376,7 @@ export class AttendanceService {
       conditions.push(`shift."checkinAt" < :fallbackThreshold`);
     } else {
       conditions.push(
-        `(account."pssiName" NOT IN (:...configured) AND shift."checkinAt" < :fallbackThreshold)`,
+        `(${subdivision} NOT IN (:...configured) AND shift."checkinAt" < :fallbackThreshold)`,
       );
       parameters.configured = configured;
     }

@@ -1,4 +1,4 @@
-import type { Account } from '@/entities/account'
+import { effectiveSubdivision, type Account } from '@/entities/account'
 import { CENTRAL_OFFICE_PSSI_NAME } from '@/shared/lib'
 import {
   ALL_POSITIONS,
@@ -32,9 +32,11 @@ export function matchesAccountFilters(
   account: Account,
   filters: AccountsFilters,
 ): boolean {
+  // Район фактический: кадровик, отбирая «ПССИ Нарын», ищет тех, кто работает
+  // там сейчас, а не тех, за кем район числится.
   if (
     filters.subdivision !== ALL_SUBDIVISIONS &&
-    account.pssiName !== filters.subdivision
+    effectiveSubdivision(account) !== filters.subdivision
   ) {
     return false
   }
@@ -64,7 +66,7 @@ export function buildSubdivisionOptions(
   accounts: readonly Account[],
   selected: string,
 ): FilterOption[] {
-  const counts = countBy(accounts.map((account) => account.pssiName))
+  const counts = countBy(accounts.map((account) => effectiveSubdivision(account)))
   const values = new Set(counts.keys())
   values.add(CENTRAL_OFFICE_PSSI_NAME)
   if (selected !== ALL_SUBDIVISIONS) values.add(selected)
@@ -99,7 +101,8 @@ export function buildPositionOptions(
 ): FilterOption[] {
   const inSubdivision = accounts.filter(
     (account) =>
-      subdivision === ALL_SUBDIVISIONS || account.pssiName === subdivision,
+      subdivision === ALL_SUBDIVISIONS ||
+      effectiveSubdivision(account) === subdivision,
   )
   const counts = countBy(inSubdivision.map(positionKey))
 

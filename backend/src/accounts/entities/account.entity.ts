@@ -88,6 +88,23 @@ export class Account {
   @Column({ default: true })
   showsInstagram: boolean;
 
+  // Откомандирование: куда и на какой срок сотрудник уехал работать.
+  //
+  // Родное подразделение остаётся в `pssiName` — из него человек уехал и в него
+  // вернётся; принимающее живёт здесь и решает, по какому графику считать его
+  // смену и в чью ленту КПД он попадёт. Пустой `secondedUntil` при заполненном
+  // `secondedTo` — командировка без названного срока возврата.
+  //
+  // Даты строками ISO, как `birthDate`: у календарной даты нет часового пояса.
+  @Column({ type: 'varchar', nullable: true })
+  secondedTo: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  secondedFrom: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  secondedUntil: string | null;
+
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })
   isSubscribed: boolean | null;

@@ -1,5 +1,6 @@
 import { APP_TIME_ZONE, BIRTH_DATE_REGEX } from '@/shared/lib'
 import type { DirectoryEntry } from '../model/types'
+import { relatedSubdivisionsOf } from './secondment'
 
 const MS_PER_DAY = 86_400_000
 // Насколько далеко назад лента показывает уже прошедшие дни рождения. Всё, что
@@ -93,15 +94,25 @@ function parseBirthDate(iso: string): UsableBirthDate | null {
   return { iso, year, month, day }
 }
 
-// Аккаунт попадает в календарь, только если он из того же ПССИ, что и
+// Аккаунт попадает в календарь, только если он работает в том же ПССИ, что и
 // смотрящий, активен и дата пригодна.
+//
+// «Тот же» — по любому из двух подразделений: откомандированного видят и дома,
+// и там, куда он уехал. Иначе человек на полгода исчезал бы из календаря
+// родного района, где его знают дольше всех.
 // Непригодная дата — битая строка либо год из будущего: поле заполняется через
 // <input type="date">, где опечатка в годе даёт «исполняется −24».
 function usableBirthDate(
   account: DirectoryEntry,
   scope: CalendarScope,
 ): UsableBirthDate | null {
-  if (account.pssiName !== scope.pssiName) return null
+  if (
+    !relatedSubdivisionsOf(account.pssiName, account.secondedTo).includes(
+      scope.pssiName,
+    )
+  ) {
+    return null
+  }
   if (!account.isActive || account.birthDate === null) return null
 
   const parsed = parseBirthDate(account.birthDate)

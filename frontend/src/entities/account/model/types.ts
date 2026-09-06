@@ -20,6 +20,9 @@ export interface DirectoryEntry {
   pssiName: string
   birthDate: string | null
   isActive: boolean
+  // Куда сотрудник откомандирован сегодня; `null` — он у себя. Сервер считает
+  // это сам: клиенту нужно знать, кто кому коллега, а не сроки командировки.
+  secondedTo: string | null
   hasAvatar: boolean
   // Метка кэша для аватара: без неё браузер показывал бы прежнее фото после
   // замены. Персональными данными не является.
@@ -59,6 +62,13 @@ export interface Account {
   // со списка аккаунтов; на create/update ответах отсутствует, и отсутствие
   // читается как «не владелец» — владелец в базе ровно один и заводится не так.
   isOwner?: boolean
+  // Откомандирование: куда и на какой срок сотрудник уехал работать. Родное
+  // подразделение остаётся в `pssiName` — из него уехал, в него вернётся.
+  // Даты — ISO 'ГГГГ-ММ-ДД'; пустой `secondedUntil` при заданном месте означает
+  // командировку без названного срока возврата.
+  secondedTo?: string | null
+  secondedFrom?: string | null
+  secondedUntil?: string | null
   // Whether the account follows the subscription target. null = never checked.
   isSubscribed: boolean | null
   subscriptionCheckedAt: string | null
@@ -77,6 +87,10 @@ export interface CreateAccountPayload {
   telegramUsername?: string | null
   phone: string
   isActive?: boolean
+  // Командировка. `null` — не пропуск, а команда: им её снимают.
+  secondedTo?: string | null
+  secondedFrom?: string | null
+  secondedUntil?: string | null
 }
 
 export type UpdateAccountPayload = Partial<CreateAccountPayload>
@@ -93,4 +107,9 @@ export interface MyProfilePayload {
   // Показывать ли Instagram-логин коллегам. Сам логин отсюда не меняется —
   // только решение о его видимости.
   showsInstagram?: boolean
+  // Свою командировку сотрудник оформляет сам: кадровик не всегда рядом, а
+  // работать в другом районе человек начинает сегодня.
+  secondedTo?: string | null
+  secondedFrom?: string | null
+  secondedUntil?: string | null
 }

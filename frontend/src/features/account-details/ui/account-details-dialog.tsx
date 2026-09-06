@@ -18,6 +18,7 @@ import {
 import { useHasPermission } from '@/entities/session'
 import {
   AccountAvatar,
+  isSeconded,
   type Account,
   type DirectoryEntry,
 } from '@/entities/account'
@@ -151,6 +152,14 @@ export function AccountDetailsDialog({
               ) : null}
             </Row>
             <Row label="Название ПССИ">{full.pssiName || '—'}</Row>
+            {isSeconded(full) ? (
+              <Row label="Откомандирован">
+                {full.secondedTo}
+                {full.secondedUntil
+                  ? ` — до ${formatBirthDate(full.secondedUntil)}`
+                  : ' — срок не назначен'}
+              </Row>
+            ) : null}
             <Row label="Должность">{full.position || '—'}</Row>
             {canManage ? (
               <Row label="ПИН">
