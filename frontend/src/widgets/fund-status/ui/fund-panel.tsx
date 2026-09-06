@@ -1,4 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useIntlLocale } from '@/shared/i18n'
 import { Check, Clock, Loader2, TriangleAlert } from 'lucide-react'
 import {
   Badge,
@@ -17,20 +19,6 @@ import {
 } from '@/entities/fund'
 import { FundSettingsEditor } from '@/features/manage-fund-settings'
 
-const MONTHS_PREPOSITIONAL = [
-  'январе',
-  'феврале',
-  'марте',
-  'апреле',
-  'мае',
-  'июне',
-  'июле',
-  'августе',
-  'сентябре',
-  'октябре',
-  'ноябре',
-  'декабре',
-] as const
 
 // Период — 'YYYY-MM' в зоне приложения, как на бэкенде: через UTC первые часы
 // месяца попали бы в предыдущий период.
@@ -45,11 +33,22 @@ function currentPeriod(now: Date): string {
   return `${year}-${month}`
 }
 
-function periodLabel(period: string): string {
-  const month = Number(period.split('-')[1])
-  return MONTHS_PREPOSITIONAL[month - 1]
+/**
+ * «в августе» — месяц сбора.
+ *
+ * Форматируется через `Intl` по дате, а не берётся из списка: русскому нужен
+ * предложный падеж, и держать в коде тринадцатую таблицу форм ради одной
+ * строки — верный способ разойтись с остальными.
+ */
+function periodLabel(period: string, locale: string): string {
+  const [year, month] = period.split('-').map(Number)
+  return new Intl.DateTimeFormat(locale, { month: 'long' }).format(
+    new Date(year, month - 1, 1),
+  )
 }
 
+// Дата и время — числами: они читаются одинаково на обоих языках, и менять их
+// вместе с интерфейсом значило бы менять привычный вид таблицы без пользы.
 function paidAtLabel(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU', {
     timeZone: APP_TIME_ZONE,
@@ -99,6 +98,8 @@ function PersonRow({
 }
 
 export function FundPanel() {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
   const period = useMemo(() => currentPeriod(new Date()), [])
   const [receiptOf, setReceiptOf] = useState<FundContribution | null>(null)
 
@@ -136,7 +137,7 @@ export function FundPanel() {
 
       <div className="border-t pt-6">
         <h2 className="mb-4 text-sm font-medium">
-          Кто скинулся в {periodLabel(period)}
+          {t('fund.whoPaid', { month: periodLabel(period, locale) })}
           {amount === null ? '' : ` · ${amount} сом с человека`}
         </h2>
 
@@ -209,7 +210,7 @@ export function FundPanel() {
           {receiptOf ? (
             <img
               src={`${ENV.apiBaseUrl}/fund/contributions/${receiptOf.id}/receipt`}
-              alt="Скриншот чека"
+              alt={t('fund.receiptAlt')}
               className="max-h-[70vh] w-full rounded object-contain"
             />
           ) : null}

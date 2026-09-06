@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Check,
@@ -49,6 +50,7 @@ import {
 } from '@/entities/monitoring'
 
 export function MonitoringPostPage() {
+  const { t } = useTranslation()
   const params = useParams()
   const id = Number(params.id)
   const post = useMonitoredPost(id)
@@ -77,7 +79,7 @@ export function MonitoringPostPage() {
 
   if (!Number.isInteger(id)) {
     return (
-      <PageContainer title="Пост не найден" back={backLink}>
+      <PageContainer title={t('monitoringPost.notFound')} back={backLink}>
         <p className="text-muted-foreground">
           Пост не найден — возможно, ссылка устарела.
         </p>
@@ -87,7 +89,7 @@ export function MonitoringPostPage() {
 
   return (
     <PageContainer
-      title="Отслеживаемый пост"
+      title={t('monitoringPost.title')}
       back={backLink}
       actions={
         isAdmin ? (
@@ -101,7 +103,7 @@ export function MonitoringPostPage() {
             ) : (
               <RefreshCw />
             )}
-            {refresh.isPending ? 'Обновляю…' : 'Обновить данные'}
+            {refresh.isPending ? t('monitoringPost.refreshing') : t('monitoringPost.refresh')}
           </Button>
         ) : undefined
       }
@@ -286,16 +288,20 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
 
 const STATUS_META: Record<
   MonitoredPostResultItem['status'],
-  { label: string; icon: typeof Check; className: string }
+  { labelKey: string; icon: typeof Check; className: string }
 > = {
   liked: {
-    label: 'Да',
+    labelKey: 'monitoringPost.liked',
     icon: Check,
     className: 'text-foreground',
   },
-  not_liked: { label: 'Нет', icon: X, className: 'text-muted-foreground' },
+  not_liked: {
+    labelKey: 'monitoringPost.notLiked',
+    icon: X,
+    className: 'text-muted-foreground',
+  },
   unknown: {
-    label: 'Неизвестно',
+    labelKey: 'monitoringPost.unknown',
     icon: HelpCircle,
     className: 'text-amber-600 dark:text-amber-400',
   },
@@ -308,6 +314,7 @@ function ParticipantRow({
   item: MonitoredPostResultItem
   number: number
 }) {
+  const { t } = useTranslation()
   const meta = STATUS_META[item.status]
   const Icon = meta.icon
   return (
@@ -330,7 +337,7 @@ function ParticipantRow({
           className={cn('font-normal', meta.className)}
         >
           <Icon />
-          {meta.label}
+          {t(meta.labelKey)}
         </Badge>
       </TableCell>
     </TableRow>
@@ -339,10 +346,10 @@ function ParticipantRow({
 
 const COPY_FEEDBACK_MS = 2000
 
-const REMINDER_GREETING = 'Доброго дня, коллеги'
-const REMINDER_LIKE_REQUEST = 'Просьба лайкнуть этот пост тем, кто не лайкнул:'
-const REMINDER_COMMENT_REQUEST =
-  'Просьба оставить комментарий под этим постом тем, кто не оставил:'
+// Ключи перевода: напоминание уходит коллегам на языке того, кто его копирует.
+const REMINDER_GREETING_KEY = 'monitoringPost.reminderGreeting'
+const REMINDER_LIKE_REQUEST_KEY = 'monitoringPost.reminderLike'
+const REMINDER_COMMENT_REQUEST_KEY = 'monitoringPost.reminderComment'
 
 // Ready-to-send reminder: greeting, post link, request line, then a numbered
 // list of the given full names.
@@ -350,9 +357,10 @@ function formatReminderMessage(
   postUrl: string,
   request: string,
   names: string[],
+  greeting: string,
 ): string {
   const list = names.map((name, index) => `${index + 1}) ${name}`).join('\n')
-  return `${REMINDER_GREETING}\n\n${postUrl}\n\n${request}\n${list}`
+  return `${greeting}\n\n${postUrl}\n\n${request}\n${list}`
 }
 
 // Copies a numbered ФИО list to the clipboard with a short "Скопировано"
@@ -368,6 +376,7 @@ function CopyReminderButton({
   idleLabel: string
   buildText: () => string
 }) {
+  const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -393,7 +402,7 @@ function CopyReminderButton({
         className="self-start"
       >
         {copied ? <Check className="text-foreground" /> : <Copy />}
-        {copied ? 'Скопировано' : idleLabel}
+        {copied ? t('monitoringPost.copied') : idleLabel}
       </Button>
       {skippedCount > 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -414,6 +423,7 @@ function CopyNonLikersButton({
   results: MonitoredPostResultItem[]
   postUrl: string
 }) {
+  const { t } = useTranslation()
   const nonLikers = results.filter((item) => item.status === 'not_liked')
   const named = nonLikers
     .filter((item) => item.fullName?.trim())
@@ -423,9 +433,9 @@ function CopyNonLikersButton({
     <CopyReminderButton
       count={named.length}
       skippedCount={nonLikers.length - named.length}
-      idleLabel={`Скопировать не лайкнувших (${named.length})`}
+      idleLabel={t('monitoringPost.copyNonLikers', { count: named.length })}
       buildText={() =>
-        formatReminderMessage(postUrl, REMINDER_LIKE_REQUEST, named)
+        formatReminderMessage(postUrl, t(REMINDER_LIKE_REQUEST_KEY), named, t(REMINDER_GREETING_KEY))
       }
     />
   )
@@ -442,6 +452,7 @@ function CopyNonCommentersButton({
   comments: MonitoredPostCommentItem[]
   postUrl: string
 }) {
+  const { t } = useTranslation()
   const commentedIds = new Set(comments.map((comment) => comment.id))
   const nonCommenters = results.filter((item) => !commentedIds.has(item.id))
   const named = nonCommenters
@@ -452,9 +463,9 @@ function CopyNonCommentersButton({
     <CopyReminderButton
       count={named.length}
       skippedCount={nonCommenters.length - named.length}
-      idleLabel={`Скопировать не оставивших комментарий (${named.length})`}
+      idleLabel={t('monitoringPost.copyNonCommenters', { count: named.length })}
       buildText={() =>
-        formatReminderMessage(postUrl, REMINDER_COMMENT_REQUEST, named)
+        formatReminderMessage(postUrl, t(REMINDER_COMMENT_REQUEST_KEY), named, t(REMINDER_GREETING_KEY))
       }
     />
   )

@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Loader2, QrCode, Send, TriangleAlert, Upload, X } from 'lucide-react'
 import { Button, Input, Label } from '@/shared/ui'
 import { ENV } from '@/shared/config'
@@ -16,18 +18,21 @@ const MAX_QR_BYTES = 3 * 1024 * 1024
 // Текст итога рассылки. `not-configured` и `telegram-disabled` кнопка не должна
 // вызывать — она недоступна без суммы и QR, — но сервер их различает, и молча
 // показать «отправлено» вместо настоящей причины было бы обманом.
-function outcomeText(outcome: FundNotifyOutcome): string {
+function outcomeText(outcome: FundNotifyOutcome, t: TFunction): string {
   switch (outcome.status) {
     case 'sent':
       return outcome.failed > 0
-        ? `Получателей: ${outcome.recipients}. Не доставлено сообщений: ${outcome.failed}.`
-        : `Отправлено. Получателей: ${outcome.recipients}.`
+        ? t('fund.settings.sentWithFailures', {
+            recipients: outcome.recipients,
+            failed: outcome.failed,
+          })
+        : t('fund.settings.sent', { recipients: outcome.recipients })
     case 'nobody-to-notify':
-      return 'Все уже скинулись — отправлять некому.'
+      return t('fund.settings.everyonePaid')
     case 'not-configured':
-      return 'Сначала задайте сумму и загрузите QR.'
+      return t('fund.settings.needAmountAndQr')
     case 'telegram-disabled':
-      return 'Telegram-бот отключён — рассылка невозможна.'
+      return t('fund.settings.telegramDisabled')
   }
 }
 
@@ -40,6 +45,7 @@ function outcomeIsProblem(outcome: FundNotifyOutcome): boolean {
 }
 
 export function FundSettingsEditor() {
+  const { t } = useTranslation()
   const settingsQuery = useFundSettings()
   const setting = settingsQuery.data ?? null
 
@@ -77,7 +83,7 @@ export function FundSettingsEditor() {
     notify.reset()
     if (!file) return
     if (file.size > MAX_QR_BYTES) {
-      setFileError('Файл больше 3 МБ')
+      setFileError(t('fund.settings.fileTooBig'))
       return
     }
     upload.mutate(file)
@@ -88,7 +94,7 @@ export function FundSettingsEditor() {
     // window.confirm, что и у удаления аккаунта, — своего диалога в дизайн-
     // системе нет, а заводить его ради одной кнопки незачем.
     const confirmed = window.confirm(
-      'Отправить объявление о сборе всем, кто ещё не скинулся? Каждый получит сумму и QR в Telegram.',
+      t('fund.settings.announceConfirm'),
     )
     if (!confirmed) return
     notify.mutate()
@@ -127,7 +133,7 @@ export function FundSettingsEditor() {
               inputMode="numeric"
               value={amount}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Сом"
+              placeholder={t('fund.settings.som')}
               aria-invalid={amount.length > 0 && !amountValid}
               className="max-w-40"
             />
@@ -141,7 +147,7 @@ export function FundSettingsEditor() {
               {save.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
-                'Сохранить'
+                t('common.save')
               )}
             </Button>
           </div>
@@ -158,7 +164,7 @@ export function FundSettingsEditor() {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Удалить QR"
+                aria-label={t('fund.settings.deleteQr')}
                 onClick={() => {
                   notify.reset()
                   remove.mutate()
@@ -187,12 +193,12 @@ export function FundSettingsEditor() {
             disabled={setting === null || busy}
             title={
               setting === null
-                ? 'Сначала задайте сумму'
-                : 'Загрузить QR для оплаты'
+                ? t('fund.settings.setAmountFirst')
+                : t('fund.settings.uploadQrHint')
             }
           >
             <Upload className="size-4" />
-            {setting?.hasQr ? 'Заменить QR' : 'Загрузить QR'}
+            {setting?.hasQr ? t('fund.settings.replaceQr') : t('fund.settings.uploadQr')}
           </Button>
         </div>
       </div>
@@ -204,10 +210,10 @@ export function FundSettingsEditor() {
           disabled={!canNotify || busy}
           title={
             amountDirty
-              ? 'Сначала сохраните изменённую сумму'
+              ? t('fund.settings.saveAmountFirst')
               : canNotify
-                ? 'Отправить объявление тем, кто ещё не скинулся'
-                : 'Сначала задайте сумму и загрузите QR'
+                ? t('fund.settings.announceHint')
+                : t('fund.settings.needAmountAndQrShort')
           }
         >
           {notify.isPending ? (
@@ -226,7 +232,7 @@ export function FundSettingsEditor() {
                 : 'text-sm text-muted-foreground'
             }
           >
-            {outcomeText(notify.data)}
+            {outcomeText(notify.data, t)}
           </span>
         ) : null}
       </div>

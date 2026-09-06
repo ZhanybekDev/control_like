@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert, UserPlus } from 'lucide-react'
 import {
   Button,
@@ -24,22 +25,24 @@ import { fromDateInputValue, useCreateTask } from '@/entities/task'
 // near-identical dialogs drifting apart.
 type Mode = 'given' | 'received'
 
+// Ключи перевода: таблица объявлена вне компонента, где `t()` ещё нет.
 const COPY = {
   given: {
-    trigger: 'Создать задание',
-    title: 'Новое задание',
-    personLabel: 'Исполнитель',
-    submit: 'Выдать',
+    trigger: 'tasks.create.given.trigger',
+    title: 'tasks.create.given.title',
+    personLabel: 'tasks.create.given.person',
+    submit: 'tasks.create.given.submit',
   },
   received: {
-    trigger: 'Мне выдали задание',
-    title: 'Задание, выданное мне',
-    personLabel: 'Кто выдал',
-    submit: 'Записать',
+    trigger: 'tasks.create.received.trigger',
+    title: 'tasks.create.received.title',
+    personLabel: 'tasks.create.received.person',
+    submit: 'tasks.create.received.submit',
   },
 } as const
 
 export function CreateTaskDialog({ mode }: { mode: Mode }) {
+  const { t } = useTranslation()
   const copy = COPY[mode]
   const { data: me } = useCurrentUser()
   const people = useAssignableUsers()
@@ -96,27 +99,27 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
       <DialogTrigger asChild>
         <Button variant={mode === 'given' ? 'default' : 'outline'}>
           {mode === 'given' ? <Plus /> : <UserPlus />}
-          {copy.trigger}
+          {t(copy.trigger)}
         </Button>
       </DialogTrigger>
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogTitle>{t(copy.title)}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="task-person">{copy.personLabel}</Label>
+            <Label htmlFor="task-person">{t(copy.personLabel)}</Label>
             <SearchableSelect
               id="task-person"
               value={personId}
               onChange={setPersonId}
               disabled={candidates.length === 0}
               loading={people.isLoading}
-              placeholder="Выберите человека"
-              searchPlaceholder="Поиск по имени"
-              emptyMessage="Никого не нашлось"
+              placeholder={t('tasks.create.pickPerson')}
+              searchPlaceholder={t('activity.summary.searchName')}
+              emptyMessage={t('tasks.create.nobodyFound')}
               options={candidates.map((user) => ({
                 value: String(user.id),
                 label: user.fullName ?? user.username,
@@ -124,12 +127,12 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
             />
             {people.isError ? (
               <p className="text-xs text-destructive">
-                Не удалось загрузить список людей.
+                {t('tasks.create.loadFailed')}
               </p>
             ) : null}
             {!people.isLoading && !people.isError && candidates.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Кроме вас в системе пока никого нет.
+                {t('tasks.create.onlyYou')}
               </p>
             ) : null}
           </div>
@@ -176,11 +179,11 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Отмена
+                {t('common.cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!canSubmit || createTask.isPending}>
-              {createTask.isPending ? 'Сохраняю…' : copy.submit}
+              {createTask.isPending ? t('common.saving') : t(copy.submit)}
             </Button>
           </div>
         </form>
