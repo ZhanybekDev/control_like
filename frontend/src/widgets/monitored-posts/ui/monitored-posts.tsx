@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button, Input } from '@/shared/ui'
 import { cn } from '@/shared/lib'
@@ -14,8 +15,10 @@ import {
   type MonitoredPostMediaType,
 } from '@/entities/monitoring'
 
-const TABS: { key: MonitoredPostMediaType; label: string }[] = [
-  { key: 'post', label: 'Посты' },
+// Подпись вкладки «Посты» — ключ перевода, «Reels» — имя собственное и не
+// переводится ни на один язык.
+const TABS: { key: MonitoredPostMediaType; labelKey?: string; label?: string }[] = [
+  { key: 'post', labelKey: 'monitoring.posts' },
   { key: 'reel', label: 'Reels' },
 ]
 
@@ -23,6 +26,7 @@ const TABS: { key: MonitoredPostMediaType; label: string }[] = [
 // and a one-click import of the org account's latest posts (admin), plus the
 // tracked media split into «Посты» / «Reels» tabs.
 export function MonitoredPosts() {
+  const { t } = useTranslation()
   const isAdmin = useHasPermission('monitoring.manage')
   const [url, setUrl] = useState('')
   const [tab, setTab] = useState<MonitoredPostMediaType>('post')
@@ -56,7 +60,7 @@ export function MonitoredPosts() {
   }
 
   function onDelete(id: number) {
-    if (window.confirm('Удалить пост из мониторинга?')) remove.mutate(id)
+    if (window.confirm(t('monitoring.deletePostConfirm'))) remove.mutate(id)
   }
 
   const all = posts.data ?? []
@@ -83,21 +87,21 @@ export function MonitoredPosts() {
             />
             <Button type="submit" disabled={add.isPending || !url.trim()}>
               {add.isPending ? <Loader2 className="animate-spin" /> : <Plus />}
-              {add.isPending ? 'Добавляю…' : 'Добавить'}
+              {add.isPending ? t('common.adding') : t('common.add')}
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={onSync}
               disabled={sync.isPending}
-              title="Импортировать последние посты и Reels из @ssi.gp.kg"
+              title={t('monitoring.syncHint')}
             >
               {sync.isPending ? (
                 <Loader2 className="animate-spin" />
               ) : (
                 <RefreshCw />
               )}
-              {sync.isPending ? 'Обновляю…' : 'Обновить из Instagram'}
+              {sync.isPending ? t('monitoringPost.refreshing') : t('monitoring.syncFromInstagram')}
             </Button>
           </form>
           {add.isError ? (
@@ -150,8 +154,8 @@ export function MonitoredPosts() {
       ) : visible.length === 0 ? (
         <p className="py-12 text-center text-muted-foreground">
           {tab === 'reel'
-            ? 'Пока нет отслеживаемых Reels.'
-            : 'Пока нет отслеживаемых постов.'}
+            ? t('monitoring.noReels')
+            : t('monitoring.noPosts')}
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

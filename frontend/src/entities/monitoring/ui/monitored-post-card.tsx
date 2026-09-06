@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { Heart, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react'
 import { Button, Card } from '@/shared/ui'
 import {
@@ -24,6 +25,7 @@ export function MonitoredPostCard({
   onDelete: (id: number) => void
   readOnly?: boolean
 }) {
+  const { t } = useTranslation()
   const remind = useRemindMonitoredPost()
   const remindComments = useRemindPostComments()
   const busy = remind.isPending || remindComments.isPending
@@ -32,7 +34,7 @@ export function MonitoredPostCard({
     if (busy) return
     if (
       window.confirm(
-        'Отправить напоминание о посте в Telegram всем, кто зарегистрирован в боте?',
+        t('monitoring.remindAllConfirm'),
       )
     ) {
       remind.mutate(post.id)
@@ -43,7 +45,7 @@ export function MonitoredPostCard({
     if (busy) return
     if (
       window.confirm(
-        'Отправить напоминание тем, кто не оставил комментарий? Список считается по последней проверке поста.',
+        t('monitoring.remindCommentersConfirm'),
       )
     ) {
       remindComments.mutate(post.id)
@@ -61,19 +63,19 @@ export function MonitoredPostCard({
         />
         <div className="space-y-2 p-3">
           <p className="line-clamp-2 min-h-10 text-sm font-medium">
-            {post.caption || 'Без подписи'}
+            {post.caption || t('monitoring.noCaption')}
           </p>
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <span
               className="inline-flex items-center gap-1.5"
-              aria-label="Лайки"
+              aria-label={t('monitoring.likes')}
             >
               <Heart className="size-4" aria-hidden />
               {formatCount(post.totalLikes)}
             </span>
             <span
               className="inline-flex items-center gap-1.5"
-              aria-label="Комментарии"
+              aria-label={t('monitoring.comments')}
             >
               <MessageCircle className="size-4" aria-hidden />
               {formatCount(post.commentCount)}
@@ -93,7 +95,7 @@ export function MonitoredPostCard({
           size="icon-sm"
           className="absolute right-2 top-2 bg-background/70 opacity-0 backdrop-blur transition-opacity group-hover/post:opacity-100 focus-visible:opacity-100"
           onClick={() => onDelete(post.id)}
-          aria-label="Удалить"
+          aria-label={t('common.delete')}
         >
           <Trash2 className="text-destructive" />
         </Button>
@@ -113,7 +115,7 @@ export function MonitoredPostCard({
           ) : (
             <Send />
           )}
-          {remind.isPending ? 'Отправляю…' : 'Отправить напоминание'}
+          {remind.isPending ? t('checkin.sending') : t('monitoring.sendReminder')}
         </Button>
         {remind.isSuccess ? (
           <p
@@ -143,8 +145,8 @@ export function MonitoredPostCard({
             <MessageCircle />
           )}
           {remindComments.isPending
-            ? 'Отправляю…'
-            : 'Напомнить о комментарии'}
+            ? t('checkin.sending')
+            : t('monitoring.remindComment')}
         </Button>
         {remindComments.isSuccess ? (
           <p

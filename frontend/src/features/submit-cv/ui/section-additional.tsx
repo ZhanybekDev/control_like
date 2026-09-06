@@ -1,4 +1,5 @@
 import { useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Input } from '@/shared/ui'
 import type { CvFormValues } from '../model/schema'
 import { Field, InfoBanner, LongAnswer, SectionCard } from './form-controls'
@@ -12,8 +13,8 @@ type ServiceRecordField = keyof CvFormValues['serviceRecord']
 
 // `short` is a one-line answer, `long` a list of entries that needs a textarea.
 type Question =
-  | { kind: 'short'; label: string; placeholder: string }
-  | { kind: 'long'; label: string }
+  | { kind: 'short'; labelKey: string; placeholderKey: string }
+  | { kind: 'long'; labelKey: string }
 
 // A `Record` over the field set rather than two arrays: a missing question then
 // fails to compile instead of quietly never being asked. Declaration order is
@@ -21,55 +22,52 @@ type Question =
 const QUESTIONS: Record<ServiceRecordField, Question> = {
   party: {
     kind: 'short',
-    label: 'Партийность',
-    placeholder: 'Беспартийный',
+    labelKey: 'cvForm.service.party',
+    placeholderKey: 'cvForm.service.partyPlaceholder',
   },
   academicDegree: {
     kind: 'short',
-    label: 'Учёная степень, учёное звание',
-    placeholder: 'Кандидат экономических наук',
+    labelKey: 'cvForm.service.degree',
+    placeholderKey: 'cvForm.service.degreePlaceholder',
   },
   specialTitles: {
     kind: 'short',
-    label: 'Дипломатический ранг, классный чин или иное специальное звание',
-    placeholder: 'Советник государственной службы 3 класса',
+    labelKey: 'cvForm.service.rank',
+    placeholderKey: 'cvForm.service.rankPlaceholder',
   },
   militaryService: {
     kind: 'short',
-    label: 'Отношение к воинской обязанности, воинское звание и ВУС',
-    placeholder: 'Военнообязанный, рядовой, ВУС-100',
+    labelKey: 'cvForm.service.military',
+    placeholderKey: 'cvForm.service.militaryPlaceholder',
   },
   militaryOffice: {
     kind: 'short',
-    label: 'Наименование военного комиссариата',
-    placeholder: 'Военный комиссариат Первомайского района г. Бишкек',
+    labelKey: 'cvForm.service.militaryOffice',
+    placeholderKey: 'cvForm.service.militaryOfficePlaceholder',
   },
   scientificWorks: {
     kind: 'long',
-    label: 'Какие имеете научные труды и изобретения',
+    labelKey: 'cvForm.service.scientificWorks',
   },
   professionalDevelopment: {
     kind: 'long',
-    label:
-      'Повышение квалификации: где, когда и по какой программе обучались, какой документ получили',
+    labelKey: 'cvForm.service.development',
   },
   concurrentEmployment: {
     kind: 'long',
-    label: 'Работа по совместительству: организация, должность, период',
+    labelKey: 'cvForm.service.concurrent',
   },
   staysAbroad: {
     kind: 'long',
-    label:
-      'Пребывание за границей: работа, служебная командировка, поездка с делегацией — страна, период и цель',
+    labelKey: 'cvForm.service.abroad',
   },
   electedBodies: {
     kind: 'long',
-    label:
-      'Участие в международных, межреспубликанских, краевых, областных, городских, районных государственных и других выборных органах',
+    labelKey: 'cvForm.service.electedBodies',
   },
   governmentAwards: {
     kind: 'long',
-    label: 'Какие имеете правительственные награды',
+    labelKey: 'cvForm.service.awards',
   },
 }
 
@@ -94,6 +92,7 @@ export function SectionAdditional({
   id: string
   title: string
 }) {
+  const { t } = useTranslation()
   const {
     register,
     watch,
@@ -112,12 +111,12 @@ export function SectionAdditional({
           <Field
             key={name}
             id={name}
-            label={question.label}
+            label={t(question.labelKey)}
             error={errors.serviceRecord?.[name]?.message}
           >
             <Input
               id={name}
-              placeholder={question.placeholder}
+              placeholder={t(question.placeholderKey)}
               aria-invalid={!!errors.serviceRecord?.[name]}
               {...register(`serviceRecord.${name}`)}
             />
@@ -129,7 +128,7 @@ export function SectionAdditional({
         <LongAnswer
           key={name}
           id={name}
-          label={question.label}
+          label={t(question.labelKey)}
           value={watch(`serviceRecord.${name}`)}
           error={errors.serviceRecord?.[name]?.message}
           registration={register(`serviceRecord.${name}`)}

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Loader2, Plus, TriangleAlert } from 'lucide-react'
 import { Button, PageContainer } from '@/shared/ui'
 import { useHasPermission } from '@/entities/session'
@@ -20,10 +22,14 @@ import { MailingRow } from './mailing-row'
  * Названия ролей берутся из справочника: администратор выбирал «Кадровик», а не
  * `hr`, и код в списке читался бы как чужой технический мусор.
  */
-function describeAudience(row: Row, roleNames: Map<string, string>): string {
-  if (row.kind === 'builtin') return 'Ролям с галочкой'
+function describeAudience(
+  row: Row,
+  roleNames: Map<string, string>,
+  t: TFunction,
+): string {
+  if (row.kind === 'builtin') return t('mailings.rolesWithFlag')
   const mailing = row.custom
-  if (!mailing || mailing.audienceKind === 'all') return 'Всем сотрудникам'
+  if (!mailing || mailing.audienceKind === 'all') return t('mailings.everyone')
   return [
     ...mailing.roleCodes.map((code) => roleNames.get(code) ?? code),
     ...mailing.subdivisions,
@@ -38,6 +44,7 @@ function describeAudience(row: Row, roleNames: Map<string, string>): string {
  * только то, что в этом письме можно менять.
  */
 export function MailingsPage() {
+  const { t } = useTranslation()
   const list = useMailingList()
   const roles = useRoles()
   const canManage = useHasPermission('mailings.manage')
@@ -64,10 +71,10 @@ export function MailingsPage() {
 
   if (list.isLoading) {
     return (
-      <PageContainer title="Рассылки">
+      <PageContainer title={t('nav.mailings')}>
         <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          Загружаем рассылки…
+          {t('mailings.loading')}
         </div>
       </PageContainer>
     )
@@ -75,7 +82,7 @@ export function MailingsPage() {
 
   if (list.isError) {
     return (
-      <PageContainer title="Рассылки">
+      <PageContainer title={t('nav.mailings')}>
         <div className="flex items-center gap-2 py-16 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
           {list.error.message}
@@ -91,14 +98,14 @@ export function MailingsPage() {
 
   return (
     <PageContainer
-      title="Рассылки"
-      description="Письма, которые уходят сотрудникам в Telegram."
+      title={t('nav.mailings')}
+      description={t('mailings.subtitle')}
     >
       <div className="space-y-6">
         {editing !== null ? (
           <section className="rounded-lg border border-border p-4">
             <h3 className="mb-4 text-sm font-medium">
-              {editing === 'new' ? 'Новая рассылка' : 'Правка рассылки'}
+              {editing === 'new' ? t('mailings.new') : t('mailings.edit')}
             </h3>
             <MailingForm
               mailing={editing === 'new' ? null : editing.custom}
@@ -111,7 +118,7 @@ export function MailingsPage() {
         ) : canManage ? (
           <Button onClick={() => setEditing('new')}>
             <Plus className="size-4" />
-            Новая рассылка
+            {t('mailings.new')}
           </Button>
         ) : null}
 
@@ -120,7 +127,7 @@ export function MailingsPage() {
             <MailingRow
               key={row.id}
               row={row}
-              audience={describeAudience(row, roleNames)}
+              audience={describeAudience(row, roleNames, t)}
               onEdit={() => setEditing(row)}
             />
           ))}

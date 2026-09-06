@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   Loader2,
   Pencil,
@@ -25,10 +27,10 @@ import {
 } from '@/entities/mailing'
 
 const STATUS_LABEL: Record<Mailing['status'], string> = {
-  draft: 'Черновик',
-  scheduled: 'Запланирована',
-  sending: 'Отправляется',
-  sent: 'Отправлена',
+  draft: 'mailings.status.draft',
+  scheduled: 'mailings.status.scheduled',
+  sending: 'mailings.status.sending',
+  sent: 'mailings.status.sent',
 }
 
 function formatMoment(iso: string): string {
@@ -49,15 +51,17 @@ function formatMoment(iso: string): string {
  * расписания нет вовсе. Промолчать про это значило бы отправить администратора
  * искать настройку, которой в этой строке нет.
  */
-function describeWhen(row: Row): string {
+function describeWhen(row: Row, t: TFunction): string {
   if (row.trigger === 'shift-schedule') {
-    return 'По графику смен подразделения'
+    return t('mailings.byShiftSchedule')
   }
   if (row.kind === 'custom') {
     const at = row.custom?.scheduledAt
-    return at ? formatMoment(at) : 'Вручную, по кнопке'
+    return at ? formatMoment(at) : t('mailings.manual')
   }
-  return row.schedule ? `Каждый день в ${row.schedule.sendAt}` : 'Вручную, по кнопке'
+  return row.schedule
+    ? t('mailings.everyDayAt', { time: row.schedule.sendAt })
+    : t('mailings.manual')
 }
 
 /**
@@ -66,8 +70,8 @@ function describeWhen(row: Row): string {
  * Три числа, а не одно: «письмо ушло», «человеку некуда написать» и «Telegram не
  * принял» — разные беды с разным лечением.
  */
-function describeResult(mailing: Mailing): string {
-  if (mailing.audienceCount === 0) return 'Получателей не нашлось'
+function describeResult(mailing: Mailing, t: TFunction): string {
+  if (mailing.audienceCount === 0) return t('mailings.noRecipients')
   const parts = [`отправлено ${mailing.sentCount} из ${mailing.audienceCount}`]
   const noChat = mailing.audienceCount - mailing.reachableCount
   if (noChat > 0) parts.push(`без чата с ботом: ${noChat}`)
@@ -77,6 +81,7 @@ function describeResult(mailing: Mailing): string {
 
 /** Один правимый текст письма: сам текст и подсказки по подстановкам. */
 function TextEditor({ template }: { template: MailingTemplate }) {
+  const { t } = useTranslation()
   const canManage = useHasPermission('mailings.manage')
   const save = useSaveTemplate()
   const reset = useResetTemplate()
@@ -89,7 +94,7 @@ function TextEditor({ template }: { template: MailingTemplate }) {
     <div className="space-y-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{template.name}</span>
-        {template.custom ? <Badge variant="outline">Изменён</Badge> : null}
+        {template.custom ? <Badge variant="outline">{t('mailings.edited')}</Badge> : null}
       </div>
       <p className="text-xs leading-snug text-muted-foreground">{template.hint}</p>
 
@@ -132,11 +137,11 @@ function TextEditor({ template }: { template: MailingTemplate }) {
             onClick={() => save.mutate({ code: template.code, body: draft })}
           >
             {save.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            Сохранить текст
+            {t('mailings.saveText')}
           </Button>
           {dirty ? (
             <Button size="sm" variant="ghost" onClick={() => setDraft(template.body)}>
-              Отмена
+              {t('common.cancel')}
             </Button>
           ) : null}
           {template.custom ? (
@@ -147,7 +152,7 @@ function TextEditor({ template }: { template: MailingTemplate }) {
               onClick={() => reset.mutate(template.code)}
             >
               <RotateCcw className="size-4" />
-              Вернуть исходный
+              {t('mailings.restoreOriginal')}
             </Button>
           ) : null}
         </div>
@@ -158,6 +163,7 @@ function TextEditor({ template }: { template: MailingTemplate }) {
 
 /** Время отправки — у тех рассылок, у которых оно своё. */
 function ScheduleEditor({ row }: { row: Row }) {
+  const { t } = useTranslation()
   const canManage = useHasPermission('mailings.manage')
   const save = useSaveSchedule()
   const reset = useResetSchedule()
@@ -201,7 +207,7 @@ function ScheduleEditor({ row }: { row: Row }) {
           </Button>
           {dirty ? (
             <Button size="sm" variant="ghost" onClick={() => setDraft(schedule.sendAt)}>
-              Отмена
+              {t('common.cancel')}
             </Button>
           ) : null}
           {schedule.custom ? (
@@ -321,6 +327,7 @@ export function MailingRow({
   audience: string
   onEdit: () => void
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const canManage = useHasPermission('mailings.manage')
 
@@ -334,7 +341,7 @@ export function MailingRow({
               <Badge
                 variant={row.custom.status === 'sent' ? 'secondary' : 'outline'}
               >
-                {STATUS_LABEL[row.custom.status]}
+                {t(STATUS_LABEL[row.custom.status])}
               </Badge>
             ) : null}
           </div>
@@ -342,9 +349,9 @@ export function MailingRow({
             {row.hint}
           </p>
           <p className="mt-2 text-xs text-muted-foreground">
-            {audience} · {describeWhen(row)}
+            {audience} · {describeWhen(row, t)}
             {row.custom?.status === 'sent'
-              ? ` · ${describeResult(row.custom)}`
+              ? ` · ${describeResult(row.custom, t)}`
               : ''}
           </p>
         </div>

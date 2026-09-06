@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ClipboardList, Loader2, TriangleAlert } from 'lucide-react'
 import {
   PageContainer,
@@ -36,6 +37,7 @@ function TaskList({
   filter: Filter
   onFilter: (value: Filter) => void
 }) {
+  const { t } = useTranslation()
   const query = useTasks(box)
 
   if (query.isLoading) {
@@ -83,8 +85,8 @@ function TaskList({
           <ClipboardList className="size-8" />
           <p>
             {box === 'inbox'
-              ? 'Вам пока не выдали ни одного задания.'
-              : 'Вы пока никому не выдали задание.'}
+              ? t('tasks.emptyInbox')
+              : t('tasks.emptyOutbox')}
           </p>
         </div>
       ) : visible.length === 0 ? (
@@ -119,14 +121,15 @@ function TabLabel({ label, box }: { label: string; box: TaskBox }) {
 }
 
 export function TasksPage() {
+  const { t } = useTranslation()
   // Held here because Radix unmounts the inactive tab, which would reset a
   // filter chosen inside it on every tab switch.
   const [filter, setFilter] = useState<Filter>(ALL)
 
   return (
     <PageContainer
-      title="Задания"
-      description="Задания, которые выдали вам и которые выдали вы."
+      title={t('nav.tasks')}
+      description={t('tasks.subtitle')}
     >
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap gap-2">
@@ -137,10 +140,10 @@ export function TasksPage() {
         <Tabs defaultValue="inbox">
           <TabsList>
             <TabsTrigger value="inbox">
-              <TabLabel label="Мои задания" box="inbox" />
+              <TabLabel label={t('tasks.inbox')} box="inbox" />
             </TabsTrigger>
             <TabsTrigger value="outbox">
-              <TabLabel label="Выданные мной" box="outbox" />
+              <TabLabel label={t('tasks.outbox')} box="outbox" />
             </TabsTrigger>
           </TabsList>
 
