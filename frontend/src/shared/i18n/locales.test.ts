@@ -51,6 +51,8 @@ const SAME_IN_BOTH_LANGUAGES = new Set([
   'cvForm.districtPlaceholder',
   'cvForm.passportIssuerPlaceholder',
   'cvForm.specialityPlaceholder',
+  'cvForm.relativeNamePlaceholder',
+  'register.namePlaceholder',
 ])
 
 describe('locales', () => {

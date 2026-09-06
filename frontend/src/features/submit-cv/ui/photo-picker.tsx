@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ImageUp } from 'lucide-react'
 import {
   MAX_IMAGE_INPUT_BYTES,
@@ -20,6 +21,7 @@ export function PhotoPicker({
   onChange: (file: File) => void
   error?: string
 }) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [pickError, setPickError] = useState<string | null>(null)
   const [converting, setConverting] = useState(false)
@@ -94,7 +96,7 @@ export function PhotoPicker({
             type="file"
             accept="image/*,.heic,.heif"
             className="hidden"
-            aria-label="Выбрать фото"
+            aria-label={t('cvForm.pickPhoto')}
             onChange={(event) => {
               const file = event.target.files?.[0]
               // Reset so picking the same file twice still fires a change.

@@ -1,4 +1,5 @@
 import { Controller, useFieldArray, useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import {
   CV_RELATIVE_CONVICTION_ANSWERS,
   CV_RELATIVE_CONVICTION_LABELS,
@@ -21,6 +22,7 @@ const CONVICTION_OPTIONS = CV_RELATIVE_CONVICTION_ANSWERS.map((answer) => ({
 }))
 
 export function SectionFamily({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     control,
     register,
@@ -37,10 +39,10 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
       </InfoBanner>
 
       <RepeatableBlock
-        label="Состав семьи"
+        label={t('cv.sections.family')}
         required
         error={errors.family?.message ?? errors.family?.root?.message}
-        addLabel="Добавить родственника"
+        addLabel={t('cvForm.addRelative')}
         onAdd={() => family.append(emptyFamilyRow())}
       >
         {family.fields.map((row, index) => {
@@ -50,37 +52,37 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
             <RowCard
               key={row.id}
               title={`Родственник ${index + 1}`}
-              removeLabel="Удалить родственника"
+              removeLabel={t('cvForm.removeRelative')}
               canRemove={family.fields.length > 1}
               onRemove={() => family.remove(index)}
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
-                  label="Кем приходится"
+                  label={t('cv.family.relation')}
                   required
                   error={rowErrors?.relation?.message}
                 >
                   <Input
-                    placeholder="Мать"
-                    aria-label="Кем приходится"
+                    placeholder={t('cvForm.relationPlaceholder')}
+                    aria-label={t('cv.family.relation')}
                     aria-invalid={!!rowErrors?.relation}
                     {...register(`family.${index}.relation`)}
                   />
                 </Field>
                 <Field
-                  label="ФИО"
+                  label={t('fields.fio')}
                   required
                   error={rowErrors?.fullName?.message}
                 >
                   <Input
-                    placeholder="Иванова Гулмира Бакытовна"
-                    aria-label="ФИО родственника"
+                    placeholder={t('cvForm.relativeNamePlaceholder')}
+                    aria-label={t('cvForm.relativeName')}
                     aria-invalid={!!rowErrors?.fullName}
                     {...register(`family.${index}.fullName`)}
                   />
                 </Field>
                 <Field
-                  label="Дата рождения"
+                  label={t('fields.birthDate')}
                   required
                   error={rowErrors?.birthDate?.message}
                   // Age is shown, never entered: one source of truth, and it
@@ -100,7 +102,7 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
                       <DatePicker
                         className="w-full"
                         allowEmpty
-                        ariaLabel="Дата рождения родственника"
+                        ariaLabel={t('cvForm.relativeBirthDate')}
                         invalid={!!rowErrors?.birthDate}
                         value={field.value ?? ''}
                         onChange={field.onChange}
@@ -109,12 +111,12 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
                   />
                 </Field>
                 <Field
-                  label="Место работы"
+                  label={t('cv.family.workplace')}
                   error={rowErrors?.workplace?.message}
                 >
                   <Input
-                    placeholder="Школа №5, учитель"
-                    aria-label="Место работы родственника"
+                    placeholder={t('cvForm.relativeWorkplacePlaceholder')}
+                    aria-label={t('cvForm.relativeWorkplace')}
                     aria-invalid={!!rowErrors?.workplace}
                     {...register(`family.${index}.workplace`)}
                   />
@@ -131,7 +133,7 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
         render={({ field }) => (
           <Field
             id="relativesConvicted"
-            label="Есть ли судимость у ваших близких родственников?"
+            label={t('cvForm.convictionQuestion')}
             required
             error={errors.relativesConvicted?.message}
           >

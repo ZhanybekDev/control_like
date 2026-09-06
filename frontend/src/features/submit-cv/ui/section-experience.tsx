@@ -1,4 +1,5 @@
 import { Controller, useFieldArray, useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { DatePicker, Input, Textarea } from '@/shared/ui'
 import { emptyExperienceRow, type CvFormValues } from '../model/schema'
 import {
@@ -10,6 +11,7 @@ import {
 } from './form-controls'
 
 export function SectionExperience({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     control,
     register,
@@ -25,10 +27,10 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
       </InfoBanner>
 
       <RepeatableBlock
-        label="Опыт работы"
+        label={t('cv.sections.experience')}
         required
         error={errors.experience?.message ?? errors.experience?.root?.message}
-        addLabel="Добавить место работы"
+        addLabel={t('cvForm.addExperience')}
         onAdd={() => experience.append(emptyExperienceRow())}
       >
         {experience.fields.map((row, index) => {
@@ -37,32 +39,32 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
             <RowCard
               key={row.id}
               title={`Место работы ${index + 1}`}
-              removeLabel="Удалить место работы"
+              removeLabel={t('cvForm.removeExperience')}
               canRemove={experience.fields.length > 1}
               onRemove={() => experience.remove(index)}
             >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
-                  label="Организация"
+                  label={t('cv.experience.organization')}
                   required
                   error={rowErrors?.organization?.message}
                 >
                   <Input
                     placeholder="Колл-центр X"
-                    aria-label="Организация"
+                    aria-label={t('cv.experience.organization')}
                     aria-invalid={!!rowErrors?.organization}
                     {...register(`experience.${index}.organization`)}
                   />
                 </Field>
-                <Field label="Должность" error={rowErrors?.position?.message}>
+                <Field label={t('fields.position')} error={rowErrors?.position?.message}>
                   <Input
                     placeholder="Оператор"
-                    aria-label="Должность"
+                    aria-label={t('fields.position')}
                     aria-invalid={!!rowErrors?.position}
                     {...register(`experience.${index}.position`)}
                   />
                 </Field>
-                <Field label="Начало">
+                <Field label={t('cv.education.start')}>
                   <Controller
                     control={control}
                     name={`experience.${index}.startDate`}
@@ -70,14 +72,14 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                       <DatePicker
                         className="w-full"
                         allowEmpty
-                        ariaLabel="Начало работы"
+                        ariaLabel={t('cvForm.workStart')}
                         value={field.value ?? ''}
                         onChange={field.onChange}
                       />
                     )}
                   />
                 </Field>
-                <Field label="Окончание">
+                <Field label={t('cv.education.end')}>
                   <Controller
                     control={control}
                     name={`experience.${index}.endDate`}
@@ -85,7 +87,7 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                       <DatePicker
                         className="w-full"
                         allowEmpty
-                        ariaLabel="Окончание работы"
+                        ariaLabel={t('cvForm.workEnd')}
                         value={field.value ?? ''}
                         onChange={field.onChange}
                       />
@@ -93,26 +95,26 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                   />
                 </Field>
                 <Field
-                  label="Достижения (с цифрами)"
+                  label={t('cvForm.achievements')}
                   className="sm:col-span-2"
                   error={rowErrors?.achievements?.message}
                 >
                   <Textarea
                     rows={2}
                     placeholder="Оценка клиентов 4,8/5"
-                    aria-label="Достижения"
+                    aria-label={t('cv.experience.achievements')}
                     aria-invalid={!!rowErrors?.achievements}
                     {...register(`experience.${index}.achievements`)}
                   />
                 </Field>
                 <Field
-                  label="Причина ухода"
+                  label={t('cv.experience.leaveReason')}
                   className="sm:col-span-2"
                   error={rowErrors?.leaveReason?.message}
                 >
                   <Input
                     placeholder="Переезд"
-                    aria-label="Причина ухода"
+                    aria-label={t('cv.experience.leaveReason')}
                     aria-invalid={!!rowErrors?.leaveReason}
                     {...register(`experience.${index}.leaveReason`)}
                   />

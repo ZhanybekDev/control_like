@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   useEffect,
   useRef,
@@ -101,19 +103,20 @@ function clearDraft(): void {
 // Maps the submission endpoints' status codes to localized copy. A 409 that
 // carries a known conflict code is handled by `AlreadyAppliedNotice` instead —
 // only the bare 409 (unexpected shape) falls through to this text.
-function requestErrorMessage(error: Error | null): string | null {
+function requestErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
   if (error instanceof ApiError) {
     if (submissionConflictCode(error) === 'INSTAGRAM_TAKEN')
-      return 'Этот Instagram уже занят другим сотрудником. Укажите свой.'
-    if (error.status === 409) return 'Заявка с такими данными уже есть.'
-    if (error.status === 404) return 'Аккаунт Instagram с таким username не найден.'
-    if (error.status === 429) return 'Слишком много попыток. Попробуй позже.'
+      return t('register.instagramTaken')
+    if (error.status === 409) return t('register.duplicate')
+    if (error.status === 404) return t('register.instagramNotFound')
+    if (error.status === 429) return t('register.tooManyAttempts')
   }
   return error.message
 }
 
 export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
+  const { t } = useTranslation()
   const requestCode = useRequestCode()
   const createSubmission = useCreateSubmission()
   const [step, setStep] = useState<'form' | 'code'>('form')
@@ -248,7 +251,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
         code={issued.code}
         codeSentAt={issued.sentAt}
         requestPending={requestCode.isPending}
-        requestError={requestErrorMessage(requestCode.error)}
+        requestError={requestErrorMessage(requestCode.error, t)}
         onResend={sendCode}
         onVerified={handleSuccess}
         onBack={() => setStep('form')}
@@ -256,7 +259,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     )
   }
 
-  const errorMessage = requestErrorMessage(submitError)
+  const errorMessage = requestErrorMessage(submitError, t)
 
   return (
     <form className="flex flex-col gap-4" onSubmit={onFormSubmit}>
@@ -266,7 +269,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
           id="fullName"
           value={fullName}
           onChange={update('fullName')}
-          placeholder="Иван Иванов"
+          placeholder={t('register.namePlaceholder')}
         />
       </div>
 
@@ -372,11 +375,11 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
         <Send />
         {VERIFICATION_ENABLED
           ? submitPending
-            ? 'Отправляю код…'
-            : 'Получить код'
+            ? t('register.sendingCode')
+            : t('register.getCode')
           : submitPending
-            ? 'Отправляю…'
-            : 'Отправить заявку'}
+            ? t('register.sending')
+            : t('login.apply')}
       </Button>
     </form>
   )
@@ -392,6 +395,7 @@ function AlreadyAppliedNotice({
   code: Exclude<SubmissionConflictCode, 'INSTAGRAM_TAKEN'>
   onBack: () => void
 }) {
+  const { t } = useTranslation()
   const registered = code === 'ALREADY_REGISTERED'
 
   return (
@@ -399,12 +403,12 @@ function AlreadyAppliedNotice({
       <div className="flex flex-col items-center gap-1.5 text-center">
         <CheckCircle2 className="size-9 text-primary" />
         <p className="font-medium">
-          {registered ? 'Вы уже зарегистрированы' : 'Вы уже подали заявку'}
+          {registered ? t('register.alreadyRegistered') : t('register.alreadyApplied')}
         </p>
         <p className="text-sm text-muted-foreground">
           {registered
-            ? 'Аккаунт с вашим ПИН уже добавлен в систему. Подавать заявку заново не нужно — просто войдите на сайте. Если не помните пароль, обратитесь к администратору.'
-            : 'Ничего делать не нужно. Ваша заявка уже у администратора — он проверит её и добавит вас в систему.'}
+            ? t('register.alreadyRegisteredHint')
+            : t('register.alreadyAppliedHint')}
         </p>
       </div>
 
@@ -491,14 +495,14 @@ function formatMMSS(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-function verifyErrorMessage(error: Error | null): string | null {
+function verifyErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
   if (error instanceof ApiError) {
     if (error.status === 400)
-      return 'Код не найден в описании профиля. Проверь и попробуй снова.'
-    if (error.status === 410) return 'Срок действия кода истёк.'
-    if (error.status === 429) return 'Слишком много попыток проверки. Попробуй позже.'
-    if (error.status === 404) return 'Активной заявки нет. Начни заново.'
+      return t('register.codeNotFound')
+    if (error.status === 410) return t('register.codeExpired')
+    if (error.status === 429) return t('register.tooManyChecks')
+    if (error.status === 404) return t('register.noActiveApplication')
   }
   return error.message
 }
@@ -522,6 +526,7 @@ function CodeStep({
   onVerified: () => void
   onBack: () => void
 }) {
+  const { t } = useTranslation()
   const verifyCode = useVerifyCode()
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -549,8 +554,8 @@ function CodeStep({
   }
 
   const errorMessage = expired
-    ? 'Срок действия кода истёк.'
-    : (verifyErrorMessage(verifyCode.error) ?? requestError)
+    ? t('register.codeExpired')
+    : (verifyErrorMessage(verifyCode.error, t) ?? requestError)
 
   return (
     <div className="flex flex-col gap-4">
@@ -566,7 +571,7 @@ function CodeStep({
         <code className="text-lg font-semibold tracking-[0.3em]">{code}</code>
         <Button type="button" variant="ghost" size="sm" onClick={copyCode}>
           {copied ? <Check /> : <Copy />}
-          {copied ? 'Скопировано' : 'Копировать'}
+          {copied ? t('monitoringPost.copied') : t('register.copy')}
         </Button>
       </div>
 
@@ -578,7 +583,7 @@ function CodeStep({
 
       <p className="text-center text-xs text-muted-foreground">
         {expired
-          ? 'Срок действия кода истёк. Отправь код заново.'
+          ? t('register.codeExpiredResend')
           : `Код действует ещё ${formatMMSS(remaining)}`}
       </p>
 
@@ -596,13 +601,13 @@ function CodeStep({
         disabled={verifyCode.isPending || expired}
       >
         <ShieldCheck />
-        {verifyCode.isPending ? 'Проверяю…' : 'Проверить'}
+        {verifyCode.isPending ? t('register.checking') : t('register.check')}
       </Button>
 
       <div className="flex items-center justify-between text-sm">
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeft />
-          Изменить данные
+          {t('register.editData')}
         </Button>
         <Button
           type="button"
@@ -613,7 +618,7 @@ function CodeStep({
         >
           <RotateCw className={requestPending ? 'animate-spin' : undefined} />
           {canResend
-            ? 'Отправить код заново'
+            ? t('register.resendCode')
             : `Повторить через ${formatMMSS(Math.max(0, resendIn))}`}
         </Button>
       </div>
