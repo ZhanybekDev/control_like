@@ -56,7 +56,7 @@ export function DayFeed({
     return (
       <p className="flex items-center gap-2 p-4 text-muted-foreground">
         <Loader2 className="size-4 animate-spin" aria-hidden />
-        Загружаю день…
+        {t('activity.loadingDay')}
       </p>
     )
   }
@@ -65,7 +65,7 @@ export function DayFeed({
     return (
       <p className="flex items-center gap-2 p-4 text-destructive">
         <TriangleAlert className="size-4" aria-hidden />
-        Не удалось загрузить день. Обновите страницу.
+        {t('activity.neUdalosZagruzitDen')}
       </p>
     )
   }
@@ -77,13 +77,13 @@ export function DayFeed({
     <div className="space-y-4 p-4">
       {nobodyCameAtAll ? (
         <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          В этот день никто не отмечался.
+          {t('activity.vEtotDenNikto')}
         </p>
       ) : (
         <>
           {report.entries.length === 0 && (
             <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              В этот день КПД не сдал никто.
+              {t('activity.vEtotDenKpd')}
             </p>
           )}
           <CardRail>
@@ -120,7 +120,7 @@ export function DayFeed({
                     «и не должен» — другой смысл, его сказать нужно. */}
                 {!person.writesKpd ? (
                   <p className="text-sm text-muted-foreground">
-                    КПД по должности не требуется
+                    {t('activity.kpdPoDolzhnostiNe')}
                   </p>
                 ) : null}
               </ShiftCard>
@@ -344,7 +344,7 @@ function ShiftCard({
         )}
         {onOpen !== undefined && clipped ? (
           <span className="mt-1 text-xs font-medium text-primary">
-            Читать полностью
+            {t('activity.chitatPolnostyu')}
           </span>
         ) : null}
       </div>

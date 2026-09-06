@@ -1,4 +1,5 @@
 import { Loader2, TriangleAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 import {
   useProposals,
@@ -29,6 +30,7 @@ function formatSentAt(iso: string): string {
 // status control (В работе / Принято / Отклонено). Rendered inside the
 // «Предложения» modal on the Configuration page.
 export function ProposalsReview() {
+  const { t } = useTranslation()
   const { data, isLoading, isError } = useProposals()
   const update = useUpdateProposalStatus()
   const proposals = data ?? []
@@ -45,7 +47,7 @@ export function ProposalsReview() {
     return (
       <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <TriangleAlert className="size-4 shrink-0" />
-        Не удалось загрузить предложения.
+        {t('proposals.neUdalosZagruzitPredlozheniya')}
       </div>
     )
   }
@@ -53,7 +55,7 @@ export function ProposalsReview() {
   if (proposals.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
-        Пока нет предложений.
+        {t('proposals.pokaNetPredlozheniy')}
       </p>
     )
   }
@@ -86,9 +88,9 @@ export function ProposalsReview() {
                 })
               }
             >
-              <option value="in_progress">В работе</option>
-              <option value="accepted">Принято</option>
-              <option value="rejected">Отклонено</option>
+              <option value="in_progress">{t('proposals.vRabote')}</option>
+              <option value="accepted">{t('proposals.prinyato')}</option>
+              <option value="rejected">{t('proposals.otkloneno')}</option>
             </select>
           </div>
         </li>

@@ -110,7 +110,7 @@ export function MonthGrid({
           <ChevronRight className="size-4" />
         </Button>
         <Button variant="ghost" onClick={onToday} className="ml-2">
-          Сегодня
+          {t('birthdays.today')}
         </Button>
       </div>
 

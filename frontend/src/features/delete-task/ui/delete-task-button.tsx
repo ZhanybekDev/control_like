@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Trash2, TriangleAlert } from 'lucide-react'
 import {
@@ -15,6 +16,7 @@ import { useDeleteTask, type Task } from '@/entities/task'
 // Deletion takes the comments with it (FK cascade) and cannot be undone, so it
 // asks first and says what will be lost.
 export function DeleteTaskButton({ task }: { task: Task }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const remove = useDeleteTask(task.id)
   const [open, setOpen] = useState(false)
@@ -24,13 +26,13 @@ export function DeleteTaskButton({ task }: { task: Task }) {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="text-destructive">
           <Trash2 />
-          Удалить
+          {t('common.delete')}
         </Button>
       </DialogTrigger>
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Удалить задание?</DialogTitle>
+          <DialogTitle>{t('misc.udalitZadanie')}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -49,7 +51,7 @@ export function DeleteTaskButton({ task }: { task: Task }) {
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Отмена
+                {t('common.cancel')}
               </Button>
             </DialogClose>
             <Button

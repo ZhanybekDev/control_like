@@ -143,23 +143,23 @@ export function FundPanel() {
 
         {accountsQuery.isPending || contributionsQuery.isPending ? (
           <div className="flex items-center gap-2 py-6 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" /> Загрузка…
+            <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
           </div>
         ) : accountsQuery.isError || contributionsQuery.isError ? (
           <div className="flex items-center gap-2 py-6 text-destructive">
             <TriangleAlert className="size-4 shrink-0" />
-            Не удалось загрузить взносы.
+            {t('fund.neUdalosZagruzitVznosy')}
           </div>
         ) : (
           <div className="grid gap-6 sm:grid-cols-2">
             <section className="space-y-3">
               <h3 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                 <Check className="size-4" />
-                Скинулись
+                {t('fund.skinulis')}
                 <Badge variant="secondary">{paid.length}</Badge>
               </h3>
               {paid.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Пока никто.</p>
+                <p className="text-sm text-muted-foreground">{t('fund.pokaNikto')}</p>
               ) : (
                 <ul className="space-y-1">
                   {paid.map(({ account, contribution }) => (
@@ -180,11 +180,11 @@ export function FundPanel() {
             <section className="space-y-3">
               <h3 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                 <Clock className="size-4" />
-                Не скинулись
+                {t('fund.neSkinulis')}
                 <Badge variant="secondary">{unpaid.length}</Badge>
               </h3>
               {unpaid.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Скинулись все.</p>
+                <p className="text-sm text-muted-foreground">{t('fund.skinulisVse')}</p>
               ) : (
                 <ul className="space-y-1">
                   {unpaid.map((account) => (
@@ -205,7 +205,7 @@ export function FundPanel() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Чек об оплате</DialogTitle>
+            <DialogTitle>{t('fund.chekObOplate')}</DialogTitle>
           </DialogHeader>
           {receiptOf ? (
             <img

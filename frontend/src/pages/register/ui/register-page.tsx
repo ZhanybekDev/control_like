@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { CheckCircle2 } from 'lucide-react'
 import {
@@ -17,6 +18,7 @@ import { SubmitAccountForm } from '@/features/submit-account'
 const REDIRECT_DELAY_MS = 5000
 
 export function RegisterPage() {
+  const { t } = useTranslation()
   const [submitted, setSubmitted] = useState(false)
   const navigate = useNavigate()
   const { data: user, isPending } = useCurrentUser()
@@ -52,7 +54,7 @@ export function RegisterPage() {
             <div className="flex flex-col items-center gap-4 py-2">
               <CheckCircle2 className="size-12 text-foreground" />
               <Button className="w-full" onClick={() => navigate('/login')}>
-                Войти
+                {t('login.submit')}
               </Button>
             </div>
           ) : (
@@ -64,7 +66,7 @@ export function RegisterPage() {
                   to="/login"
                   className="font-medium text-foreground underline-offset-4 hover:underline"
                 >
-                  Войти
+                  {t('login.submit')}
                 </Link>
               </p>
             </div>

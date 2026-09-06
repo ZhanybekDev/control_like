@@ -163,10 +163,9 @@ export function AvatarCropDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : onCancel())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Обрезать фото</DialogTitle>
+          <DialogTitle>{t('avatar.obrezatFoto')}</DialogTitle>
           <DialogDescription>
-            Потяните снимок, чтобы выбрать видимую часть, и приблизьте ползунком.
-            В аватар попадёт то, что внутри круга.
+            {t('avatar.potyaniteSnimokChtobyVybrat')}
           </DialogDescription>
         </DialogHeader>
 
@@ -261,7 +260,7 @@ export function AvatarCropDialog({
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-            Отмена
+            {t('common.cancel')}
           </Button>
           <Button type="button" onClick={crop} disabled={image === null || busy}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}

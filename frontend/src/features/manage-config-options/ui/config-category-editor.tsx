@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, Input } from '@/shared/ui'
 import {
@@ -39,6 +40,7 @@ export function ConfigCategoryEditor({
   title: string
   addPlaceholder: string
 }) {
+  const { t } = useTranslation()
   const { data, isLoading, isError } = useConfigOptions()
   const create = useCreateConfigOption()
   const update = useUpdateConfigOption()
@@ -85,7 +87,7 @@ export function ConfigCategoryEditor({
           </div>
         ) : isError ? (
           <p className="text-sm text-destructive">
-            Не удалось загрузить список.
+            {t('configuration.neUdalosZagruzitSpisok')}
           </p>
         ) : (
           <ul className="divide-y divide-border/60">
@@ -103,7 +105,7 @@ export function ConfigCategoryEditor({
                     onClick={onSaveEdit}
                     disabled={update.isPending || !editValue.trim()}
                   >
-                    Сохранить
+                    {t('common.save')}
                   </Button>
                   <Button
                     size="icon"
@@ -145,7 +147,7 @@ export function ConfigCategoryEditor({
             )}
             {options.length === 0 ? (
               <li className="py-2 text-sm text-muted-foreground">
-                Пока нет вариантов.
+                {t('configuration.pokaNetVariantov')}
               </li>
             ) : null}
           </ul>
@@ -164,7 +166,7 @@ export function ConfigCategoryEditor({
             className="shrink-0"
           >
             <Plus className="size-4" />
-            Добавить
+            {t('common.add')}
           </Button>
         </form>
 

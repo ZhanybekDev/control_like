@@ -183,7 +183,7 @@ export function EditAccountRow({
   return (
     <div className="flex flex-col gap-3">
       <div className="space-y-1.5">
-        <Label>Фото</Label>
+        <Label>{t('accounts.foto')}</Label>
         <div className="flex items-center gap-4">
           {avatarOverride ? (
             <UserAvatar
@@ -225,7 +225,7 @@ export function EditAccountRow({
                 disabled={removeAvatar.isPending}
               >
                 <Trash2 className="text-destructive" />
-                Удалить фото
+                {t('accounts.udalitFoto')}
               </Button>
             ) : null}
           </div>
@@ -247,12 +247,12 @@ export function EditAccountRow({
           aria-invalid={!usernameValid}
         />
         {!usernameValid ? (
-          <p className="text-sm text-destructive">Username не может быть пустым.</p>
+          <p className="text-sm text-destructive">{t('accounts.usernameNeMozhetByt')}</p>
         ) : null}
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`fullName-${account.id}`}>Имя</Label>
+        <Label htmlFor={`fullName-${account.id}`}>{t('cvForm.firstName')}</Label>
         <Input
           id={`fullName-${account.id}`}
           value={fullName}
@@ -263,7 +263,7 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`pssiName-${account.id}`}>Название ПССИ</Label>
+        <Label htmlFor={`pssiName-${account.id}`}>{t('fields.pssiName')}</Label>
         <ConfigOptionSelect
           id={`pssiName-${account.id}`}
           category="subdivision"
@@ -273,12 +273,12 @@ export function EditAccountRow({
           invalid={!pssiValid}
         />
         {!pssiValid ? (
-          <p className="text-sm text-destructive">Укажите название ПССИ.</p>
+          <p className="text-sm text-destructive">{t('accounts.add.pssiRequired')}</p>
         ) : null}
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`position-${account.id}`}>Должность</Label>
+        <Label htmlFor={`position-${account.id}`}>{t('fields.position')}</Label>
         <ConfigOptionSelect
           id={`position-${account.id}`}
           category="position"
@@ -289,7 +289,7 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`pin-${account.id}`}>ПИН</Label>
+        <Label htmlFor={`pin-${account.id}`}>{t('fields.pin')}</Label>
         <Input
           id={`pin-${account.id}`}
           value={pin}
@@ -305,13 +305,13 @@ export function EditAccountRow({
           </p>
         ) : pinIsTemporary ? (
           <p className="text-xs text-muted-foreground">
-            Временный ПИН — сотрудник заменит его настоящим при первом входе.
+            {t('accounts.vremennyyPinSotrudnikZamenit')}
           </p>
         ) : null}
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`birthDate-${account.id}`}>Дата рождения</Label>
+        <Label htmlFor={`birthDate-${account.id}`}>{t('fields.birthDate')}</Label>
         <DatePicker
           id={`birthDate-${account.id}`}
           className="w-full"
@@ -337,7 +337,7 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`phone-${account.id}`}>Телефон</Label>
+        <Label htmlFor={`phone-${account.id}`}>{t('fields.phone')}</Label>
         <Input
           id={`phone-${account.id}`}
           value={phone}
@@ -351,7 +351,7 @@ export function EditAccountRow({
         />
         {!phoneValid ? (
           <p className="text-sm text-destructive">
-            Введи номер в формате +996 XXX XXX XXX.
+            {t('register.phoneFormat')}
           </p>
         ) : null}
       </div>
@@ -370,7 +370,7 @@ export function EditAccountRow({
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone}>
           <X />
-          Отмена
+          {t('common.cancel')}
         </Button>
       </div>
     </div>

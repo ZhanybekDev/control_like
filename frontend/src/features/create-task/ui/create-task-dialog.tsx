@@ -138,7 +138,7 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="task-title">Название</Label>
+            <Label htmlFor="task-title">{t('mailings.name')}</Label>
             <Input
               id="task-title"
               value={title}
@@ -148,7 +148,7 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="task-description">Описание</Label>
+            <Label htmlFor="task-description">{t('misc.opisanie')}</Label>
             <Textarea
               id="task-description"
               value={description}
@@ -159,7 +159,7 @@ export function CreateTaskDialog({ mode }: { mode: Mode }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="task-deadline">Срок</Label>
+            <Label htmlFor="task-deadline">{t('contracts.columns.term')}</Label>
             <DatePicker
               id="task-deadline"
               className="w-full"

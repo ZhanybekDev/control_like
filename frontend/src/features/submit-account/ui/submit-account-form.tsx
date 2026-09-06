@@ -264,7 +264,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   return (
     <form className="flex flex-col gap-4" onSubmit={onFormSubmit}>
       <div className="space-y-1.5">
-        <Label htmlFor="fullName">ФИО</Label>
+        <Label htmlFor="fullName">{t('fields.fio')}</Label>
         <Input
           id="fullName"
           value={fullName}
@@ -293,7 +293,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="pssiName">Название ПССИ</Label>
+        <Label htmlFor="pssiName">{t('fields.pssiName')}</Label>
         <ConfigOptionSelect
           id="pssiName"
           category="subdivision"
@@ -303,7 +303,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="position">Должность</Label>
+        <Label htmlFor="position">{t('fields.position')}</Label>
         <ConfigOptionSelect
           id="position"
           category="position"
@@ -313,7 +313,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="pin">ПИН</Label>
+        <Label htmlFor="pin">{t('fields.pin')}</Label>
         <Input
           id="pin"
           inputMode="numeric"
@@ -413,7 +413,7 @@ function AlreadyAppliedNotice({
 
       {registered ? (
         <Button asChild className="w-full">
-          <Link to="/login">Войти</Link>
+          <Link to="/login">{t('login.submit')}</Link>
         </Button>
       ) : null}
 
@@ -454,7 +454,7 @@ function TelegramStep({
     return (
       <div className="flex flex-col items-center gap-3 text-center">
         <ShieldCheck className="size-9 text-primary" />
-        <p className="font-medium">Заявка обработана</p>
+        <p className="font-medium">{t('register.zayavkaObrabotana')}</p>
         <p className="text-sm text-muted-foreground">
           {t('register.alreadyReviewed')}
         </p>
@@ -560,7 +560,7 @@ function CodeStep({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <ShieldCheck className="size-9 text-primary" />
-        <p className="font-medium">Подтверди, что это твой аккаунт</p>
+        <p className="font-medium">{t('register.podtverdiChtoEtoTvoy')}</p>
         <p className="text-sm text-muted-foreground">
           {`Добавь код в описание профиля @${username}.`}
         </p>
@@ -575,9 +575,9 @@ function CodeStep({
       </div>
 
       <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-        <li>Открой профиль Instagram и нажми «Редактировать профиль».</li>
-        <li>Вставь код в описание профиля и сохрани.</li>
-        <li>Вернись сюда и нажми «Проверить».</li>
+        <li>{t('register.otkroyProfilInstagramI')}</li>
+        <li>{t('register.vstavKodVOpisanie')}</li>
+        <li>{t('register.vernisSyudaINazhmi')}</li>
       </ol>
 
       <p className="text-center text-xs text-muted-foreground">

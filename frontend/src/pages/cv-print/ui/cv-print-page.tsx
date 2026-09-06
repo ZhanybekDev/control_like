@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Loader2, Printer } from 'lucide-react'
 import {
@@ -15,6 +16,7 @@ const PRINT_DELAY_MS = 300
 // engine turns it into the PDF: that keeps Cyrillic and the photo working with
 // no extra font to embed and no second copy of the layout in PDF primitives.
 export function CvPrintPage() {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const applicationId = Number(id)
   const { data, isLoading, isError } = useCvApplication(
@@ -37,7 +39,7 @@ export function CvPrintPage() {
   }, [ready, printed])
 
   if (!Number.isInteger(applicationId)) {
-    return <p className="p-8 text-destructive">Некорректный адрес анкеты.</p>
+    return <p className="p-8 text-destructive">{t('cvList.nekorrektnyyAdresAnkety')}</p>
   }
 
   if (isLoading || !photo.settled) {
@@ -50,7 +52,7 @@ export function CvPrintPage() {
 
   if (isError || !data) {
     return (
-      <p className="p-8 text-destructive">Не удалось загрузить анкету.</p>
+      <p className="p-8 text-destructive">{t('cvList.neUdalosZagruzitAnketu')}</p>
     )
   }
 
@@ -61,12 +63,12 @@ export function CvPrintPage() {
         <Button variant="outline" size="sm" asChild>
           <Link to="/cv">
             <ArrowLeft />
-            К анкетам
+            {t('cvList.kAnketam')}
           </Link>
         </Button>
         <Button size="sm" onClick={() => window.print()}>
           <Printer />
-          Печать / Сохранить PDF
+          {t('cvList.pechatSohranitPdf')}
         </Button>
       </div>
       <CvPrintView cv={data} photoDataUrl={photo.dataUrl} />

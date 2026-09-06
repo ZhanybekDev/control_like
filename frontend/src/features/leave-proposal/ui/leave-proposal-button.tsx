@@ -68,16 +68,16 @@ export function LeaveProposalButton({
             полный текст вытесняет их за край. Имя кнопки для скринридера при
             этом не меняется — оно задано aria-label. */}
         <span className="hidden sm:inline" aria-hidden="true">
-          Оставить предложение
+          {t('proposals.leave')}
         </span>
       </Button>
 
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Предложение</DialogTitle>
+            <DialogTitle>{t('proposals.predlozhenie')}</DialogTitle>
             <DialogDescription>
-              Опишите идею или улучшение — администратор его рассмотрит.
+              {t('proposals.opishiteIdeyuIliUluchshenie')}
             </DialogDescription>
           </DialogHeader>
 
@@ -87,16 +87,16 @@ export function LeaveProposalButton({
                 <Check className="size-6" />
               </div>
               <p className="text-sm text-muted-foreground">
-                Спасибо! Предложение отправлено.
+                {t('proposals.spasiboPredlozhenieOtpravleno')}
               </p>
               <Button type="button" onClick={() => onOpenChange(false)}>
-                Закрыть
+                {t('common.close')}
               </Button>
             </div>
           ) : (
             <form onSubmit={onSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="proposal-description">Описание</Label>
+                <Label htmlFor="proposal-description">{t('misc.opisanie')}</Label>
                 <Textarea
                   id="proposal-description"
                   value={description}

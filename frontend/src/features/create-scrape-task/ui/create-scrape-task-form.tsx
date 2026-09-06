@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Search, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Label, PrefixedInput } from '@/shared/ui'
@@ -22,6 +23,7 @@ export function CreateScrapeTaskForm({
 }: {
   onCreated?: (task: ScrapeTask) => void
 }) {
+  const { t } = useTranslation()
   const createTask = useCreateScrapeTask()
   const [hotWord, setHotWord] = useState('')
 
@@ -47,7 +49,7 @@ export function CreateScrapeTaskForm({
   return (
     <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={onSubmit}>
       <div className="flex-1 space-y-1.5">
-        <Label htmlFor="scrape-hotword">Хештег</Label>
+        <Label htmlFor="scrape-hotword">{t('misc.heshteg')}</Label>
         <PrefixedInput
           id="scrape-hotword"
           prefix="#"

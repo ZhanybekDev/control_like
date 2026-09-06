@@ -99,7 +99,7 @@ export function ViralVideoCard({ video }: { video: ScrapedVideo }) {
           {video.isAd ? (
             <Badge variant="outline" className="gap-1 font-normal">
               <Megaphone className="size-3" />
-              Реклама
+              {t('monitoring.reklama')}
             </Badge>
           ) : null}
         </div>

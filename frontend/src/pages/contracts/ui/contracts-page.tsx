@@ -64,7 +64,7 @@ export function ContractsPage() {
           trigger={
             <Button>
               <Plus />
-              Оформить контракт
+              {t('contracts.oformitKontrakt')}
             </Button>
           }
         />

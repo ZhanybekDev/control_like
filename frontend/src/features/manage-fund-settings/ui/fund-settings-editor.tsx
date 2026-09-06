@@ -103,7 +103,7 @@ export function FundSettingsEditor() {
   if (settingsQuery.isPending) {
     return (
       <div className="flex items-center gap-2 py-6 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Загрузка…
+        <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
       </div>
     )
   }
@@ -112,7 +112,7 @@ export function FundSettingsEditor() {
     return (
       <div className="flex items-center gap-2 py-6 text-destructive">
         <TriangleAlert className="size-4 shrink-0" />
-        Не удалось загрузить настройки сбора.
+        {t('fund.neUdalosZagruzitNastroyki')}
       </div>
     )
   }
@@ -120,13 +120,12 @@ export function FundSettingsEditor() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Одна сумма и один QR на всех. Рассылка уходит, только когда заданы обе
-        величины.
+        {t('fund.odnaSummaIOdin')}
       </p>
 
       <div className="flex flex-wrap items-end gap-4">
         <div>
-          <Label htmlFor="fund-amount">Сумма взноса</Label>
+          <Label htmlFor="fund-amount">{t('fund.summaVznosa')}</Label>
           <div className="mt-1 flex items-center gap-2">
             <Input
               id="fund-amount"
@@ -176,7 +175,7 @@ export function FundSettingsEditor() {
             </>
           ) : (
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <QrCode className="size-4" /> QR не загружен
+              <QrCode className="size-4" /> {t('fund.qrNeZagruzhen')}
             </span>
           )}
 
@@ -239,7 +238,7 @@ export function FundSettingsEditor() {
 
       {setting === null ? (
         <p className="text-xs text-muted-foreground">
-          Сбор не настроен — задайте сумму, затем загрузите QR.
+          {t('fund.sborNeNastroenZadayte')}
         </p>
       ) : null}
 

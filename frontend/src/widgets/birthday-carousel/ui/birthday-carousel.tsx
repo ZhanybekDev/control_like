@@ -140,7 +140,7 @@ export function BirthdayCarousel() {
       <div className="flex items-center justify-between gap-4">
         <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <Cake className="size-4" />
-          Дни рождения
+          {t('birthdays.dniRozhdeniya')}
         </h2>
 
         <div className="flex items-center gap-2">
@@ -148,7 +148,7 @@ export function BirthdayCarousel() {
             to="/calendar"
             className="text-sm font-medium text-primary hover:underline"
           >
-            Календарь
+            {t('nav.calendar')}
           </Link>
           {/* Стрелки живут в шапке, а не поверх ленты: там они накрывали бы
               крайние карточки. Трекпад и колесо работают и без них — стрелки
@@ -182,12 +182,12 @@ export function BirthdayCarousel() {
 
       {isPending ? (
         <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
+          <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
       ) : isError ? (
         <div className="flex items-center gap-2 py-6 text-sm text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
-          Не удалось загрузить список сотрудников.
+          {t('calendar.loadFailed')}
         </div>
       ) : scope === null ? (
         <p className="text-sm text-muted-foreground">
@@ -202,8 +202,7 @@ export function BirthdayCarousel() {
         </p>
       ) : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Дни рождения появятся, когда у коллег по ПССИ будет заполнена дата
-          рождения.
+          {t('birthdays.dniRozhdeniyaPoyavyatsyaKogda')}
         </p>
       ) : (
         <ul

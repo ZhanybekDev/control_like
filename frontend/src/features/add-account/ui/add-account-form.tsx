@@ -111,7 +111,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
         {usernameTaken ? (
           <p className="text-sm text-destructive">
-            Этот пользователь уже есть в списке.
+            {t('accounts.add.duplicate')}
           </p>
         ) : null}
       </div>
@@ -179,8 +179,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
             сотрудник нажимает «Старт». Введённый руками ник расходился бы с
             настоящим, а чат всё равно не появился бы. */}
         <p className="text-sm text-muted-foreground">
-          Заполнится автоматически, когда сотрудник откроет бота и отправит
-          команду /link. Перешлите ему ссылку.
+          {t('accounts.zapolnitsyaAvtomaticheskiKogdaSotrudnik')}
         </p>
         <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>

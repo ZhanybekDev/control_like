@@ -48,11 +48,11 @@ export function TaskComments({
 
   return (
     <section className="flex flex-col gap-4 border-t border-border/70 pt-4">
-      <h2 className="text-sm font-medium">Обсуждение</h2>
+      <h2 className="text-sm font-medium">{t('tasks.obsuzhdenie')}</h2>
 
       {comments.isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
+          <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
       ) : comments.isError ? (
         <p className="flex items-center gap-2 text-sm text-destructive">
@@ -61,7 +61,7 @@ export function TaskComments({
         </p>
       ) : (comments.data ?? []).length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Пока никто не написал.
+          {t('tasks.pokaNiktoNeNapisal')}
         </p>
       ) : (
         <ul className="flex flex-col gap-3">

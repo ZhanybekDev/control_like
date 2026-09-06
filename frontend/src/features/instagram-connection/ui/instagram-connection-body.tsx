@@ -1,4 +1,5 @@
 import { KeyRound } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button, DialogClose } from '@/shared/ui'
 import { useInstagramModalStore } from '@/shared/store'
 import { useHasPermission } from '@/entities/session'
@@ -8,6 +9,7 @@ import { useInstagramStatus } from '@/entities/instagram'
 // status text and an admin "Обновить cookie" button. The cookie-update modal
 // itself is mounted app-wide in AppLayout — opening it closes this dialog.
 export function InstagramConnectionBody() {
+  const { t } = useTranslation()
   const isAdmin = useHasPermission('monitoring.manage')
   const status = useInstagramStatus()
   const openCookieModal = useInstagramModalStore((state) => state.setOpen)
@@ -31,7 +33,7 @@ export function InstagramConnectionBody() {
             onClick={() => openCookieModal(true)}
           >
             <KeyRound />
-            Обновить cookie
+            {t('instagram.obnovitCookie')}
           </Button>
         </DialogClose>
       ) : null}

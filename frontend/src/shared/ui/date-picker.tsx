@@ -266,7 +266,7 @@ export function DatePicker({
               setOpen(false)
             }}
           >
-            Сегодня
+            {t('birthdays.today')}
           </Button>
           {allowEmpty && (
             <Button

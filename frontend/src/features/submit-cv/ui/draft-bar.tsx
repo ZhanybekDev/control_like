@@ -1,4 +1,5 @@
 import { CloudOff, Save, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui'
 
 // "Сегодня в 14:05" for a draft saved today, "04.08 в 14:05" otherwise — a
@@ -29,12 +30,12 @@ export function DraftBar({
   unavailable: boolean
   onClear: () => void
 }) {
+  const { t } = useTranslation()
   if (unavailable) {
     return (
       <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
         <CloudOff className="size-4 shrink-0" />
-        Браузер заблокировал хранилище — ответы не сохранятся при перезагрузке.
-        Заполните анкету за один раз.
+        {t('cvForm.brauzerZablokirovalHranilischeOtvety')}
       </p>
     )
   }
@@ -50,7 +51,7 @@ export function DraftBar({
       {savedAt === null ? null : (
         <Button type="button" variant="ghost" size="sm" onClick={onClear}>
           <Trash2 />
-          Очистить черновик
+          {t('cvForm.ochistitChernovik')}
         </Button>
       )}
     </div>

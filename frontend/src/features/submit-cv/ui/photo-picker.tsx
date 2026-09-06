@@ -67,7 +67,7 @@ export function PhotoPicker({
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-muted-foreground">
-        Фотография<span className="text-destructive">*</span>
+        {t('cvForm.fotografiya')}<span className="text-destructive">*</span>
       </span>
       <div className="flex items-center gap-4">
         <div className="flex size-24 items-center justify-center overflow-hidden rounded-lg border border-input bg-muted/40 text-xs text-muted-foreground">

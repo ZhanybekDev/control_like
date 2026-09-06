@@ -132,7 +132,7 @@ export function AccountDetailsDialog({
                   // Не прочерк: прочерк читался бы как «у человека нет
                   // Instagram», а он есть — просто не показан.
                   <span className="text-muted-foreground">
-                    Сотрудник скрыл свой логин
+                    {t('accounts.details.instagramHidden')}
                   </span>
                 )}
               </Row>

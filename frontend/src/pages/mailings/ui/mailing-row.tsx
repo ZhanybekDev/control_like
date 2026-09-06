@@ -178,14 +178,14 @@ function ScheduleEditor({ row }: { row: Row }) {
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm font-medium">Во сколько уходит</span>
+        <span className="text-sm font-medium">{t('mailings.voSkolkoUhodit')}</span>
         <TimePicker
           value={draft}
           ariaLabel={`Время отправки: ${row.name}`}
           onChange={setDraft}
         />
-        <span className="text-xs text-muted-foreground">По времени Бишкека</span>
-        {schedule.custom ? <Badge variant="outline">Изменено</Badge> : null}
+        <span className="text-xs text-muted-foreground">{t('mailings.bishkekTime')}</span>
+        {schedule.custom ? <Badge variant="outline">{t('mailings.izmeneno')}</Badge> : null}
       </div>
 
       {error ? (

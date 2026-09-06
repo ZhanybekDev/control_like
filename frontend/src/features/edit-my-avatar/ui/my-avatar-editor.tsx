@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Camera, Loader2, Trash2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui'
 import {
@@ -27,6 +28,7 @@ import { AvatarCropDialog } from './avatar-crop-dialog'
  * перетаскивание.
  */
 export function MyAvatarEditor({ account }: { account: Account }) {
+  const { t } = useTranslation()
   const upload = useUploadMyAvatar()
   const remove = useRemoveMyAvatar()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -135,7 +137,7 @@ export function MyAvatarEditor({ account }: { account: Account }) {
               }
             >
               <Trash2 />
-              Удалить
+              {t('common.delete')}
             </Button>
           ) : null}
         </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { KeyRound } from 'lucide-react'
 import {
   Button,
@@ -14,6 +15,7 @@ import { ChangePasswordForm } from './change-password-form'
 // Voluntary «Сменить пароль» control any user can open at any time (unlike the
 // forced first-login dialog). Closes itself once the password is changed.
 export function ChangePasswordButton() {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
 
   return (
@@ -21,17 +23,17 @@ export function ChangePasswordButton() {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <KeyRound />
-          Сменить пароль
+          {t('password.smenitParol')}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="size-4" />
-            Сменить пароль
+            {t('password.smenitParol')}
           </DialogTitle>
           <DialogDescription>
-            Задайте новый пароль для входа в систему.
+            {t('password.zadayteNovyyParolDlya')}
           </DialogDescription>
         </DialogHeader>
         <ChangePasswordForm onSuccess={() => setOpen(false)} />

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   Dialog,
   DialogContent,
@@ -19,11 +20,12 @@ export function EditAccountDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Изменить пользователя</DialogTitle>
+          <DialogTitle>{t('accounts.izmenitPolzovatelya')}</DialogTitle>
           <DialogDescription>
             {account ? `@${account.username}` : 'Пользователь'}
           </DialogDescription>

@@ -370,7 +370,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                         className="size-3.5 accent-primary"
                         {...register(`education.${index}.stillStudying`)}
                       />
-                      Ещё учусь
+                      {t('cvForm.escheUchus')}
                     </label>
                   }
                 >
@@ -428,7 +428,7 @@ export function SectionData({ id, title }: { id: string; title: string }) {
                 </Field>
                 <div className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-muted-foreground">
-                    Уровень 1-5<span className="text-destructive">*</span>
+                    {t('cvForm.uroven')}<span className="text-destructive">*</span>
                   </span>
                   <Controller
                     control={control}

@@ -1,19 +1,21 @@
 import { Heart, Loader2, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/shared/ui'
 import { formatCheckedAt, formatCount } from '../lib/format'
 import { useMonitoredPostHistory } from '../model/queries'
 import type { MonitoredPostHistoryItem } from '../model/types'
 
 export function MonitoredPostTimeline({ postId }: { postId: number }) {
+  const { t } = useTranslation()
   const history = useMonitoredPostHistory(postId)
 
   return (
     <Card>
       <CardContent className="space-y-4">
         <div className="space-y-1">
-          <h2 className="text-lg font-semibold">История лайков</h2>
+          <h2 className="text-lg font-semibold">{t('monitoring.istoriyaLaykov')}</h2>
           <p className="text-sm text-muted-foreground">
-            Как менялось общее число лайков при каждом обновлении.
+            {t('monitoring.kakMenyalosObscheeChislo')}
           </p>
         </div>
 
@@ -28,7 +30,7 @@ export function MonitoredPostTimeline({ postId }: { postId: number }) {
           </p>
         ) : history.data.length === 0 ? (
           <p className="py-6 text-center text-muted-foreground">
-            История появится после первого обновления данных.
+            {t('monitoring.istoriyaPoyavitsyaPoslePervogo')}
           </p>
         ) : (
           <ol className="relative">

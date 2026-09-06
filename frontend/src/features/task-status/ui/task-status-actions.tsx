@@ -1,4 +1,5 @@
 import { Check, TriangleAlert } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui'
 import {
   ASSIGNEE_STATUSES,
@@ -18,6 +19,7 @@ export function TaskStatusActions({
   task: Task
   viewerId: number
 }) {
+  const { t } = useTranslation()
   const update = useUpdateTask(task.id)
 
   const mayMove = canSetStatus(task, viewerId)
@@ -48,7 +50,7 @@ export function TaskStatusActions({
             onClick={() => update.mutate({ status: 'Принято' })}
           >
             <Check />
-            Принять задание
+            {t('tasks.prinyatZadanie')}
           </Button>
         ) : null}
       </div>

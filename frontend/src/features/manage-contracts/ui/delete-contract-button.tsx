@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -28,6 +29,7 @@ export function DeleteContractButton({
   contract: EmploymentContract
   trigger: ReactNode
 }) {
+  const { t } = useTranslation()
   const remove = useDeleteContract()
   const [open, setOpen] = useState(false)
 
@@ -43,7 +45,7 @@ export function DeleteContractButton({
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Удалить контракт?</DialogTitle>
+          <DialogTitle>{t('contracts.udalitKontrakt')}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -65,7 +67,7 @@ export function DeleteContractButton({
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Отмена
+                {t('common.cancel')}
               </Button>
             </DialogClose>
             <Button

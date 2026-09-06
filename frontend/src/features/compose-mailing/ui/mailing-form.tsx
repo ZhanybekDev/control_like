@@ -170,7 +170,7 @@ export function MailingForm({
       </div>
 
       <fieldset className="space-y-3">
-        <legend className="text-sm font-medium">Кому</legend>
+        <legend className="text-sm font-medium">{t('mailings.komu')}</legend>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
             type="radio"
@@ -201,7 +201,7 @@ export function MailingForm({
         {draft.audienceKind === 'filtered' ? (
           <div className="grid gap-4 rounded-lg border border-border p-3 sm:grid-cols-2">
             <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">Роли</p>
+              <p className="text-xs font-medium text-muted-foreground">{t('mailings.roli')}</p>
               {(roles.data ?? []).map((role) => (
                 <label
                   key={role.code}
@@ -259,7 +259,7 @@ export function MailingForm({
       </fieldset>
 
       <fieldset className="space-y-3">
-        <legend className="text-sm font-medium">Когда</legend>
+        <legend className="text-sm font-medium">{t('mailings.kogda')}</legend>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
             type="radio"
@@ -280,7 +280,7 @@ export function MailingForm({
             disabled={saving}
             onChange={() => setScheduled(true)}
           />
-          В назначенное время
+          {t('mailings.vNaznachennoeVremya')}
         </label>
 
         {scheduled ? (

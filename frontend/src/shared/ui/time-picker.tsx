@@ -71,7 +71,7 @@ export function TimePicker({
               setOpen(false)
             }}
           >
-            Сейчас
+            {t('misc.seychas')}
           </Button>
           {allowEmpty && (
             <Button

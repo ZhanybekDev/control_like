@@ -115,7 +115,7 @@ export function NoBirthdayTodayCard({ today }: { today: string }) {
         <span className="block space-y-1">
           <span className="block text-sm font-medium">{t('birthdays.today')}</span>
           <span className="block text-xs text-muted-foreground">
-            Никто не празднует день рождения
+            {t('birthdays.niktoNePrazdnuetDen')}
           </span>
         </span>
       </span>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Camera, Loader2, SwitchCamera, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -28,6 +29,7 @@ import { useCheckin } from '@/entities/attendance'
  * камеру в нём нечем, кроме размонтирования.
  */
 function CaptureBody({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation()
   const checkin = useCheckin()
   const {
     videoRef,
@@ -63,7 +65,7 @@ function CaptureBody({ onDone }: { onDone: () => void }) {
           className="w-full"
           onClick={() => void start()}
         >
-          Попробовать снова
+          {t('checkin.retry')}
         </Button>
       </div>
     )
@@ -86,7 +88,7 @@ function CaptureBody({ onDone }: { onDone: () => void }) {
         />
         {state !== 'ready' ? (
           <p className="absolute inset-0 flex items-center justify-center text-sm text-white">
-            Включаю камеру…
+            {t('checkin.startingCamera')}
           </p>
         ) : null}
         {canSwitch && state === 'ready' ? (
@@ -138,6 +140,7 @@ function CaptureBody({ onDone }: { onDone: () => void }) {
 }
 
 export function CaptureCheckinDialog() {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
 
   return (
@@ -145,14 +148,14 @@ export function CaptureCheckinDialog() {
       <DialogTrigger asChild>
         <Button className="w-full">
           <Camera className="size-4" />
-          Отметить приход
+          {t('checkin.otmetitPrihod')}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Отметить приход</DialogTitle>
+          <DialogTitle>{t('checkin.otmetitPrihod')}</DialogTitle>
           <DialogDescription>
-            Приход подтверждается живым кадром. Отметиться можно один раз в сутки.
+            {t('checkin.prihodPodtverzhdaetsyaZhivymKadrom')}
           </DialogDescription>
         </DialogHeader>
         {/* Тело монтируется только когда диалог открыт — иначе камера

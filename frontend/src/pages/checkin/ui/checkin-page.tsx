@@ -441,7 +441,7 @@ export function CheckinPage() {
 
       {screen === 'error' && (
         <div className="p-5">
-          <h1 className="mb-1 text-xl font-semibold">Не получилось</h1>
+          <h1 className="mb-1 text-xl font-semibold">{t('checkin.nePoluchilos')}</h1>
           <p className="mb-4 font-semibold text-[var(--tg-theme-destructive-text-color,var(--destructive))]">
             {error}
           </p>
@@ -450,7 +450,7 @@ export function CheckinPage() {
             onClick={() => void reload()}
             className="min-h-12 w-full rounded-xl bg-[var(--tg-theme-button-color,var(--primary))] font-semibold text-[var(--tg-theme-button-text-color,var(--primary-foreground))]"
           >
-            Попробовать снова
+            {t('checkin.retry')}
           </button>
         </div>
       )}

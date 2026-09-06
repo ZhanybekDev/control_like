@@ -106,7 +106,7 @@ export function CvApplicationsTable() {
             resetPage(setStatus)(event.target.value as CvStatus | typeof ANY)
           }
         >
-          <option value={ANY}>Все статусы</option>
+          <option value={ANY}>{t('cvList.vseStatusy')}</option>
           {CV_STATUSES.map((value) => (
             <option key={value} value={value}>
               {CV_STATUS_LABELS[value]}
@@ -120,12 +120,12 @@ export function CvApplicationsTable() {
           <TableHeader>
             <TableRow>
               <TableRowNumberHead />
-              <TableHead>Кандидат</TableHead>
-              <TableHead>Вакансия</TableHead>
-              <TableHead>Город</TableHead>
-              <TableHead>Телефон</TableHead>
-              <TableHead>Статус</TableHead>
-              <TableHead className="text-right">Действия</TableHead>
+              <TableHead>{t('cvList.kandidat')}</TableHead>
+              <TableHead>{t('cv.vacancy')}</TableHead>
+              <TableHead>{t('cvList.gorod')}</TableHead>
+              <TableHead>{t('fields.phone')}</TableHead>
+              <TableHead>{t('fields.status')}</TableHead>
+              <TableHead className="text-right">{t('accounts.columns.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

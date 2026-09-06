@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pencil, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -24,6 +25,7 @@ import {
 type Field = 'title' | 'description' | 'deadline'
 
 export function EditTaskDialog({ task }: { task: Task }) {
+  const { t } = useTranslation()
   const update = useUpdateTask(task.id)
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState(task.title)
@@ -89,18 +91,18 @@ export function EditTaskDialog({ task }: { task: Task }) {
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Pencil />
-          Изменить
+          {t('common.edit')}
         </Button>
       </DialogTrigger>
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Изменить задание</DialogTitle>
+          <DialogTitle>{t('misc.izmenitZadanie')}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="edit-task-title">Название</Label>
+            <Label htmlFor="edit-task-title">{t('mailings.name')}</Label>
             <Input
               id="edit-task-title"
               value={title}
@@ -112,7 +114,7 @@ export function EditTaskDialog({ task }: { task: Task }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="edit-task-description">Описание</Label>
+            <Label htmlFor="edit-task-description">{t('misc.opisanie')}</Label>
             <Textarea
               id="edit-task-description"
               value={description}
@@ -125,7 +127,7 @@ export function EditTaskDialog({ task }: { task: Task }) {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="edit-task-deadline">Срок</Label>
+            <Label htmlFor="edit-task-deadline">{t('contracts.columns.term')}</Label>
             <DatePicker
               id="edit-task-deadline"
               className="w-full"
@@ -145,7 +147,7 @@ export function EditTaskDialog({ task }: { task: Task }) {
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Отмена
+                {t('common.cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!canSubmit || update.isPending}>

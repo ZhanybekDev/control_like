@@ -22,8 +22,7 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
   return (
     <SectionCard id={id} title={title}>
       <InfoBanner>
-        Начните с последнего места работы. Нет опыта? Опишите стажировки,
-        подработки, учебные проекты, волонтёрство.
+        {t('cvForm.nachniteSPoslednegoMesta')}
       </InfoBanner>
 
       <RepeatableBlock

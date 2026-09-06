@@ -73,7 +73,7 @@ export function MonitoringPostPage() {
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
     >
       <ArrowLeft className="size-4" />
-      К списку
+      {t('monitoring.kSpisku')}
     </Link>
   )
 
@@ -81,7 +81,7 @@ export function MonitoringPostPage() {
     return (
       <PageContainer title={t('monitoringPost.notFound')} back={backLink}>
         <p className="text-muted-foreground">
-          Пост не найден — возможно, ссылка устарела.
+          {t('monitoring.postNeNaydenVozmozhno')}
         </p>
       </PageContainer>
     )
@@ -138,13 +138,13 @@ export function MonitoringPostPage() {
 // Collapsed participants row: shows "liked N of M" and opens the full
 // per-account breakdown in a modal on click.
 function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
+  const { t } = useTranslation()
   if (post.checked === 0) {
     return (
       <Card>
         <CardContent>
           <p className="py-6 text-center text-muted-foreground">
-            Нет активных пользователей для проверки. Добавь их на странице
-            «Пользователи».
+            {t('monitoring.netAktivnyhPolzovateleyDlya')}
           </p>
         </CardContent>
       </Card>
@@ -160,7 +160,7 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
         >
           <span className="flex items-center gap-2.5">
             <Users className="size-5 text-muted-foreground" />
-            <span className="font-medium">Участники</span>
+            <span className="font-medium">{t('monitoring.uchastniki')}</span>
           </span>
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
@@ -173,7 +173,7 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
       </DialogTrigger>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Кто поставил лайк</DialogTitle>
+          <DialogTitle>{t('monitoring.ktoPostavilLayk')}</DialogTitle>
         </DialogHeader>
 
         <CopyNonLikersButton results={post.results} postUrl={post.postUrl} />
@@ -193,8 +193,8 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
             <TableHeader>
               <TableRow>
                 <TableRowNumberHead />
-                <TableHead>Пользователь</TableHead>
-                <TableHead className="w-36 text-right">Лайк</TableHead>
+                <TableHead>{t('fields.user')}</TableHead>
+                <TableHead className="w-36 text-right">{t('monitoring.layk')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -212,6 +212,7 @@ function ParticipantsSummary({ post }: { post: MonitoredPostDetail }) {
 // Collapsed comments row: shows "commented N of M" and opens the list of
 // comments (who commented + what) in a modal on click.
 function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
+  const { t } = useTranslation()
   if (post.checked === 0) return null
 
   // An account may leave several comments — count distinct commenters.
@@ -226,7 +227,7 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
         >
           <span className="flex items-center gap-2.5">
             <MessageCircle className="size-5 text-muted-foreground" />
-            <span className="font-medium">Комментарии</span>
+            <span className="font-medium">{t('monitoring.comments')}</span>
           </span>
           <span className="flex items-center gap-2 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
@@ -239,7 +240,7 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
       </DialogTrigger>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Кто оставил комментарий</DialogTitle>
+          <DialogTitle>{t('monitoring.ktoOstavilKommentariy')}</DialogTitle>
         </DialogHeader>
 
         <CopyNonCommentersButton
@@ -251,7 +252,7 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
         <div className="max-h-[60vh] overflow-y-auto">
           {post.comments.length === 0 ? (
             <p className="py-2 text-sm text-muted-foreground">
-              Никто из пользователей не оставил комментарий под этим постом.
+              {t('monitoring.niktoIzPolzovateleyNe')}
             </p>
           ) : (
             <ul className="space-y-3">

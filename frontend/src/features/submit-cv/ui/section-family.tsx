@@ -34,8 +34,7 @@ export function SectionFamily({ id, title }: { id: string; title: string }) {
   return (
     <SectionCard id={id} title={title}>
       <InfoBanner>
-        Укажите близких родственников — родителей, супруга(у), детей, братьев и
-        сестёр. Возраст считается автоматически по дате рождения.
+        {t('cvForm.ukazhiteBlizkihRodstvennikovRoditeley')}
       </InfoBanner>
 
       <RepeatableBlock

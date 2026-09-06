@@ -55,7 +55,7 @@ export function DayTab({ month }: { month: string }) {
         )}
         {days.isSuccess && slots.length === 0 && (
           <p className="p-4 text-sm text-muted-foreground">
-            В этом месяце ещё не было ни одного дня.
+            {t('activity.vEtomMesyaceEsche')}
           </p>
         )}
         <ul>
@@ -121,7 +121,7 @@ function EmptyFeed({
   }
   return (
     <p className="p-4 text-sm text-muted-foreground">
-      В этом месяце ещё не было рабочих дней — выберите другой месяц в шапке.
+      {t('activity.vEtomMesyaceEsche2')}
     </p>
   )
 }

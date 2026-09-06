@@ -120,9 +120,9 @@ export function EditMyProfileDialog({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Редактировать профиль</DialogTitle>
+          <DialogTitle>{t('profile.redaktirovatProfil')}</DialogTitle>
           <DialogDescription>
-            Instagram-логин, Telegram и роль меняет администратор — их здесь нет.
+            {t('profile.instagramLoginTelegramI')}
           </DialogDescription>
         </DialogHeader>
 
@@ -135,7 +135,7 @@ export function EditMyProfileDialog({
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="my-full-name">ФИО</Label>
+            <Label htmlFor="my-full-name">{t('fields.fio')}</Label>
             <Input
               id="my-full-name"
               value={fullName}
@@ -145,7 +145,7 @@ export function EditMyProfileDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="my-pssi">Название ПССИ</Label>
+            <Label htmlFor="my-pssi">{t('fields.pssiName')}</Label>
             <ConfigOptionSelect
               category="subdivision"
               value={pssiName}
@@ -157,7 +157,7 @@ export function EditMyProfileDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="my-position">Должность</Label>
+            <Label htmlFor="my-position">{t('fields.position')}</Label>
             <ConfigOptionSelect
               category="position"
               value={position}
@@ -167,7 +167,7 @@ export function EditMyProfileDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="my-pin">ПИН</Label>
+            <Label htmlFor="my-pin">{t('fields.pin')}</Label>
             <Input
               id="my-pin"
               value={pin}
@@ -186,7 +186,7 @@ export function EditMyProfileDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="my-birth-date">Дата рождения</Label>
+            <Label htmlFor="my-birth-date">{t('fields.birthDate')}</Label>
             <DatePicker
               className="w-full"
               allowEmpty
@@ -232,7 +232,7 @@ export function EditMyProfileDialog({
               onClick={() => setOpen(false)}
               disabled={update.isPending}
             >
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={!canSave || update.isPending}>
               {update.isPending ? (

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Inbox } from 'lucide-react'
 import {
   Badge,
@@ -17,6 +18,7 @@ import { SubmissionsReview } from './submissions-review'
 // a button — used on the Users page so admins can moderate registration requests
 // where they manage users.
 export function SubmissionsDialog() {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const submissions = useSubmissions()
   // Counts everything awaiting a decision — including requests whose author never
@@ -40,9 +42,9 @@ export function SubmissionsDialog() {
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Заявки</DialogTitle>
+          <DialogTitle>{t('submissions.zayavki')}</DialogTitle>
           <DialogDescription>
-            Заявки на добавление пользователей. Подтверди или отклони.
+            {t('submissions.zayavkiNaDobavleniePolzovateley')}
           </DialogDescription>
         </DialogHeader>
         <SubmissionsReview />

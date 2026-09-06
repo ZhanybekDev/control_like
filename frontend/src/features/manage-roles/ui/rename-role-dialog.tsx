@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -29,6 +30,7 @@ export function RenameRoleDialog({
   role: Role
   trigger: ReactNode
 }) {
+  const { t } = useTranslation()
   const rename = useRenameRole()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState(role.name)
@@ -65,16 +67,15 @@ export function RenameRoleDialog({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Переименовать роль</DialogTitle>
+          <DialogTitle>{t('roles.pereimenovatRol')}</DialogTitle>
           <DialogDescription>
-            Меняется только название. Права, подписки и люди на роли остаются
-            прежними.
+            {t('roles.menyaetsyaTolkoNazvaniePrava')}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor={`rename-role-${role.id}`}>Название</Label>
+            <Label htmlFor={`rename-role-${role.id}`}>{t('mailings.name')}</Label>
             <Input
               id={`rename-role-${role.id}`}
               value={name}
@@ -84,7 +85,7 @@ export function RenameRoleDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor={`rename-role-code-${role.id}`}>Код латиницей</Label>
+            <Label htmlFor={`rename-role-code-${role.id}`}>{t('roles.create.code')}</Label>
             <Input
               id={`rename-role-code-${role.id}`}
               value={role.code}
@@ -93,7 +94,7 @@ export function RenameRoleDialog({
               readOnly
             />
             <p className="text-xs text-muted-foreground">
-              Код не меняется: на него ссылаются логины сотрудников.
+              {t('roles.kodNeMenyaetsyaNa')}
             </p>
           </div>
 
@@ -111,7 +112,7 @@ export function RenameRoleDialog({
               onClick={close}
               disabled={rename.isPending}
             >
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"

@@ -52,7 +52,7 @@ export function ChangePasswordForm({
     <form className="flex flex-col gap-4" onSubmit={onSubmit}>
       {requireCurrent ? (
         <div className="space-y-1.5">
-          <Label htmlFor="current-password">Текущий пароль</Label>
+          <Label htmlFor="current-password">{t('password.tekuschiyParol')}</Label>
           <PasswordInput
             id="current-password"
             value={current}
@@ -65,7 +65,7 @@ export function ChangePasswordForm({
       ) : null}
 
       <div className="space-y-1.5">
-        <Label htmlFor="new-password">Новый пароль</Label>
+        <Label htmlFor="new-password">{t('instagram.passwordHint')}</Label>
         <PasswordInput
           id="new-password"
           value={password}
@@ -76,12 +76,12 @@ export function ChangePasswordForm({
           aria-invalid={password.length > 0 && !lengthOk}
         />
         {password.length > 0 && !lengthOk ? (
-          <p className="text-sm text-destructive">Минимум 6 символов.</p>
+          <p className="text-sm text-destructive">{t('password.minimumSimvolov')}</p>
         ) : null}
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="confirm-password">Повторите пароль</Label>
+        <Label htmlFor="confirm-password">{t('setup.povtoriteParol')}</Label>
         <PasswordInput
           id="confirm-password"
           value={confirm}
@@ -91,7 +91,7 @@ export function ChangePasswordForm({
           aria-invalid={confirm.length > 0 && !matches}
         />
         {confirm.length > 0 && !matches ? (
-          <p className="text-sm text-destructive">Пароли не совпадают.</p>
+          <p className="text-sm text-destructive">{t('setup.paroliNeSovpadayut')}</p>
         ) : null}
       </div>
 

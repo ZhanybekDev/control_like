@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FormProvider, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CheckCircle2, Loader2 } from 'lucide-react'
@@ -114,13 +115,13 @@ function useActiveSection(): CvSectionId {
 }
 
 function SubmittedScreen() {
+  const { t } = useTranslation()
   return (
     <Card className="items-center gap-3 px-6 py-10 text-center">
       <CheckCircle2 className="size-10 text-primary" />
-      <h1 className="text-xl font-semibold">Анкета отправлена</h1>
+      <h1 className="text-xl font-semibold">{t('cvForm.anketaOtpravlena')}</h1>
       <p className="max-w-md text-sm text-muted-foreground">
-        Спасибо! Мы получили вашу анкету и свяжемся с вами по указанным
-        контактам.
+        {t('cvForm.spasiboMyPoluchiliVashu')}
       </p>
     </Card>
   )
@@ -160,6 +161,7 @@ function CvForm({
   restoredAt: number | null
   draftsEnabled: boolean
 }) {
+  const { t } = useTranslation()
   const form = useForm<CvFormValues>({
     resolver: zodResolver(cvFormSchema),
     defaultValues: initialValues,
@@ -242,8 +244,7 @@ function CvForm({
 
         {showSummary ? (
           <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            Проверьте, что все обязательные поля заполнены — есть незаполненные
-            или заполненные с ошибкой поля.
+            {t('cvForm.proverteChtoVseObyazatelnye')}
           </p>
         ) : null}
 

@@ -1,4 +1,5 @@
 import { Skeleton } from '@/shared/ui'
+import { useTranslation } from 'react-i18next'
 import { AccountAvatar, useAccounts } from '@/entities/account'
 import { useHasPermission } from '@/entities/session'
 import { AccountSubscription } from '@/features/account-subscription'
@@ -8,6 +9,7 @@ import { CopyNonSubscribersButton } from '@/features/subscribe-reminder'
 // with their subscription status and a point-wise "Проверить" (admin only), plus
 // the non-subscribers reminder. Checks hit Instagram per user, so they are manual.
 export function SubscriptionCheck() {
+  const { t } = useTranslation()
   const { data: accounts, isLoading } = useAccounts()
   const isAdmin = useHasPermission('accounts.manage')
   const active = (accounts ?? []).filter((account) => account.isActive)
@@ -25,7 +27,7 @@ export function SubscriptionCheck() {
         </div>
       ) : active.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Нет активных пользователей.
+          {t('monitoring.netAktivnyhPolzovateley')}
         </p>
       ) : (
         <ul className="max-h-[55vh] divide-y divide-border/60 overflow-y-auto rounded-lg border">

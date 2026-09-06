@@ -1,4 +1,5 @@
 import { useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { MAX_LONG_TEXT_LENGTH, type CvFormValues } from '../model/schema'
 import { InfoBanner, LongAnswer, SectionCard } from './form-controls'
 
@@ -26,6 +27,7 @@ const entries = Object.entries(QUESTIONS) as [
 ][]
 
 export function SectionBehaviour({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     register,
     watch,
@@ -35,8 +37,7 @@ export function SectionBehaviour({ id, title }: { id: string; title: string }) {
   return (
     <SectionCard id={id} title={title}>
       <InfoBanner>
-        Отвечайте по схеме Ситуация → Действие → Результат. Реальные истории
-        ценятся выше общих ответов.
+        {t('cvForm.otvechaytePoShemeSituaciya')}
       </InfoBanner>
       {entries.map(([field, label]) => (
         <LongAnswer

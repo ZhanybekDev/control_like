@@ -130,7 +130,7 @@ function ViralVideosTile() {
           // Without this the failed query would fall through to "0 сборов" and
           // read as "no collections yet". Open the tile for the real message.
           <Badge variant="destructive" className="w-fit font-normal">
-            Ошибка
+            {t('monitoring.status.error')}
           </Badge>
         ) : active.length > 0 ? (
           <Badge variant="secondary" className="w-fit font-normal">
@@ -164,7 +164,7 @@ function FundTile() {
           // Как и у виральных видео: упавший запрос не должен читаться как
           // «сбор не настроен» — открой плитку и увидишь настоящую ошибку.
           <Badge variant="destructive" className="w-fit font-normal">
-            Ошибка
+            {t('monitoring.status.error')}
           </Badge>
         ) : amount === null ? (
           <Badge variant="secondary" className="w-fit font-normal">

@@ -114,7 +114,10 @@
     "daysAgo_few": "{{count}} дня назад",
     "daysAgo_many": "{{count}} дней назад",
     "turningAge": "исполняется {{age}}",
-    "turnedAge": "исполнилось {{age}}"
+    "turnedAge": "исполнилось {{age}}",
+    "dniRozhdeniya": "Дни рождения",
+    "dniRozhdeniyaPoyavyatsyaKogda": "Дни рождения появятся, когда у коллег по ПССИ будет заполнена дата рождения.",
+    "niktoNePrazdnuetDen": "Никто не празднует день рождения"
   },
   "profile": {
     "title": "Обо мне",
@@ -132,7 +135,11 @@
     "telegramChange": "Изменить через бота",
     "telegramConnect": "Подключить",
     "telegramHint": "Нажмите кнопку и в боте нажмите «Старт» — этот Telegram привяжется к вашему профилю сам, ничего вводить не нужно.",
-    "edit": "Редактировать"
+    "edit": "Редактировать",
+    "instagramLoginTelegramI": "Instagram-логин, Telegram и роль меняет администратор — их здесь нет.",
+    "vyklyuchiteIKollegiUvidyat": "Выключите — и коллеги увидят только пометку, что логин скрыт. Администратору он остаётся виден: по нему заводится вход.",
+    "pokazyvatMoyInstagram": "Показывать мой Instagram",
+    "redaktirovatProfil": "Редактировать профиль"
   },
   "accounts": {
     "title": "Пользователи",
@@ -199,7 +206,13 @@
       "imageFailed": "Не удалось обработать изображение — попробуй другое.",
       "uploadPhoto": "Загрузить фото",
       "telegramPending": "Заполнится, когда сотрудник отправит боту /link."
-    }
+    },
+    "usernameNeMozhetByt": "Username не может быть пустым.",
+    "vremennyyPinSotrudnikZamenit": "Временный ПИН — сотрудник заменит его настоящим при первом входе.",
+    "zapolnitsyaAvtomaticheskiKogdaSotrudnik": "Заполнится автоматически, когда сотрудник откроет бота и отправит команду /link. Перешлите ему ссылку.",
+    "izmenitPolzovatelya": "Изменить пользователя",
+    "udalitFoto": "Удалить фото",
+    "foto": "Фото"
   },
   "fields": {
     "fullName": "Имя",
@@ -250,7 +263,10 @@
     "onePerDay": "Отметиться можно один раз в сутки — следующая отметка завтра.",
     "kpdLeft": "Остался КПД",
     "autoClosedHint": "Смена закрылась автоматически. Опишите тот день — и всё.",
-    "submitKpd": "Оставить КПД"
+    "submitKpd": "Оставить КПД",
+    "nePoluchilos": "Не получилось",
+    "otmetitPrihod": "Отметить приход",
+    "prihodPodtverzhdaetsyaZhivymKadrom": "Приход подтверждается живым кадром. Отметиться можно один раз в сутки."
   },
   "activity": {
     "title": "КПД",
@@ -315,7 +331,21 @@
       "finishedOnly": "Только по завершённым сменам",
       "onPage": "На странице",
       "noMatches": "Под фильтр никто не попал."
-    }
+    },
+    "vEtomMesyaceEsche": "В этом месяце ещё не было ни одного дня.",
+    "vEtomMesyaceEsche2": "В этом месяце ещё не было рабочих дней — выберите другой месяц в шапке.",
+    "vEtotDenKpd": "В этот день КПД не сдал никто.",
+    "vEtotDenNikto": "В этот день никто не отмечался.",
+    "vpered": "Вперёд",
+    "kpdPoDolzhnostiNe": "КПД по должности не требуется",
+    "nazad": "Назад",
+    "neUdalosZagruzitAktivnost": "Не удалось загрузить активность. Обновите страницу.",
+    "neUdalosZagruzitDen": "Не удалось загрузить день. Обновите страницу.",
+    "neUdalosZagruzitKartochku": "Не удалось загрузить карточку.",
+    "pustoeVremyaSmenaSnova": "Пустое время — смена снова открыта.",
+    "smenaBudetPomechenaKak": "Смена будет помечена как исправленная администратором.",
+    "sohraneno": "Сохранено.",
+    "chitatPolnostyu": "Читать полностью"
   },
   "contracts": {
     "title": "Контракты",
@@ -359,7 +389,23 @@
     "extendedTimes_one": "раз",
     "extendedTimes_few": "раза",
     "extendedTimes_many": "раз",
-    "namePlaceholder": "Иванов И.И."
+    "namePlaceholder": "Иванов И.И.",
+    "dataOkonchaniyaRansheDaty": "Дата окончания раньше даты начала контракта.",
+    "dataRastorzheniya": "Дата расторжения",
+    "dataRastorzheniyaRansheNachala": "Дата расторжения раньше начала контракта.",
+    "deystvuetS": "Действует с",
+    "nomerDogovora": "Номер договора",
+    "nomerDopolnitelnogoSoglasheniya": "Номер дополнительного соглашения",
+    "osnovanie": "Основание",
+    "oformitKontrakt": "Оформить контракт",
+    "primechanie": "Примечание",
+    "prodlitDo": "Продлить до",
+    "prodlitKontrakt": "Продлить контракт",
+    "prodlitNa": "Продлить на:",
+    "rastorgnut": "Расторгнуть",
+    "rastorgnutKontrakt": "Расторгнуть контракт",
+    "srok": "Срок:",
+    "udalitKontrakt": "Удалить контракт?"
   },
   "calendar": {
     "subtitle": "Дни рождения коллег по ПССИ «{{pssiName}}».",
@@ -369,7 +415,10 @@
     "noPssiTail": ", чтобы проверить данные.",
     "emptyMonth": "В этом месяце дней рождения нет.",
     "turningAgeTitle": "{{name}} — исполняется {{age}}",
-    "monthCellLabel": "{{month}} {{year}}, дней рождения: {{count}}"
+    "monthCellLabel": "{{month}} {{year}}, дней рождения: {{count}}",
+    "vEtomMesyace": "В этом месяце",
+    "god": "Год",
+    "mesyac": "Месяц"
   },
   "configuration": {
     "subtitle": "Списки вариантов для полей «Подразделение» и «Должность» в анкетах.",
@@ -386,7 +435,16 @@
     "newPosition": "Новая должность",
     "proposals": "Предложения",
     "proposalsHint": "Идеи и улучшения от пользователей.",
-    "inProgress": "в работе"
+    "inProgress": "в работе",
+    "avtozakrytieCh": "Автозакрытие, ч",
+    "konecSmeny": "Конец смены",
+    "nachaloSmeny": "Начало смены",
+    "nachaloSmenyZadaetFlag": "Начало смены задаёт флаг «опоздание» и время напоминания о приходе (через 15 минут после начала), конец смены — время напоминания «смена ещё открыта».",
+    "neUdalosZagruzitGrafiki": "Не удалось загрузить графики.",
+    "neUdalosZagruzitSpisok": "Не удалось загрузить список.",
+    "podrazdeleniyPokaNetDobavte": "Подразделений пока нет — добавьте их в плитке «Подразделения».",
+    "pokaNetVariantov": "Пока нет вариантов.",
+    "sbrosit": "Сбросить"
   },
   "monitoring": {
     "subtitle": "Подключение к Instagram, проверка подписок, отслеживаемые посты и виральные видео.",
@@ -417,7 +475,20 @@
     "viral": "Виральные видео",
     "viralHint": "Поиск виральных Reels в Instagram по хештегу.",
     "views": "Просмотры",
-    "refreshSubscription": "Обновить статус подписки"
+    "refreshSubscription": "Обновить статус подписки",
+    "istoriyaLaykov": "История лайков",
+    "istoriyaPoyavitsyaPoslePervogo": "История появится после первого обновления данных.",
+    "kSpisku": "К списку",
+    "kakMenyalosObscheeChislo": "Как менялось общее число лайков при каждом обновлении.",
+    "ktoOstavilKommentariy": "Кто оставил комментарий",
+    "ktoPostavilLayk": "Кто поставил лайк",
+    "layk": "Лайк",
+    "netAktivnyhPolzovateleyDlya": "Нет активных пользователей для проверки. Добавь их на странице «Пользователи».",
+    "netAktivnyhPolzovateley": "Нет активных пользователей.",
+    "niktoIzPolzovateleyNe": "Никто из пользователей не оставил комментарий под этим постом.",
+    "postNeNaydenVozmozhno": "Пост не найден — возможно, ссылка устарела.",
+    "reklama": "Реклама",
+    "uchastniki": "Участники"
   },
   "roles": {
     "create": {
@@ -438,7 +509,19 @@
     "loadingCatalog": "Загружаем каталог…",
     "catalogFailed": "Не удалось загрузить каталог. Обновите страницу.",
     "mailingsHint": "Кому эта роль получает письма. Доступа к разделам галочки здесь не дают и не отбирают.",
-    "writesKpdHint": "Выключите для тех, чей день не описывается отчётом, — водителей, охраны. Бот не спросит у них КПД, а в ленте их молчание не будет читаться как недоработка."
+    "writesKpdHint": "Выключите для тех, чей день не описывается отчётом, — водителей, охраны. Бот не спросит у них КПД, а в ленте их молчание не будет читаться как недоработка.",
+    "dlyaIzmeneniyaPravNuzhno": "Для изменения прав нужно право «Роли и доступы: изменение».",
+    "zagruzhaemRoli": "Загружаем роли…",
+    "izmenenie": "Изменение",
+    "kodNeMenyaetsyaNa": "Код не меняется: на него ссылаются логины сотрудников.",
+    "menyaetsyaTolkoNazvaniePrava": "Меняется только название. Права, подписки и люди на роли остаются прежними.",
+    "osobyePrava": "Особые права",
+    "pereimenovatRol": "Переименовать роль",
+    "polnyyDostup": "Полный доступ",
+    "prosmotr": "Просмотр",
+    "razdel": "Раздел",
+    "roleyPokaNet": "Ролей пока нет.",
+    "uEtoyRoliEst": "У этой роли есть всё, включая права, которые появятся в системе позже. Отдельные галочки ей не выдаются и не снимаются — иначе однажды не осталось бы никого, кто может вернуть доступ. А вот рассылки настраиваются: получать письмо или нет — выбор, а не возможность."
   },
   "fund": {
     "whoPaid": "Кто скинулся в {{month}}",
@@ -464,7 +547,18 @@
     "title": "Сбор на дни рождения",
     "hint": "Сумма, QR для оплаты и кто скинулся в этом месяце.",
     "collections": "сборов",
-    "perPerson": "сом с человека"
+    "perPerson": "сом с человека",
+    "qrNeZagruzhen": "QR не загружен",
+    "neSkinulis": "Не скинулись",
+    "neUdalosZagruzitVznosy": "Не удалось загрузить взносы.",
+    "neUdalosZagruzitNastroyki": "Не удалось загрузить настройки сбора.",
+    "odnaSummaIOdin": "Одна сумма и один QR на всех. Рассылка уходит, только когда заданы обе величины.",
+    "pokaNikto": "Пока никто.",
+    "sborNeNastroenZadayte": "Сбор не настроен — задайте сумму, затем загрузите QR.",
+    "skinulis": "Скинулись",
+    "skinulisVse": "Скинулись все.",
+    "summaVznosa": "Сумма взноса",
+    "chekObOplate": "Чек об оплате"
   },
   "tasks": {
     "create": {
@@ -495,7 +589,12 @@
     "createdBy": "Завёл",
     "comment": "Комментарий",
     "deleteComment": "Удалить комментарий",
-    "commentPlaceholder": "Написать… (Ctrl+Enter — отправить)"
+    "commentPlaceholder": "Написать… (Ctrl+Enter — отправить)",
+    "bezOpisaniya": "Без описания.",
+    "kSpiskuZadaniy": "К списку заданий",
+    "obsuzhdenie": "Обсуждение",
+    "pokaNiktoNeNapisal": "Пока никто не написал.",
+    "prinyatZadanie": "Принять задание"
   },
   "monitoringPost": {
     "title": "Отслеживаемый пост",
@@ -645,7 +744,24 @@
     "motivation": {
       "q41": "4.1. Что вас привлекло в нашей вакансии?",
       "q43": "4.3. Сколько времени планируете работать в данной должности? Ваши дальнейшие профессиональные планы?"
-    }
+    },
+    "anketaOtpravlena": "Анкета отправлена",
+    "brauzerZablokirovalHranilischeOtvety": "Браузер заблокировал хранилище — ответы не сохранятся при перезагрузке. Заполните анкету за один раз.",
+    "vsePolyaEtogoRazdela": "Все поля этого раздела необязательные. Если вопрос к вам не относится — оставьте поле пустым.",
+    "escheUchus": "Ещё учусь",
+    "nachniteSPoslednegoMesta": "Начните с последнего места работы. Нет опыта? Опишите стажировки, подработки, учебные проекты, волонтёрство.",
+    "otvechaytePoShemeSituaciya": "Отвечайте по схеме Ситуация → Действие → Результат. Реальные истории ценятся выше общих ответов.",
+    "oceniteSebyaOtDo": "Оцените себя от 1 до 5 (5 — максимально выражено) и подтвердите оценку конкретным примером из жизни.",
+    "ochistitChernovik": "Очистить черновик",
+    "prikrepit": "Прикрепить",
+    "proverteChtoVseObyazatelnye": "Проверьте, что все обязательные поля заполнены — есть незаполненные или заполненные с ошибкой поля.",
+    "spasiboMyPoluchiliVashu": "Спасибо! Мы получили вашу анкету и свяжемся с вами по указанным контактам.",
+    "spravkuONesudimostiI": "Справку о несудимости и справку из наркодиспансера можно получить через Тундук. Документы можно приложить и позже — они не обязательны для отправки анкеты.",
+    "ukazhiteBlizkihRodstvennikovRoditeley": "Укажите близких родственников — родителей, супруга(у), детей, братьев и сестёр. Возраст считается автоматически по дате рождения.",
+    "uroven": "Уровень 1-5",
+    "fotografiya": "Фотография",
+    "hobbiSilnyeISlabye": "Хобби, сильные и слабые стороны, кто для вас пример и почему — или что-то своё.",
+    "chtoMyDolzhnyZnat": "Что мы должны знать о вас, чтобы принять правильное решение?"
   },
   "register": {
     "instagramTaken": "Этот Instagram уже занят другим сотрудником. Укажите свой.",
@@ -678,7 +794,12 @@
     "confirmInTelegram": "Подтвердите заявку в Telegram",
     "telegramHint": "Откройте нашего бота и нажмите «Start» — так мы свяжем заявку с вашим Telegram. После этого администратор проверит и добавит аккаунт.",
     "openTelegram": "Открыть Telegram",
-    "waitingConfirmation": "Ожидаем подтверждения…"
+    "waitingConfirmation": "Ожидаем подтверждения…",
+    "vernisSyudaINazhmi": "Вернись сюда и нажми «Проверить».",
+    "vstavKodVOpisanie": "Вставь код в описание профиля и сохрани.",
+    "zayavkaObrabotana": "Заявка обработана",
+    "otkroyProfilInstagramI": "Открой профиль Instagram и нажми «Редактировать профиль».",
+    "podtverdiChtoEtoTvoy": "Подтверди, что это твой аккаунт"
   },
   "mailings": {
     "status": {
@@ -719,7 +840,13 @@
     "selectedRoles": "Выбранным ролям и подразделениям",
     "pickAudience": "Отметьте хотя бы одну роль или подразделение — либо выберите «всем сотрудникам».",
     "sendManually": "Отправлю вручную",
-    "bishkekTime": "По времени Бишкека"
+    "bishkekTime": "По времени Бишкека",
+    "vNaznachennoeVremya": "В назначенное время",
+    "voSkolkoUhodit": "Во сколько уходит",
+    "izmeneno": "Изменено",
+    "kogda": "Когда",
+    "komu": "Кому",
+    "roli": "Роли"
   },
   "cvList": {
     "searchLabel": "Поиск по анкетам",
@@ -727,31 +854,90 @@
     "searchPlaceholder": "Поиск: ФИО, телефон, город, вакансия…",
     "open": "Открыть анкету",
     "subtitle": "Анкеты кандидатов с публичной страницы /apply. «Вакантная должность» берётся из списка «Должности» на странице «Конфигурация».",
-    "status": "Статус анкеты"
+    "status": "Статус анкеты",
+    "vseStatusy": "Все статусы",
+    "gorod": "Город",
+    "kAnketam": "К анкетам",
+    "kandidat": "Кандидат",
+    "neVybrano": "Не выбрано",
+    "neZapolneno": "Не заполнено",
+    "nePrilozhen": "Не приложен",
+    "neUdalosZagruzitAnketu": "Не удалось загрузить анкету.",
+    "nekorrektnyyAdresAnkety": "Некорректный адрес анкеты.",
+    "pechatSohranitPdf": "Печать / Сохранить PDF"
   },
   "instagram": {
     "totpKey": "Ключ 2FA (TOTP)",
     "totpHint": "Base32-семя из приложения-аутентификатора",
-    "passwordHint": "Новый пароль"
+    "passwordHint": "Новый пароль",
+    "avtovhod": "Автовход",
+    "vruchnuyu": "Вручную",
+    "loginInstagram": "Логин Instagram",
+    "obnovitCookie": "Обновить cookie",
+    "obnovlenieSessiiInstagram": "Обновление сессии Instagram",
+    "otmenitIzmenenie": "Отменить изменение",
+    "ochistit": "Очистить",
+    "parolIKlyuchFa": "Пароль и ключ 2FA хранятся в зашифрованном виде и никогда не возвращаются обратно в браузер. Автоматический вход работает только с 2FA через приложение-аутентификатор — коды из SMS и почты автоматизировать нельзя.",
+    "proverCookieChastObyazatelnyh": "Проверь cookie — часть обязательных полей пустая или неверная."
   },
   "avatar": {
     "zoom": "Приближение",
     "zoomIn": "Приблизить",
-    "zoomOut": "Отдалить"
+    "zoomOut": "Отдалить",
+    "obrezatFoto": "Обрезать фото",
+    "potyaniteSnimokChtobyVybrat": "Потяните снимок, чтобы выбрать видимую часть, и приблизьте ползунком. В аватар попадёт то, что внутри круга."
   },
   "password": {
     "current": "Ваш пароль сейчас",
     "repeat": "Ещё раз",
-    "minLength": "Минимум 6 символов"
+    "minLength": "Минимум 6 символов",
+    "zadayteNovyyParolDlya": "Задайте новый пароль для входа в систему.",
+    "minimumSimvolov": "Минимум 6 символов.",
+    "smenitParol": "Сменить пароль",
+    "tekuschiyParol": "Текущий пароль"
   },
   "proposals": {
     "leave": "Оставить предложение",
-    "placeholder": "Ваше предложение…"
+    "placeholder": "Ваше предложение…",
+    "vRabote": "В работе",
+    "neUdalosZagruzitPredlozheniya": "Не удалось загрузить предложения.",
+    "opishiteIdeyuIliUluchshenie": "Опишите идею или улучшение — администратор его рассмотрит.",
+    "otkloneno": "Отклонено",
+    "pokaNetPredlozheniy": "Пока нет предложений.",
+    "predlozhenie": "Предложение",
+    "prinyato": "Принято",
+    "spasiboPredlozhenieOtpravleno": "Спасибо! Предложение отправлено."
   },
   "submissions": {
     "empty": "Заявок пока нет.",
     "noTelegram": "Заявитель не подтвердил Telegram — уведомление о добавлении ему не придёт, свяжитесь по WhatsApp.",
     "accept": "Принять",
-    "reject": "Отклонить"
+    "reject": "Отклонить",
+    "zayavki": "Заявки",
+    "zayavkiNaDobavleniePolzovateley": "Заявки на добавление пользователей. Подтверди или отклони."
+  },
+  "about": {
+    "ssiInstrumentDlyaProverki": "SSI — инструмент для проверки лайков под постами Instagram по списку отслеживаемых пользователей. Фронтенд на React + Feature-Sliced Design, бэкенд на NestJS."
+  },
+  "apply": {
+    "anketaKandidata": "Анкета кандидата",
+    "zapolniteVseRazdelyEto": "Заполните все разделы — это займёт около 20 минут."
+  },
+  "misc": {
+    "viralnyhVideoNeNaydeno": "Виральных видео не найдено.",
+    "zagruzkaVideo": "Загрузка видео…",
+    "zapustiteSborPoHeshtegu": "Запустите сбор по хештегу, чтобы увидеть виральные видео.",
+    "izmenitZadanie": "Изменить задание",
+    "opisanie": "Описание",
+    "seychas": "Сейчас",
+    "udalitZadanie": "Удалить задание?",
+    "heshteg": "Хештег"
+  },
+  "setup": {
+    "zhduPrivyazkiKakTolko": "Жду привязки: как только бот запишет Telegram, поле заполнится само.",
+    "nuzhenChtobyBotPrisylal": "Нужен, чтобы бот присылал напоминания. Нажмите кнопку и в боте нажмите «Старт» — Telegram привяжется сам, ничего вводить не нужно.",
+    "pinCifr": "ПИН (14 цифр)",
+    "paroliNeSovpadayut": "Пароли не совпадают.",
+    "povtoriteParol": "Повторите пароль"
   }
 }

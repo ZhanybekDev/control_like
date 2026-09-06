@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Controller, useFormContext } from 'react-hook-form'
 import { Check, FileUp, X } from 'lucide-react'
 import {
@@ -25,6 +26,7 @@ function DocumentSlot({
   value: File | undefined
   onChange: (file: File | undefined) => void
 }) {
+  const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -74,7 +76,7 @@ function DocumentSlot({
             onClick={() => inputRef.current?.click()}
           >
             <FileUp />
-            Прикрепить
+            {t('cvForm.prikrepit')}
           </Button>
         )}
       </div>
@@ -97,14 +99,13 @@ function DocumentSlot({
 }
 
 export function SectionDocuments({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const { control } = useFormContext<CvFormValues>()
 
   return (
     <SectionCard id={id} title={title}>
       <InfoBanner>
-        Справку о несудимости и справку из наркодиспансера можно получить через
-        Тундук. Документы можно приложить и позже — они не обязательны для
-        отправки анкеты.
+        {t('cvForm.spravkuONesudimostiI')}
       </InfoBanner>
 
       <Controller

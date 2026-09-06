@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -34,6 +35,7 @@ export function TerminateContractDialog({
   contract: EmploymentContract
   trigger: ReactNode
 }) {
+  const { t } = useTranslation()
   const terminate = useTerminateContract()
   const [open, setOpen] = useState(false)
   const [terminatedOn, setTerminatedOn] = useState(() => todayValue())
@@ -82,7 +84,7 @@ export function TerminateContractDialog({
 
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Расторгнуть контракт</DialogTitle>
+          <DialogTitle>{t('contracts.rastorgnutKontrakt')}</DialogTitle>
           <DialogDescription>
             {contract.fullName ?? '—'}, срок{' '}
             {toDisplayDate(contract.startDate)} — {toDisplayDate(contract.endDate)}.
@@ -92,7 +94,7 @@ export function TerminateContractDialog({
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="terminate-date">Дата расторжения</Label>
+            <Label htmlFor="terminate-date">{t('contracts.dataRastorzheniya')}</Label>
             <DatePicker
               id="terminate-date"
               className="w-full"
@@ -102,13 +104,13 @@ export function TerminateContractDialog({
             />
             {tooEarly ? (
               <p className="text-xs text-destructive">
-                Дата расторжения раньше начала контракта.
+                {t('contracts.dataRastorzheniyaRansheNachala')}
               </p>
             ) : null}
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="terminate-reason">Основание</Label>
+            <Label htmlFor="terminate-reason">{t('contracts.osnovanie')}</Label>
             <Textarea
               id="terminate-reason"
               value={reason}
@@ -128,11 +130,11 @@ export function TerminateContractDialog({
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Отмена
+                {t('common.cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" variant="destructive" disabled={!canSubmit}>
-              Расторгнуть
+              {t('contracts.rastorgnut')}
             </Button>
           </div>
         </form>

@@ -50,6 +50,7 @@ function SecretRow({
   onClear: () => void
   onKeep: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -64,14 +65,14 @@ function SecretRow({
             placeholder={hint}
           />
           <Button type="button" variant="ghost" size="sm" onClick={onKeep}>
-            Отменить изменение
+            {t('instagram.otmenitIzmenenie')}
           </Button>
         </div>
       ) : state.mode === 'cleared' ? (
         <div className="flex items-center gap-2 text-sm">
           <span className="text-destructive">будет очищен</span>
           <Button type="button" variant="ghost" size="sm" onClick={onKeep}>
-            Отменить
+            {t('mailings.cancelSending')}
           </Button>
         </div>
       ) : (
@@ -91,7 +92,7 @@ function SecretRow({
           </Button>
           {isSet ? (
             <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-              Очистить
+              {t('instagram.ochistit')}
             </Button>
           ) : null}
         </div>
@@ -169,7 +170,7 @@ export function InstagramCredentialsForm({ enabled }: { enabled: boolean }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="ig-login-username">Логин Instagram</Label>
+        <Label htmlFor="ig-login-username">{t('instagram.loginInstagram')}</Label>
         <Input
           id="ig-login-username"
           value={editedUsername}
@@ -208,10 +209,7 @@ export function InstagramCredentialsForm({ enabled }: { enabled: boolean }) {
       />
 
       <p className="text-xs text-muted-foreground">
-        Пароль и ключ 2FA хранятся в зашифрованном виде и никогда не
-        возвращаются обратно в браузер. Автоматический вход работает только с
-        2FA через приложение-аутентификатор — коды из SMS и почты
-        автоматизировать нельзя.
+        {t('instagram.parolIKlyuchFa')}
       </p>
 
       {update.isError ? (

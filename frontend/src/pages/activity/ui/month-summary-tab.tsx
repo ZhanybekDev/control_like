@@ -99,14 +99,14 @@ export function MonthSummaryTab({ month }: { month: string }) {
       {summary.isPending && (
         <p className="flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
-          Загружаю…
+          {t('common.uploading')}
         </p>
       )}
 
       {summary.isError && (
         <p className="flex items-center gap-2 text-destructive">
           <TriangleAlert className="size-4" aria-hidden />
-          Не удалось загрузить активность. Обновите страницу.
+          {t('activity.neUdalosZagruzitAktivnost')}
         </p>
       )}
 
@@ -292,7 +292,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                     disabled={view.page <= 1}
                     className="rounded-md border px-3 py-1 disabled:opacity-40"
                   >
-                    Назад
+                    {t('activity.nazad')}
                   </button>
                   <span className="text-muted-foreground">
                     {view.page} / {view.pages}
@@ -303,7 +303,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                     disabled={view.page >= view.pages}
                     className="rounded-md border px-3 py-1 disabled:opacity-40"
                   >
-                    Вперёд
+                    {t('activity.vpered')}
                   </button>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   useEffect,
   useLayoutEffect,
@@ -106,6 +107,7 @@ function SetupForm({
   missing: readonly ProfileField[]
   onSkipProfile: () => void
 }) {
+  const { t } = useTranslation()
   const setup = useCompleteSetup()
 
   // Черновик читается при создании состояния: сброс в эффекте показал бы пустые
@@ -243,7 +245,7 @@ function SetupForm({
         <form className="flex flex-col gap-4" onSubmit={onSubmit}>
           {needsPin ? (
             <div className="space-y-1.5">
-              <Label htmlFor="setup-pin">ПИН (14 цифр)</Label>
+              <Label htmlFor="setup-pin">{t('setup.pinCifr')}</Label>
               <Input
                 id="setup-pin"
                 inputMode="numeric"
@@ -269,7 +271,7 @@ function SetupForm({
 
           {missing.includes('fullName') ? (
             <div className="space-y-1.5">
-              <Label htmlFor="setup-full-name">ФИО</Label>
+              <Label htmlFor="setup-full-name">{t('fields.fio')}</Label>
               <Input
                 id="setup-full-name"
                 value={profile.fullName}
@@ -280,7 +282,7 @@ function SetupForm({
 
           {asksBirthDate ? (
             <div className="space-y-1.5">
-              <Label htmlFor="setup-birth-date">Дата рождения</Label>
+              <Label htmlFor="setup-birth-date">{t('fields.birthDate')}</Label>
               <DatePicker
                 id="setup-birth-date"
                 className="w-full"
@@ -293,7 +295,7 @@ function SetupForm({
 
           {missing.includes('position') ? (
             <div className="space-y-1.5">
-              <Label htmlFor="setup-position">Должность</Label>
+              <Label htmlFor="setup-position">{t('fields.position')}</Label>
               <Input
                 id="setup-position"
                 value={profile.position}
@@ -309,17 +311,14 @@ function SetupForm({
                   Введённый руками ник расходился бы с настоящим, а чат — то,
                   без чего напоминания не доходят, — всё равно не появился бы. */}
               <p className="text-xs text-muted-foreground">
-                Нужен, чтобы бот присылал напоминания. Нажмите кнопку и в боте
-                нажмите «Старт» — Telegram привяжется сам, ничего вводить не
-                нужно.
+                {t('setup.nuzhenChtobyBotPrisylal')}
               </p>
               <ConnectTelegramButton personal className="w-fit" />
               {/* Кнопка «Сохранить» заблокирована, пока бот не отозвался.
                   Без этой строки неактивная кнопка читается как поломка. */}
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Loader2 className="size-3 animate-spin" />
-                Жду привязки: как только бот запишет Telegram, поле заполнится
-                само.
+                {t('setup.zhduPrivyazkiKakTolko')}
               </p>
             </div>
           ) : null}
@@ -327,7 +326,7 @@ function SetupForm({
           {needsPassword ? (
             <>
               <div className="space-y-1.5">
-                <Label htmlFor="setup-password">Новый пароль</Label>
+                <Label htmlFor="setup-password">{t('instagram.passwordHint')}</Label>
                 <PasswordInput
                   id="setup-password"
                   autoComplete="new-password"
@@ -344,7 +343,7 @@ function SetupForm({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="setup-confirm">Повторите пароль</Label>
+                <Label htmlFor="setup-confirm">{t('setup.povtoriteParol')}</Label>
                 <PasswordInput
                   id="setup-confirm"
                   autoComplete="new-password"
@@ -353,7 +352,7 @@ function SetupForm({
                 />
                 {confirm.length > 0 && confirm !== password ? (
                   <p className="text-xs text-destructive">
-                    Пароли не совпадают.
+                    {t('setup.paroliNeSovpadayut')}
                   </p>
                 ) : null}
               </div>

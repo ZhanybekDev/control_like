@@ -78,14 +78,14 @@ export function EmployeeCardPanel({
         {query.isPending && (
           <p className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden />
-            Загружаю…
+            {t('common.uploading')}
           </p>
         )}
 
         {query.isError && (
           <p className="flex items-center gap-2 text-destructive">
             <TriangleAlert className="size-4" aria-hidden />
-            Не удалось загрузить карточку.
+            {t('activity.neUdalosZagruzitKartochku')}
           </p>
         )}
 
@@ -177,7 +177,7 @@ export function EmployeeCardPanel({
                           variant="ghost"
                           onClick={() => setConfirming(null)}
                         >
-                          Отмена
+                          {t('common.cancel')}
                         </Button>
                       </div>
                     )}

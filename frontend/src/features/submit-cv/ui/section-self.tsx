@@ -1,4 +1,5 @@
 import { Controller, useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { CV_SELF_RATING_MAX } from '@/entities/cv-application'
 import { Input } from '@/shared/ui'
 import type { CvFormValues } from '../model/schema'
@@ -10,6 +11,7 @@ import {
 } from './form-controls'
 
 export function SectionSelf({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     control,
     register,
@@ -24,8 +26,7 @@ export function SectionSelf({ id, title }: { id: string; title: string }) {
   return (
     <SectionCard id={id} title={title}>
       <InfoBanner>
-        Оцените себя от 1 до 5 (5 — максимально выражено) и подтвердите оценку
-        конкретным примером из жизни.
+        {t('cvForm.oceniteSebyaOtDo')}
       </InfoBanner>
 
       <div className="flex flex-col divide-y divide-border/60">

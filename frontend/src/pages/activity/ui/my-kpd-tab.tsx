@@ -91,8 +91,7 @@ export function MyKpdTab({ month }: { month: string }) {
             <Notice icon="alert">{t('activity.loadDaysFailed')}</Notice>
           ) : (
             <p className="text-sm text-muted-foreground">
-              В этом месяце ещё не было рабочих дней — выберите другой месяц в
-              шапке.
+              {t('activity.vEtomMesyaceEsche2')}
             </p>
           )
         ) : detail.isPending ? (
@@ -208,7 +207,7 @@ function ReportForm({
                 </span>
               ) : unchanged ? (
                 <span className="text-xs text-muted-foreground">
-                  Сохранено.
+                  {t('activity.sohraneno')}
                 </span>
               ) : null}
             </div>

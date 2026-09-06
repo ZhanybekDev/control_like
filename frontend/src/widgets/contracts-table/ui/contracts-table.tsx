@@ -147,7 +147,7 @@ function ExtendAction({ contract }: { contract: EmploymentContract }) {
         trigger={
           <Button variant="outline" size="sm">
             <CalendarPlus />
-            Продлить
+            {t('contracts.actions.extendShort')}
           </Button>
         }
       />

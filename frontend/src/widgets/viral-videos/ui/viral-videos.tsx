@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, SearchX, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/shared/ui'
 import {
@@ -22,6 +23,7 @@ const STATUS_META: Record<
 // status), and a progress bar while running / an error if failed / the viral
 // reels (sorted by score server-side) once it completes.
 export function ViralVideos({ taskId }: { taskId: number }) {
+  const { t } = useTranslation()
   const taskQuery = useScrapeTask(taskId)
   const task = taskQuery.data
   const status = task?.status
@@ -33,7 +35,7 @@ export function ViralVideos({ taskId }: { taskId: number }) {
     if (taskQuery.isLoading || (!task && !taskQuery.isError)) {
       return (
         <div className="flex items-center gap-2 py-6 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
+          <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
       )
     }
@@ -74,14 +76,14 @@ export function ViralVideos({ taskId }: { taskId: number }) {
     if (videosQuery.isLoading) {
       return (
         <div className="flex items-center gap-2 py-6 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка видео…
+          <Loader2 className="size-4 animate-spin" /> {t('misc.zagruzkaVideo')}
         </div>
       )
     }
     if (videos.length === 0) {
       return (
         <div className="flex items-center gap-2 py-6 text-muted-foreground">
-          <SearchX className="size-5" /> Виральных видео не найдено.
+          <SearchX className="size-5" /> {t('misc.viralnyhVideoNeNaydeno')}
         </div>
       )
     }

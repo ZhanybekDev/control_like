@@ -123,13 +123,9 @@ function RoleMatrix({ role }: { role: Role }) {
         <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
           <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" />
           <div className="space-y-1">
-            <p className="text-sm font-medium">Полный доступ</p>
+            <p className="text-sm font-medium">{t('roles.polnyyDostup')}</p>
             <p className="text-sm text-muted-foreground">
-              У этой роли есть всё, включая права, которые появятся в системе
-              позже. Отдельные галочки ей не выдаются и не снимаются — иначе
-              однажды не осталось бы никого, кто может вернуть доступ. А вот
-              рассылки настраиваются: получать письмо или нет — выбор, а не
-              возможность.
+              {t('roles.uEtoyRoliEst')}
             </p>
           </div>
         </div>
@@ -138,9 +134,9 @@ function RoleMatrix({ role }: { role: Role }) {
           <table className="w-full min-w-[32rem] border-collapse text-sm">
             <thead>
               <tr className="border-b border-border text-left">
-                <th className="py-2 pr-4 font-medium">Раздел</th>
-                <th className="w-24 py-2 text-center font-medium">Просмотр</th>
-                <th className="w-24 py-2 text-center font-medium">Изменение</th>
+                <th className="py-2 pr-4 font-medium">{t('roles.razdel')}</th>
+                <th className="w-24 py-2 text-center font-medium">{t('roles.prosmotr')}</th>
+                <th className="w-24 py-2 text-center font-medium">{t('roles.izmenenie')}</th>
               </tr>
             </thead>
             <tbody>
@@ -177,7 +173,7 @@ function RoleMatrix({ role }: { role: Role }) {
 
       {!role.isSuperuser && extras.length > 0 ? (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium">Особые права</h4>
+          <h4 className="text-sm font-medium">{t('roles.osobyePrava')}</h4>
           {extras.flatMap((section) =>
             section.extras.map((extra) => {
               const code = `${section.code}.${extra.code}`
@@ -211,7 +207,7 @@ function RoleMatrix({ role }: { role: Role }) {
 
       {mailings.length > 0 ? (
         <div className="space-y-3">
-          <h4 className="text-sm font-medium">Рассылки</h4>
+          <h4 className="text-sm font-medium">{t('nav.mailings')}</h4>
           {/* Отдельным блоком, а не строкой в матрице: это не доступ к разделу,
               а решение, кому приходят письма. Смешать их значило бы повторить
               то, из-за чего задача и появилась — сводка о договорах уходила по

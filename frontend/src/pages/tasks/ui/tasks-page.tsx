@@ -43,7 +43,7 @@ function TaskList({
   if (query.isLoading) {
     return (
       <div className="flex items-center gap-2 py-8 text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Загрузка…
+        <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
       </div>
     )
   }

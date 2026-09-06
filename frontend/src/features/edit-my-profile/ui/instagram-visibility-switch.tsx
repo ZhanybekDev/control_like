@@ -1,4 +1,5 @@
 import { Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Label, Switch } from '@/shared/ui'
 import { useUpdateMyAccount, type Account } from '@/entities/account'
 
@@ -10,6 +11,7 @@ import { useUpdateMyAccount, type Account } from '@/entities/account'
  * открывая ничего. Поэтому и сохраняется сразу, без «Сохранить».
  */
 export function InstagramVisibilitySwitch({ account }: { account: Account }) {
+  const { t } = useTranslation()
   const update = useUpdateMyAccount()
 
   // `showsInstagram` может не прийти только с ответов create/update — в карточке
@@ -26,10 +28,9 @@ export function InstagramVisibilitySwitch({ account }: { account: Account }) {
     <div className="space-y-2 px-6 py-4">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <Label htmlFor="my-instagram-visible">Показывать мой Instagram</Label>
+          <Label htmlFor="my-instagram-visible">{t('profile.pokazyvatMoyInstagram')}</Label>
           <p className="text-xs text-muted-foreground">
-            Выключите — и коллеги увидят только пометку, что логин скрыт.
-            Администратору он остаётся виден: по нему заводится вход.
+            {t('profile.vyklyuchiteIKollegiUvidyat')}
           </p>
         </div>
         <div className="flex items-center gap-2">

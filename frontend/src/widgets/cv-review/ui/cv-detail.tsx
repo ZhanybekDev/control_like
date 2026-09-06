@@ -43,21 +43,23 @@ function Pair({ label, value }: { label: string; value: ReactNode }) {
 // A free-text answer. Long answers keep their line breaks, and an unanswered
 // one says so rather than rendering an empty gap.
 function Answer({ label, value }: { label: string; value: string | null }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-xs text-muted-foreground">{label}</span>
       {value ? (
         <p className="whitespace-pre-wrap text-sm">{value}</p>
       ) : (
-        <p className="text-sm text-muted-foreground">Не заполнено</p>
+        <p className="text-sm text-muted-foreground">{t('cvList.neZapolneno')}</p>
       )}
     </div>
   )
 }
 
 function List({ values }: { values: string[] }) {
+  const { t } = useTranslation()
   if (values.length === 0) {
-    return <p className="text-sm text-muted-foreground">Не выбрано</p>
+    return <p className="text-sm text-muted-foreground">{t('cvList.neVybrano')}</p>
   }
   return (
     <ul className="list-inside list-disc text-sm">
@@ -107,6 +109,7 @@ function DataTable({
 // (served under /api by the dev proxy and by nginx), so the session cookie
 // travels with the navigation — no blob fetch needed, and a PDF opens natively.
 function Documents({ cv }: { cv: CvApplication }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
       {CV_DOCUMENTS.map((slot) => {
@@ -130,7 +133,7 @@ function Documents({ cv }: { cv: CvApplication }) {
                 <span className="min-w-0 truncate">{attached.fileName}</span>
               </a>
             ) : (
-              <span className="text-sm text-muted-foreground">Не приложен</span>
+              <span className="text-sm text-muted-foreground">{t('cvList.nePrilozhen')}</span>
             )}
           </div>
         )
@@ -355,6 +358,7 @@ function CvBody({ cv }: { cv: CvApplication }) {
 // The full questionnaire, fetched on demand — the list endpoint deliberately
 // omits the answers document.
 export function CvDetail({ id }: { id: number }) {
+  const { t } = useTranslation()
   const { data, isLoading, isError } = useCvApplication(id)
 
   if (isLoading) {
@@ -367,7 +371,7 @@ export function CvDetail({ id }: { id: number }) {
   if (isError || !data) {
     return (
       <p className="py-10 text-center text-destructive">
-        Не удалось загрузить анкету.
+        {t('cvList.neUdalosZagruzitAnketu')}
       </p>
     )
   }

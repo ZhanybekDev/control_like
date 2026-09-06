@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, Save, TriangleAlert } from 'lucide-react'
 import { Button, DialogClose, Input, Label } from '@/shared/ui'
 import {
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export function InstagramCookiesEditor({ initial, onSuccess }: Props) {
+  const { t } = useTranslation()
   const update = useUpdateInstagramCookies()
   const [values, setValues] = useState<InstagramCookies>(initial)
 
@@ -70,14 +72,14 @@ export function InstagramCookiesEditor({ initial, onSuccess }: Props) {
       {savedButInvalid ? (
         <p className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-600 dark:text-amber-400">
           <TriangleAlert className="size-4 shrink-0" />
-          Проверь cookie — часть обязательных полей пустая или неверная.
+          {t('instagram.proverCookieChastObyazatelnyh')}
         </p>
       ) : null}
 
       <div className="flex justify-end gap-2">
         <DialogClose asChild>
           <Button type="button" variant="ghost">
-            Отмена
+            {t('common.cancel')}
           </Button>
         </DialogClose>
         <Button type="submit" disabled={update.isPending || !canSubmit}>

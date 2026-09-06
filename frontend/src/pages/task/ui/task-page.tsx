@@ -36,7 +36,7 @@ export function TaskPage() {
     return (
       <PageContainer title={t('tasks.one')}>
         <div className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
+          <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
       </PageContainer>
     )
@@ -54,7 +54,7 @@ export function TaskPage() {
             to="/tasks"
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
           >
-            <ArrowLeft className="size-4" />К списку заданий
+            <ArrowLeft className="size-4" />{t('tasks.kSpiskuZadaniy')}
           </Link>
         </div>
       </PageContainer>
@@ -73,7 +73,7 @@ export function TaskPage() {
           to="/tasks"
           className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="size-4" />К списку заданий
+          <ArrowLeft className="size-4" />{t('tasks.kSpiskuZadaniy')}
         </Link>
 
         <div className="flex flex-wrap items-center gap-3">
@@ -95,7 +95,7 @@ export function TaskPage() {
         {task.description ? (
           <p className="text-sm whitespace-pre-wrap">{task.description}</p>
         ) : (
-          <p className="text-sm text-muted-foreground">Без описания.</p>
+          <p className="text-sm text-muted-foreground">{t('tasks.bezOpisaniya')}</p>
         )}
 
         <div className="grid gap-4 rounded-lg border border-border/70 p-4 sm:grid-cols-3">

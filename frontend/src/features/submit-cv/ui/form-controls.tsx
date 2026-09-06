@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 import { Plus, Trash2 } from 'lucide-react'
 import { Button, Card, Input, Label, Textarea } from '@/shared/ui'
@@ -90,6 +91,7 @@ export function NativeSelect({
   className?: string
   ariaLabel?: string
 }) {
+  const { t } = useTranslation()
   return (
     <select
       id={id}
@@ -103,7 +105,7 @@ export function NativeSelect({
       onChange={(event) => onChange(event.target.value)}
     >
       <option value="" disabled>
-        Выберите…
+        {t('ui.select.placeholder')}
       </option>
       {options.map((option) => (
         <option key={option.value} value={option.value}>

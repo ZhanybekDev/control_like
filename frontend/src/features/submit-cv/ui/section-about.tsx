@@ -1,4 +1,5 @@
 import { useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { MAX_LONG_TEXT_LENGTH, type CvFormValues } from '../model/schema'
 import {
   CharacterCounter,
@@ -8,6 +9,7 @@ import {
 } from './form-controls'
 
 export function SectionAbout({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     register,
     watch,
@@ -24,7 +26,7 @@ export function SectionAbout({ id, title }: { id: string; title: string }) {
           htmlFor="aboutMe"
           className="text-sm font-medium text-muted-foreground"
         >
-          Что мы должны знать о вас, чтобы принять правильное решение?
+          {t('cvForm.chtoMyDolzhnyZnat')}
         </label>
         <textarea
           id="aboutMe"
@@ -39,8 +41,7 @@ export function SectionAbout({ id, title }: { id: string; title: string }) {
         />
         <FieldError message={errors.aboutMe?.message} />
         <p className="text-sm text-muted-foreground">
-          Хобби, сильные и слабые стороны, кто для вас пример и почему — или
-          что-то своё.
+          {t('cvForm.hobbiSilnyeISlabye')}
         </p>
       </div>
 

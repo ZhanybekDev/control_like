@@ -29,7 +29,7 @@ export function RolesPage() {
       <PageContainer title={t('nav.roles')}>
         <div className="flex items-center gap-2 py-16 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          Загружаем роли…
+          {t('roles.zagruzhaemRoli')}
         </div>
       </PageContainer>
     )
@@ -60,7 +60,7 @@ export function RolesPage() {
     >
       {list.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
-          Ролей пока нет.
+          {t('roles.roleyPokaNet')}
         </p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
@@ -98,7 +98,7 @@ export function RolesPage() {
                   <PermissionMatrix role={selected} />
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Для изменения прав нужно право «Роли и доступы: изменение».
+                    {t('roles.dlyaIzmeneniyaPravNuzhno')}
                   </p>
                 )}
               </>

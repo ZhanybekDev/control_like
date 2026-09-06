@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, RotateCcw, TriangleAlert } from 'lucide-react'
 import { Button, Input, Label, TimePicker } from '@/shared/ui'
 import { useConfigOptions } from '@/entities/config-option'
@@ -39,6 +40,7 @@ function toForm(schedule: ShiftSchedule | undefined): FormState {
  * подразделение невозможно было бы настроить, пока у него нет строки.
  */
 export function ShiftSchedulesEditor() {
+  const { t } = useTranslation()
   const options = useConfigOptions()
   const schedules = useShiftSchedules()
   const save = useSaveShiftSchedule()
@@ -91,7 +93,7 @@ export function ShiftSchedulesEditor() {
     return (
       <p className="flex items-center gap-2 text-muted-foreground">
         <Loader2 className="size-4 animate-spin" aria-hidden />
-        Загружаю…
+        {t('common.uploading')}
       </p>
     )
   }
@@ -100,7 +102,7 @@ export function ShiftSchedulesEditor() {
     return (
       <p className="flex items-center gap-2 text-destructive">
         <TriangleAlert className="size-4" aria-hidden />
-        Не удалось загрузить графики.
+        {t('configuration.neUdalosZagruzitGrafiki')}
       </p>
     )
   }
@@ -108,13 +110,12 @@ export function ShiftSchedulesEditor() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Начало смены задаёт флаг «опоздание» и время напоминания о приходе (через 15 минут
-        после начала), конец смены — время напоминания «смена ещё открыта».
+        {t('configuration.nachaloSmenyZadaetFlag')}
       </p>
 
       {names.length === 0 && (
         <p className="text-muted-foreground">
-          Подразделений пока нет — добавьте их в плитке «Подразделения».
+          {t('configuration.podrazdeleniyPokaNetDobavte')}
         </p>
       )}
 
@@ -146,7 +147,7 @@ export function ShiftSchedulesEditor() {
                       title="Вернуть подразделение к общим значениям"
                     >
                       <RotateCcw className="size-4" aria-hidden />
-                      Сбросить
+                      {t('configuration.sbrosit')}
                     </Button>
                   )}
                   <Button
@@ -163,7 +164,7 @@ export function ShiftSchedulesEditor() {
               {isEditing && (
                 <form onSubmit={submit} className="mt-3 grid gap-3 sm:grid-cols-3">
                   <div>
-                    <Label>Начало смены</Label>
+                    <Label>{t('configuration.nachaloSmeny')}</Label>
                     <TimePicker
                       ariaLabel={`Начало смены, ${name}`}
                       className="w-full"
@@ -172,7 +173,7 @@ export function ShiftSchedulesEditor() {
                     />
                   </div>
                   <div>
-                    <Label>Конец смены</Label>
+                    <Label>{t('configuration.konecSmeny')}</Label>
                     <TimePicker
                       ariaLabel={`Конец смены, ${name}`}
                       className="w-full"
@@ -181,7 +182,7 @@ export function ShiftSchedulesEditor() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor={`hours-${name}`}>Автозакрытие, ч</Label>
+                    <Label htmlFor={`hours-${name}`}>{t('configuration.avtozakrytieCh')}</Label>
                     <Input
                       id={`hours-${name}`}
                       type="number"

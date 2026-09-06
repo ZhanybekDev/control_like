@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CalendarPlus, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -72,6 +73,7 @@ export function ExtendContractDialog({
   contract: EmploymentContract
   trigger: ReactNode
 }) {
+  const { t } = useTranslation()
   const extend = useExtendContract()
   const [open, setOpen] = useState(false)
   const [newEndDate, setNewEndDate] = useState('')
@@ -117,7 +119,7 @@ export function ExtendContractDialog({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Продлить контракт</DialogTitle>
+          <DialogTitle>{t('contracts.prodlitKontrakt')}</DialogTitle>
           <DialogDescription>
             {contract.fullName} · срок до {toDisplayDate(contract.endDate)}.
             Договор остаётся тем же, меняется только срок.
@@ -128,7 +130,7 @@ export function ExtendContractDialog({
           <ExtensionHistory contract={contract} />
 
           <div className="space-y-1.5">
-            <Label htmlFor="extend-until">Продлить до</Label>
+            <Label htmlFor="extend-until">{t('contracts.prodlitDo')}</Label>
             <DatePicker
               id="extend-until"
               className="w-full"
@@ -140,7 +142,7 @@ export function ExtendContractDialog({
                 продлевают со дня, когда прежний истёк, а не с самого дня
                 окончания. */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <span className="text-xs text-muted-foreground">Продлить на:</span>
+              <span className="text-xs text-muted-foreground">{t('contracts.prodlitNa')}</span>
               {PRESET_MONTHS.map((months) => (
                 <Button
                   key={months}
@@ -169,7 +171,7 @@ export function ExtendContractDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="extend-number">Номер дополнительного соглашения</Label>
+            <Label htmlFor="extend-number">{t('contracts.nomerDopolnitelnogoSoglasheniya')}</Label>
             <Input
               id="extend-number"
               maxLength={NUMBER_MAX_LENGTH}
@@ -179,7 +181,7 @@ export function ExtendContractDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="extend-note">Примечание</Label>
+            <Label htmlFor="extend-note">{t('contracts.primechanie')}</Label>
             <Textarea
               id="extend-note"
               maxLength={NOTE_MAX_LENGTH}
@@ -197,11 +199,11 @@ export function ExtendContractDialog({
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={close}>
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={!canSubmit}>
               <CalendarPlus />
-              Продлить
+              {t('contracts.actions.extendShort')}
             </Button>
           </div>
         </form>

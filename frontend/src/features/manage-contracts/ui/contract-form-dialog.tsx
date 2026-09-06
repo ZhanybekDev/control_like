@@ -153,7 +153,7 @@ export function ContractFormDialog({
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="contract-name">ФИО</Label>
+            <Label htmlFor="contract-name">{t('fields.fio')}</Label>
             <Input
               id="contract-name"
               value={fullName}
@@ -164,7 +164,7 @@ export function ContractFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-pin">ПИН</Label>
+            <Label htmlFor="contract-pin">{t('fields.pin')}</Label>
             <Input
               id="contract-pin"
               value={pin}
@@ -181,7 +181,7 @@ export function ContractFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-position">Должность</Label>
+            <Label htmlFor="contract-position">{t('fields.position')}</Label>
             <Input
               id="contract-position"
               value={position}
@@ -191,7 +191,7 @@ export function ContractFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-district">Район</Label>
+            <Label htmlFor="contract-district">{t('accounts.filters.subdivision')}</Label>
             <Input
               id="contract-district"
               value={district}
@@ -202,7 +202,7 @@ export function ContractFormDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="contract-start">Действует с</Label>
+              <Label htmlFor="contract-start">{t('contracts.deystvuetS')}</Label>
               <DatePicker
                 id="contract-start"
                 className="w-full"
@@ -224,7 +224,7 @@ export function ContractFormDialog({
 
           {startDate !== '' ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Срок:</span>
+              <span className="text-xs text-muted-foreground">{t('contracts.srok')}</span>
               {PRESET_MONTHS.map((months) => (
                 <Button
                   key={months}
@@ -241,12 +241,12 @@ export function ContractFormDialog({
 
           {datesOutOfOrder ? (
             <p className="text-xs text-destructive">
-              Дата окончания раньше даты начала контракта.
+              {t('contracts.dataOkonchaniyaRansheDaty')}
             </p>
           ) : null}
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-number">Номер договора</Label>
+            <Label htmlFor="contract-number">{t('contracts.nomerDogovora')}</Label>
             <Input
               id="contract-number"
               value={number}
@@ -256,7 +256,7 @@ export function ContractFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-note">Примечание</Label>
+            <Label htmlFor="contract-note">{t('contracts.primechanie')}</Label>
             <Textarea
               id="contract-note"
               value={note}
@@ -276,7 +276,7 @@ export function ContractFormDialog({
           <div className="flex justify-end gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost">
-                Отмена
+                {t('common.cancel')}
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!canSubmit}>

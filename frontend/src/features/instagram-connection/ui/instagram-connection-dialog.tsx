@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,7 @@ import { InstagramCredentialsForm } from './instagram-credentials-form'
 import { InstagramLoginPanel } from './instagram-login-panel'
 
 export function InstagramConnectionDialog() {
+  const { t } = useTranslation()
   const open = useInstagramModalStore((state) => state.open)
   const setOpen = useInstagramModalStore((state) => state.setOpen)
   const isAdmin = useHasPermission('monitoring.manage')
@@ -24,7 +26,7 @@ export function InstagramConnectionDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Обновление сессии Instagram</DialogTitle>
+          <DialogTitle>{t('instagram.obnovlenieSessiiInstagram')}</DialogTitle>
           <DialogDescription>
             {isAdmin
               ? 'Автоматический вход по логину и паролю либо cookie из залогиненной сессии браузера.'
@@ -38,9 +40,9 @@ export function InstagramConnectionDialog() {
         {isAdmin ? (
           <Tabs defaultValue="auto">
             <TabsList>
-              <TabsTrigger value="auto">Автовход</TabsTrigger>
+              <TabsTrigger value="auto">{t('instagram.avtovhod')}</TabsTrigger>
               {/* The escape hatch: a checkpoint can only be cleared by hand. */}
-              <TabsTrigger value="manual">Вручную</TabsTrigger>
+              <TabsTrigger value="manual">{t('instagram.vruchnuyu')}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="auto">

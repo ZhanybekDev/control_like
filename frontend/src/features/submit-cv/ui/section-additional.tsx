@@ -102,8 +102,7 @@ export function SectionAdditional({
   return (
     <SectionCard id={id} title={title}>
       <InfoBanner>
-        Все поля этого раздела необязательные. Если вопрос к вам не относится —
-        оставьте поле пустым.
+        {t('cvForm.vsePolyaEtogoRazdela')}
       </InfoBanner>
 
       <div className="grid gap-4 sm:grid-cols-2">

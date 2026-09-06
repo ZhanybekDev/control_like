@@ -33,7 +33,7 @@ export function MonthPanel({
   return (
     <aside className="space-y-3">
       <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-        <Cake className="size-4" />В этом месяце
+        <Cake className="size-4" />{t('calendar.vEtomMesyace')}
       </h2>
 
       {events.length === 0 ? (

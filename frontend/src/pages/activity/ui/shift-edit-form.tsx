@@ -122,11 +122,11 @@ export function ShiftEditForm({
           />
           {/* Чаще всего смену закрывают «сейчас» — руками это две подстановки. */}
           <Button type="button" variant="outline" size="sm" onClick={setNow}>
-            Сейчас
+            {t('misc.seychas')}
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Пустое время — смена снова открыта.
+          {t('activity.pustoeVremyaSmenaSnova')}
         </p>
       </fieldset>
 
@@ -153,10 +153,10 @@ export function ShiftEditForm({
           {saving ? t('common.saving') : t('common.save')}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Отмена
+          {t('common.cancel')}
         </Button>
         <span className="text-xs text-muted-foreground">
-          Смена будет помечена как исправленная администратором.
+          {t('activity.smenaBudetPomechenaKak')}
         </span>
       </div>
     </form>
