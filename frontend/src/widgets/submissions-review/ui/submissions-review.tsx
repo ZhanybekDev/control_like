@@ -77,6 +77,7 @@ function formatReceivedAt(iso: string): string {
 // Submissions moderation block (modal body on the monitoring dashboard):
 // incoming user registration requests with admin approve/reject/delete actions.
 export function SubmissionsReview() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const isAdmin = useHasPermission('accounts.manage')
   const submissions = useSubmissions()
@@ -147,7 +148,7 @@ export function SubmissionsReview() {
         </p>
       ) : all.length === 0 ? (
         <p className="rounded-lg border border-dashed py-10 text-center text-muted-foreground">
-          Заявок пока нет.
+          {t('submissions.empty')}
         </p>
       ) : (
         <>
@@ -239,8 +240,7 @@ function SubmissionCard({
         {item.status === 'awaiting_telegram' ? (
           <p className="flex items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
             <TriangleAlert className="size-4 shrink-0" />
-            Заявитель не подтвердил Telegram — уведомление о добавлении ему не
-            придёт, свяжитесь по WhatsApp.
+            {t('submissions.noTelegram')}
           </p>
         ) : null}
 
@@ -250,7 +250,7 @@ function SubmissionCard({
               <>
                 <Button size="sm" onClick={onApprove} disabled={disabled}>
                   {busy ? <Loader2 className="animate-spin" /> : <Check />}
-                  Принять
+                  {t('submissions.accept')}
                 </Button>
                 <Button
                   size="sm"
@@ -259,7 +259,7 @@ function SubmissionCard({
                   disabled={disabled}
                 >
                   <X />
-                  Отклонить
+                  {t('submissions.reject')}
                 </Button>
               </>
             ) : null}
@@ -271,7 +271,7 @@ function SubmissionCard({
               aria-label={t('common.delete')}
             >
               <Trash2 className="text-destructive" />
-              Удалить
+              {t('common.delete')}
             </Button>
           </div>
         ) : null}

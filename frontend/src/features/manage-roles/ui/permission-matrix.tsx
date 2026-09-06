@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { Button, Label, Switch } from '@/shared/ui'
 import { isMailingCode, type Permission } from '@/shared/model'
@@ -50,6 +51,7 @@ function Checkbox({
 // сделан ключом в обёртке ниже, а не эффектом: React пересоздаёт компонент, и
 // состояние уходит вместе с ним — без лишнего прохода рендера.
 function RoleMatrix({ role }: { role: Role }) {
+  const { t } = useTranslation()
   const catalog = usePermissionCatalog()
   const save = useSetRolePermissions()
 
@@ -96,7 +98,7 @@ function RoleMatrix({ role }: { role: Role }) {
     return (
       <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
-        Загружаем каталог…
+        {t('roles.loadingCatalog')}
       </div>
     )
   }
@@ -105,7 +107,7 @@ function RoleMatrix({ role }: { role: Role }) {
     return (
       <div className="flex items-center gap-2 py-8 text-sm text-destructive">
         <TriangleAlert className="size-4" />
-        Не удалось загрузить каталог. Обновите страницу.
+        {t('roles.catalogFailed')}
       </div>
     )
   }
@@ -215,8 +217,7 @@ function RoleMatrix({ role }: { role: Role }) {
               то, из-за чего задача и появилась — сводка о договорах уходила по
               праву вести реестр, и отписать кадровика было нечем. */}
           <p className="text-xs leading-snug text-muted-foreground">
-            Кому эта роль получает письма. Доступа к разделам галочки здесь не
-            дают и не отбирают.
+            {t('roles.mailingsHint')}
           </p>
           {mailings.map((mailing) => (
             <label
@@ -263,7 +264,7 @@ function RoleMatrix({ role }: { role: Role }) {
             disabled={save.isPending}
             onClick={() => setSelected(initial)}
           >
-            Отменить
+            {t('common.cancel')}
           </Button>
         ) : null}
       </div>
@@ -279,18 +280,17 @@ function RoleMatrix({ role }: { role: Role }) {
  * что там набор, который правят пачкой.
  */
 function KpdToggle({ role }: { role: Role }) {
+  const { t } = useTranslation()
   const save = useSetRoleWritesKpd()
 
   return (
     <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
       <div className="space-y-1">
         <Label htmlFor={`kpd-${role.id}`} className="text-sm font-medium">
-          Сдают КПД
+          {t('roles.create.writesKpd')}
         </Label>
         <p className="text-sm text-muted-foreground">
-          Выключите для тех, чей день не описывается отчётом, — водителей,
-          охраны. Бот не спросит у них КПД, а в ленте их молчание не будет
-          читаться как недоработка.
+          {t('roles.writesKpdHint')}
         </p>
         {save.isError ? (
           <p className="flex items-start gap-2 text-sm text-destructive">

@@ -287,7 +287,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
         />
         {whatsappTouched && !whatsappValid ? (
           <p className="text-sm text-destructive">
-            Введи номер в формате +996 XXX XXX XXX.
+            {t('register.phoneFormat')}
           </p>
         ) : null}
       </div>
@@ -348,15 +348,14 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
         />
         {instagramTouched && !instagramValid ? (
           <p className="text-sm text-destructive">
-            Неверный username Instagram.
+            {t('register.badInstagram')}
           </p>
         ) : null}
       </div>
 
       {VERIFICATION_ENABLED ? (
         <p className="text-xs text-muted-foreground">
-          После отправки нужно подтвердить аккаунт — добавить код в описание
-          профиля.
+          {t('register.confirmHint')}
         </p>
       ) : null}
 
@@ -420,7 +419,7 @@ function AlreadyAppliedNotice({
 
       <Button type="button" variant="ghost" size="sm" onClick={onBack}>
         <ArrowLeft />
-        Вернуться к форме
+        {t('register.backToForm')}
       </Button>
     </div>
   )
@@ -438,6 +437,7 @@ function TelegramStep({
   token: string
   onConfirmed: () => void
 }) {
+  const { t } = useTranslation()
   const { data } = useSubmissionStatus(token)
   const status = data?.status
   const confirmed = useRef(false)
@@ -456,7 +456,7 @@ function TelegramStep({
         <ShieldCheck className="size-9 text-primary" />
         <p className="font-medium">Заявка обработана</p>
         <p className="text-sm text-muted-foreground">
-          Ваша заявка уже рассмотрена администратором.
+          {t('register.alreadyReviewed')}
         </p>
       </div>
     )
@@ -466,23 +466,22 @@ function TelegramStep({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-center gap-1.5 text-center">
         <Send className="size-9 text-primary" />
-        <p className="font-medium">Подтвердите заявку в Telegram</p>
+        <p className="font-medium">{t('register.confirmInTelegram')}</p>
         <p className="text-sm text-muted-foreground">
-          Откройте нашего бота и нажмите «Start» — так мы свяжем заявку с вашим
-          Telegram. После этого администратор проверит и добавит аккаунт.
+          {t('register.telegramHint')}
         </p>
       </div>
 
       <Button asChild className="w-full">
         <a href={telegramLink} target="_blank" rel="noopener noreferrer">
           <Send />
-          Открыть Telegram
+          {t('register.openTelegram')}
         </a>
       </Button>
 
       <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />
-        Ожидаем подтверждения…
+        {t('register.waitingConfirmation')}
       </div>
     </div>
   )

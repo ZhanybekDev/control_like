@@ -203,7 +203,7 @@ function ScheduleEditor({ row }: { row: Row }) {
             onClick={() => save.mutate({ mailing: schedule.mailing, sendAt: draft })}
           >
             {save.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-            Сохранить время
+            {t('mailings.saveTime')}
           </Button>
           {dirty ? (
             <Button size="sm" variant="ghost" onClick={() => setDraft(schedule.sendAt)}>
@@ -218,7 +218,7 @@ function ScheduleEditor({ row }: { row: Row }) {
               onClick={() => reset.mutate(schedule.mailing)}
             >
               <RotateCcw className="size-4" />
-              Вернуть исходное
+              {t('mailings.restoreDefault')}
             </Button>
           ) : null}
         </div>
@@ -235,6 +235,7 @@ function CustomActions({
   mailing: Mailing
   onEdit: () => void
 }) {
+  const { t } = useTranslation()
   const send = useSendMailing()
   const cancel = useCancelMailing()
   const remove = useDeleteMailing()
@@ -247,7 +248,7 @@ function CustomActions({
   if (mailing.status === 'sent') {
     return (
       <p className="text-xs text-muted-foreground">
-        Отправленная рассылка остаётся историей и не редактируется.
+        {t('mailings.sentIsHistory')}
       </p>
     )
   }
@@ -267,11 +268,11 @@ function CustomActions({
           onClick={() => send.mutate(mailing.id)}
         >
           <Send className="size-4" />
-          Отправить сейчас
+          {t('mailings.sendNow')}
         </Button>
         <Button size="sm" variant="ghost" onClick={onEdit}>
           <Pencil className="size-4" />
-          Изменить
+          {t('common.edit')}
         </Button>
         {mailing.status === 'scheduled' ? (
           <Button
@@ -281,7 +282,7 @@ function CustomActions({
             onClick={() => cancel.mutate(mailing.id)}
           >
             <X className="size-4" />
-            Отменить
+            {t('mailings.cancelSending')}
           </Button>
         ) : null}
         {confirming ? (
@@ -293,16 +294,16 @@ function CustomActions({
               onClick={() => remove.mutate(mailing.id)}
             >
               <Trash2 className="size-4" />
-              Точно удалить
+              {t('mailings.confirmDelete')}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-              Не удалять
+              {t('mailings.keep')}
             </Button>
           </>
         ) : (
           <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
             <Trash2 className="size-4" />
-            Удалить
+            {t('common.delete')}
           </Button>
         )}
       </div>
@@ -371,13 +372,11 @@ export function MailingRow({
           {row.kind === 'builtin' ? (
             <>
               <p className="text-xs text-muted-foreground">
-                Кому приходит это письмо — галочками «Рассылки» на странице «Роли
-                и доступы».
+                {t('mailings.whoReceives')}
               </p>
               {row.trigger === 'shift-schedule' ? (
                 <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-                  Время этого напоминания — в разделе «Конфигурация», плитка
-                  «Графики смен»: там оно своё у каждого подразделения.
+                  {t('mailings.scheduleFromConfig')}
                 </p>
               ) : null}
               {/* Тот же приём, что у текста: сброс времени пересоздаёт

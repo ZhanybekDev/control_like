@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { cn, toDisplayDate } from '@/shared/lib'
@@ -14,6 +15,7 @@ import { DayFeed } from './day-feed'
  * этого хранится «что человек выбрал руками», а действующий день выводится из списка.
  */
 export function DayTab({ month }: { month: string }) {
+  const { t } = useTranslation()
   const [picked, setPicked] = useState<string | null>(null)
 
   const days = useQuery({
@@ -42,13 +44,13 @@ export function DayTab({ month }: { month: string }) {
         {days.isPending && (
           <p className="flex items-center gap-2 p-4 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden />
-            Загружаю дни…
+            {t('activity.loadingDays')}
           </p>
         )}
         {days.isError && (
           <p className="flex items-center gap-2 p-4 text-destructive">
             <TriangleAlert className="size-4" aria-hidden />
-            Не удалось загрузить дни.
+            {t('activity.loadDaysFailed')}
           </p>
         )}
         {days.isSuccess && slots.length === 0 && (
@@ -100,11 +102,12 @@ function EmptyFeed({
   isPending: boolean
   isError: boolean
 }) {
+  const { t } = useTranslation()
   if (isPending) {
     return (
       <p className="flex items-center gap-2 p-4 text-muted-foreground">
         <Loader2 className="size-4 animate-spin" aria-hidden />
-        Загружаю дни…
+        {t('activity.loadingDays')}
       </p>
     )
   }
@@ -112,7 +115,7 @@ function EmptyFeed({
     return (
       <p className="flex items-center gap-2 p-4 text-destructive">
         <TriangleAlert className="size-4" aria-hidden />
-        Не удалось загрузить дни.
+        {t('activity.loadDaysFailed')}
       </p>
     )
   }

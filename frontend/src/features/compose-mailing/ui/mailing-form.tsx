@@ -137,7 +137,7 @@ export function MailingForm({
     <div className="space-y-5">
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="mailing-title">
-          Название
+          {t('mailings.name')}
         </label>
         <Input
           id="mailing-title"
@@ -152,7 +152,7 @@ export function MailingForm({
 
       <div className="space-y-2">
         <label className="text-sm font-medium" htmlFor="mailing-body">
-          Текст сообщения
+          {t('mailings.body')}
         </label>
         <Textarea
           id="mailing-body"
@@ -165,8 +165,7 @@ export function MailingForm({
           }
         />
         <p className="text-xs text-muted-foreground">
-          Обычный текст без форматирования: незакрытый тег разметки уронил бы
-          отправку всему списку.
+          {t('mailings.plainTextHint')}
         </p>
       </div>
 
@@ -183,7 +182,7 @@ export function MailingForm({
               setDraft((current) => ({ ...current, audienceKind: 'all' }))
             }
           />
-          Всем сотрудникам
+          {t('mailings.everyone')}
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
@@ -196,7 +195,7 @@ export function MailingForm({
               setDraft((current) => ({ ...current, audienceKind: 'filtered' }))
             }
           />
-          Выбранным ролям и подразделениям
+          {t('mailings.selectedRoles')}
         </label>
 
         {draft.audienceKind === 'filtered' ? (
@@ -226,7 +225,7 @@ export function MailingForm({
             </div>
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
-                Подразделения
+                {t('configuration.subdivisions')}
               </p>
               {subdivisions.map((value) => (
                 <label
@@ -254,8 +253,7 @@ export function MailingForm({
 
         {audienceEmpty ? (
           <p className="text-xs text-destructive">
-            Отметьте хотя бы одну роль или подразделение — либо выберите «всем
-            сотрудникам».
+            {t('mailings.pickAudience')}
           </p>
         ) : null}
       </fieldset>
@@ -271,7 +269,7 @@ export function MailingForm({
             disabled={saving}
             onChange={() => setScheduled(false)}
           />
-          Отправлю вручную
+          {t('mailings.sendManually')}
         </label>
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input
@@ -305,7 +303,7 @@ export function MailingForm({
               }
             />
             <span className="text-xs text-muted-foreground">
-              По времени Бишкека
+              {t('mailings.bishkekTime')}
             </span>
           </div>
         ) : null}
@@ -321,10 +319,10 @@ export function MailingForm({
       <div className="flex items-center gap-3">
         <Button disabled={!canSave} onClick={submit}>
           {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-          Сохранить
+          {t('common.save')}
         </Button>
         <Button variant="ghost" disabled={saving} onClick={onCancel}>
-          Отмена
+          {t('common.cancel')}
         </Button>
       </div>
     </div>
