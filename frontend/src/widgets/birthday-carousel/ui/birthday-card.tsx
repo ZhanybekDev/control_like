@@ -1,5 +1,7 @@
 import { Cake, CalendarOff } from 'lucide-react'
-import { cn, pluralDays } from '@/shared/lib'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import { cn } from '@/shared/lib'
 import { AccountAvatar, type TimelineBirthday } from '@/entities/account'
 import { dayLabel } from '../lib/date-label'
 
@@ -8,14 +10,14 @@ const YESTERDAY = -1
 
 // Подпись всегда есть — в отличие от панели месяца, где далёкие даты молчат:
 // в ленте карточка без подписи выглядела бы недогруженной.
-function relativeLabel(daysUntil: number): string {
-  if (daysUntil === 0) return 'Сегодня'
-  if (daysUntil === TOMORROW) return 'Завтра'
-  if (daysUntil === YESTERDAY) return 'Вчера'
-  if (daysUntil > 0) return `Через ${daysUntil} ${pluralDays(daysUntil)}`
-
-  const passed = Math.abs(daysUntil)
-  return `${passed} ${pluralDays(passed)} назад`
+function relativeLabel(daysUntil: number, t: TFunction): string {
+  if (daysUntil === 0) return t('birthdays.today')
+  if (daysUntil === TOMORROW) return t('birthdays.tomorrow')
+  if (daysUntil === YESTERDAY) return t('birthdays.yesterday')
+  // Формы множественного числа считает i18next: у русского их четыре, у
+  // кыргызского одна, и своя таблица здесь означала бы вторую реализацию правил.
+  if (daysUntil > 0) return t('birthdays.inDays', { count: daysUntil })
+  return t('birthdays.daysAgo', { count: Math.abs(daysUntil) })
 }
 
 // Шапка карточки: дата дня рождения. Отдельной строкой сверху, чтобы дату было
@@ -48,6 +50,7 @@ export function BirthdayCard({
   event: TimelineBirthday
   onSelect: () => void
 }) {
+  const { t } = useTranslation()
   const isPast = event.daysUntil < 0
   const isToday = event.daysUntil === 0
   const name = event.account.fullName ?? event.account.username
@@ -87,10 +90,12 @@ export function BirthdayCard({
           )}
         >
           {isToday ? <Cake className="size-3.5" /> : null}
-          {relativeLabel(event.daysUntil)}
+          {relativeLabel(event.daysUntil, t)}
         </span>
         <span className="block text-xs text-muted-foreground">
-          {isPast ? 'исполнилось' : 'исполняется'} {event.turningAge}
+          {t(isPast ? 'birthdays.turnedAge' : 'birthdays.turningAge', {
+            age: event.turningAge,
+          })}
         </span>
       </span>
     </button>
@@ -101,13 +106,14 @@ export function BirthdayCard({
 // границе прошедших и предстоящих, поэтому лента открывается на ней и «сегодня»
 // в ней читается, а не подразумевается пустотой между карточками.
 export function NoBirthdayTodayCard({ today }: { today: string }) {
+  const { t } = useTranslation()
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-2xl border border-dashed border-border/70">
       <CardHeader isToday={false}>{today}</CardHeader>
       <span className="flex flex-1 flex-col items-center justify-center gap-3 p-5 text-center">
         <CalendarOff className="size-10 text-muted-foreground" />
         <span className="block space-y-1">
-          <span className="block text-sm font-medium">Сегодня</span>
+          <span className="block text-sm font-medium">{t('birthdays.today')}</span>
           <span className="block text-xs text-muted-foreground">
             Никто не празднует день рождения
           </span>

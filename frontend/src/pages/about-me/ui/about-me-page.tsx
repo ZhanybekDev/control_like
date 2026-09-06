@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, ShieldCheck, TriangleAlert, UserRound } from 'lucide-react'
 import { Badge, Card, PageContainer, UserAvatar } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib'
@@ -25,6 +26,7 @@ function ProfileStat({ label, value }: { label: string; value: ReactNode }) {
 }
 
 export function AboutMePage() {
+  const { t } = useTranslation()
   const profileQuery = useMyProfile()
   const accountQuery = useMyAccount()
 
@@ -34,12 +36,12 @@ export function AboutMePage() {
 
   return (
     <PageContainer
-      title="Обо мне"
-      description="Информация о вашей учётной записи."
+      title={t('profile.title')}
+      description={t('profile.subtitle')}
     >
       {isLoading ? (
         <div className="flex items-center gap-2 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
+          <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
       ) : error ? (
         <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -85,15 +87,15 @@ export function AboutMePage() {
             />
           ) : (
             <dl className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-3">
-              <ProfileStat label="Логин" value={profile.username} />
-              <ProfileStat label="Роль" value={profile.roleName} />
+              <ProfileStat label={t('profile.login')} value={profile.username} />
+              <ProfileStat label={t('profile.role')} value={profile.roleName} />
               <ProfileStat
-                label="В системе с"
+                label={t('profile.joinedAt')}
                 value={formatDate(profile.createdAt)}
               />
               <div className="bg-card px-6 py-4 sm:col-span-3">
                 <p className="text-sm text-muted-foreground">
-                  Профиль не привязан к аккаунту.
+                  {t('profile.notLinked')}
                 </p>
               </div>
             </dl>

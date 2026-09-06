@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { PageContainer } from '@/shared/ui'
 import { BirthdayCarousel } from '@/widgets/birthday-carousel'
 import { WorkdayCard } from '@/widgets/workday-card'
@@ -7,8 +8,10 @@ import { WorkdayCard } from '@/widgets/workday-card'
  * лента дней рождения коллег по своему ПССИ.
  */
 export function HomePage() {
+  const { t } = useTranslation()
+
   return (
-    <PageContainer title="Главная">
+    <PageContainer title={t('nav.home')}>
       <WorkdayCard />
       <BirthdayCarousel />
     </PageContainer>

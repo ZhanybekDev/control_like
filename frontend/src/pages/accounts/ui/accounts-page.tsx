@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Badge,
   Card,
@@ -20,6 +21,7 @@ import { AccountsTable } from '@/widgets/accounts-table'
 import { SubmissionsDialog } from '@/widgets/submissions-review'
 
 export function AccountsPage() {
+  const { t } = useTranslation()
   const { data: accounts } = useAccounts()
   const isAdmin = useHasPermission('accounts.manage')
   const { filters, setSubdivision, setPosition } = useAccountsFilters()
@@ -36,8 +38,8 @@ export function AccountsPage() {
 
   return (
     <PageContainer
-      title="Пользователи"
-      description="Список пользователей: ФИО, ПССИ, должность, дата рождения."
+      title={t('accounts.title')}
+      description={t('accounts.subtitle')}
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         {/* Закреплена при прокрутке: список длинный, а фильтр нужен и в его
@@ -53,7 +55,7 @@ export function AccountsPage() {
         <Card className="min-w-0 flex-1">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              Список
+              {t('accounts.list')}
               <Badge variant="secondary" className="font-normal">
                 {visibleCount}
               </Badge>

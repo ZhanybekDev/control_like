@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, HelpCircle, X } from 'lucide-react'
 import {
   Badge,
@@ -35,13 +36,19 @@ function formatDateTime(iso: string): string {
 
 const SUBSCRIPTION = {
   yes: {
-    label: 'Подписан',
+    // Ключ перевода, а не подпись: таблица объявлена вне компонента, где `t()`
+    // ещё нет.
+    labelKey: 'accounts.details.subscribed',
     icon: Check,
     className: 'text-foreground',
   },
-  no: { label: 'Не подписан', icon: X, className: 'text-destructive' },
+  no: {
+    labelKey: 'accounts.details.notSubscribed',
+    icon: X,
+    className: 'text-destructive',
+  },
   unknown: {
-    label: 'Не проверено',
+    labelKey: 'accounts.details.notChecked',
     icon: HelpCircle,
     className: 'text-muted-foreground',
   },
@@ -85,6 +92,7 @@ export function AccountDetailsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useTranslation()
   const canSeeEverything = useHasPermission('accounts.view')
   // Служебные поля — только тому, кто ведёт учёт. См. комментарий выше.
   const canManage = useHasPermission('accounts.manage')
@@ -100,13 +108,13 @@ export function AccountDetailsDialog({
         <DialogHeader>
           <DialogTitle>
             {account === null
-              ? 'Пользователь'
+              ? t('fields.user')
               : account.username !== null
                 ? `@${account.username}`
-                : account.fullName || 'Коллега'}
+                : account.fullName || t('accounts.details.colleague')}
           </DialogTitle>
           <DialogDescription>
-            {full ? 'Полная информация о пользователе.' : 'Коллега'}
+            {full ? t('accounts.details.subtitle') : t('accounts.details.colleague')}
           </DialogDescription>
         </DialogHeader>
 
@@ -116,7 +124,7 @@ export function AccountDetailsDialog({
               <AccountAvatar account={account} className="size-24 text-2xl" />
             </div>
             <dl className="divide-y divide-border/60">
-              <Row label="ФИО">{account.fullName || '—'}</Row>
+              <Row label={t('fields.fio')}>{account.fullName || '—'}</Row>
               <Row label="Instagram">
                 {account.username !== null ? (
                   `@${account.username}`
@@ -128,7 +136,7 @@ export function AccountDetailsDialog({
                   </span>
                 )}
               </Row>
-              <Row label="Дата рождения">
+              <Row label={t('fields.birthDate')}>
                 <span className="tabular-nums">
                   {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
                 </span>
@@ -139,7 +147,7 @@ export function AccountDetailsDialog({
 
         {full ? (
           <dl className="divide-y divide-border/60">
-            <Row label="ФИО">{full.fullName || '—'}</Row>
+            <Row label={t('fields.fio')}>{full.fullName || '—'}</Row>
             <Row label="Instagram">
               @{full.username}
               {full.showsInstagram === false ? (
@@ -150,21 +158,21 @@ export function AccountDetailsDialog({
                 </span>
               ) : null}
             </Row>
-            <Row label="Название ПССИ">{full.pssiName || '—'}</Row>
-            <Row label="Должность">{full.position || '—'}</Row>
+            <Row label={t('fields.pssiName')}>{full.pssiName || '—'}</Row>
+            <Row label={t('fields.position')}>{full.position || '—'}</Row>
             {canManage ? (
-              <Row label="ПИН">
+              <Row label={t('fields.pin')}>
                 <span className="tabular-nums">
                   {full.pin ? formatPinForDisplay(full.pin) : '—'}
                 </span>
               </Row>
             ) : null}
-            <Row label="Дата рождения">
+            <Row label={t('fields.birthDate')}>
               <span className="tabular-nums">
                 {full.birthDate ? formatBirthDate(full.birthDate) : '—'}
               </span>
             </Row>
-            <Row label="Телефон">
+            <Row label={t('fields.phone')}>
               <WhatsappLink phone={full.phone} />
             </Row>
             {/* Привязан — значит есть чат, куда бот может написать. @username в
@@ -174,20 +182,22 @@ export function AccountDetailsDialog({
               {full.telegramUsername
                 ? `@${full.telegramUsername}`
                 : full.telegramChatId
-                  ? 'Привязан'
+                  ? t('profile.telegramLinked')
                   : '—'}
             </Row>
             {canManage ? (
               <>
-                <Row label="Статус">
+                <Row label={t('fields.status')}>
                   <Badge
                     variant={full.isActive ? 'secondary' : 'outline'}
                     className="font-normal"
                   >
-                    {full.isActive ? 'Активен' : 'Выключен'}
+                    {full.isActive
+                      ? t('accounts.details.active')
+                      : t('accounts.details.disabled')}
                   </Badge>
                 </Row>
-                <Row label="Подписка">
+                <Row label={t('fields.subscription')}>
                   <span className="flex flex-wrap items-center gap-1.5">
                     {sub && SubIcon ? (
                       <Badge
@@ -195,7 +205,7 @@ export function AccountDetailsDialog({
                         className={cn('font-normal', sub.className)}
                       >
                         <SubIcon />
-                        {sub.label}
+                        {t(sub.labelKey)}
                       </Badge>
                     ) : null}
                     {full.subscriptionCheckedAt ? (
@@ -205,8 +215,8 @@ export function AccountDetailsDialog({
                     ) : null}
                   </span>
                 </Row>
-                <Row label="Добавлен">{formatDateTime(full.createdAt)}</Row>
-                <Row label="Обновлён">{formatDateTime(full.updatedAt)}</Row>
+                <Row label={t('fields.addedAt')}>{formatDateTime(full.createdAt)}</Row>
+                <Row label={t('fields.updatedAt')}>{formatDateTime(full.updatedAt)}</Row>
               </>
             ) : null}
           </dl>

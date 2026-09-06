@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import {
@@ -27,6 +28,7 @@ import { ConnectTelegramButton } from '@/features/connect-telegram'
 const DEFAULT_PSSI_NAME = CENTRAL_OFFICE_PSSI_NAME
 
 export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
+  const { t } = useTranslation()
   const create = useCreateAccount()
   const { data: accounts } = useAccounts()
   const [username, setUsername] = useState('')
@@ -63,7 +65,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   // surface the server's 409 with the same localized message instead of raw text.
   const errorMessage = create.isError
     ? create.error instanceof ApiError && create.error.status === 409
-      ? 'Этот пользователь уже есть в списке.'
+      ? t('accounts.add.duplicate')
       : create.error.message
     : null
 
@@ -114,7 +116,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         ) : null}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="fullName">Имя</Label>
+        <Label htmlFor="fullName">{t('fields.fullName')}</Label>
         <Input
           id="fullName"
           value={fullName}
@@ -123,7 +125,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="pssiName">Название ПССИ</Label>
+        <Label htmlFor="pssiName">{t('fields.pssiName')}</Label>
         <ConfigOptionSelect
           id="pssiName"
           category="subdivision"
@@ -132,11 +134,11 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           invalid={!pssiValid}
         />
         {!pssiValid ? (
-          <p className="text-sm text-destructive">Укажите название ПССИ.</p>
+          <p className="text-sm text-destructive">{t('accounts.add.pssiRequired')}</p>
         ) : null}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="position">Должность</Label>
+        <Label htmlFor="position">{t('fields.position')}</Label>
         <ConfigOptionSelect
           id="position"
           category="position"
@@ -145,13 +147,13 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="pin">ПИН</Label>
+        <Label htmlFor="pin">{t('fields.pin')}</Label>
         <Input
           id="pin"
           inputMode="numeric"
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 14))}
-          placeholder="14 цифр"
+          placeholder={t('fields.pinPlaceholder')}
           aria-invalid={pinTouched && !pinValid}
         />
         {pinTouched && pinProblem ? (
@@ -161,7 +163,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         ) : null}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="birthDate">Дата рождения</Label>
+        <Label htmlFor="birthDate">{t('fields.birthDate')}</Label>
         <DatePicker
           id="birthDate"
           className="w-full"
@@ -183,7 +185,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="phone">Телефон</Label>
+        <Label htmlFor="phone">{t('fields.phone')}</Label>
         <Input
           id="phone"
           inputMode="tel"
@@ -194,7 +196,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
         {phoneTouched && !phoneValid ? (
           <p className="text-sm text-destructive">
-            Введи номер в формате +996XXXXXXXXX.
+            {t('accounts.add.phoneFormat')}
           </p>
         ) : null}
       </div>
@@ -212,7 +214,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         disabled={create.isPending || !canSubmit}
       >
         <Plus />
-        {create.isPending ? 'Добавляю…' : 'Добавить'}
+        {create.isPending ? t('common.adding') : t('common.add')}
       </Button>
     </form>
   )

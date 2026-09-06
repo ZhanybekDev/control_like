@@ -14,10 +14,6 @@ export interface FilterOption {
   count: number
 }
 
-export const NO_POSITION_LABEL = 'Без должности'
-export const ALL_SUBDIVISIONS_LABEL = 'Все районы'
-export const ALL_POSITIONS_LABEL = 'Все должности'
-
 export const DEFAULT_ACCOUNTS_FILTERS: AccountsFilters = {
   subdivision: CENTRAL_OFFICE_PSSI_NAME,
   position: ALL_POSITIONS,
@@ -63,6 +59,9 @@ function countBy(values: readonly string[]): Map<string, number> {
 export function buildSubdivisionOptions(
   accounts: readonly Account[],
   selected: string,
+  // Подписи приходят снаружи: подсчёт не знает языка интерфейса, а «Все районы»
+  // на кыргызском — другое слово.
+  allLabel: string,
 ): FilterOption[] {
   const counts = countBy(accounts.map((account) => account.pssiName))
   const values = new Set(counts.keys())
@@ -76,7 +75,7 @@ export function buildSubdivisionOptions(
   return [
     {
       value: ALL_SUBDIVISIONS,
-      label: ALL_SUBDIVISIONS_LABEL,
+      label: allLabel,
       count: accounts.length,
     },
     ...options,
@@ -96,6 +95,7 @@ export function buildPositionOptions(
   accounts: readonly Account[],
   subdivision: string,
   selected: string,
+  labels: { all: string; none: string },
 ): FilterOption[] {
   const inSubdivision = accounts.filter(
     (account) =>
@@ -114,7 +114,7 @@ export function buildPositionOptions(
   return [
     {
       value: ALL_POSITIONS,
-      label: ALL_POSITIONS_LABEL,
+      label: labels.all,
       count: inSubdivision.length,
     },
     ...named,
@@ -123,7 +123,7 @@ export function buildPositionOptions(
       ? [
           {
             value: NO_POSITION,
-            label: NO_POSITION_LABEL,
+            label: labels.none,
             count: counts.get(NO_POSITION) ?? 0,
           },
         ]

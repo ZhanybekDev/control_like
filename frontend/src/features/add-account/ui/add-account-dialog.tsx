@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import {
   Button,
@@ -12,6 +13,7 @@ import {
 import { AddAccountForm } from './add-account-form'
 
 export function AddAccountDialog() {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
 
   return (
@@ -19,14 +21,14 @@ export function AddAccountDialog() {
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus />
-          Добавить пользователя
+          {t('accounts.add.trigger')}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Добавить пользователя</DialogTitle>
+          <DialogTitle>{t('accounts.add.trigger')}</DialogTitle>
           <DialogDescription>
-            Укажи username (без @), имя и телефон.
+            {t('accounts.add.hint')}
           </DialogDescription>
         </DialogHeader>
         <AddAccountForm onSuccess={() => setOpen(false)} />

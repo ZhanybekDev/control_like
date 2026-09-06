@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { CaptureCheckinDialog } from '@/features/capture-checkin'
 import {
   CalendarCheck,
@@ -21,15 +22,17 @@ function Line({ label, value }: { label: string; value: string }) {
 }
 
 function ShiftFacts({ shift }: { shift: MyShift }) {
+  const { t } = useTranslation()
+
   return (
     <div className="rounded-lg bg-muted/40 px-3 py-2">
-      <Line label="Приход" value={shift.checkinTime} />
+      <Line label={t('workday.checkin')} value={shift.checkinTime} />
       {shift.checkoutTime === null ? (
-        <Line label="На смене" value={shift.duration} />
+        <Line label={t('workday.onShift')} value={shift.duration} />
       ) : (
         <>
-          <Line label="Уход" value={shift.checkoutTime} />
-          <Line label="Всего" value={shift.duration} />
+          <Line label={t('workday.checkout')} value={shift.checkoutTime} />
+          <Line label={t('workday.total')} value={shift.duration} />
         </>
       )}
     </div>
@@ -49,6 +52,7 @@ function ShiftFacts({ shift }: { shift: MyShift }) {
  * «день отмечен», пока бот просит КПД.
  */
 export function WorkdayCard() {
+  const { t } = useTranslation()
   const day = useMyDay()
   const failure = day.error
 
@@ -57,14 +61,14 @@ export function WorkdayCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <CalendarCheck className="size-4" />
-          Мой рабочий день
+          {t('workday.title')}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {day.isLoading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
-            Загружаю…
+            {t('common.loading')}
           </p>
         ) : null}
 
@@ -77,10 +81,7 @@ export function WorkdayCard() {
 
         {day.data?.screen === 'checkin' ? (
           <>
-            <p className="text-sm text-muted-foreground">
-              Приход подтверждается кадром с камеры. Отметиться можно один раз в
-              сутки.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('workday.checkinHint')}</p>
             {/* Камера живёт внутри диалога: на Главной она спрашивала бы
                 разрешение у каждого, кто просто открыл страницу. */}
             <CaptureCheckinDialog />
@@ -94,23 +95,25 @@ export function WorkdayCard() {
                 ошибка приложения. */}
             {day.data.shift.workDate !== todayIso() ? (
               <p className="text-sm text-destructive">
-                Не завершена смена за {toDisplayDate(day.data.shift.workDate)}.
-                Завершите её — и сможете отметить сегодняшний день.
+                {t('workday.unfinishedShift', {
+                  date: toDisplayDate(day.data.shift.workDate),
+                })}
               </p>
             ) : null}
             <ShiftFacts shift={day.data.shift} />
-            <WriteKpdLink label="Завершить день" />
+            <WriteKpdLink label={t('workday.finishDay')} />
           </>
         ) : null}
 
         {day.data?.screen === 'awaiting_report' && day.data.shift ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Смена за {toDisplayDate(day.data.shift.workDate)} закрылась
-              автоматически. Остался КПД.
+              {t('workday.autoClosed', {
+                date: toDisplayDate(day.data.shift.workDate),
+              })}
             </p>
             <ShiftFacts shift={day.data.shift} />
-            <WriteKpdLink label="Написать КПД" />
+            <WriteKpdLink label={t('workday.writeKpd')} />
           </>
         ) : null}
 
@@ -118,7 +121,7 @@ export function WorkdayCard() {
           <>
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <CheckCircle2 className="size-4 text-primary" />
-              День отмечен. Следующая отметка завтра.
+              {t('workday.done')}
             </p>
             <ShiftFacts shift={day.data.shift} />
           </>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pencil, Search } from 'lucide-react'
 import {
   Button,
@@ -48,6 +49,7 @@ function matchesQuery(account: Account, query: string): boolean {
 }
 
 export function AccountsTable({ filters }: { filters: AccountsFilters }) {
+  const { t } = useTranslation()
   const isAdmin = useHasPermission('accounts.manage')
   const { data: me } = useCurrentUser()
   // Base columns: Пользователь / ПССИ / Должность / Дата рождения. Admins also
@@ -104,9 +106,9 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
         <Input
           value={query}
           onChange={(e) => setQueryFromStart(e.target.value)}
-          placeholder="Поиск: ФИО, ПССИ, должность, телефон…"
+          placeholder={t('accounts.searchPlaceholder')}
           className="pl-8"
-          aria-label="Поиск по пользователям"
+          aria-label={t('accounts.searchLabel')}
         />
       </div>
 
@@ -115,13 +117,15 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
           <TableHeader>
             <TableRow>
               <TableRowNumberHead />
-              <TableHead>Пользователь</TableHead>
-              <TableHead>ПССИ</TableHead>
-              <TableHead>Должность</TableHead>
-              <TableHead>Дата рождения</TableHead>
-              {isAdmin ? <TableHead>Роль</TableHead> : null}
+              <TableHead>{t('accounts.columns.user')}</TableHead>
+              <TableHead>{t('accounts.columns.pssi')}</TableHead>
+              <TableHead>{t('accounts.columns.position')}</TableHead>
+              <TableHead>{t('accounts.columns.birthDate')}</TableHead>
+              {isAdmin ? <TableHead>{t('accounts.columns.role')}</TableHead> : null}
               {isAdmin ? (
-                <TableHead className="text-right">Действия</TableHead>
+                <TableHead className="text-right">
+                  {t('accounts.columns.actions')}
+                </TableHead>
               ) : null}
             </TableRow>
           </TableHeader>
@@ -141,8 +145,8 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                   className="py-10 text-center text-muted-foreground"
                 >
                   {accounts && accounts.length > 0
-                    ? 'Ничего не найдено по заданным фильтрам.'
-                    : 'Пока нет ни одного пользователя. Добавь первого сверху.'}
+                    ? t('accounts.emptyFiltered')
+                    : t('accounts.empty')}
                 </TableCell>
               </TableRow>
             ) : (
@@ -157,7 +161,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                       type="button"
                       onClick={() => setViewing(account)}
                       className="flex items-center gap-3 text-left transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
-                      title="Полная информация"
+                      title={t('accounts.fullInfo')}
                     >
                       <AccountAvatar
                         account={account}
@@ -193,13 +197,13 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                             <Button
                               size="icon-sm"
                               variant="ghost"
-                              aria-label="Изменить"
+                              aria-label={t('common.edit')}
                               onClick={() => setEditing(account)}
                             >
                               <Pencil />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Изменить</TooltipContent>
+                          <TooltipContent>{t('common.edit')}</TooltipContent>
                         </Tooltip>
                         <DeleteAccountButton account={account} />
                       </div>

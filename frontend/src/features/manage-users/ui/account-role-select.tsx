@@ -1,4 +1,5 @@
 import { useRoles } from '@/entities/role'
+import { useTranslation } from 'react-i18next'
 import {
   useSetAccountRole,
   type Account,
@@ -24,6 +25,7 @@ export function AccountRoleSelect({
   account: Account
   currentUsername: string | undefined
 }) {
+  const { t } = useTranslation()
   const setRole = useSetAccountRole()
   const roles = useRoles()
   const loginUsername = account.telegramUsername ?? account.username
@@ -45,10 +47,10 @@ export function AccountRoleSelect({
         }
         title={
           isSelf
-            ? 'Нельзя изменить свою роль'
+            ? t('accounts.role.selfLocked')
             : account.isOwner
-              ? 'Владелец системы — эту роль не меняет никто'
-              : 'Роль'
+              ? t('accounts.role.ownerLocked')
+              : t('fields.role')
         }
         onChange={(event) =>
           setRole.mutate({

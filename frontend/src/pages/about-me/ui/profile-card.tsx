@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pencil } from 'lucide-react'
 import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
@@ -36,22 +37,24 @@ export function ProfileCard({
   roleLabel: string
   joinedAtLabel: string
 }) {
+  const { t } = useTranslation()
+
   return (
     <>
       <dl className="grid grid-cols-1 gap-px bg-border/60 sm:grid-cols-2">
-        <Field label="ФИО">{account.fullName || DASH}</Field>
+        <Field label={t('profile.fullName')}>{account.fullName || DASH}</Field>
 
         <Field label="Instagram">{`@${account.username}`}</Field>
 
-        <Field label="Название ПССИ">{account.pssiName}</Field>
+        <Field label={t('profile.pssiName')}>{account.pssiName}</Field>
 
-        <Field label="Должность">{account.position || DASH}</Field>
+        <Field label={t('profile.position')}>{account.position || DASH}</Field>
 
-        <Field label="ПИН">
+        <Field label={t('profile.pin')}>
           {account.pin ? formatPinForDisplay(account.pin) : DASH}
         </Field>
 
-        <Field label="Дата рождения">
+        <Field label={t('profile.birthDate')}>
           {account.birthDate ? formatBirthDate(account.birthDate) : DASH}
         </Field>
 
@@ -68,7 +71,7 @@ export function ProfileCard({
               {account.telegramUsername
                 ? `@${account.telegramUsername}`
                 : account.telegramChatId
-                  ? 'Привязан'
+                  ? t('profile.telegramLinked')
                   : DASH}
             </span>
             {/* Единственный способ задать или сменить Telegram: поле здесь
@@ -78,18 +81,19 @@ export function ProfileCard({
             <ConnectTelegramButton
               personal
               label={
-                account.telegramChatId ? 'Изменить через бота' : 'Подключить'
+                account.telegramChatId
+                  ? t('profile.telegramChange')
+                  : t('profile.telegramConnect')
               }
             />
             <p className="w-full text-sm font-normal text-muted-foreground">
-              Нажмите кнопку и в боте нажмите «Старт» — этот Telegram
-              привяжется к вашему профилю сам, ничего вводить не нужно.
+              {t('profile.telegramHint')}
             </p>
           </div>
         </Field>
 
-        <Field label="Роль">{roleLabel}</Field>
-        <Field label="В системе с">{joinedAtLabel}</Field>
+        <Field label={t('profile.role')}>{roleLabel}</Field>
+        <Field label={t('profile.joinedAt')}>{joinedAtLabel}</Field>
       </dl>
 
       {/* Сразу под полями и на виду: это решение о приватности, а не поле
@@ -109,7 +113,7 @@ export function ProfileCard({
           trigger={
             <Button size="sm" variant="outline">
               <Pencil />
-              Редактировать
+              {t('profile.edit')}
             </Button>
           }
         />

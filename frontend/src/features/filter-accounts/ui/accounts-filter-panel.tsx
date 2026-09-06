@@ -1,4 +1,5 @@
 import { useId, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 import {
   Card,
@@ -10,11 +11,7 @@ import {
   Skeleton,
 } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
-import {
-  ALL_SUBDIVISIONS_LABEL,
-  buildPositionOptions,
-  buildSubdivisionOptions,
-} from '../model/filters'
+import { buildPositionOptions, buildSubdivisionOptions } from '../model/filters'
 import type { AccountsFilters } from '../model/types'
 
 /**
@@ -82,6 +79,7 @@ export function AccountsFilterPanel({
   onPositionChange: (position: string) => void
   className?: string
 }) {
+  const { t } = useTranslation()
   const { data: accounts, isLoading, isError } = useAccounts()
   const subdivisionId = useId()
   const positionGroup = useId()
@@ -89,24 +87,32 @@ export function AccountsFilterPanel({
 
   const subdivisionOptions = useMemo(
     () =>
-      buildSubdivisionOptions(list, filters.subdivision).map((option) => ({
+      buildSubdivisionOptions(
+        list,
+        filters.subdivision,
+        t('accounts.filters.allSubdivisions'),
+      ).map((option) => ({
         value: option.value,
         label: option.label,
         // Счётчик второй строкой пункта, а не внутри подписи: подпись — это
         // название района, и число в ней мешало бы искать по набранному тексту.
-        hint: `${option.count} чел.`,
+        hint: t('accounts.filters.peopleCount', { count: option.count }),
       })),
-    [list, filters.subdivision],
+    [list, filters.subdivision, t],
   )
   const positionOptions = useMemo(
-    () => buildPositionOptions(list, filters.subdivision, filters.position),
-    [list, filters.subdivision, filters.position],
+    () =>
+      buildPositionOptions(list, filters.subdivision, filters.position, {
+        all: t('accounts.filters.allPositions'),
+        none: t('accounts.filters.noPosition'),
+      }),
+    [list, filters.subdivision, filters.position, t],
   )
 
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Фильтры</CardTitle>
+        <CardTitle>{t('accounts.filters.title')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Список сотрудников не пришёл — сказать об этом прямо, а не рисовать
@@ -114,23 +120,22 @@ export function AccountsFilterPanel({
             работают. */}
         {isError ? (
           <p className="text-sm text-destructive">
-            Список сотрудников не загрузился — фильтровать нечего. Обновите
-            страницу.
+            {t('accounts.filters.loadFailed')}
           </p>
         ) : null}
 
         <div className="space-y-2">
-          <Label htmlFor={subdivisionId}>Район</Label>
+          <Label htmlFor={subdivisionId}>{t('accounts.filters.subdivision')}</Label>
           <SearchableSelect
             id={subdivisionId}
             value={filters.subdivision}
             onChange={onSubdivisionChange}
             options={subdivisionOptions}
-            ariaLabel="Район (ПССИ)"
+            ariaLabel={t('accounts.filters.subdivisionAria')}
             // Пустое значение — это и есть «все районы»: подпись пункта и
             // подпись незаполненного поля обязаны совпадать.
-            placeholder={ALL_SUBDIVISIONS_LABEL}
-            searchPlaceholder="Поиск района…"
+            placeholder={t('accounts.filters.allSubdivisions')}
+            searchPlaceholder={t('accounts.filters.searchSubdivision')}
             loading={isLoading}
           />
         </div>
@@ -139,7 +144,9 @@ export function AccountsFilterPanel({
             содержимому, и строки с `truncate` (они `nowrap`) растянули бы группу
             за край карточки вместо того, чтобы обрезаться. */}
         <fieldset className="min-w-0 space-y-2">
-          <legend className="text-sm font-medium">Должность</legend>
+          <legend className="text-sm font-medium">
+            {t('accounts.filters.position')}
+          </legend>
           {isLoading ? (
             <div className="space-y-1">
               {[0, 1, 2, 3].map((n) => (

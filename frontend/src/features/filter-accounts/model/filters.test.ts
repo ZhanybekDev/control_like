@@ -6,6 +6,11 @@ import {
   buildSubdivisionOptions,
   matchesAccountFilters,
 } from './filters'
+
+// Подписи «все» и «без должности» приходят из перевода — здесь подставляются
+// русские, на них же написаны ожидания.
+const ALL_SUBDIVISIONS_LABEL = 'Все районы'
+const POSITION_LABELS = { all: 'Все должности', none: 'Без должности' }
 import { ALL_POSITIONS, ALL_SUBDIVISIONS, NO_POSITION } from './types'
 
 function account(
@@ -76,7 +81,7 @@ describe('matchesAccountFilters', () => {
 
 describe('buildSubdivisionOptions', () => {
   it('should_lead_with_the_all_option_counting_everyone', () => {
-    const [first] = buildSubdivisionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME)
+    const [first] = buildSubdivisionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME, ALL_SUBDIVISIONS_LABEL)
     expect(first).toEqual({
       value: ALL_SUBDIVISIONS,
       label: 'Все районы',
@@ -85,7 +90,7 @@ describe('buildSubdivisionOptions', () => {
   })
 
   it('should_count_employees_per_subdivision', () => {
-    const options = buildSubdivisionOptions(ACCOUNTS, ALL_SUBDIVISIONS)
+    const options = buildSubdivisionOptions(ACCOUNTS, ALL_SUBDIVISIONS, ALL_SUBDIVISIONS_LABEL)
     expect(options.find((o) => o.value === CENTRAL_OFFICE_PSSI_NAME)?.count).toBe(2)
     expect(options.find((o) => o.value === 'ПССИ Нарын')?.count).toBe(2)
   })
@@ -93,7 +98,7 @@ describe('buildSubdivisionOptions', () => {
   it('should_keep_the_picked_subdivision_even_when_nobody_is_left_in_it', () => {
     // Иначе выбранный район исчез бы вместе с последним уволенным, и таблица
     // выглядела бы пустой без причины.
-    const options = buildSubdivisionOptions(ACCOUNTS, 'ПССИ Талас')
+    const options = buildSubdivisionOptions(ACCOUNTS, 'ПССИ Талас', ALL_SUBDIVISIONS_LABEL)
     expect(options.find((o) => o.value === 'ПССИ Талас')).toEqual({
       value: 'ПССИ Талас',
       label: 'ПССИ Талас',
@@ -103,7 +108,7 @@ describe('buildSubdivisionOptions', () => {
 
   it('should_always_offer_the_central_office', () => {
     // Умолчание фильтра — оно обязано быть в списке даже на пустой базе.
-    const options = buildSubdivisionOptions([], ALL_SUBDIVISIONS)
+    const options = buildSubdivisionOptions([], ALL_SUBDIVISIONS, ALL_SUBDIVISIONS_LABEL)
     expect(options.map((o) => o.value)).toEqual([
       ALL_SUBDIVISIONS,
       CENTRAL_OFFICE_PSSI_NAME,
@@ -113,7 +118,7 @@ describe('buildSubdivisionOptions', () => {
 
 describe('buildPositionOptions', () => {
   it('should_count_positions_within_the_picked_subdivision_only', () => {
-    const options = buildPositionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME, ALL_POSITIONS)
+    const options = buildPositionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME, ALL_POSITIONS, POSITION_LABELS)
     expect(options.find((o) => o.value === 'Специалист')?.count).toBe(1)
     expect(options.find((o) => o.value === 'Директор')?.count).toBe(1)
   })
@@ -121,12 +126,12 @@ describe('buildPositionOptions', () => {
   it('should_keep_a_position_absent_from_the_subdivision_with_a_zero_count', () => {
     // Кнопка остаётся на месте: включённый фильтр должен быть виден, а ноль
     // объясняет пустую таблицу.
-    const options = buildPositionOptions(ACCOUNTS, 'ПССИ Нарын', ALL_POSITIONS)
+    const options = buildPositionOptions(ACCOUNTS, 'ПССИ Нарын', ALL_POSITIONS, POSITION_LABELS)
     expect(options.find((o) => o.value === 'Директор')?.count).toBe(0)
   })
 
   it('should_put_the_no_position_toggle_last', () => {
-    const options = buildPositionOptions(ACCOUNTS, ALL_SUBDIVISIONS, ALL_POSITIONS)
+    const options = buildPositionOptions(ACCOUNTS, ALL_SUBDIVISIONS, ALL_POSITIONS, POSITION_LABELS)
     expect(options.at(-1)).toEqual({
       value: NO_POSITION,
       label: 'Без должности',
@@ -135,7 +140,12 @@ describe('buildPositionOptions', () => {
   })
 
   it('should_offer_no_position_only_when_such_an_account_exists', () => {
-    const options = buildPositionOptions(ACCOUNTS.slice(0, 3), ALL_SUBDIVISIONS, ALL_POSITIONS)
+    const options = buildPositionOptions(
+      ACCOUNTS.slice(0, 3),
+      ALL_SUBDIVISIONS,
+      ALL_POSITIONS,
+      POSITION_LABELS,
+    )
     expect(options.map((o) => o.value)).toEqual([
       ALL_POSITIONS,
       'Директор',
@@ -144,7 +154,7 @@ describe('buildPositionOptions', () => {
   })
 
   it('should_lead_with_the_all_option_counting_the_subdivision', () => {
-    const [first] = buildPositionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME, ALL_POSITIONS)
+    const [first] = buildPositionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME, ALL_POSITIONS, POSITION_LABELS)
     expect(first).toEqual({
       value: ALL_POSITIONS,
       label: 'Все должности',
@@ -153,7 +163,7 @@ describe('buildPositionOptions', () => {
   })
 
   it('should_keep_a_picked_position_that_nobody_holds_any_more', () => {
-    const options = buildPositionOptions(ACCOUNTS, ALL_SUBDIVISIONS, 'Стажёр')
+    const options = buildPositionOptions(ACCOUNTS, ALL_SUBDIVISIONS, 'Стажёр', POSITION_LABELS)
     expect(options.find((o) => o.value === 'Стажёр')).toEqual({
       value: 'Стажёр',
       label: 'Стажёр',

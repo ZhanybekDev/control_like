@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import {
   Cake,
@@ -58,6 +59,7 @@ function centeredIndex(track: HTMLElement): number {
  * ему показывается объяснение, а не чужие дни рождения.
  */
 export function BirthdayCarousel() {
+  const { t } = useTranslation()
   // Момент запуска фиксируется один раз: иначе «сегодня» поехало бы при каждой
   // перерисовке.
   const today = useMemo(() => todayInAppZone(new Date()), [])
@@ -132,7 +134,7 @@ export function BirthdayCarousel() {
 
   return (
     <section
-      aria-label="Дни рождения коллег"
+      aria-label={t('birthdays.title')}
       className="space-y-4 rounded-2xl border border-border/70 bg-card/40 p-5"
     >
       <div className="flex items-center justify-between gap-4">
@@ -157,7 +159,7 @@ export function BirthdayCarousel() {
                 type="button"
                 variant="outline"
                 size="icon"
-                aria-label="Предыдущие дни рождения"
+                aria-label={t('birthdays.previous')}
                 onClick={() => step(-1)}
                 className="size-8 rounded-full"
               >
@@ -167,7 +169,7 @@ export function BirthdayCarousel() {
                 type="button"
                 variant="outline"
                 size="icon"
-                aria-label="Следующие дни рождения"
+                aria-label={t('birthdays.next')}
                 onClick={() => step(1)}
                 className="size-8 rounded-full"
               >
