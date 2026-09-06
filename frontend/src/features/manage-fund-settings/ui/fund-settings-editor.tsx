@@ -220,7 +220,7 @@ export function FundSettingsEditor() {
           ) : (
             <Send className="size-4" />
           )}
-          Отправить рассылку
+          {t('fund.sendAnnouncement')}
         </Button>
 
         {notify.data ? (

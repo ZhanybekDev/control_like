@@ -133,7 +133,7 @@ function CaptureBody({ onDone }: { onDone: () => void }) {
         ) : (
           <Camera className="size-4" />
         )}
-        Снять и отметить приход
+        {t('checkin.captureAndCheckin')}
       </Button>
     </div>
   )

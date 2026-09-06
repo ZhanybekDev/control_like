@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 import type { TaskStatus } from '../model/types'
 
@@ -15,6 +16,8 @@ export function StatusBadge({
   status: TaskStatus
   className?: string
 }) {
+  const { t } = useTranslation()
+
   return (
     <span
       className={cn(
@@ -23,7 +26,7 @@ export function StatusBadge({
         className,
       )}
     >
-      {status}
+      {t(`tasks.status.${status}`, { defaultValue: status })}
     </span>
   )
 }

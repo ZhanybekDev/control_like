@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, LogIn, Loader2, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/shared/ui'
 import { ENV } from '@/shared/config'
@@ -47,6 +48,7 @@ function StepRow({ step, state }: { step: LoginStep; state: StepState }) {
  * automatic attempt) adopts the first attemptId it sees and follows that one.
  */
 export function InstagramLoginPanel() {
+  const { t } = useTranslation()
   const [steps, setSteps] = useState<Record<LoginStep, StepState>>(EMPTY)
   const [error, setError] = useState<string | null>(null)
   const [checkpoint, setCheckpoint] = useState(false)
@@ -149,7 +151,7 @@ export function InstagramLoginPanel() {
       <div className="flex items-center gap-3">
         <Button onClick={() => void start()} disabled={busy}>
           {busy ? <Loader2 className="animate-spin" /> : <LogIn />}
-          Войти
+          {t('login.submit')}
         </Button>
         {username ? (
           <span className="text-sm text-emerald-600 dark:text-emerald-400">

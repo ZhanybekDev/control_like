@@ -222,7 +222,7 @@ export function InstagramCredentialsForm({ enabled }: { enabled: boolean }) {
       <div className="flex justify-end">
         <Button type="submit" disabled={!dirty || update.isPending}>
           {update.isPending ? <Loader2 className="animate-spin" /> : <Save />}
-          Сохранить
+          {t('common.save')}
         </Button>
       </div>
     </form>

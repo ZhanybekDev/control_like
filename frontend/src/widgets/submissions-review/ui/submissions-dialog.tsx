@@ -32,7 +32,7 @@ export function SubmissionsDialog() {
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <Inbox />
-          Заявки
+          {t('submissions.zayavki')}
           {pending > 0 ? (
             <Badge variant="secondary" className="ml-1 font-normal">
               {pending}

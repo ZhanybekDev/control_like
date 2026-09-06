@@ -88,7 +88,7 @@ export function TerminateContractDialog({
           <DialogDescription>
             {contract.fullName ?? '—'}, срок{' '}
             {toDisplayDate(contract.startDate)} — {toDisplayDate(contract.endDate)}.
-            Остаток периода освободится под новый контракт.
+            {t('contracts.periodFreed')}
           </DialogDescription>
         </DialogHeader>
 

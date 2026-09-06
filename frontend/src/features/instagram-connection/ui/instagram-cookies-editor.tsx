@@ -84,7 +84,7 @@ export function InstagramCookiesEditor({ initial, onSuccess }: Props) {
         </DialogClose>
         <Button type="submit" disabled={update.isPending || !canSubmit}>
           {update.isPending ? <Loader2 className="animate-spin" /> : <Save />}
-          Сохранить
+          {t('common.save')}
         </Button>
       </div>
     </form>

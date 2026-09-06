@@ -257,7 +257,7 @@ function CvForm({
         <div>
           <Button type="submit" size="lg" disabled={submit.isPending}>
             {submit.isPending ? <Loader2 className="animate-spin" /> : null}
-            Отправить анкету
+            {t('cvForm.submit')}
           </Button>
         </div>
       </form>

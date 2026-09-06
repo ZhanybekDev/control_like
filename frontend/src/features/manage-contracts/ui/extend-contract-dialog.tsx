@@ -122,7 +122,7 @@ export function ExtendContractDialog({
           <DialogTitle>{t('contracts.prodlitKontrakt')}</DialogTitle>
           <DialogDescription>
             {contract.fullName} · срок до {toDisplayDate(contract.endDate)}.
-            Договор остаётся тем же, меняется только срок.
+            {t('contracts.sameContract')}
           </DialogDescription>
         </DialogHeader>
 
@@ -165,7 +165,7 @@ export function ExtendContractDialog({
             {tooEarly ? (
               <p className="text-sm text-destructive">
                 Новый срок должен быть позже {toDisplayDate(contract.endDate)}.
-                Сокращение срока оформляется через «Изменить».
+                {t('contracts.shorteningViaEdit')}
               </p>
             ) : null}
           </div>

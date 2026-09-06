@@ -121,7 +121,7 @@ export function RenameRoleDialog({
               {rename.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : null}
-              Сохранить
+              {t('common.save')}
             </Button>
           </div>
         </form>

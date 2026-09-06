@@ -59,7 +59,7 @@ export function ViralVideos({ taskId }: { taskId: number }) {
         <div className="flex flex-col gap-2 py-2">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
-            Собираем виральные видео…
+            {t('monitoring.collectingViral')}
             {task && task.totalVideos > 0
               ? ` ${task.processedVideos}/${task.totalVideos}`
               : ''}

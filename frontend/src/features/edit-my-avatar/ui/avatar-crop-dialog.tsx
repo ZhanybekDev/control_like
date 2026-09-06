@@ -264,7 +264,7 @@ export function AvatarCropDialog({
           </Button>
           <Button type="button" onClick={crop} disabled={image === null || busy}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            Сохранить фото
+            {t('avatar.savePhoto')}
           </Button>
         </div>
       </DialogContent>
