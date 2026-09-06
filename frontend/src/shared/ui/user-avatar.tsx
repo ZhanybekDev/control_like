@@ -10,7 +10,12 @@ function initialsOf(name: string): string {
 }
 
 // An avatar: shows the photo at `src` when provided, otherwise the name's
-// initials as a coloured circle.
+// initials.
+//
+// Квадрат со скруглением, а не круг: у сотрудников портретные фото, и круглая
+// маска срезает у них макушку и подбородок. Форма задана здесь одним местом —
+// вызывающий код при нужде перебивает её своим `rounded-*` (`cn` — это
+// `twMerge`), как это делает карточка в ленте дней рождения.
 export function UserAvatar({
   name,
   src,
@@ -27,10 +32,7 @@ export function UserAvatar({
         src={src}
         alt=""
         aria-hidden
-        className={cn(
-          'shrink-0 rounded-full bg-muted object-cover',
-          className,
-        )}
+        className={cn('shrink-0 rounded-lg bg-muted object-cover', className)}
       />
     )
   }
@@ -38,7 +40,7 @@ export function UserAvatar({
     <span
       aria-hidden
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full bg-muted font-medium text-foreground',
+        'inline-flex shrink-0 items-center justify-center rounded-lg bg-muted font-medium text-foreground',
         className,
       )}
     >

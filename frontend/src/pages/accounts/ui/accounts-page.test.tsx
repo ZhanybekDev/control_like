@@ -1,7 +1,13 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { pickDate, renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
+import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
+import {
+  pickDate,
+  pickOption,
+  renderWithProviders,
+  sessionFixture,
+} from "@/shared/lib/test-utils";
 import { AccountsPage } from "./accounts-page";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -16,7 +22,13 @@ function jsonResponse(body: unknown, status = 200): Response {
 const adminUser = sessionFixture({ isSuperuser: true, role: "admin", roleName: "Администратор" });
 
 describe("AccountsPage", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  // Фильтры слева переживают перезаход — без очистки выбор утекал бы из теста
+  // в тест.
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
 
   it("should show empty state when no accounts", async () => {
     vi.stubGlobal(
@@ -32,10 +44,14 @@ describe("AccountsPage", () => {
   });
 
   it("should open the modal, create an account and close it", async () => {
+    // ПССИ обязателен: панель слева по умолчанию показывает центральный
+    // аппарат, и запись без него в таблицу не попадёт.
     const created = {
       id: 1,
       username: "john",
       fullName: null,
+      pssiName: CENTRAL_OFFICE_PSSI_NAME,
+      position: "Специалист",
       phone: "+996509311322",
       isActive: true,
       createdAt: "",
@@ -126,6 +142,8 @@ describe("AccountsPage", () => {
       id: 1,
       username: "john",
       fullName: null,
+      pssiName: CENTRAL_OFFICE_PSSI_NAME,
+      position: "Специалист",
       phone: "+996509311322",
       isActive: true,
       createdAt: "",
@@ -154,5 +172,48 @@ describe("AccountsPage", () => {
 
     expect(within(dialog).getByText(/уже есть в списке|already in the list/i)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /добавить|add/i })).toBeDisabled();
+  });
+  it("should narrow the table by the subdivision and position picked on the left", async () => {
+    const employee = (id: number, name: string, pssiName: string, position: string) => ({
+      id,
+      username: `user${id}`,
+      fullName: name,
+      pssiName,
+      position,
+      phone: "+996509311322",
+      isActive: true,
+      createdAt: "",
+      updatedAt: "",
+    });
+    const accounts = [
+      employee(1, "Асанов Асан", CENTRAL_OFFICE_PSSI_NAME, "Специалист"),
+      employee(2, "Бакиев Бакыт", CENTRAL_OFFICE_PSSI_NAME, "Директор"),
+      employee(3, "Ниязов Нияз", "ПССИ Нарын", "Специалист"),
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/auth/me") ? jsonResponse(adminUser) : jsonResponse(accounts),
+      ),
+    );
+
+    renderWithProviders(<AccountsPage />);
+    const user = userEvent.setup();
+
+    // Умолчание — центральный аппарат: нарынского сотрудника в таблице нет.
+    expect(await screen.findByText("Асанов Асан")).toBeInTheDocument();
+    expect(screen.getByText("Бакиев Бакыт")).toBeInTheDocument();
+    expect(screen.queryByText("Ниязов Нияз")).not.toBeInTheDocument();
+
+    // Должность сужает выборку внутри выбранного района.
+    await user.click(screen.getByRole("radio", { name: /Директор/ }));
+    expect(screen.queryByText("Асанов Асан")).not.toBeInTheDocument();
+    expect(screen.getByText("Бакиев Бакыт")).toBeInTheDocument();
+
+    // «Все районы» + «Все должности» возвращают весь список.
+    await user.click(screen.getByRole("radio", { name: /Все должности/ }));
+    await pickOption(user, screen.getByLabelText("Район (ПССИ)"), /^Все районы/);
+    expect(await screen.findByText("Ниязов Нияз")).toBeInTheDocument();
+    expect(screen.getByText("Асанов Асан")).toBeInTheDocument();
   });
 });

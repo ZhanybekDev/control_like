@@ -25,6 +25,10 @@ import { AccountDetailsDialog } from '@/features/account-details'
 import { EditAccountDialog } from '@/features/edit-account'
 import { DeleteAccountButton } from '@/features/delete-account'
 import { AccountRoleSelect } from '@/features/manage-users'
+import {
+  matchesAccountFilters,
+  type AccountsFilters,
+} from '@/features/filter-accounts'
 
 function matchesQuery(account: Account, query: string): boolean {
   if (!query) return true
@@ -43,7 +47,7 @@ function matchesQuery(account: Account, query: string): boolean {
   return haystack.includes(query.toLowerCase())
 }
 
-export function AccountsTable() {
+export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   const isAdmin = useHasPermission('accounts.manage')
   const { data: me } = useCurrentUser()
   // Base columns: Пользователь / ПССИ / Должность / Дата рождения. Admins also
@@ -56,11 +60,23 @@ export function AccountsTable() {
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
   const [editing, setEditing] = useState<Account | null>(null)
   const [viewing, setViewing] = useState<Account | null>(null)
+  const [appliedFilters, setAppliedFilters] = useState(filters)
+
+  // Смена фильтра слева возвращает на первую страницу — как и смена поиска.
+  // Правка состояния прямо в рендере, а не в эффекте: иначе один кадр рисуется
+  // новой выборкой на старом номере страницы.
+  if (filters !== appliedFilters) {
+    setAppliedFilters(filters)
+    setPage(1)
+  }
 
   const filtered = useMemo(() => {
     if (!accounts) return []
-    return accounts.filter((account) => matchesQuery(account, query))
-  }, [accounts, query])
+    return accounts.filter(
+      (account) =>
+        matchesAccountFilters(account, filters) && matchesQuery(account, query),
+    )
+  }, [accounts, filters, query])
 
   // A query change collapses the view back to the first page so the user never
   // lands on an out-of-range page with nothing on it.
@@ -125,7 +141,7 @@ export function AccountsTable() {
                   className="py-10 text-center text-muted-foreground"
                 >
                   {accounts && accounts.length > 0
-                    ? 'Ничего не найдено по заданному фильтру.'
+                    ? 'Ничего не найдено по заданным фильтрам.'
                     : 'Пока нет ни одного пользователя. Добавь первого сверху.'}
                 </TableCell>
               </TableRow>

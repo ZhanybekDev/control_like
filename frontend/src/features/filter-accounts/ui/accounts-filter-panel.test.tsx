@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { screen } from "@testing-library/react";
+import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
+import { pickOption, renderWithProviders } from "@/shared/lib/test-utils";
+import { AccountsFilterPanel } from "./accounts-filter-panel";
+import { useAccountsFilters } from "../model/use-accounts-filters";
+
+const ACCOUNTS = [
+  { id: 1, username: "a", fullName: "Первый", pssiName: CENTRAL_OFFICE_PSSI_NAME, position: "Специалист", phone: "+996509311322", isActive: true, isSubscribed: null, subscriptionCheckedAt: null, createdAt: "", updatedAt: "" },
+  { id: 2, username: "b", fullName: "Второй", pssiName: CENTRAL_OFFICE_PSSI_NAME, position: "Директор", phone: "+996509311322", isActive: true, isSubscribed: null, subscriptionCheckedAt: null, createdAt: "", updatedAt: "" },
+  { id: 3, username: "c", fullName: "Третий", pssiName: "ПССИ Нарын", position: "Специалист", phone: "+996509311322", isActive: true, isSubscribed: null, subscriptionCheckedAt: null, createdAt: "", updatedAt: "" },
+];
+
+// Панель — управляемая: состояние ей даёт хук, он же его и сохраняет. Проверять
+// их вместе имеет смысл именно поэтому: «запомнил выбор» — это их общий контракт.
+function Harness() {
+  const { filters, setSubdivision, setPosition } = useAccountsFilters();
+  return (
+    <AccountsFilterPanel
+      filters={filters}
+      onSubdivisionChange={setSubdivision}
+      onPositionChange={setPosition}
+    />
+  );
+}
+
+describe("AccountsFilterPanel", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(ACCOUNTS), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("should_start_on_the_central_office_and_all_positions", async () => {
+    renderWithProviders(<Harness />);
+    expect(await screen.findByLabelText("Район (ПССИ)")).toHaveTextContent(
+      CENTRAL_OFFICE_PSSI_NAME,
+    );
+    expect(await screen.findByRole("radio", { name: /Все должности/ })).toBeChecked();
+  });
+
+  it("should_replace_the_picked_position_instead_of_adding_to_it", async () => {
+    renderWithProviders(<Harness />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("radio", { name: /Специалист/ }));
+    expect(screen.getByRole("radio", { name: /Специалист/ })).toBeChecked();
+
+    // Второй выбор вытесняет первый — накопить пару должностей нельзя.
+    await user.click(screen.getByRole("radio", { name: /Директор/ }));
+    expect(screen.getByRole("radio", { name: /Директор/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Специалист/ })).not.toBeChecked();
+  });
+
+  it("should_count_positions_of_the_picked_subdivision_only", async () => {
+    renderWithProviders(<Harness />);
+    const user = userEvent.setup();
+
+    await pickOption(user, await screen.findByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
+
+    // В Нарыне один специалист и ни одного директора — строка директора
+    // остаётся в списке с нулём, а не исчезает.
+    expect(await screen.findByRole("radio", { name: /Специалист 1/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Директор 0/ })).toBeInTheDocument();
+  });
+
+  it("should_remember_the_last_choice_across_a_remount", async () => {
+    const first = renderWithProviders(<Harness />);
+    const user = userEvent.setup();
+
+    await pickOption(user, await screen.findByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
+    await user.click(screen.getByRole("radio", { name: /Специалист/ }));
+    first.unmount();
+
+    renderWithProviders(<Harness />);
+    expect(await screen.findByRole("radio", { name: /Специалист/ })).toBeChecked();
+    expect(screen.getByLabelText("Район (ПССИ)")).toHaveTextContent("ПССИ Нарын");
+  });
+
+  it("should_drop_the_position_filter_when_all_positions_is_picked", async () => {
+    renderWithProviders(<Harness />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("radio", { name: /Специалист/ }));
+    await user.click(screen.getByRole("radio", { name: /Все должности/ }));
+
+    expect(screen.getByRole("radio", { name: /Все должности/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Специалист/ })).not.toBeChecked();
+  });
+});

@@ -84,13 +84,13 @@ export function MyAvatarEditor({ account }: { account: Account }) {
             src={preview.url}
             alt=""
             aria-hidden
-            className="size-16 shrink-0 rounded-full bg-muted object-cover"
+            className="size-16 shrink-0 rounded-lg bg-muted object-cover"
           />
         ) : (
           <AccountAvatar account={shown} className="size-16 text-xl" />
         )}
         {busy ? (
-          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-background/70">
+          <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70">
             <Loader2 className="size-5 animate-spin" />
           </span>
         ) : null}

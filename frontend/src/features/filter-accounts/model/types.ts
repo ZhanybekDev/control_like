@@ -1,0 +1,24 @@
+/**
+ * Значение селекта «Район», при котором подразделение не сужает список.
+ *
+ * Пустая строка, а не `null`: значение уходит в `SearchableSelect`, который
+ * работает со строками, и в localStorage.
+ */
+export const ALL_SUBDIVISIONS = ''
+
+/** То же для селекта «Должность». */
+export const ALL_POSITIONS = ''
+
+/**
+ * Должность «не указана» как значение пункта. Своя строка нужна потому, что
+ * `null` не положить ни в значение селекта, ни в localStorage, а пустая строка
+ * уже занята под «любая».
+ */
+export const NO_POSITION = '__none__'
+
+export interface AccountsFilters {
+  /** Название ПССИ или `ALL_SUBDIVISIONS`. */
+  subdivision: string
+  /** Должность, `NO_POSITION` или `ALL_POSITIONS`. */
+  position: string
+}

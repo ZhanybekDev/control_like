@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   Badge,
   Card,
@@ -10,35 +11,63 @@ import {
 import { useAccounts } from '@/entities/account'
 import { useHasPermission } from '@/entities/session'
 import { AddAccountDialog } from '@/features/add-account'
+import {
+  AccountsFilterPanel,
+  matchesAccountFilters,
+  useAccountsFilters,
+} from '@/features/filter-accounts'
 import { AccountsTable } from '@/widgets/accounts-table'
 import { SubmissionsDialog } from '@/widgets/submissions-review'
 
 export function AccountsPage() {
   const { data: accounts } = useAccounts()
   const isAdmin = useHasPermission('accounts.manage')
+  const { filters, setSubdivision, setPosition } = useAccountsFilters()
+
+  // Счётчик в шапке считает по фильтрам слева, но без поиска: поиск живёт в
+  // таблице и своё число показывает сам, в подписи пагинации.
+  const visibleCount = useMemo(
+    () =>
+      (accounts ?? []).filter((account) =>
+        matchesAccountFilters(account, filters),
+      ).length,
+    [accounts, filters],
+  )
 
   return (
     <PageContainer
       title="Пользователи"
       description="Список пользователей: ФИО, ПССИ, должность, дата рождения."
     >
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            Список
-            <Badge variant="secondary" className="font-normal">
-              {accounts?.length ?? 0}
-            </Badge>
-          </CardTitle>
-          <CardAction className="flex flex-wrap items-center gap-2">
-            {isAdmin ? <SubmissionsDialog /> : null}
-            {isAdmin ? <AddAccountDialog /> : null}
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <AccountsTable />
-        </CardContent>
-      </Card>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        {/* Закреплена при прокрутке: список длинный, а фильтр нужен и в его
+            конце. Отступ сверху — высота общей шапки (h-14) плюс зазор; шапка
+            тоже sticky, и панель обязана вставать под ней, а не под неё. */}
+        <AccountsFilterPanel
+          className="lg:sticky lg:top-[4.5rem] lg:w-64 lg:shrink-0"
+          filters={filters}
+          onSubdivisionChange={setSubdivision}
+          onPositionChange={setPosition}
+        />
+
+        <Card className="min-w-0 flex-1">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              Список
+              <Badge variant="secondary" className="font-normal">
+                {visibleCount}
+              </Badge>
+            </CardTitle>
+            <CardAction className="flex flex-wrap items-center gap-2">
+              {isAdmin ? <SubmissionsDialog /> : null}
+              {isAdmin ? <AddAccountDialog /> : null}
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <AccountsTable filters={filters} />
+          </CardContent>
+        </Card>
+      </div>
     </PageContainer>
   )
 }
