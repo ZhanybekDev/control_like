@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import {
   CV_STATUSES,
   CV_STATUS_LABELS,
@@ -24,6 +25,7 @@ export function CvStatusSelect({
   id: number
   status: CvStatus
 }) {
+  const { t } = useTranslation()
   const update = useUpdateCvStatus()
 
   return (
@@ -31,7 +33,7 @@ export function CvStatusSelect({
       className={cn(selectClass, STATUS_TONE[status])}
       value={status}
       disabled={update.isPending}
-      aria-label="Статус анкеты"
+      aria-label={t('cvList.status')}
       onClick={(event) => event.stopPropagation()}
       onChange={(event) =>
         update.mutate({ id, status: event.target.value as CvStatus })

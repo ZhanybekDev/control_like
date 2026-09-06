@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, Minus, Plus, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -59,6 +60,7 @@ export function AvatarCropDialog({
   onCropped: (cropped: File) => void
   busy?: boolean
 }) {
+  const { t } = useTranslation()
   // Загруженный кадр хранится вместе с файлом, из которого получен: пока новый
   // не декодировался, показывать прежний нельзя, а гасить его отдельным
   // setState прямо в эффекте — это лишний каскадный рендер.
@@ -230,14 +232,14 @@ export function AvatarCropDialog({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Отдалить"
+              aria-label={t('avatar.zoomOut')}
               onClick={() => changeZoom(zoom - 0.2)}
             >
               <Minus />
             </Button>
             <input
               type="range"
-              aria-label="Приближение"
+              aria-label={t('avatar.zoom')}
               min={1}
               max={MAX_ZOOM}
               step={0.01}
@@ -249,7 +251,7 @@ export function AvatarCropDialog({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Приблизить"
+              aria-label={t('avatar.zoomIn')}
               onClick={() => changeZoom(zoom + 0.2)}
             >
               <Plus />

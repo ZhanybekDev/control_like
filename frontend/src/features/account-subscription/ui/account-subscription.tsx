@@ -1,4 +1,5 @@
 import { Check, HelpCircle, Loader2, RefreshCw, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Badge, Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useInstagramModalStore } from '@/shared/store'
@@ -39,6 +40,7 @@ export function AccountSubscription({
   account: Account
   readOnly?: boolean
 }) {
+  const { t } = useTranslation()
   const refresh = useRefreshAccountSubscription()
   const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
 
@@ -72,8 +74,8 @@ export function AccountSubscription({
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label="Обновить статус подписки"
-            title="Обновить статус подписки"
+            aria-label={t('monitoring.refreshSubscription')}
+            title={t('monitoring.refreshSubscription')}
             onClick={onRefresh}
             disabled={refresh.isPending}
           >

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AtSign,
   Briefcase,
@@ -197,6 +198,7 @@ function SubmissionCard({
   onReject: () => void
   onDelete: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <Card>
       <CardContent className="space-y-3">
@@ -266,7 +268,7 @@ function SubmissionCard({
               variant="ghost"
               onClick={onDelete}
               disabled={disabled}
-              aria-label="Удалить"
+              aria-label={t('common.delete')}
             >
               <Trash2 className="text-destructive" />
               Удалить

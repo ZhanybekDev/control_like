@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Check, Lightbulb, Loader2, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -25,6 +26,7 @@ export function LeaveProposalButton({
   className?: string
   variant?: 'default' | 'outline' | 'ghost'
 } = {}) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(false)
   const [description, setDescription] = useState('')
@@ -58,7 +60,7 @@ export function LeaveProposalButton({
         variant={variant}
         size="sm"
         onClick={() => setOpen(true)}
-        aria-label="Оставить предложение"
+        aria-label={t('proposals.leave')}
         className={className}
       >
         <Lightbulb />
@@ -100,7 +102,7 @@ export function LeaveProposalButton({
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   rows={5}
-                  placeholder="Ваше предложение…"
+                  placeholder={t('proposals.placeholder')}
                   autoFocus
                 />
               </div>

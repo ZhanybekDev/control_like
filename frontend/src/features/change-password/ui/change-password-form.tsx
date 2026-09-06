@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { Button, Label, PasswordInput } from '@/shared/ui'
 import { useChangePassword } from '@/entities/session'
@@ -17,6 +18,7 @@ export function ChangePasswordForm({
   onSuccess?: () => void
   requireCurrent?: boolean
 }) {
+  const { t } = useTranslation()
   const change = useChangePassword()
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
@@ -55,7 +57,7 @@ export function ChangePasswordForm({
             id="current-password"
             value={current}
             onChange={(event) => setCurrent(event.target.value)}
-            placeholder="Ваш пароль сейчас"
+            placeholder={t('password.current')}
             autoComplete="current-password"
             autoFocus
           />
@@ -68,7 +70,7 @@ export function ChangePasswordForm({
           id="new-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          placeholder="Минимум 6 символов"
+          placeholder={t('password.minLength')}
           autoComplete="new-password"
           autoFocus={!requireCurrent}
           aria-invalid={password.length > 0 && !lengthOk}
@@ -84,7 +86,7 @@ export function ChangePasswordForm({
           id="confirm-password"
           value={confirm}
           onChange={(event) => setConfirm(event.target.value)}
-          placeholder="Ещё раз"
+          placeholder={t('password.repeat')}
           autoComplete="new-password"
           aria-invalid={confirm.length > 0 && !matches}
         />

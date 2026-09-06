@@ -1,4 +1,5 @@
 import { SearchableSelect } from '@/shared/ui'
+import { useTranslation } from 'react-i18next'
 import { useConfigOptions } from '../model/queries'
 import type { ConfigCategory } from '../model/types'
 
@@ -30,6 +31,7 @@ export function ConfigOptionSelect({
   placeholder?: string
   className?: string
 }) {
+  const { t } = useTranslation()
   const { data, isLoading, isError } = useConfigOptions()
 
   const options = (data ?? [])
@@ -50,8 +52,8 @@ export function ConfigOptionSelect({
       loading={isLoading}
       options={values.map((option) => ({ value: option, label: option }))}
       placeholder={isError ? 'Не удалось загрузить список' : placeholder}
-      searchPlaceholder="Поиск…"
-      emptyMessage="Ничего не найдено"
+      searchPlaceholder={t('ui.select.search')}
+      emptyMessage={t('ui.select.empty')}
     />
   )
 }

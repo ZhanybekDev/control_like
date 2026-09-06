@@ -1,4 +1,5 @@
 import { Controller, useFormContext } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { CV_DISLIKES, CV_FAVOURITE_TASKS } from '@/entities/cv-application'
 import { MAX_LONG_TEXT_LENGTH, type CvFormValues } from '../model/schema'
 import { CheckboxGroup, LongAnswer, SectionCard } from './form-controls'
@@ -8,6 +9,7 @@ import { CheckboxGroup, LongAnswer, SectionCard } from './form-controls'
 const RECOMMENDED_LENGTH = 200
 
 export function SectionMotivation({ id, title }: { id: string; title: string }) {
+  const { t } = useTranslation()
   const {
     control,
     register,
@@ -19,7 +21,7 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
     <SectionCard id={id} title={title}>
       <LongAnswer
         id="attraction"
-        label="4.1. Что вас привлекло в нашей вакансии?"
+        label={t('cvForm.motivation.q41')}
         value={watch('motivation.attraction')}
         recommended={RECOMMENDED_LENGTH}
         limit={MAX_LONG_TEXT_LENGTH}
@@ -57,7 +59,7 @@ export function SectionMotivation({ id, title }: { id: string; title: string }) 
 
       <LongAnswer
         id="plans"
-        label="4.3. Сколько времени планируете работать в данной должности? Ваши дальнейшие профессиональные планы?"
+        label={t('cvForm.motivation.q43')}
         value={watch('motivation.plans')}
         recommended={RECOMMENDED_LENGTH}
         limit={MAX_LONG_TEXT_LENGTH}

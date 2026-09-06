@@ -50,7 +50,7 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                   error={rowErrors?.organization?.message}
                 >
                   <Input
-                    placeholder="Колл-центр X"
+                    placeholder={t('cvForm.organizationPlaceholder')}
                     aria-label={t('cv.experience.organization')}
                     aria-invalid={!!rowErrors?.organization}
                     {...register(`experience.${index}.organization`)}
@@ -58,7 +58,7 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                 </Field>
                 <Field label={t('fields.position')} error={rowErrors?.position?.message}>
                   <Input
-                    placeholder="Оператор"
+                    placeholder={t('cvForm.positionPlaceholder')}
                     aria-label={t('fields.position')}
                     aria-invalid={!!rowErrors?.position}
                     {...register(`experience.${index}.position`)}
@@ -101,7 +101,7 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                 >
                   <Textarea
                     rows={2}
-                    placeholder="Оценка клиентов 4,8/5"
+                    placeholder={t('cvForm.achievementsPlaceholder')}
                     aria-label={t('cv.experience.achievements')}
                     aria-invalid={!!rowErrors?.achievements}
                     {...register(`experience.${index}.achievements`)}
@@ -113,7 +113,7 @@ export function SectionExperience({ id, title }: { id: string; title: string }) 
                   error={rowErrors?.leaveReason?.message}
                 >
                   <Input
-                    placeholder="Переезд"
+                    placeholder={t('cvForm.leaveReasonPlaceholder')}
                     aria-label={t('cv.experience.leaveReason')}
                     aria-invalid={!!rowErrors?.leaveReason}
                     {...register(`experience.${index}.leaveReason`)}

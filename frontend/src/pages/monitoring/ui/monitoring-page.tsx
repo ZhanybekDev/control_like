@@ -107,6 +107,7 @@ function PostsTile() {
 }
 
 function ViralVideosTile() {
+  const { t } = useTranslation()
   const tasksQuery = useScrapeTasks()
   const tasks = tasksQuery.data ?? []
   const active = tasks.filter(isScrapeTaskActive)
@@ -121,7 +122,7 @@ function ViralVideosTile() {
   return (
     <DashboardTile
       icon={Flame}
-      title="Виральные видео"
+      title={t('monitoring.viral')}
       summary={
         tasksQuery.isPending ? (
           <TileLoader />
@@ -136,10 +137,10 @@ function ViralVideosTile() {
             {runningLabel}
           </Badge>
         ) : (
-          <TileMetric value={tasks.length} label="сборов" />
+          <TileMetric value={tasks.length} label={t('fund.collections')} />
         )
       }
-      modalDescription="Поиск виральных Reels в Instagram по хештегу."
+      modalDescription={t('monitoring.viralHint')}
       wide
     >
       <ViralVideosPanel />
@@ -148,13 +149,14 @@ function ViralVideosTile() {
 }
 
 function FundTile() {
+  const { t } = useTranslation()
   const settings = useFundSettings()
   const amount = settings.data?.amount ?? null
 
   return (
     <DashboardTile
       icon={Banknote}
-      title="Сбор на дни рождения"
+      title={t('fund.title')}
       summary={
         settings.isPending ? (
           <TileLoader />
@@ -169,11 +171,11 @@ function FundTile() {
             не настроен
           </Badge>
         ) : (
-          <TileMetric value={amount} label="сом с человека" />
+          <TileMetric value={amount} label={t('fund.perPerson')} />
         )
       }
-      modalTitle="Сбор на дни рождения"
-      modalDescription="Сумма, QR для оплаты и кто скинулся в этом месяце."
+      modalTitle={t('fund.title')}
+      modalDescription={t('fund.hint')}
       wide
     >
       <FundPanel />

@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CalendarPlus, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -54,6 +55,7 @@ export function ContractFormDialog({
   mode: Mode
   trigger: ReactNode
 }) {
+  const { t } = useTranslation()
   const createContract = useCreateContract()
   const updateContract = useUpdateContract()
 
@@ -156,7 +158,7 @@ export function ContractFormDialog({
               id="contract-name"
               value={fullName}
               maxLength={200}
-              placeholder="Иванов И.И."
+              placeholder={t('contracts.namePlaceholder')}
               onChange={(event) => setFullName(event.target.value)}
             />
           </div>
@@ -167,7 +169,7 @@ export function ContractFormDialog({
               id="contract-pin"
               value={pin}
               inputMode="numeric"
-              placeholder="14 цифр"
+              placeholder={t('fields.pinPlaceholder')}
               aria-invalid={pinProblem !== null}
               onChange={(event) => setPin(formatPinInput(event.target.value))}
             />

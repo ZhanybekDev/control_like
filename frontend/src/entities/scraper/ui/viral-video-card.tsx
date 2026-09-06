@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   ExternalLink,
   Eye,
@@ -37,6 +38,7 @@ function Metric({
 }
 
 export function ViralVideoCard({ video }: { video: ScrapedVideo }) {
+  const { t } = useTranslation()
   const [imageFailed, setImageFailed] = useState(false)
   const showImage = Boolean(video.previewUrl) && !imageFailed
 
@@ -111,9 +113,9 @@ export function ViralVideoCard({ video }: { video: ScrapedVideo }) {
         {/* mt-auto pins the numbers to the bottom so every card in a row lines
             up, whatever its description and badges did to the height above. */}
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
-          <Metric icon={Eye} label="Просмотры" value={video.views} />
-          <Metric icon={Heart} label="Лайки" value={video.likes} />
-          <Metric icon={MessageCircle} label="Комментарии" value={video.comments} />
+          <Metric icon={Eye} label={t('monitoring.views')} value={video.views} />
+          <Metric icon={Heart} label={t('monitoring.likes')} value={video.likes} />
+          <Metric icon={MessageCircle} label={t('monitoring.comments')} value={video.comments} />
         </div>
       </div>
     </Card>
