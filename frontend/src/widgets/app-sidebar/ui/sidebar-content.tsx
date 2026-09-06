@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 import { useCurrentUser } from '@/entities/session'
 import type { Permission } from '@/shared/model'
@@ -32,79 +33,82 @@ import type { Permission } from '@/shared/model'
 // и прямая ссылка на страницу без права всё равно ведёт на главную.
 const NAV_ITEMS: readonly {
   to: string
-  label: string
+  // Ключ перевода, а не готовая подпись: список объявлен вне компонента, где
+  // `t()` ещё нет, да и язык меняется без пересоздания списка.
+  labelKey: string
   icon: LucideIcon
   end: boolean
   permission?: Permission
 }[] = [
-  { to: '/', label: 'Главная', icon: Home, end: true },
+  { to: '/', labelKey: 'nav.home', icon: Home, end: true },
   // Своя карточка — обычный раздел, а не только пункт меню под аватаркой в
   // шапке: туда ходят за телефоном, ПИНом и видимостью своего Instagram, а не
   // раз в полгода.
-  { to: '/profile', label: 'Мой профиль', icon: UserRound, end: false },
+  { to: '/profile', labelKey: 'nav.profile', icon: UserRound, end: false },
   {
     to: '/accounts',
-    label: 'Пользователи',
+    labelKey: 'nav.accounts',
     icon: Users,
     end: false,
     permission: 'accounts.view',
   },
   {
     to: '/monitoring',
-    label: 'Мониторинг',
+    labelKey: 'nav.monitoring',
     icon: Activity,
     end: false,
     permission: 'monitoring.view',
   },
   {
     to: '/activity',
-    label: 'КПД',
+    labelKey: 'nav.activity',
     icon: CalendarClock,
     end: false,
   },
-  { to: '/tasks', label: 'Задания', icon: ClipboardList, end: false },
+  { to: '/tasks', labelKey: 'nav.tasks', icon: ClipboardList, end: false },
   {
     to: '/contracts',
-    label: 'Контракты',
+    labelKey: 'nav.contracts',
     icon: FileSignature,
     end: false,
     permission: 'contracts.view',
   },
   {
     to: '/cv',
-    label: 'Анкеты',
+    labelKey: 'nav.cv',
     icon: FileUser,
     end: false,
     permission: 'cv.view',
   },
-  { to: '/calendar', label: 'Календарь', icon: CalendarDays, end: false },
+  { to: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, end: false },
   {
     to: '/mailings',
-    label: 'Рассылки',
+    labelKey: 'nav.mailings',
     icon: Send,
     end: false,
     permission: 'mailings.view',
   },
   {
     to: '/roles',
-    label: 'Роли и доступы',
+    labelKey: 'nav.roles',
     icon: ShieldCheck,
     end: false,
     permission: 'roles.view',
   },
   {
     to: '/configuration',
-    label: 'Конфигурация',
+    labelKey: 'nav.configuration',
     icon: Settings,
     end: false,
     permission: 'configuration.view',
   },
-  { to: '/about', label: 'О программе', icon: Info, end: false },
+  { to: '/about', labelKey: 'nav.about', icon: Info, end: false },
 ]
 
 // Inner content of the sidebar, shared by the desktop rail and the mobile
 // drawer. `onNavigate` lets the drawer close itself when a link is tapped.
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useTranslation()
   const { data: user } = useCurrentUser()
 
   const navItems = NAV_ITEMS.filter(
@@ -126,7 +130,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex flex-1 flex-col gap-0.5 px-2 py-2">
-        {navItems.map(({ to, label, icon: Icon, end }) => (
+        {navItems.map(({ to, labelKey, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
@@ -142,7 +146,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             }
           >
             <Icon className="size-4 shrink-0" />
-            {label}
+            {t(labelKey)}
           </NavLink>
         ))}
       </nav>

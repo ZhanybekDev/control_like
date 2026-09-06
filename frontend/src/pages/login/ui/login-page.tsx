@@ -1,4 +1,5 @@
 import { Link, Navigate, useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   Card,
   CardContent,
@@ -14,6 +15,7 @@ interface LocationState {
 }
 
 export function LoginPage() {
+  const { t } = useTranslation()
   const location = useLocation()
   const { data: user, isPending } = useCurrentUser()
 
@@ -34,18 +36,18 @@ export function LoginPage() {
             alt="SSI"
             className="mx-auto size-16 object-contain"
           />
-          <CardTitle className="text-xl">Вход</CardTitle>
-          <CardDescription>Войди, чтобы продолжить.</CardDescription>
+          <CardTitle className="text-xl">{t('login.title')}</CardTitle>
+          <CardDescription>{t('login.subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <LoginForm />
           <p className="text-center text-sm text-muted-foreground">
-            Нет аккаунта?{' '}
+            {t('login.noAccount')}{' '}
             <Link
               to="/register"
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              Отправить заявку
+              {t('login.apply')}
             </Link>
           </p>
         </CardContent>

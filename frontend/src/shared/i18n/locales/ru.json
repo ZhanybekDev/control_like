@@ -1,0 +1,74 @@
+{
+  "ui": {
+    "pagination": {
+      "perPage": "Показывать по",
+      "perPageLabel": "Количество строк на странице",
+      "range": "{{from}}–{{to}} из {{total}}",
+      "page": "Стр. {{page}} из {{pageCount}}",
+      "previous": "Предыдущая страница",
+      "next": "Следующая страница"
+    },
+    "select": {
+      "placeholder": "Выберите…",
+      "search": "Поиск…",
+      "empty": "Ничего не найдено",
+      "loading": "Загрузка…"
+    },
+    "password": {
+      "show": "Показать пароль",
+      "hide": "Скрыть пароль"
+    },
+    "whatsapp": {
+      "write": "Написать в WhatsApp"
+    },
+    "datePicker": {
+      "placeholder": "Выберите дату",
+      "open": "Открыть календарь",
+      "previousMonth": "Предыдущий месяц",
+      "nextMonth": "Следующий месяц",
+      "clear": "Очистить дату"
+    },
+    "monthPicker": {
+      "previousYear": "Предыдущий год",
+      "nextYear": "Следующий год",
+      "futureDisabled": "Данных за будущий месяц нет"
+    },
+    "timePicker": {
+      "hours": "Часы",
+      "minutes": "Минуты",
+      "clear": "Очистить время"
+    }
+  },
+  "nav": {
+    "home": "Главная",
+    "profile": "Мой профиль",
+    "accounts": "Пользователи",
+    "monitoring": "Мониторинг",
+    "activity": "КПД",
+    "tasks": "Задания",
+    "contracts": "Контракты",
+    "cv": "Анкеты",
+    "calendar": "Календарь",
+    "mailings": "Рассылки",
+    "roles": "Роли и доступы",
+    "configuration": "Конфигурация",
+    "about": "О программе",
+    "menuLabel": "Меню навигации",
+    "open": "Открыть меню",
+    "close": "Закрыть меню",
+    "logout": "Выйти",
+    "language": "Язык интерфейса"
+  },
+  "login": {
+    "title": "Вход",
+    "subtitle": "Войди, чтобы продолжить.",
+    "pin": "ПИН",
+    "pinPlaceholder": "{{count}} цифр",
+    "password": "Пароль",
+    "submit": "Войти",
+    "submitting": "Вхожу…",
+    "wrongCredentials": "Неверный ПИН или пароль.",
+    "noAccount": "Нет аккаунта?",
+    "apply": "Отправить заявку"
+  }
+}

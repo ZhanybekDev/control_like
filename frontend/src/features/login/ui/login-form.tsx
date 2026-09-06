@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { LogIn, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import { Button, Input, Label, PasswordInput } from '@/shared/ui'
@@ -6,6 +7,7 @@ import { normalizePin, PIN_DIGITS } from '@/shared/lib/pin'
 import { useLogin } from '@/entities/session'
 
 export function LoginForm() {
+  const { t } = useTranslation()
   const login = useLogin()
   const [pin, setPin] = useState('')
   const [password, setPassword] = useState('')
@@ -30,27 +32,27 @@ export function LoginForm() {
   // failure (network/server) and must be shown verbatim, not masked.
   const errorMessage = login.isError
     ? login.error instanceof ApiError && login.error.status === 401
-      ? 'Неверный ПИН или пароль.'
+      ? t('login.wrongCredentials')
       : login.error.message
     : null
 
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
       <div className="space-y-1.5">
-        <Label htmlFor="username">ПИН</Label>
+        <Label htmlFor="username">{t('login.pin')}</Label>
         <Input
           id="username"
           autoComplete="off"
           inputMode="numeric"
           autoFocus
-          placeholder="14 цифр"
+          placeholder={t('login.pinPlaceholder', { count: PIN_DIGITS })}
           value={pin}
           onChange={(e) => setPin(e.target.value)}
         />
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="password">Пароль</Label>
+        <Label htmlFor="password">{t('login.password')}</Label>
         <PasswordInput
           id="password"
           autoComplete="current-password"
@@ -68,7 +70,7 @@ export function LoginForm() {
 
       <Button type="submit" size="lg" className="w-full" disabled={!canSubmit}>
         <LogIn />
-        {login.isPending ? 'Вхожу…' : 'Войти'}
+        {login.isPending ? t('login.submitting') : t('login.submit')}
       </Button>
     </form>
   )

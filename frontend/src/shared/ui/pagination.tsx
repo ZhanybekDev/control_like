@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from './button'
 import { SearchableSelect } from './searchable-select'
 
@@ -30,18 +31,20 @@ export function Pagination({
   onPageChange: (page: number) => void
   onPageSizeChange: (size: number) => void
 }) {
+  const { t } = useTranslation()
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="flex items-center gap-2">
-          <span>Показывать по</span>
+          <span>{t('ui.pagination.perPage')}</span>
           {/* Свой список, а не нативный `<select>`: тот рисуется средствами
               операционной системы и в тёмной теме приложения выглядит чужим
               светлым окном. Поиска здесь не будет — вариантов меньше порога. */}
           <SearchableSelect
             size="sm"
             className="w-20"
-            ariaLabel="Количество строк на странице"
+            ariaLabel={t('ui.pagination.perPageLabel')}
             value={String(pageSize)}
             onChange={(value) => onPageSizeChange(Number(value))}
             options={PAGE_SIZE_OPTIONS.map((size) => ({
@@ -51,17 +54,15 @@ export function Pagination({
           />
         </div>
         <span>
-          {rangeStart}–{rangeEnd} из {total}
+          {t('ui.pagination.range', { from: rangeStart, to: rangeEnd, total })}
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <span>
-          Стр. {page} из {pageCount}
-        </span>
+        <span>{t('ui.pagination.page', { page, pageCount })}</span>
         <Button
           size="icon-sm"
           variant="outline"
-          aria-label="Предыдущая страница"
+          aria-label={t('ui.pagination.previous')}
           disabled={page <= 1}
           onClick={() => onPageChange(Math.max(1, page - 1))}
         >
@@ -70,7 +71,7 @@ export function Pagination({
         <Button
           size="icon-sm"
           variant="outline"
-          aria-label="Следующая страница"
+          aria-label={t('ui.pagination.next')}
           disabled={page >= pageCount}
           onClick={() => onPageChange(Math.min(pageCount, page + 1))}
         >

@@ -460,6 +460,9 @@ export class AccountsService {
     if (dto.showsInstagram !== undefined) {
       account.showsInstagram = dto.showsInstagram;
     }
+    if (dto.language !== undefined) {
+      account.language = dto.language;
+    }
     return this.accountsRepository.save(account);
   }
 

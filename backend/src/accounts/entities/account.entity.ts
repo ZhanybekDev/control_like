@@ -88,6 +88,12 @@ export class Account {
   @Column({ default: true })
   showsInstagram: boolean;
 
+  // Язык, на котором система говорит с этим сотрудником: интерфейс сайта и,
+  // главное, сообщения бота. Хранится здесь, потому что адресат бота — карточка,
+  // а не логин: логина у сотрудника может не быть.
+  @Column({ type: 'varchar', length: 2, default: 'ru' })
+  language: string;
+
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })
   isSubscribed: boolean | null;

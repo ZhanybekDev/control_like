@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { cn } from '@/shared/lib'
 import { Button } from '@/shared/ui'
@@ -14,6 +15,7 @@ export function AppSidebar({
   open: boolean
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   useEffect(() => {
     if (!open) return
     const onKey = (event: KeyboardEvent) => {
@@ -50,14 +52,14 @@ export function AppSidebar({
           )}
           role="dialog"
           aria-modal="true"
-          aria-label="Меню навигации"
+          aria-label={t('nav.menuLabel')}
         >
           <Button
             variant="ghost"
             size="icon"
             className="absolute right-2 top-3 text-muted-foreground"
             onClick={onClose}
-            aria-label="Закрыть меню"
+            aria-label={t('nav.close')}
           >
             <X className="size-4" />
           </Button>

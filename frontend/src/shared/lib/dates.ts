@@ -1,6 +1,4 @@
-import { MONTHS_NOMINATIVE } from './months'
-
-export const WEEKDAYS_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const
+import { monthNames } from './months'
 
 const DAYS_IN_WEEK = 7
 
@@ -34,8 +32,8 @@ export function leadingBlanks(year: number, month: number): number {
   return (new Date(year, month - 1, 1).getDay() + 6) % DAYS_IN_WEEK
 }
 
-export function monthTitle(year: number, month: number): string {
-  return `${MONTHS_NOMINATIVE[month - 1] ?? month} ${year}`
+export function monthTitle(year: number, month: number, locale: string): string {
+  return `${monthNames(locale)[month - 1] ?? month} ${year}`
 }
 
 /** Сегодняшняя дата как 'ГГГГ-ММ-ДД' в местном времени, а не в UTC. */

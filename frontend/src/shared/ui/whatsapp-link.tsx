@@ -1,5 +1,6 @@
 import { MessageCircle } from 'lucide-react'
 import { cn, whatsappChatUrl } from '@/shared/lib'
+import { useTranslation } from 'react-i18next'
 
 /**
  * Номер телефона, открывающий чат в WhatsApp.
@@ -18,6 +19,7 @@ export function WhatsappLink({
   phone: string | null | undefined
   className?: string
 }) {
+  const { t } = useTranslation()
   const url = whatsappChatUrl(phone)
   if (url === null) return <span className={className}>—</span>
 
@@ -28,7 +30,7 @@ export function WhatsappLink({
       // `noreferrer` вместе с `noopener`: чужая вкладка не должна получить ни
       // ссылку на нашу страницу, ни адрес, с которого пришли.
       rel="noopener noreferrer"
-      title="Написать в WhatsApp"
+      title={t('ui.whatsapp.write')}
       className={cn(
         'inline-flex items-center gap-1.5 tabular-nums underline-offset-4 hover:underline',
         className,

@@ -1,27 +1,34 @@
-// Названия месяцев в именительном падеже. Раньше этот список лежал копиями в
-// month-grid и year-grid календаря дней рождения; здесь он один.
-//
-// Падежные формы («января», «январе») остаются в своих компонентах: это разные слова,
-// и сводить их в одну таблицу значило бы плодить ключи вместо ясности.
-export const MONTHS_NOMINATIVE = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const
+/**
+ * Названия месяцев берутся из `Intl`, а не из списка в коде: у второго языка
+ * они свои, а держать две таблицы по двенадцать строк — это две таблицы, которые
+ * разъедутся. Локаль приходит аргументом, потому что функции зовут и вне React.
+ */
+export function monthNames(locale: string): string[] {
+  const format = new Intl.DateTimeFormat(locale, { month: 'long' })
+  return Array.from({ length: 12 }, (_, index) =>
+    capitalize(format.format(new Date(2000, index, 1))),
+  )
+}
 
-/** 'ГГГГ-ММ' → «Август 2026». */
-export function formatMonthValue(value: string): string {
+/** Названия дней недели, с понедельника — как их рисует календарь. */
+export function weekdayNamesShort(locale: string): string[] {
+  const format = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+  // 3 января 2000 года — понедельник.
+  return Array.from({ length: 7 }, (_, index) =>
+    capitalize(format.format(new Date(2000, 0, 3 + index))),
+  )
+}
+
+// Русский `Intl` отдаёт месяц строчными («январь»), а подписи в интерфейсе —
+// заголовки.
+function capitalize(value: string): string {
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1)
+}
+
+/** 'ГГГГ-ММ' → «Август 2026» на языке интерфейса. */
+export function formatMonthValue(value: string, locale: string): string {
   const [year, month] = value.split('-').map(Number)
-  const name = MONTHS_NOMINATIVE[month - 1]
+  const name = monthNames(locale)[month - 1]
   return name === undefined ? value : `${name} ${year}`
 }
 

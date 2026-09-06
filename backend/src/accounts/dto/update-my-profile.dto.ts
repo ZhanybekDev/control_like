@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -12,6 +13,11 @@ import {
   normalizePhone,
 } from '../../common/phone.constants';
 import { normalizePin } from '../../common/pin.constants';
+import {
+  LANGUAGE_MESSAGE,
+  LANGUAGES,
+  type Language,
+} from '../../common/language.constants';
 import { IsPinWithBirthDate } from '../../common/pin.validator';
 import {
   BIRTH_DATE_REGEX,
@@ -67,4 +73,11 @@ export class UpdateMyProfileDto {
   @IsOptional()
   @IsBoolean()
   showsInstagram?: boolean;
+
+  // Язык интерфейса и сообщений бота. Меняется тем же запросом, что и профиль:
+  // выбор в шапке сайта должен доезжать до бота, иначе он продолжит писать на
+  // прежнем языке.
+  @IsOptional()
+  @IsIn(LANGUAGES, { message: LANGUAGE_MESSAGE })
+  language?: Language;
 }

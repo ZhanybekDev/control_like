@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import {
-  MONTHS_NOMINATIVE,
-  WEEKDAYS_SHORT,
+  monthNames,
+  weekdayNamesShort,
   daysInMonth,
   leadingBlanks,
   toDateValue,
@@ -12,6 +12,8 @@ import {
 import { Button } from './button'
 import { Input } from './input'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu'
+import { useTranslation } from 'react-i18next'
+import { useIntlLocale } from '@/shared/i18n'
 
 // Нижняя граница выбора года. Поля дат рождения обязаны доставать до людей, которым
 // сейчас под сто: листать месяцы до 1990 года стрелками — четыреста нажатий.
@@ -58,6 +60,10 @@ export function DatePicker({
   disabled?: boolean
   className?: string
 }) {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
+  const months = monthNames(locale)
+  const weekdays = weekdayNamesShort(locale)
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>('days')
   // Отдельного состояния для текста поля нет: набирать нечего, показываем значение.
@@ -114,7 +120,7 @@ export function DatePicker({
           id={id}
           type="text"
           readOnly
-          placeholder="Выберите дату"
+          placeholder={t('ui.datePicker.placeholder')}
           aria-label={ariaLabel}
           aria-invalid={invalid}
           aria-haspopup="dialog"
@@ -137,7 +143,7 @@ export function DatePicker({
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Открыть календарь"
+            aria-label={t('ui.datePicker.open')}
             disabled={disabled}
             className="h-10 w-10 flex-none"
           >
@@ -152,7 +158,7 @@ export function DatePicker({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Предыдущий месяц"
+            aria-label={t('ui.datePicker.previousMonth')}
             disabled={view !== 'days'}
             onClick={() => stepMonth(-1)}
           >
@@ -166,7 +172,7 @@ export function DatePicker({
             className="flex-1"
             onClick={() => setView(view === 'months' ? 'days' : 'months')}
           >
-            {MONTHS_NOMINATIVE[shownMonth - 1]}
+            {months[shownMonth - 1]}
           </Button>
           <Button
             type="button"
@@ -181,7 +187,7 @@ export function DatePicker({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Следующий месяц"
+            aria-label={t('ui.datePicker.nextMonth')}
             disabled={view !== 'days'}
             onClick={() => stepMonth(1)}
           >
@@ -192,7 +198,7 @@ export function DatePicker({
         {view === 'days' && (
           <>
             <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
-              {WEEKDAYS_SHORT.map((day) => (
+              {weekdays.map((day) => (
                 <span key={day}>{day}</span>
               ))}
             </div>
@@ -223,7 +229,7 @@ export function DatePicker({
 
         {view === 'months' && (
           <div className="grid grid-cols-3 gap-1">
-            {MONTHS_NOMINATIVE.map((name, index) => (
+            {months.map((name, index) => (
               <Button
                 key={name}
                 type="button"
@@ -267,7 +273,7 @@ export function DatePicker({
               type="button"
               variant="ghost"
               size="sm"
-              aria-label="Очистить дату"
+              aria-label={t('ui.datePicker.clear')}
               onClick={() => {
                 onChange('')
                 setOpen(false)

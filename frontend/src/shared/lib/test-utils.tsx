@@ -10,7 +10,7 @@ import { vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { TooltipProvider } from '@/shared/ui'
-import { MONTHS_NOMINATIVE } from './months'
+import { monthNames } from './months'
 
 // Сессия, какой её отдаёт /auth/me. Тесты собирают её через этот помощник, а не
 // литералом: у сессии семь полей, и `permissions` среди них — забытое поле
@@ -175,14 +175,11 @@ export async function pickDate(
   await user.click(yearHeader)
   await user.click(gridButton(calendar, String(year), yearHeader))
 
-  const monthHeader = headerButton(
-    calendar,
-    new RegExp(`^(${MONTHS_NOMINATIVE.join('|')})$`),
-  )
+  // Тесты идут по русскому интерфейсу — на нём написаны и сами ожидания.
+  const months = monthNames('ru-RU')
+  const monthHeader = headerButton(calendar, new RegExp(`^(${months.join('|')})$`))
   await user.click(monthHeader)
-  await user.click(
-    gridButton(calendar, MONTHS_NOMINATIVE[month - 1].slice(0, 3), monthHeader),
-  )
+  await user.click(gridButton(calendar, months[month - 1].slice(0, 3), monthHeader))
 
   await user.click(calendar.getByRole('button', { name: String(day) }))
 }

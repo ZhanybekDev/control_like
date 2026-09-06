@@ -1,5 +1,6 @@
 import { ChevronDown, LogOut, Menu, UserRound } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import {
   Button,
   DropdownMenu,
@@ -12,6 +13,7 @@ import {
 import { AccountAvatar, useMyAccount } from '@/entities/account'
 import { useCurrentUser, useLogout } from '@/entities/session'
 import { LeaveProposalButton } from '@/features/leave-proposal'
+import { LanguageSwitcher } from '@/features/switch-language'
 
 /**
  * Общая шапка приложения — закреплена сверху на всех страницах.
@@ -26,6 +28,7 @@ import { LeaveProposalButton } from '@/features/leave-proposal'
  * её высотой.
  */
 export function AppHeader({ onMenu }: { onMenu: () => void }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: user } = useCurrentUser()
   const { data: account } = useMyAccount()
@@ -48,7 +51,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
         variant="ghost"
         size="icon"
         onClick={onMenu}
-        aria-label="Открыть меню"
+        aria-label={t('nav.open')}
         className="lg:hidden"
       >
         <Menu className="size-5" />
@@ -61,6 +64,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
       <span className="text-sm font-semibold tracking-tight lg:hidden">SSI</span>
 
       <div className="ml-auto flex items-center gap-2">
+        <LanguageSwitcher />
         <LeaveProposalButton />
 
         <DropdownMenu>
@@ -94,7 +98,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onSelect={() => navigate('/profile')}>
               <UserRound />
-              Мой профиль
+              {t('nav.profile')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -103,7 +107,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
               onSelect={onLogout}
             >
               <LogOut />
-              Выйти
+              {t('nav.logout')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

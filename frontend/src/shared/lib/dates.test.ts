@@ -58,7 +58,7 @@ describe('leadingBlanks', () => {
 
 describe('monthTitle', () => {
   it('месяц и год словами', () => {
-    expect(monthTitle(2026, 8)).toBe('Август 2026')
+    expect(monthTitle(2026, 8, 'ru-RU')).toBe('Август 2026')
   })
 })
 

@@ -221,7 +221,7 @@ date "+%Y-%m-%d %B %Y"
 
 | Layer | Stack |
 |---|---|
-| Frontend | React 19 + TypeScript (Vite) + Feature-Sliced Design + TanStack Query + Zustand + Tailwind v4 + shadcn/ui (UI только на русском, текст русскими литералами в компонентах — i18n удалён) |
+| Frontend | React 19 + TypeScript (Vite) + Feature-Sliced Design + TanStack Query + Zustand + Tailwind v4 + shadcn/ui (UI двуязычный: русский и кыргызский через i18next, каталоги в `shared/i18n/locales`; новый текст добавляется ключом в оба файла, а не литералом в компоненте) |
 | Backend | NestJS + TypeORM |
 | Database | PostgreSQL |
 | Unit Tests | Vitest + React Testing Library (frontend) + Jest (backend) |

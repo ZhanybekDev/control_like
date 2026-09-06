@@ -10,6 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { cn } from '@/shared/lib'
+import { useTranslation } from 'react-i18next'
 
 export interface SearchableSelectOption {
   value: string
@@ -176,14 +177,14 @@ export function SearchableSelect({
   value,
   onChange,
   options,
-  placeholder = 'Выберите…',
-  searchPlaceholder = 'Поиск…',
-  emptyMessage = 'Ничего не найдено',
+  placeholder,
+  searchPlaceholder,
+  emptyMessage,
   ariaLabel,
   disabled = false,
   invalid = false,
   loading = false,
-  loadingMessage = 'Загрузка…',
+  loadingMessage,
   size = 'default',
   className,
 }: {
@@ -203,6 +204,14 @@ export function SearchableSelect({
   size?: 'default' | 'sm'
   className?: string
 }) {
+  const { t } = useTranslation()
+  // Подписи по умолчанию берутся из переводов, а не из значений параметров:
+  // иначе они остались бы русскими на кыргызском интерфейсе.
+  const placeholderText = placeholder ?? t('ui.select.placeholder')
+  const searchText = searchPlaceholder ?? t('ui.select.search')
+  const emptyText = emptyMessage ?? t('ui.select.empty')
+  const loadingText = loadingMessage ?? t('ui.select.loading')
+
   const reactId = useId()
   const listboxId = `${reactId}-listbox`
 
@@ -248,8 +257,8 @@ export function SearchableSelect({
   const triggerLabel =
     value === ''
       ? loading
-        ? loadingMessage
-        : placeholder
+        ? loadingText
+        : placeholderText
       : (selected?.label ?? value)
 
   // Закрытие по клику мимо. pointerdown, а не click: иначе нажатие по другому
@@ -394,10 +403,10 @@ export function SearchableSelect({
             ref={inputRef}
             type="text"
             value={query}
-            aria-label={searchPlaceholder}
+            aria-label={searchText}
             aria-controls={listboxId}
             aria-autocomplete="list"
-            placeholder={searchPlaceholder}
+            placeholder={searchText}
             onChange={(event) => {
               setQuery(event.target.value)
               setActiveIndex(0)
@@ -422,7 +431,7 @@ export function SearchableSelect({
       >
         {filtered.length === 0 ? (
           <li className="px-3 py-2 text-sm text-muted-foreground">
-            {emptyMessage}
+            {emptyText}
           </li>
         ) : (
           filtered.map((option, index) => {

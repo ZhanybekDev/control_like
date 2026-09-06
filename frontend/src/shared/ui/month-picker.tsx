@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
-import { MONTHS_NOMINATIVE, formatMonthValue, toMonthValue } from '@/shared/lib'
+import { monthNames, formatMonthValue, toMonthValue } from '@/shared/lib'
 import { Button } from './button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from './dropdown-menu'
+import { useTranslation } from 'react-i18next'
+import { useIntlLocale } from '@/shared/i18n'
 
 /**
  * Выбор месяца и года.
@@ -28,6 +30,8 @@ export function MonthPicker({
   /** Верхняя граница выбора, 'ГГГГ-ММ'. Месяцы позже — недоступны: данных за будущее нет. */
   max?: string
 }) {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(() => Number(value.slice(0, 4)))
 
@@ -48,7 +52,7 @@ export function MonthPicker({
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="gap-2">
           <CalendarDays className="size-4" aria-hidden />
-          {formatMonthValue(value)}
+          {formatMonthValue(value, locale)}
         </Button>
       </DropdownMenuTrigger>
 
@@ -58,7 +62,7 @@ export function MonthPicker({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Предыдущий год"
+            aria-label={t('ui.monthPicker.previousYear')}
             onClick={() => setYear(year - 1)}
           >
             <ChevronLeft className="size-4" aria-hidden />
@@ -68,7 +72,7 @@ export function MonthPicker({
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="Следующий год"
+            aria-label={t('ui.monthPicker.nextYear')}
             disabled={year >= maxYear}
             onClick={() => setYear(year + 1)}
           >
@@ -79,7 +83,7 @@ export function MonthPicker({
         {/* Класс литералом: Tailwind собирает только те, что встречает в тексте, и
             `grid-cols-${n}` не сгенерировался бы вовсе. */}
         <div className="grid grid-cols-3 gap-1">
-          {MONTHS_NOMINATIVE.map((name, index) => {
+          {monthNames(locale).map((name, index) => {
             const month = index + 1
             const isSelected = selected.year === year && selected.month === month
             const isFuture = year > maxYear || (year === maxYear && month > maxMonth)
@@ -91,7 +95,7 @@ export function MonthPicker({
                 variant={isSelected ? 'default' : 'ghost'}
                 size="sm"
                 disabled={isFuture}
-                title={isFuture ? 'Данных за будущий месяц нет' : undefined}
+                title={isFuture ? t('ui.monthPicker.futureDisabled') : undefined}
                 onClick={() => {
                   onChange(toMonthValue(year, month))
                   setOpen(false)

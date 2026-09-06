@@ -3,6 +3,7 @@ import { Clock, X } from 'lucide-react'
 import { nowTimeValue, pad } from '@/shared/lib'
 import { Button } from './button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './dropdown-menu'
+import { useTranslation } from 'react-i18next'
 
 const HOURS = Array.from({ length: 24 }, (_, index) => index)
 const MINUTES = Array.from({ length: 60 }, (_, index) => index)
@@ -33,6 +34,7 @@ export function TimePicker({
   allowEmpty?: boolean
   className?: string
 }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [hour, minute] = value === '' ? [null, null] : value.split(':').map(Number)
 
@@ -76,7 +78,7 @@ export function TimePicker({
               type="button"
               variant="ghost"
               size="sm"
-              aria-label="Очистить время"
+              aria-label={t('ui.timePicker.clear')}
               onClick={() => {
                 onChange('')
                 setOpen(false)
@@ -89,13 +91,13 @@ export function TimePicker({
 
         <div className="flex gap-2">
           <Column
-            label="Часы"
+            label={t('ui.timePicker.hours')}
             items={HOURS}
             selected={hour}
             onSelect={(next) => set(next, minute)}
           />
           <Column
-            label="Минуты"
+            label={t('ui.timePicker.minutes')}
             items={MINUTES}
             selected={minute}
             onSelect={(next) => {

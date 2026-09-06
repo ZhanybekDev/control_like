@@ -1,0 +1,74 @@
+{
+  "ui": {
+    "pagination": {
+      "perPage": "Көрсөтүү",
+      "perPageLabel": "Бир беттеги саптардын саны",
+      "range": "{{total}} ичинен {{from}}–{{to}}",
+      "page": "{{pageCount}} беттин {{page}}-беги",
+      "previous": "Мурунку бет",
+      "next": "Кийинки бет"
+    },
+    "select": {
+      "placeholder": "Тандаңыз…",
+      "search": "Издөө…",
+      "empty": "Эч нерсе табылган жок",
+      "loading": "Жүктөлүүдө…"
+    },
+    "password": {
+      "show": "Сырсөздү көрсөтүү",
+      "hide": "Сырсөздү жашыруу"
+    },
+    "whatsapp": {
+      "write": "WhatsApp аркылуу жазуу"
+    },
+    "datePicker": {
+      "placeholder": "Күндү тандаңыз",
+      "open": "Календарды ачуу",
+      "previousMonth": "Мурунку ай",
+      "nextMonth": "Кийинки ай",
+      "clear": "Күндү тазалоо"
+    },
+    "monthPicker": {
+      "previousYear": "Мурунку жыл",
+      "nextYear": "Кийинки жыл",
+      "futureDisabled": "Келечектеги ай боюнча маалымат жок"
+    },
+    "timePicker": {
+      "hours": "Саат",
+      "minutes": "Мүнөт",
+      "clear": "Убакытты тазалоо"
+    }
+  },
+  "nav": {
+    "home": "Башкы бет",
+    "profile": "Менин профилим",
+    "accounts": "Кызматкерлер",
+    "monitoring": "Мониторинг",
+    "activity": "ЭАК",
+    "tasks": "Тапшырмалар",
+    "contracts": "Келишимдер",
+    "cv": "Анкеталар",
+    "calendar": "Календарь",
+    "mailings": "Билдирүүлөр",
+    "roles": "Ролдор жана уруксаттар",
+    "configuration": "Жөндөөлөр",
+    "about": "Программа жөнүндө",
+    "menuLabel": "Чабыттоо менюсу",
+    "open": "Менюну ачуу",
+    "close": "Менюну жабуу",
+    "logout": "Чыгуу",
+    "language": "Интерфейс тили"
+  },
+  "login": {
+    "title": "Кирүү",
+    "subtitle": "Улантуу үчүн кириңиз.",
+    "pin": "ЖИН",
+    "pinPlaceholder": "{{count}} сан",
+    "password": "Сырсөз",
+    "submit": "Кирүү",
+    "submitting": "Кирүүдө…",
+    "wrongCredentials": "ЖИН же сырсөз туура эмес.",
+    "noAccount": "Аккаунтуңуз жокпу?",
+    "apply": "Арыз жөнөтүү"
+  }
+}

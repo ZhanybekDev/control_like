@@ -3,6 +3,7 @@ import { Eye, EyeOff } from 'lucide-react'
 
 import { cn } from '@/shared/lib/utils'
 import { Input } from './input'
+import { useTranslation } from 'react-i18next'
 
 // Password field with a show/hide toggle so the user can check what they typed.
 // Behaves like <Input type="password">; the `type` is managed internally, so
@@ -12,6 +13,7 @@ function PasswordInput({
   disabled,
   ...props
 }: Omit<React.ComponentProps<'input'>, 'type'>) {
+  const { t } = useTranslation()
   const [visible, setVisible] = React.useState(false)
 
   return (
@@ -26,7 +28,7 @@ function PasswordInput({
         type="button"
         onClick={() => setVisible((prev) => !prev)}
         disabled={disabled}
-        aria-label={visible ? 'Скрыть пароль' : 'Показать пароль'}
+        aria-label={visible ? t('ui.password.hide') : t('ui.password.show')}
         aria-pressed={visible}
         className="absolute right-0 top-0 flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
       >

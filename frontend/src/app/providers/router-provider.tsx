@@ -10,6 +10,7 @@ import {
 } from 'react-router-dom'
 import { AppSidebar } from '@/widgets/app-sidebar'
 import { AppHeader } from '@/widgets/app-header'
+import { useLanguageFromProfile } from '@/features/switch-language'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
 import { AccountSetupDialog } from '@/features/account-setup'
 import { AccountsPage } from '@/pages/accounts'
@@ -84,6 +85,9 @@ function AppLayout() {
   // The drawer closes itself on link taps (onNavigate), backdrop click, the
   // close button, and Escape — so no route-change effect is needed here.
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  // На новом устройстве язык берётся из карточки сотрудника — там же, откуда
+  // его читает бот. Сделанный в этом браузере выбор главнее.
+  useLanguageFromProfile()
 
   return (
     <div className="min-h-screen bg-background text-foreground">
