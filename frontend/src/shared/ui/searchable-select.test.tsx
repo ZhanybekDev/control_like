@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SearchableSelect } from "./searchable-select";
@@ -267,5 +267,99 @@ describe("SearchableSelect", () => {
     // открыл его заново и ничего не набирал.
     expect(screen.getByLabelText("Поиск…")).toHaveValue("");
     expect(screen.getByRole("option", { name: "Вариант 3" })).toBeInTheDocument();
+  });
+});
+
+/**
+ * Геометрия для jsdom: там любой элемент имеет нулевой размер, а направление
+ * панели считается именно по прямоугольникам. Триггеру и, если он есть,
+ * диалогу задаются свои.
+ */
+function stubGeometry({
+  trigger,
+  dialog,
+  viewportHeight = 768,
+}: {
+  trigger: { top: number; bottom: number };
+  dialog?: { top: number; bottom: number };
+  viewportHeight?: number;
+}) {
+  const rect = (top: number, bottom: number) =>
+    ({ top, bottom, left: 0, right: 200, width: 200, height: bottom - top, x: 0, y: top,
+       toJSON: () => ({}) }) as DOMRect;
+
+  vi.spyOn(window, "innerHeight", "get").mockReturnValue(viewportHeight);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: Element,
+  ) {
+    if (this.getAttribute("role") === "combobox") return rect(trigger.top, trigger.bottom);
+    if (dialog !== undefined && this.matches("[data-slot='dialog-content']")) {
+      return rect(dialog.top, dialog.bottom);
+    }
+    return rect(0, 0);
+  });
+}
+
+// Панель — родитель списка вариантов; своей роли у неё нет.
+const panelOf = () => screen.getByRole("listbox").parentElement as HTMLElement;
+
+describe("SearchableSelect placement", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("should_open_downwards_when_there_is_room_below", async () => {
+    stubGeometry({ trigger: { top: 100, bottom: 130 } });
+    render(
+      <SearchableSelect value="" onChange={() => {}} options={many(4)} ariaLabel="Вариант" />,
+    );
+    await userEvent.setup().click(screen.getByLabelText("Вариант"));
+
+    // Снаружи диалога панель живёт в портале и позиционируется координатами:
+    // задан `top` — значит, она под полем.
+    expect(panelOf().style.top).not.toBe("");
+    expect(panelOf().style.bottom).toBe("");
+  });
+
+  it("should_open_upwards_when_the_bottom_of_the_window_is_close", async () => {
+    // Поле у нижнего края: снизу 30px, а четырём вариантам нужно полторы сотни.
+    stubGeometry({ trigger: { top: 700, bottom: 730 } });
+    render(
+      <SearchableSelect value="" onChange={() => {}} options={many(4)} ariaLabel="Вариант" />,
+    );
+    await userEvent.setup().click(screen.getByLabelText("Вариант"));
+
+    expect(panelOf().style.bottom).not.toBe("");
+    expect(panelOf().style.top).toBe("");
+  });
+
+  it("should_open_upwards_when_the_dialog_ends_right_below_the_field", async () => {
+    // Подвал таблицы внутри диалога: до низа окна места вдоволь, но панель
+    // повисла бы за краем диалога, на затемнённом фоне.
+    stubGeometry({
+      trigger: { top: 380, bottom: 410 },
+      dialog: { top: 60, bottom: 440 },
+    });
+    render(
+      <div data-slot="dialog-content" role="dialog">
+        <SearchableSelect value="" onChange={() => {}} options={many(4)} ariaLabel="Вариант" />
+      </div>,
+    );
+    await userEvent.setup().click(screen.getByLabelText("Вариант"));
+
+    expect(panelOf().className).toContain("bottom-full");
+  });
+
+  it("should_shrink_the_list_to_the_room_it_has", async () => {
+    // Двенадцати вариантам нужно больше, чем осталось: список прокручивается
+    // внутри вместо того, чтобы вылезти за границу.
+    stubGeometry({ trigger: { top: 100, bottom: 130 }, viewportHeight: 300 });
+    render(
+      <SearchableSelect value="" onChange={() => {}} options={many(12)} ariaLabel="Вариант" />,
+    );
+    await userEvent.setup().click(screen.getByLabelText("Вариант"));
+
+    const list = screen.getByRole("listbox");
+    const limit = Number.parseInt(list.style.maxHeight, 10);
+    expect(limit).toBeGreaterThan(0);
+    expect(limit).toBeLessThan(240);
   });
 });

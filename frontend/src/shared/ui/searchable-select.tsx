@@ -28,17 +28,75 @@ export interface SearchableSelectOption {
  */
 const SEARCH_MIN_OPTIONS = 8
 
-// Сколько места по вертикали панель просит под собой; если снизу меньше —
-// открывается вверх. Плюс зазор до поля и отступ от края экрана.
-const PANEL_ESTIMATED_HEIGHT = 280
 const PANEL_GAP = 4
 const VIEWPORT_MARGIN = 12
 
-interface PanelPosition {
-  left: number
-  width: number
-  top: number
+// Размеры для оценки высоты панели до того, как она нарисована. Направление
+// (вниз или вверх) выбирается по ним, поэтому это не «примерно», а конкретные
+// высоты строк из разметки ниже: пункт, вторая строка пункта с подсказкой,
+// поле поиска и вертикальные отступы списка с рамками.
+const OPTION_HEIGHT = 36
+const OPTION_HINT_HEIGHT = 16
+const SEARCH_HEIGHT = 37
+const PANEL_CHROME = 10
+
+// Сколько список показывает, пока места вдоволь.
+const LIST_MAX_HEIGHT = 240
+
+// Ниже этого панель внутри диалога уже не список, а щель: тогда границей
+// становится окно, и панель выходит за край диалога — показать три строки
+// хуже, чем выйти за рамку.
+const MIN_ROOM_INSIDE_DIALOG = 160
+
+interface PanelPlacement {
   openUp: boolean
+  /** Сколько по вертикали отдано самому списку вариантов. */
+  listMaxHeight: number
+  /** Координаты для портала; `null` — панель рисуется на месте, в диалоге. */
+  fixed: { left: number; width: number; top: number } | null
+}
+
+/** Высота, которую панель займёт с этими вариантами. */
+function estimatePanelHeight(
+  options: readonly SearchableSelectOption[],
+  hasSearch: boolean,
+): number {
+  const rows = options.reduce(
+    (sum, option) =>
+      sum + OPTION_HEIGHT + (option.hint === undefined ? 0 : OPTION_HINT_HEIGHT),
+    0,
+  )
+  return (
+    Math.min(rows, LIST_MAX_HEIGHT) +
+    (hasSearch ? SEARCH_HEIGHT : 0) +
+    PANEL_CHROME
+  )
+}
+
+/**
+ * Границы, за которые панели выходить нельзя: окно, а внутри диалога — сам
+ * диалог.
+ *
+ * Диалог рисуется поверх затемнённого фона, и список, вылезший за его нижний
+ * край, повисает в пустоте — так это и выглядело у подвала таблицы с
+ * пагинацией.
+ */
+function boundsOf(trigger: HTMLElement, rect: DOMRect): { top: number; bottom: number } {
+  const viewport = {
+    top: VIEWPORT_MARGIN,
+    bottom: window.innerHeight - VIEWPORT_MARGIN,
+  }
+  const dialog = trigger
+    .closest('[data-slot="dialog-content"]')
+    ?.getBoundingClientRect()
+  if (dialog === undefined) return viewport
+
+  const inside = {
+    top: Math.max(viewport.top, dialog.top),
+    bottom: Math.min(viewport.bottom, dialog.bottom),
+  }
+  const room = Math.max(rect.top - inside.top, inside.bottom - rect.bottom)
+  return room >= MIN_ROOM_INSIDE_DIALOG ? inside : viewport
 }
 
 // Приведение к нижнему регистру с учётом локали: обычный toLowerCase не трогает
@@ -46,39 +104,58 @@ interface PanelPosition {
 const fold = (value: string): string => value.toLocaleLowerCase('ru')
 
 /**
- * Координаты панели относительно окна и с какой стороны от поля её рисовать.
+ * Куда и какого размера рисовать панель: с какой стороны от поля, сколько
+ * отдать списку и — для портала — по каким координатам.
  *
- * Нужны только для портала: там панель `fixed`, и место ей считаем сами.
+ * Направление считается по фактической потребности этих вариантов, а не по
+ * одной константе на все случаи: у подвала таблицы их четыре, у справочника
+ * подразделений — почти шесть десятков, и место снизу им нужно очень разное.
  */
-function measure(trigger: HTMLElement | null): PanelPosition | null {
-  if (!trigger) return null
+function measure(
+  trigger: HTMLElement | null,
+  needed: number,
+  portalled: boolean,
+): PanelPlacement | null {
+  if (trigger === null) return null
 
   const rect = trigger.getBoundingClientRect()
-  const spaceBelow = window.innerHeight - rect.bottom
-  const openUp = spaceBelow < PANEL_ESTIMATED_HEIGHT && rect.top > spaceBelow
+  const bounds = boundsOf(trigger, rect)
+  const spaceBelow = bounds.bottom - rect.bottom - PANEL_GAP
+  const spaceAbove = rect.top - bounds.top - PANEL_GAP
+  const openUp = spaceBelow < needed && spaceAbove > spaceBelow
+
+  const available = openUp ? spaceAbove : spaceBelow
+  const chrome = needed - Math.min(needed - PANEL_CHROME, LIST_MAX_HEIGHT)
+  const listMaxHeight = Math.max(
+    OPTION_HEIGHT,
+    Math.min(LIST_MAX_HEIGHT, available - chrome),
+  )
 
   return {
-    left: rect.left,
-    width: rect.width,
-    top: openUp ? rect.top : rect.bottom,
     openUp,
+    listMaxHeight,
+    fixed: portalled
+      ? {
+          left: rect.left,
+          width: rect.width,
+          top: openUp ? rect.top : rect.bottom,
+        }
+      : null,
   }
 }
 
-/** Стиль панели в портале: место под неё ограничено краем экрана. */
-function panelStyle(position: PanelPosition): CSSProperties {
-  const available = position.openUp
-    ? position.top - VIEWPORT_MARGIN
-    : window.innerHeight - position.top - VIEWPORT_MARGIN
+/** Стиль панели в портале: она `fixed`, и место ей считаем сами. */
+function panelStyle(placement: PanelPlacement): CSSProperties | undefined {
+  const { fixed, openUp } = placement
+  if (fixed === null) return undefined
 
   return {
     position: 'fixed',
-    left: position.left,
-    width: position.width,
-    maxHeight: Math.max(available - PANEL_GAP, 0),
-    ...(position.openUp
-      ? { bottom: window.innerHeight - position.top + PANEL_GAP }
-      : { top: position.top + PANEL_GAP }),
+    left: fixed.left,
+    width: fixed.width,
+    ...(openUp
+      ? { bottom: window.innerHeight - fixed.top + PANEL_GAP }
+      : { top: fixed.top + PANEL_GAP }),
   }
 }
 
@@ -132,7 +209,7 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const [position, setPosition] = useState<PanelPosition | null>(null)
+  const [placement, setPlacement] = useState<PanelPlacement | null>(null)
   // Куда рисовать панель. `null` — на месте, внутри формы.
   //
   // Внутри диалога портал в body неприменим: Radix держит там ловушку фокуса и
@@ -149,6 +226,7 @@ export function SearchableSelect({
   const panelRef = useRef<HTMLDivElement>(null)
 
   const showSearch = options.length >= SEARCH_MIN_OPTIONS
+  const neededHeight = estimatePanelHeight(options, showSearch)
 
   const filtered = useMemo(() => {
     const needle = fold(query.trim())
@@ -199,14 +277,15 @@ export function SearchableSelect({
   useEffect(() => {
     if (!open || portalTarget === null) return
 
-    const reposition = () => setPosition(measure(triggerRef.current))
+    const reposition = () =>
+      setPlacement(measure(triggerRef.current, neededHeight, true))
     window.addEventListener('scroll', reposition, true)
     window.addEventListener('resize', reposition)
     return () => {
       window.removeEventListener('scroll', reposition, true)
       window.removeEventListener('resize', reposition)
     }
-  }, [open, portalTarget])
+  }, [open, portalTarget, neededHeight])
 
   // Фокус уезжает в поиск, чтобы можно было печатать сразу после открытия.
   useEffect(() => {
@@ -229,7 +308,10 @@ export function SearchableSelect({
 
     const insideDialog = triggerRef.current?.closest('[role="dialog"]') != null
     setPortalTarget(insideDialog ? null : document.body)
-    setPosition(insideDialog ? null : measure(triggerRef.current))
+    // Направление и высота считаются в обоих случаях: внутри диалога панель
+    // тоже обязана открываться вверх, когда снизу её ждёт только затемнённый
+    // фон под краем окна.
+    setPlacement(measure(triggerRef.current, neededHeight, !insideDialog))
     setOpen(true)
   }
 
@@ -294,10 +376,12 @@ export function SearchableSelect({
   const panel = (
     <div
       ref={panelRef}
-      style={position === null ? undefined : panelStyle(position)}
+      style={placement === null ? undefined : panelStyle(placement)}
       className={cn(
         'z-50 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg',
-        position === null && 'absolute mt-1 w-full',
+        placement?.fixed == null && 'absolute w-full',
+        placement?.fixed == null &&
+          (placement?.openUp ? 'bottom-full mb-1' : 'top-full mt-1'),
       )}
     >
       {showSearch ? (
@@ -329,7 +413,12 @@ export function SearchableSelect({
         id={listboxId}
         role="listbox"
         aria-label={ariaLabel}
-        className="max-h-60 overflow-y-auto overscroll-contain py-1"
+        style={
+          placement === null
+            ? undefined
+            : { maxHeight: placement.listMaxHeight }
+        }
+        className="overflow-y-auto overscroll-contain py-1"
       >
         {filtered.length === 0 ? (
           <li className="px-3 py-2 text-sm text-muted-foreground">
