@@ -12,7 +12,6 @@ import {
   DialogTrigger,
   Input,
   Label,
-  Switch,
 } from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
@@ -68,7 +67,6 @@ export function EditMyProfileDialog({
   const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [phone, setPhone] = useState('')
-  const [showsInstagram, setShowsInstagram] = useState(true)
 
   // Поля наполняются при каждом открытии: прошлая отмена или обновление данных
   // в фоне иначе оставили бы устаревшие значения.
@@ -79,9 +77,6 @@ export function EditMyProfileDialog({
     setPin(formatPinInput(account.pin ?? ''))
     setBirthDate(account.birthDate ?? '')
     setPhone(formatKgPhoneInput(account.phone))
-    // Поле необязательное в ответе сервера: на create/update оно не приходит.
-    // Отсутствие читается как «показывать» — таков дефолт колонки.
-    setShowsInstagram(account.showsInstagram !== false)
     update.reset()
     setOpen(true)
   }
@@ -107,7 +102,6 @@ export function EditMyProfileDialog({
         pin: pin.trim() ? normalizePin(pin) : undefined,
         birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
         phone: normalizeKgPhone(phone),
-        showsInstagram,
       },
       { onSuccess: () => setOpen(false) },
     )
@@ -197,23 +191,6 @@ export function EditMyProfileDialog({
               invalid={birthDate.length > 0 && !birthDateValid}
               value={birthDate}
               onChange={setBirthDate}
-            />
-          </div>
-
-          <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
-            <div className="space-y-1">
-              <Label htmlFor="my-instagram-visible">
-                Показывать мой Instagram
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Выключите — и коллеги увидят только пометку, что логин скрыт.
-                Администратору он остаётся виден: по нему заводится вход.
-              </p>
-            </div>
-            <Switch
-              id="my-instagram-visible"
-              checked={showsInstagram}
-              onCheckedChange={setShowsInstagram}
             />
           </div>
 

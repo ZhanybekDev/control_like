@@ -4,7 +4,7 @@ import { renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { SidebarContent } from "./sidebar-content";
 
 // Links shown to every authenticated user.
-const NAV_LABELS = ["Главная", "Задания", "Календарь", "О программе"];
+const NAV_LABELS = ["Главная", "Мой профиль", "Задания", "Календарь", "О программе"];
 // Пункты, которые видно только с соответствующим правом.
 const GATED_LABELS = ["Пользователи", "Мониторинг", "Конфигурация"];
 const GATED_PERMISSIONS = ["accounts.view", "monitoring.view", "configuration.view"];

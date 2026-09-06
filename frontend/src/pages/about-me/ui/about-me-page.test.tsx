@@ -189,4 +189,59 @@ describe("AboutMePage", () => {
       screen.queryByRole("button", { name: /Загрузить фото/ }),
     ).not.toBeInTheDocument();
   });
+  // Видимость Instagram — решение о приватности: оно видно прямо в карточке и
+  // сохраняется само, без «Редактировать» и «Сохранить».
+  it("toggles the Instagram visibility straight from the card", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({
+          url,
+          method: init?.method ?? "GET",
+          body: init?.body ? JSON.parse(init.body as string) : undefined,
+        });
+        if (url.endsWith("/users/me")) return jsonResponse(user);
+        if (url.endsWith("/accounts/me")) return jsonResponse({ ...account, showsInstagram: true });
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderWithProviders(<AboutMePage />);
+
+    const toggle = await screen.findByRole("switch", {
+      name: /Показывать мой Instagram/,
+    });
+    expect(toggle).toBeChecked();
+
+    await userEvent.click(toggle);
+
+    const patch = await waitFor(() => {
+      const found = calls.find((c) => c.method === "PATCH" && c.url.endsWith("/accounts/me"));
+      if (!found) throw new Error("no PATCH yet");
+      return found;
+    });
+    // Уходит только видимость: карточку целиком переключатель не переписывает.
+    expect(patch.body).toEqual({ showsInstagram: false });
+  });
+
+  it("says so when the visibility could not be saved", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/users/me")) return jsonResponse(user);
+        if ((init?.method ?? "GET") === "PATCH") return jsonResponse({ message: "Сервер недоступен" }, 500);
+        if (url.endsWith("/accounts/me")) return jsonResponse({ ...account, showsInstagram: true });
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderWithProviders(<AboutMePage />);
+    await userEvent.click(
+      await screen.findByRole("switch", { name: /Показывать мой Instagram/ }),
+    );
+
+    // Молчаливый откат переключателя человек прочитал бы как «сохранилось».
+    expect(await screen.findByText(/Не удалось сохранить/)).toBeInTheDocument();
+  });
 });

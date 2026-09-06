@@ -10,6 +10,7 @@ import {
   Send,
   Settings,
   ShieldCheck,
+  UserRound,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -37,6 +38,10 @@ const NAV_ITEMS: readonly {
   permission?: Permission
 }[] = [
   { to: '/', label: 'Главная', icon: Home, end: true },
+  // Своя карточка — обычный раздел, а не только пункт меню под аватаркой в
+  // шапке: туда ходят за телефоном, ПИНом и видимостью своего Instagram, а не
+  // раз в полгода.
+  { to: '/profile', label: 'Мой профиль', icon: UserRound, end: false },
   {
     to: '/accounts',
     label: 'Пользователи',

@@ -5,7 +5,10 @@ import { ChangePasswordButton } from '@/features/change-password'
 import { formatBirthDate, formatPinForDisplay } from '@/shared/lib'
 import { type Account } from '@/entities/account'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
-import { EditMyProfileDialog } from '@/features/edit-my-profile'
+import {
+  EditMyProfileDialog,
+  InstagramVisibilitySwitch,
+} from '@/features/edit-my-profile'
 
 const DASH = '—'
 
@@ -89,7 +92,14 @@ export function ProfileCard({
         <Field label="В системе с">{joinedAtLabel}</Field>
       </dl>
 
-      <div className="flex justify-end gap-2 px-6 py-4">
+      {/* Сразу под полями и на виду: это решение о приватности, а не поле
+          анкеты, и прятать его за кнопкой «Редактировать» значит прятать от
+          человека то, что видят про него коллеги. */}
+      <div className="border-t">
+        <InstagramVisibilitySwitch account={account} />
+      </div>
+
+      <div className="flex justify-end gap-2 border-t px-6 py-4">
         <ChangePasswordButton />
         {/* Всё, что правится, живёт в одной форме — включая фото. Прежде
             ячейки превращались в поля на месте, а кнопки управления фото висели
