@@ -31,7 +31,7 @@ import {
   screenOf,
   type AttendanceScreen,
 } from './attendance-screen';
-import * as texts from './attendance.texts';
+import { attendanceTexts } from '../common/i18n/attendance-texts';
 import { clientIp } from './client-ip';
 import { CheckoutDto } from './dto/checkout.dto';
 import { formatDuration } from './duration';
@@ -106,7 +106,9 @@ export class MyAttendanceController {
   ): Promise<ActionView> {
     const account = await this.attendance.resolveAccountByLogin(user.username);
     if (photo === undefined || photo.buffer.length === 0) {
-      throw new BadRequestException(texts.PHOTO_REJECTED);
+      throw new BadRequestException(
+        attendanceTexts(account.language).PHOTO_REJECTED,
+      );
     }
 
     const outcome = await this.attendance.openShift({
@@ -117,7 +119,11 @@ export class MyAttendanceController {
 
     return {
       screen: screenOf(outcome),
-      message: messageOf(outcome, (moment) => this.formatTime(moment)),
+      message: messageOf(
+        outcome,
+        (moment) => this.formatTime(moment),
+        attendanceTexts(account.language),
+      ),
       shift: this.view(outcome.shift),
     };
   }
@@ -145,11 +151,15 @@ export class MyAttendanceController {
     });
 
     if (outcome.kind === 'nothing-to-report') {
-      throw new UnprocessableEntityException(texts.NO_OPEN_SHIFT);
+      throw new UnprocessableEntityException(
+        attendanceTexts(account.language).NO_OPEN_SHIFT,
+      );
     }
 
-    const { screen, message } = reportResult(outcome, (moment) =>
-      this.formatTime(moment),
+    const { screen, message } = reportResult(
+      outcome,
+      (moment) => this.formatTime(moment),
+      attendanceTexts(account.language),
     );
     return { screen, message, shift: this.view(outcome.shift) };
   }

@@ -17,7 +17,7 @@ import type { Request } from 'express';
 import { Public } from '../auth/decorators/public.decorator';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { AttendanceService } from './attendance.service';
-import * as texts from './attendance.texts';
+import { attendanceTexts } from '../common/i18n/attendance-texts';
 import { clientIp } from './client-ip';
 import { CheckoutDto } from './dto/checkout.dto';
 import type { Shift } from './entities/shift.entity';
@@ -89,7 +89,9 @@ export class AttendanceController {
   ): Promise<{ screen: AttendanceScreen; message: string; shift: ShiftView }> {
     const account = await this.resolve(request);
     if (photo === undefined || photo.buffer.length === 0) {
-      throw new BadRequestException(texts.PHOTO_REJECTED);
+      throw new BadRequestException(
+        attendanceTexts(account.language).PHOTO_REJECTED,
+      );
     }
 
     const outcome = await this.attendance.openShift({
@@ -100,7 +102,11 @@ export class AttendanceController {
 
     return {
       screen: screenOf(outcome),
-      message: messageOf(outcome, (moment) => this.formatTime(moment)),
+      message: messageOf(
+        outcome,
+        (moment) => this.formatTime(moment),
+        attendanceTexts(account.language),
+      ),
       shift: this.shiftView(outcome.shift),
     };
   }
@@ -134,11 +140,15 @@ export class AttendanceController {
     });
 
     if (outcome.kind === 'nothing-to-report') {
-      throw new UnprocessableEntityException(texts.NO_OPEN_SHIFT);
+      throw new UnprocessableEntityException(
+        attendanceTexts(account.language).NO_OPEN_SHIFT,
+      );
     }
 
-    const { screen, message } = reportResult(outcome, (moment) =>
-      this.formatTime(moment),
+    const { screen, message } = reportResult(
+      outcome,
+      (moment) => this.formatTime(moment),
+      attendanceTexts(account.language),
     );
     const { shift } = outcome;
     return {

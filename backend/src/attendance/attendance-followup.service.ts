@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AttendanceService } from './attendance.service';
-import * as texts from './attendance.texts';
+import {
+  attendanceTexts,
+  type AttendanceTexts,
+} from '../common/i18n/attendance-texts';
 
 /**
  * Догоняющий отчёт: сотрудник отвечает текстом на утренний вопрос про день, который
@@ -18,6 +21,19 @@ export class AttendanceFollowupService {
   private readonly logger = new Logger(AttendanceFollowupService.name);
 
   constructor(private readonly attendance: AttendanceService) {}
+
+  /**
+   * Набор текстов для того, кто пишет боту.
+   *
+   * Бот знает только telegram-id: язык лежит в карточке сотрудника, и достать
+   * его может тот, кто умеет карточку найти. Незнакомый чат — русский: писать
+   * незнакомцу на языке, который он не выбирал, не на чем.
+   */
+  async textsForTelegramUser(telegramUserId: number): Promise<AttendanceTexts> {
+    const account =
+      await this.attendance.findAccountByTelegramId(telegramUserId);
+    return attendanceTexts(account?.language);
+  }
 
   async handleText(
     telegramUserId: number,
@@ -40,6 +56,10 @@ export class AttendanceFollowupService {
     }
 
     this.logger.log(`Догоняющий отчёт дописан в смену ${shift.id}`);
-    return { handled: true, reply: texts.BOT_REPORT_SAVED };
+    // Ответ — на языке сотрудника: он и спрашивал у бота на нём же.
+    return {
+      handled: true,
+      reply: attendanceTexts(account.language).BOT_REPORT_SAVED,
+    };
   }
 }

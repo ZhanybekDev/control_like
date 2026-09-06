@@ -1,4 +1,4 @@
-import * as texts from './attendance.texts';
+import type { AttendanceTexts } from '../common/i18n/attendance-texts';
 import type { CheckinOutcome, ReportOutcome } from './attendance.service';
 import type { Shift } from './entities/shift.entity';
 
@@ -35,6 +35,9 @@ export const screenOf = (outcome: CheckinOutcome): AttendanceScreen =>
 export function messageOf(
   outcome: CheckinOutcome,
   formatTime: (moment: Date) => string,
+  // Набор текстов приходит аргументом: он зависит от языка сотрудника, а функция
+  // чистая и о карточке ничего не знает.
+  texts: AttendanceTexts,
 ): string {
   switch (outcome.kind) {
     case 'opened':
@@ -55,6 +58,7 @@ export function messageOf(
 export function reportResult(
   outcome: ReportOutcome,
   formatTime: (moment: Date) => string,
+  texts: AttendanceTexts,
 ): { screen: AttendanceScreen; message: string } {
   switch (outcome.kind) {
     case 'closed':

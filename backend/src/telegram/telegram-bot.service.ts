@@ -9,7 +9,8 @@ import { Bot, type Context, Keyboard } from 'grammy';
 import { TelegramCommandsService } from './telegram-commands.service';
 import { AttendanceConfig } from '../attendance/attendance.config';
 import { AttendanceFollowupService } from '../attendance/attendance-followup.service';
-import * as attendanceTexts from '../attendance/attendance.texts';
+import * as ruAttendanceTexts from '../attendance/attendance.texts';
+import type { AttendanceTexts } from '../common/i18n/attendance-texts';
 import {
   FundReceiptsService,
   type ReceiptOutcome,
@@ -121,6 +122,9 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private async setAttendanceMenuButton(
     bot: Bot,
     chatId?: number,
+    // Подпись кнопки — на языке владельца чата. Для общей кнопки (без чата)
+    // языка нет и быть не может: она одна на всех, и это русский.
+    texts: AttendanceTexts = ruAttendanceTexts,
   ): Promise<void> {
     const url = this.attendanceConfig.miniAppUrl;
     if (!url) {
@@ -132,7 +136,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         ...(chatId === undefined ? {} : { chat_id: chatId }),
         menu_button: {
           type: 'web_app',
-          text: attendanceTexts.BOT_MENU_BUTTON,
+          text: texts.BOT_MENU_BUTTON,
           web_app: { url },
         },
       });
@@ -264,7 +268,11 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.command('start', async (ctx) => {
       // Кнопка меню ставится каждому чату: дефолтная Telegram'ом не применяется.
       if (ctx.chat?.type === 'private') {
-        void this.setAttendanceMenuButton(bot, ctx.chat.id);
+        void this.attendanceFollowup
+          .textsForTelegramUser(ctx.from?.id ?? 0)
+          .then((texts) =>
+            this.setAttendanceMenuButton(bot, ctx.chat?.id, texts),
+          );
       }
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -405,16 +413,25 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.command('day', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       // Заодно обновляем кнопку: адрес Mini App мог измениться с прошлого раза.
-      void this.setAttendanceMenuButton(bot, ctx.chat.id);
+      void this.attendanceFollowup
+        .textsForTelegramUser(ctx.from?.id ?? 0)
+        .then((texts) =>
+          this.setAttendanceMenuButton(bot, ctx.chat?.id, texts),
+        );
       const url = this.attendanceConfig.miniAppUrl;
+      // Язык — из карточки того, кто пишет: подпись кнопки и приглашение должны
+      // быть на нём же, что и сам Mini App.
+      const texts = await this.attendanceFollowup.textsForTelegramUser(
+        ctx.from?.id ?? 0,
+      );
       if (!url) {
-        await ctx.reply(attendanceTexts.BOT_DAY_PROMPT);
+        await ctx.reply(texts.BOT_DAY_PROMPT);
         return;
       }
       const keyboard = new Keyboard()
-        .webApp(attendanceTexts.BOT_MENU_BUTTON, url)
+        .webApp(texts.BOT_MENU_BUTTON, url)
         .resized();
-      await ctx.reply(attendanceTexts.BOT_DAY_PROMPT, {
+      await ctx.reply(texts.BOT_DAY_PROMPT, {
         reply_markup: keyboard,
       });
     });
