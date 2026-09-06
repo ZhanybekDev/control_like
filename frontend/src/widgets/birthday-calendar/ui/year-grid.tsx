@@ -1,22 +1,11 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { monthNames } from '@/shared/lib'
+import { useIntlLocale } from '@/shared/i18n'
 import { Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { CalendarDate } from '@/entities/account'
 
-const MONTH_NAMES = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const
 
 const DAYS_IN_WEEK = 7
 
@@ -45,6 +34,8 @@ function MiniMonth({
   isCurrent: boolean
   onSelect: (month: number) => void
 }) {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
   const total = daysInMonth(year, month)
   const blanks = leadingBlanks(year, month)
 
@@ -52,7 +43,11 @@ function MiniMonth({
     <button
       type="button"
       onClick={() => onSelect(month)}
-      aria-label={`${MONTH_NAMES[month - 1]} ${year}, дней рождения: ${count}`}
+      aria-label={t('calendar.monthCellLabel', {
+        month: monthNames(locale)[month - 1],
+        year,
+        count,
+      })}
       className={cn(
         'space-y-2 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         isCurrent && 'ring-2 ring-primary',
@@ -60,7 +55,7 @@ function MiniMonth({
       )}
     >
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-sm font-medium">{MONTH_NAMES[month - 1]}</span>
+        <span className="text-sm font-medium">{monthNames(locale)[month - 1]}</span>
         <span
           className={cn(
             'text-xs tabular-nums',
@@ -106,6 +101,7 @@ export function YearGrid({
   onNextYear: () => void
   onSelectMonth: (month: number) => void
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
@@ -113,7 +109,7 @@ export function YearGrid({
           variant="outline"
           size="icon"
           onClick={onPrevYear}
-          aria-label="Предыдущий год"
+          aria-label={t('ui.monthPicker.previousYear')}
         >
           <ChevronLeft className="size-4" />
         </Button>
@@ -124,7 +120,7 @@ export function YearGrid({
           variant="outline"
           size="icon"
           onClick={onNextYear}
-          aria-label="Следующий год"
+          aria-label={t('ui.monthPicker.nextYear')}
         >
           <ChevronRight className="size-4" />
         </Button>

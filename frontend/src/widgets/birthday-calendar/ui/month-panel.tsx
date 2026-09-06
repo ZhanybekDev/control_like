@@ -1,32 +1,22 @@
 import { Cake } from 'lucide-react'
-import { pluralDays } from '@/shared/lib'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import { formatDayMonth } from '@/shared/lib'
+import { useIntlLocale } from '@/shared/i18n'
 import { AccountAvatar, type DirectoryEntry, type MonthBirthday } from '@/entities/account'
 
 // Родительный падеж — для подписи вида «3 августа».
-const MONTHS_GENITIVE = [
-  'января',
-  'февраля',
-  'марта',
-  'апреля',
-  'мая',
-  'июня',
-  'июля',
-  'августа',
-  'сентября',
-  'октября',
-  'ноября',
-  'декабря',
-] as const
 
 // Относительная подпись нужна только для сегодняшнего дня и ближайших дат.
 // Для прошедших чисел месяца и далёких месяцев она молчит: «через 214 дней» —
 // шум, а «−8 дней» — бессмыслица.
-function relativeLabel(daysUntil: number): string | null {
+function relativeLabel(daysUntil: number, t: TFunction): string | null {
   if (daysUntil < 0) return null
-  if (daysUntil === 0) return 'сегодня'
-  if (daysUntil === 1) return 'завтра'
+  if (daysUntil === 0) return t('birthdays.today').toLocaleLowerCase()
+  if (daysUntil === 1) return t('birthdays.tomorrow').toLocaleLowerCase()
   if (daysUntil > 31) return null
-  return `через ${daysUntil} ${pluralDays(daysUntil)}`
+  // Формы множественного числа считает i18next — у языков их разное число.
+  return t('birthdays.inDays', { count: daysUntil }).toLocaleLowerCase()
 }
 
 export function MonthPanel({
@@ -38,6 +28,8 @@ export function MonthPanel({
   events: MonthBirthday[]
   onSelectAccount: (account: DirectoryEntry) => void
 }) {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
   return (
     <aside className="space-y-3">
       <h2 className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -46,12 +38,12 @@ export function MonthPanel({
 
       {events.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          В этом месяце дней рождения нет.
+          {t('calendar.emptyMonth')}
         </p>
       ) : (
         <ul className="space-y-1">
           {events.map((event) => {
-            const relative = relativeLabel(event.daysUntil)
+            const relative = relativeLabel(event.daysUntil, t)
 
             return (
               <li key={event.account.id}>
@@ -69,8 +61,8 @@ export function MonthPanel({
                       {event.account.fullName ?? event.account.username}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      {event.day} {MONTHS_GENITIVE[month - 1]} · исполняется{' '}
-                      {event.turningAge}
+                      {formatDayMonth(event.day, month, locale)} ·{' '}
+                      {t('birthdays.turningAge', { age: event.turningAge })}
                     </span>
                     {relative === null ? null : (
                       <span className="block text-xs font-medium text-primary">

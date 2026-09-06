@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -42,6 +43,7 @@ export function CreateRoleDialog({
 }: {
   onCreated: (id: number) => void
 }) {
+  const { t } = useTranslation()
   const create = useCreateRole()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -89,32 +91,31 @@ export function CreateRoleDialog({
       <DialogTrigger asChild>
         <Button size="sm">
           <Plus />
-          Создать роль
+          {t('roles.create.trigger')}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Новая роль</DialogTitle>
+          <DialogTitle>{t('roles.create.title')}</DialogTitle>
           <DialogDescription>
-            Права выдаются галочками после создания — новая роль появляется без
-            единого права.
+            {t('roles.create.hint')}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="role-name">Название</Label>
+            <Label htmlFor="role-name">{t('roles.create.name')}</Label>
             <Input
               id="role-name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              placeholder="Например, «Бухгалтер»"
+              placeholder={t('roles.create.namePlaceholder')}
               autoFocus
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="role-code">Код латиницей</Label>
+            <Label htmlFor="role-code">{t('roles.create.code')}</Label>
             <Input
               id="role-code"
               value={effectiveCode}
@@ -126,18 +127,15 @@ export function CreateRoleDialog({
               className="font-mono"
             />
             <p className="text-xs text-muted-foreground">
-              Подставляется из названия. После создания не меняется: на код
-              ссылаются логины сотрудников.
+              {t('roles.create.codeHint')}
             </p>
           </div>
 
           <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
             <div className="space-y-1">
-              <Label htmlFor="role-kpd">Сдают КПД</Label>
+              <Label htmlFor="role-kpd">{t('roles.create.writesKpd')}</Label>
               <p className="text-xs text-muted-foreground">
-                Выключите для тех, чей день не описывается отчётом, — водителей,
-                охраны. Бот не станет спрашивать у них КПД, а в ленте их
-                молчание не будет читаться как недоработка.
+                {t('roles.create.writesKpdHint')}
               </p>
             </div>
             <Switch
@@ -161,7 +159,7 @@ export function CreateRoleDialog({
               onClick={close}
               disabled={create.isPending}
             >
-              Отмена
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -170,7 +168,7 @@ export function CreateRoleDialog({
               {create.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : null}
-              Создать роль
+              {t('roles.create.submit')}
             </Button>
           </div>
         </form>

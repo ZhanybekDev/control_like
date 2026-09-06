@@ -32,6 +32,24 @@ export function formatMonthValue(value: string, locale: string): string {
   return name === undefined ? value : `${name} ${year}`
 }
 
+/**
+ * «8 июля» — день с месяцем на языке интерфейса.
+ *
+ * Форматируется дата целиком, а не склеивается из числа и названия: русскому
+ * здесь нужен родительный падеж («июля», не «июль»), и получить его из списка
+ * названий нельзя. Кыргызский по той же причине пишет «8-июль».
+ */
+export function formatDayMonth(
+  day: number,
+  month: number,
+  locale: string,
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(2000, month - 1, day))
+}
+
 /** Год и номер месяца (1–12) → 'ГГГГ-ММ'. */
 export function toMonthValue(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`

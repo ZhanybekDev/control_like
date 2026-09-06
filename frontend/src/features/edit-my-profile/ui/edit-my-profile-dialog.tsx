@@ -1,4 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import {
@@ -28,10 +30,10 @@ import {
 import { useUpdateMyAccount, type Account } from '@/entities/account'
 import { MyAvatarEditor } from '@/features/edit-my-avatar'
 
-function saveErrorMessage(error: Error | null): string | null {
+function saveErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
   if (error instanceof ApiError && error.status === 404) {
-    return 'Профиль не привязан к аккаунту.'
+    return t('profile.notLinked')
   }
   return error.message
 }
@@ -59,6 +61,7 @@ export function EditMyProfileDialog({
   account: Account
   trigger: ReactNode
 }) {
+  const { t } = useTranslation()
   const update = useUpdateMyAccount()
   const [open, setOpen] = useState(false)
   const [fullName, setFullName] = useState('')
@@ -107,7 +110,7 @@ export function EditMyProfileDialog({
     )
   }
 
-  const errorMessage = saveErrorMessage(update.error)
+  const errorMessage = saveErrorMessage(update.error, t)
 
   return (
     <Dialog
@@ -147,10 +150,10 @@ export function EditMyProfileDialog({
               category="subdivision"
               value={pssiName}
               onChange={setPssiName}
-              ariaLabel="Название ПССИ"
+              ariaLabel={t('fields.pssiName')}
               invalid={!pssiValid}
             />
-            <FieldError show={!pssiValid} text="Укажите название ПССИ." />
+            <FieldError show={!pssiValid} text={t('accounts.add.pssiRequired')} />
           </div>
 
           <div className="space-y-2">
@@ -159,7 +162,7 @@ export function EditMyProfileDialog({
               category="position"
               value={position}
               onChange={setPosition}
-              ariaLabel="Должность"
+              ariaLabel={t('fields.position')}
             />
           </div>
 
@@ -173,7 +176,7 @@ export function EditMyProfileDialog({
               // смысл ПИНа, и лишние цифры не появляются вовсе.
               onChange={(event) => setPin(formatPinInput(event.target.value))}
               placeholder="1 01 01 1991 00123"
-              aria-label="ПИН"
+              aria-label={t('fields.pin')}
               aria-invalid={!pinValid}
             />
             <FieldError
@@ -187,7 +190,7 @@ export function EditMyProfileDialog({
             <DatePicker
               className="w-full"
               allowEmpty
-              ariaLabel="Дата рождения"
+              ariaLabel={t('fields.birthDate')}
               invalid={birthDate.length > 0 && !birthDateValid}
               value={birthDate}
               onChange={setBirthDate}

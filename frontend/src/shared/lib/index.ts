@@ -51,6 +51,7 @@ export {
 export { pluralDays } from './plural'
 export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'
 export {
+  formatDayMonth,
   monthNames,
   weekdayNamesShort,
   formatMonthValue,

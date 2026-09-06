@@ -1,4 +1,5 @@
 import { Briefcase, Building2, CalendarClock, Lightbulb } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useHasPermission } from '@/entities/session'
 import { useConfigOptions } from '@/entities/config-option'
@@ -9,6 +10,7 @@ import { useShiftSchedules } from '@/entities/shift-schedule'
 import { ProposalsReview } from '@/features/manage-proposals'
 
 function ConfigurationTiles() {
+  const { t } = useTranslation()
   const { data } = useConfigOptions()
   const proposals = useProposals()
   const schedules = useShiftSchedules()
@@ -27,25 +29,25 @@ function ConfigurationTiles() {
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <DashboardTile
         icon={Building2}
-        title="Подразделения"
-        summary={<TileMetric value={subdivisionCount} label="вариантов" />}
-        modalTitle="Подразделения (Название ПССИ)"
+        title={t('configuration.subdivisions')}
+        summary={<TileMetric value={subdivisionCount} label={t('configuration.options')} />}
+        modalTitle={t('configuration.subdivisionsFull')}
       >
         <ConfigCategoryEditor
           category="subdivision"
-          title="Подразделения (Название ПССИ)"
-          addPlaceholder="Новое подразделение"
+          title={t('configuration.subdivisionsFull')}
+          addPlaceholder={t('configuration.newSubdivision')}
         />
       </DashboardTile>
 
       <DashboardTile
         icon={CalendarClock}
-        title="Графики смен"
+        title={t('configuration.schedules')}
         summary={
-          <TileMetric value={(schedules.data ?? []).length} label="подразделений" />
+          <TileMetric value={(schedules.data ?? []).length} label={t('configuration.subdivisionsCount')} />
         }
-        modalTitle="Графики смен по подразделениям"
-        modalDescription="Начало и конец смены, автозакрытие и офис — для каждого подразделения свои."
+        modalTitle={t('configuration.schedulesFull')}
+        modalDescription={t('configuration.schedulesHint')}
         wide
       >
         <ShiftSchedulesEditor />
@@ -53,23 +55,23 @@ function ConfigurationTiles() {
 
       <DashboardTile
         icon={Briefcase}
-        title="Должности"
-        summary={<TileMetric value={positionCount} label="вариантов" />}
-        modalTitle="Должности"
+        title={t('configuration.positions')}
+        summary={<TileMetric value={positionCount} label={t('configuration.options')} />}
+        modalTitle={t('configuration.positions')}
       >
         <ConfigCategoryEditor
           category="position"
-          title="Должности"
-          addPlaceholder="Новая должность"
+          title={t('configuration.positions')}
+          addPlaceholder={t('configuration.newPosition')}
         />
       </DashboardTile>
 
       <DashboardTile
         icon={Lightbulb}
-        title="Предложения"
-        summary={<TileMetric value={pendingProposals} label="в работе" />}
-        modalTitle="Предложения"
-        modalDescription="Идеи и улучшения от пользователей."
+        title={t('configuration.proposals')}
+        summary={<TileMetric value={pendingProposals} label={t('configuration.inProgress')} />}
+        modalTitle={t('configuration.proposals')}
+        modalDescription={t('configuration.proposalsHint')}
         wide
       >
         <ProposalsReview />
@@ -79,19 +81,18 @@ function ConfigurationTiles() {
 }
 
 export function ConfigurationPage() {
+  const { t } = useTranslation()
   const isAdmin = useHasPermission('configuration.manage')
 
   return (
     <PageContainer
-      title="Конфигурация"
-      description="Списки вариантов для полей «Подразделение» и «Должность» в анкетах."
+      title={t('nav.configuration')}
+      description={t('configuration.subtitle')}
     >
       {isAdmin ? (
         <ConfigurationTiles />
       ) : (
-        <p className="text-muted-foreground">
-          Управление конфигурацией доступно только администраторам.
-        </p>
+        <p className="text-muted-foreground">{t('configuration.adminOnly')}</p>
       )}
     </PageContainer>
   )

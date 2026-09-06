@@ -1,25 +1,13 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { monthNames, weekdayNamesShort } from '@/shared/lib'
+import { useIntlLocale } from '@/shared/i18n'
 import { Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { DirectoryEntry, BirthdayEvent, CalendarDate } from '@/entities/account'
 
 // Неделя начинается с понедельника — русская календарная норма.
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const
 
-const MONTH_NAMES = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const
 
 const DAYS_IN_WEEK = 7
 
@@ -55,11 +43,15 @@ function DayChip({
   event: BirthdayEvent
   onSelect: (account: DirectoryEntry) => void
 }) {
+  const { t } = useTranslation()
   return (
     <button
       type="button"
       onClick={() => onSelect(event.account)}
-      title={`${event.account.fullName ?? event.account.username} — исполняется ${event.turningAge}`}
+      title={t('calendar.turningAgeTitle', {
+        name: event.account.fullName ?? event.account.username,
+        age: event.turningAge,
+      })}
       className="block w-full truncate rounded-md px-1 py-0.5 text-left text-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       {shortName(event.account)}
@@ -86,6 +78,8 @@ export function MonthGrid({
   onToday: () => void
   onSelectAccount: (account: DirectoryEntry) => void
 }) {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
   const total = daysInMonth(year, month)
   const blanks = leadingBlanks(year, month)
   const days = Array.from({ length: total }, (_, index) => index + 1)
@@ -100,18 +94,18 @@ export function MonthGrid({
           variant="outline"
           size="icon"
           onClick={onPrev}
-          aria-label="Предыдущий месяц"
+          aria-label={t('ui.datePicker.previousMonth')}
         >
           <ChevronLeft className="size-4" />
         </Button>
         <span className="min-w-44 text-center text-lg font-medium">
-          {MONTH_NAMES[month - 1]} {year}
+          {monthNames(locale)[month - 1]} {year}
         </span>
         <Button
           variant="outline"
           size="icon"
           onClick={onNext}
-          aria-label="Следующий месяц"
+          aria-label={t('ui.datePicker.nextMonth')}
         >
           <ChevronRight className="size-4" />
         </Button>
@@ -121,7 +115,7 @@ export function MonthGrid({
       </div>
 
       <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-border">
-        {WEEKDAYS.map((weekday) => (
+        {weekdayNamesShort(locale).map((weekday) => (
           <div
             key={weekday}
             className="bg-muted px-2 py-1.5 text-center text-xs font-medium text-muted-foreground"
@@ -190,7 +184,7 @@ export function MonthGrid({
 
       {monthHasEvents ? null : (
         <p className="text-sm text-muted-foreground">
-          В этом месяце дней рождения нет.
+          {t('calendar.emptyMonth')}
         </p>
       )}
     </div>

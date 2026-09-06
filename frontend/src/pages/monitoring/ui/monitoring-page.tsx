@@ -1,4 +1,5 @@
 import { AtSign, Banknote, FileText, Flame, Loader2, Users } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Badge, DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
 import {
@@ -16,11 +17,11 @@ import { useFundSettings } from '@/entities/fund'
 
 const INSTAGRAM_STATUS: Record<
   InstagramStatusKind,
-  { label: string; variant: 'secondary' | 'destructive' }
+  { labelKey: string; variant: 'secondary' | 'destructive' }
 > = {
-  ok: { label: 'Подключено', variant: 'secondary' },
-  expired: { label: 'Сессия истекла', variant: 'destructive' },
-  error: { label: 'Ошибка', variant: 'destructive' },
+  ok: { labelKey: 'monitoring.status.ok', variant: 'secondary' },
+  expired: { labelKey: 'monitoring.status.expired', variant: 'destructive' },
+  error: { labelKey: 'monitoring.status.error', variant: 'destructive' },
 }
 
 const TileLoader = () => (
@@ -28,6 +29,7 @@ const TileLoader = () => (
 )
 
 function InstagramTile() {
+  const { t } = useTranslation()
   const status = useInstagramStatus()
   const kind = status.data?.status
 
@@ -43,7 +45,7 @@ function InstagramTile() {
             variant={INSTAGRAM_STATUS[kind].variant}
             className="w-fit font-normal"
           >
-            {INSTAGRAM_STATUS[kind].label}
+            {t(INSTAGRAM_STATUS[kind].labelKey)}
           </Badge>
         ) : (
           <span className="text-sm text-muted-foreground">—</span>
@@ -56,21 +58,22 @@ function InstagramTile() {
 }
 
 function SubscriptionsTile() {
+  const { t } = useTranslation()
   const { data: accounts, isLoading } = useAccounts()
   const active = (accounts ?? []).filter((account) => account.isActive).length
 
   return (
     <DashboardTile
       icon={Users}
-      title="Подписки"
+      title={t('monitoring.subscriptions')}
       summary={
         isLoading ? (
           <TileLoader />
         ) : (
-          <TileMetric value={active} label="активных" />
+          <TileMetric value={active} label={t('monitoring.activeCount')} />
         )
       }
-      modalDescription="Кто из пользователей подписан на @ssi.gp.kg. Проверка — по каждому."
+      modalDescription={t('monitoring.subscriptionsHint')}
     >
       <SubscriptionCheck />
     </DashboardTile>
@@ -78,22 +81,23 @@ function SubscriptionsTile() {
 }
 
 function PostsTile() {
+  const { t } = useTranslation()
   const posts = useMonitoredPosts()
   const count = posts.data?.length ?? 0
 
   return (
     <DashboardTile
       icon={FileText}
-      title="Посты"
+      title={t('monitoring.posts')}
       summary={
         posts.isPending ? (
           <TileLoader />
         ) : (
-          <TileMetric value={count} label="постов" />
+          <TileMetric value={count} label={t('monitoring.postsCount')} />
         )
       }
-      modalTitle="Отслеживаемые посты"
-      modalDescription="Посты под мониторингом лайков."
+      modalTitle={t('monitoring.trackedPosts')}
+      modalDescription={t('monitoring.postsHint')}
       wide
       param="posts"
     >
@@ -178,10 +182,11 @@ function FundTile() {
 }
 
 export function MonitoringPage() {
+  const { t } = useTranslation()
   return (
     <PageContainer
-      title="Мониторинг"
-      description="Подключение к Instagram, проверка подписок, отслеживаемые посты и виральные видео."
+      title={t('nav.monitoring')}
+      description={t('monitoring.subtitle')}
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <InstagramTile />

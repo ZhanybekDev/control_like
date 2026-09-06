@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Check, ImageUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { ApiError } from '@/shared/api'
 import {
@@ -35,13 +37,13 @@ import {
 } from '@/entities/account'
 
 // Maps the update endpoint's status codes to localized copy.
-function updateErrorMessage(error: Error | null): string | null {
+function updateErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
   if (error instanceof ApiError) {
     if (error.status === 409)
-      return 'Пользователь с таким username уже существует.'
+      return t('accounts.edit.duplicate')
     if (error.status === 404)
-      return 'Пользователь не найден — возможно, его удалили.'
+      return t('accounts.edit.notFound')
   }
   return error.message
 }
@@ -53,6 +55,7 @@ export function EditAccountRow({
   account: Account
   onDone: () => void
 }) {
+  const { t } = useTranslation()
   const update = useUpdateAccount()
   const uploadAvatar = useUploadAccountAvatar()
   const removeAvatar = useRemoveAccountAvatar()
@@ -84,11 +87,11 @@ export function EditAccountRow({
     if (!file) return
     setAvatarError(null)
     if (!file.type.startsWith('image/') && !isHeic(file)) {
-      setAvatarError('Выбери изображение (JPEG, PNG, HEIC и т.д.).')
+      setAvatarError(t('accounts.edit.pickImage'))
       return
     }
     if (file.size > MAX_IMAGE_INPUT_BYTES) {
-      setAvatarError('Файл слишком большой — более 30 МБ.')
+      setAvatarError(t('accounts.edit.fileTooBig'))
       return
     }
 
@@ -111,7 +114,7 @@ export function EditAccountRow({
         },
       )
     } catch {
-      setAvatarError('Не удалось обработать изображение — попробуй другое.')
+      setAvatarError(t('accounts.edit.imageFailed'))
     } finally {
       setConverting(false)
     }
@@ -175,7 +178,7 @@ export function EditAccountRow({
     )
   }
 
-  const errorMessage = updateErrorMessage(update.error)
+  const errorMessage = updateErrorMessage(update.error, t)
 
   return (
     <div className="flex flex-col gap-3">
@@ -208,10 +211,10 @@ export function EditAccountRow({
             >
               <ImageUp />
               {converting
-                ? 'Обрабатываю…'
+                ? t('common.processing')
                 : uploadAvatar.isPending
-                  ? 'Загружаю…'
-                  : 'Загрузить фото'}
+                  ? t('common.uploading')
+                  : t('accounts.edit.uploadPhoto')}
             </Button>
             {hasAvatarNow ? (
               <Button
@@ -254,8 +257,8 @@ export function EditAccountRow({
           id={`fullName-${account.id}`}
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          placeholder="Имя"
-          aria-label="Имя"
+          placeholder={t('fields.fullName')}
+          aria-label={t('fields.fullName')}
         />
       </div>
 
@@ -266,7 +269,7 @@ export function EditAccountRow({
           category="subdivision"
           value={pssiName}
           onChange={setPssiName}
-          ariaLabel="Название ПССИ"
+          ariaLabel={t('fields.pssiName')}
           invalid={!pssiValid}
         />
         {!pssiValid ? (
@@ -281,7 +284,7 @@ export function EditAccountRow({
           category="position"
           value={position}
           onChange={setPosition}
-          ariaLabel="Должность"
+          ariaLabel={t('fields.position')}
         />
       </div>
 
@@ -293,7 +296,7 @@ export function EditAccountRow({
           inputMode="numeric"
           onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 14))}
           placeholder="14 цифр"
-          aria-label="ПИН"
+          aria-label={t('fields.pin')}
           aria-invalid={!pinValid}
         />
         {pinProblem ? (
@@ -313,7 +316,7 @@ export function EditAccountRow({
           id={`birthDate-${account.id}`}
           className="w-full"
           allowEmpty
-          ariaLabel="Дата рождения"
+          ariaLabel={t('fields.birthDate')}
           invalid={birthDate.length > 0 && !birthDateValid}
           value={birthDate}
           onChange={setBirthDate}
@@ -328,9 +331,9 @@ export function EditAccountRow({
         <p className="text-sm text-muted-foreground">
           {account.telegramUsername
             ? `@${account.telegramUsername} — записан ботом`
-            : 'Заполнится, когда сотрудник отправит боту /link.'}
+            : t('accounts.edit.telegramPending')}
         </p>
-        <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
+        <ConnectTelegramButton label={t('fields.botLink')} className="mt-1 w-fit" />
       </div>
 
       <div className="space-y-1.5">
@@ -343,7 +346,7 @@ export function EditAccountRow({
           autoComplete="tel"
           onChange={(e) => setPhone(formatKgPhoneInput(e.target.value))}
           placeholder="+996 XXX XXX XXX"
-          aria-label="Телефон"
+          aria-label={t('fields.phone')}
           aria-invalid={!phoneValid}
         />
         {!phoneValid ? (
@@ -363,7 +366,7 @@ export function EditAccountRow({
       <div className="flex gap-2 pt-1">
         <Button size="sm" onClick={save} disabled={update.isPending || !canSave}>
           <Check />
-          {update.isPending ? 'Сохраняю…' : 'Сохранить'}
+          {update.isPending ? t('common.saving') : t('common.save')}
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone}>
           <X />

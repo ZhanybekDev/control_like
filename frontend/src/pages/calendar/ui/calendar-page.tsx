@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { PageContainer, Tabs, TabsContent } from '@/shared/ui'
@@ -147,6 +148,7 @@ function CalendarBoard({
 }
 
 export function CalendarPage() {
+  const { t } = useTranslation()
   // Момент запуска страницы фиксируется один раз: иначе «сегодня» поехало бы
   // при каждой перерисовке.
   const today = useMemo(() => todayInAppZone(new Date()), [])
@@ -164,9 +166,9 @@ export function CalendarPage() {
 
   if (accountsQuery.isPending || myAccountQuery.isPending) {
     return (
-      <PageContainer title="Календарь">
+      <PageContainer title={t('nav.calendar')}>
         <div className="flex items-center gap-2 py-8 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Загрузка…
+          <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
       </PageContainer>
     )
@@ -174,10 +176,10 @@ export function CalendarPage() {
 
   if (accountsQuery.isError || myAccountQuery.isError) {
     return (
-      <PageContainer title="Календарь">
+      <PageContainer title={t('nav.calendar')}>
         <div className="flex items-center gap-2 py-8 text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
-          Не удалось загрузить список сотрудников.
+          {t('calendar.loadFailed')}
         </div>
       </PageContainer>
     )
@@ -188,14 +190,13 @@ export function CalendarPage() {
   // подразделение нечем.
   if (scope === null) {
     return (
-      <PageContainer title="Календарь">
+      <PageContainer title={t('nav.calendar')}>
         <p className="py-8 text-muted-foreground">
-          Ваш логин не привязан к профилю сотрудника, поэтому ПССИ неизвестно.
-          Календарь показывает дни рождения коллег по вашему подразделению —{' '}
+          {t('calendar.noPssi')}{' '}
           <Link to="/profile" className="font-medium text-primary hover:underline">
-            откройте профиль
+            {t('calendar.openProfile')}
           </Link>
-          , чтобы проверить данные.
+          {t('calendar.noPssiTail')}
         </p>
       </PageContainer>
     )
@@ -203,8 +204,8 @@ export function CalendarPage() {
 
   return (
     <PageContainer
-      title="Календарь"
-      description={`Дни рождения коллег по ПССИ «${scope.pssiName}».`}
+      title={t('nav.calendar')}
+      description={t('calendar.subtitle', { pssiName: scope.pssiName })}
     >
       <CalendarBoard accounts={accountsQuery.data} scope={scope} />
     </PageContainer>
