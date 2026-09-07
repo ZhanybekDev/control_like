@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { sharesSubdivision } from '../accounts/lib/secondment';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -141,10 +142,15 @@ export class BirthdayNotificationsService {
   ): { chatId: string; text: string }[] {
     const text = this.congratulationText(celebrant, today.year);
 
+    // Коллеги по обоим подразделениям — родному и принимающему: уехавший в
+    // командировку на полгода не должен выпасть из своего коллектива, а в новом
+    // его уже знают.
+    const onDate = formatStamp(today);
+
     return canReceive
       .filter(
         (colleague) =>
-          colleague.pssiName === celebrant.pssiName &&
+          sharesSubdivision(colleague, celebrant, onDate) &&
           colleague.id !== celebrant.id &&
           colleague.telegramChatId !== null,
       )

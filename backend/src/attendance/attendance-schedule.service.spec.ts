@@ -288,6 +288,51 @@ describe('AttendanceScheduleService', () => {
       ]);
     });
 
+    // Откомандированного зовут на смену по графику того района, где он сегодня
+    // работает: звать его по расписанию покинутого — будить не в свой час.
+    it('зовёт откомандированного по графику принимающего района', async () => {
+      schedules.findAll.mockResolvedValue([
+        schedule('ПССИ Ош', '09:00', '18:30'),
+        schedule('ПССИ Нарын', '10:00', '19:00'),
+      ]);
+      const seconded = {
+        ...account(2, '200', 'ПССИ Ош'),
+        secondedTo: 'ПССИ Нарын',
+        secondedFrom: '2000-01-01',
+        secondedUntil: null,
+      } as Account;
+      attendance.accountsWithoutOpenShift.mockResolvedValue([
+        account(1, '100', 'ПССИ Ош'),
+        seconded,
+      ]);
+
+      await service.sendDueReminders(atBishkek(10, 15));
+
+      expect(sender.sendReminders).toHaveBeenCalledWith([
+        { chatId: '200', text: texts.BOT_REMINDER_CHECKIN },
+      ]);
+    });
+
+    it('после возвращения снова зовёт по родному графику', async () => {
+      schedules.findAll.mockResolvedValue([
+        schedule('ПССИ Ош', '09:00', '18:30'),
+        schedule('ПССИ Нарын', '10:00', '19:00'),
+      ]);
+      const returned = {
+        ...account(2, '200', 'ПССИ Ош'),
+        secondedTo: 'ПССИ Нарын',
+        secondedFrom: '2000-01-01',
+        secondedUntil: '2000-02-01',
+      } as Account;
+      attendance.accountsWithoutOpenShift.mockResolvedValue([returned]);
+
+      await service.sendDueReminders(atBishkek(9, 15));
+
+      expect(sender.sendReminders).toHaveBeenCalledWith([
+        { chatId: '200', text: texts.BOT_REMINDER_CHECKIN },
+      ]);
+    });
+
     it('в конец дня напоминает завершить смену', async () => {
       schedules.findAll.mockResolvedValue([
         schedule('ПССИ Ош', '09:00', '18:30'),

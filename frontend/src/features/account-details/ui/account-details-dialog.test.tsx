@@ -22,6 +22,7 @@ const directoryEntry: DirectoryEntry = {
   fullName: 'Иванов Иван Иванович',
   username: 'ivan_insta',
   pssiName: 'Центральный аппарат',
+  secondedTo: null,
   birthDate: '1990-06-15',
   isActive: true,
   hasAvatar: false,

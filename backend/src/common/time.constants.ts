@@ -107,3 +107,17 @@ function wallClockAsUtc(instant: Date, timeZone: string): number {
     value('second'),
   );
 }
+
+/**
+ * Сегодняшняя дата приложения строкой ISO — 'ГГГГ-ММ-ДД'.
+ *
+ * Ровно та форма, в которой хранятся календарные даты (`birthDate`, сроки
+ * контрактов и командировок), поэтому их можно сравнивать строками. Зона —
+ * приложения, а не сервера: в UTC граница суток уехала бы на шесть часов, и
+ * командировка начиналась бы вечером предыдущего дня.
+ */
+export function todayIsoInAppZone(now = new Date()): string {
+  const { year, month, day } = todayInZone(now, APP_TIME_ZONE);
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}

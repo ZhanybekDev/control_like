@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { SecondmentFieldsDto } from './secondment-fields';
 import {
   IsBoolean,
   IsOptional,
@@ -38,7 +39,7 @@ const normalizeTg = ({ value }: { value: unknown }): unknown => {
   return normalized.length ? normalized : null;
 };
 
-export class CreateAccountDto {
+export class CreateAccountDto extends SecondmentFieldsDto {
   @Transform(normalizeUsername)
   @IsString()
   @Matches(INSTAGRAM_USERNAME_REGEX, {

@@ -30,6 +30,7 @@ import {
 } from '@/shared/lib'
 import {
   AccountAvatar,
+  secondmentProblem,
   useRemoveAccountAvatar,
   useUpdateAccount,
   useUploadAccountAvatar,
@@ -133,6 +134,17 @@ export function EditAccountRow({
   const [pin, setPin] = useState(account.pin ?? '')
   const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
   const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
+  const [secondedTo, setSecondedTo] = useState(account.secondedTo ?? '')
+  const [secondedFrom, setSecondedFrom] = useState(account.secondedFrom ?? '')
+  const [secondedUntil, setSecondedUntil] = useState(account.secondedUntil ?? '')
+
+  // Правило одно на обе формы и зеркалит серверное: показать отказ до отправки
+  // честнее, чем после.
+  const secondmentProblemText = secondmentProblem(
+    { pssiName, secondedTo, secondedFrom, secondedUntil },
+    t,
+  )
+  const secondmentValid = secondmentProblemText === null
 
   const usernameValid = username.trim().length > 0
   const phoneValid = isValidKgPhone(phone)
@@ -156,7 +168,14 @@ export function EditAccountRow({
     phoneValid &&
     pssiValid &&
     pinValid &&
-    birthDateValid
+    birthDateValid &&
+    secondmentValid
+
+  function clearSecondment() {
+    setSecondedTo('')
+    setSecondedFrom('')
+    setSecondedUntil('')
+  }
 
   function save() {
     if (!canSave) return
@@ -172,6 +191,11 @@ export function EditAccountRow({
           pin: pin.trim() ? normalizePin(pin) : undefined,
           birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
           phone: normalizeKgPhone(phone),
+          // `null` снимает командировку, а не «оставить как было»: пустые поля
+          // на форме — это и есть команда вернуть человека в свой район.
+          secondedTo: secondedTo.trim() || null,
+          secondedFrom: secondedTo.trim() ? secondedFrom || null : null,
+          secondedUntil: secondedTo.trim() ? secondedUntil || null : null,
         },
       },
       { onSuccess: onDone },
@@ -286,6 +310,72 @@ export function EditAccountRow({
           onChange={setPosition}
           ariaLabel={t('fields.position')}
         />
+      </div>
+
+      {/* Командировка. Родное подразделение выше остаётся нетронутым: человек в
+          него вернётся, и подменять его на время отъезда значило бы потерять,
+          откуда он. */}
+      <div className="space-y-1.5 rounded-lg border p-3">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={`secondedTo-${account.id}`}>
+            {t('secondment.secondedTo')}
+          </Label>
+          {secondedTo.trim() !== '' ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={clearSecondment}
+            >
+              {t('secondment.returnHome')}
+            </Button>
+          ) : null}
+        </div>
+        <ConfigOptionSelect
+          id={`secondedTo-${account.id}`}
+          category="subdivision"
+          value={secondedTo}
+          onChange={setSecondedTo}
+          ariaLabel={t('secondment.district')}
+          placeholder={t('secondment.notSeconded')}
+          invalid={!secondmentValid}
+        />
+        {secondedTo.trim() !== '' ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor={`secondedFrom-${account.id}`}>
+                {t('secondment.from')}
+              </Label>
+              <DatePicker
+                id={`secondedFrom-${account.id}`}
+                className="w-full"
+                allowEmpty
+                ariaLabel={t('secondment.fromDate')}
+                value={secondedFrom}
+                onChange={setSecondedFrom}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`secondedUntil-${account.id}`}>
+                {t('secondment.until')}
+              </Label>
+              <DatePicker
+                id={`secondedUntil-${account.id}`}
+                className="w-full"
+                allowEmpty
+                ariaLabel={t('secondment.untilDate')}
+                value={secondedUntil}
+                onChange={setSecondedUntil}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('secondment.untilHint')}
+              </p>
+            </div>
+          </div>
+        ) : null}
+        {secondmentProblemText !== null ? (
+          <p className="text-sm text-destructive">{secondmentProblemText}</p>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">

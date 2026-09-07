@@ -79,6 +79,48 @@ describe('matchesAccountFilters', () => {
   })
 })
 
+describe('откомандированные', () => {
+  const seconded = {
+    ...account(5, CENTRAL_OFFICE_PSSI_NAME, 'Специалист'),
+    secondedTo: 'ПССИ Нарын',
+    secondedFrom: '2000-01-01',
+    secondedUntil: null,
+  }
+
+  it('фильтр по району находит того, кто работает там по командировке', () => {
+    // Кадровик, отбирая район, ищет тех, кто работает там сейчас, а не тех, за
+    // кем район числится.
+    const filters = { subdivision: 'ПССИ Нарын', position: ALL_POSITIONS }
+    expect(matchesAccountFilters(seconded, filters)).toBe(true)
+  })
+
+  it('и не находит его в районе, откуда он уехал', () => {
+    const filters = {
+      subdivision: CENTRAL_OFFICE_PSSI_NAME,
+      position: ALL_POSITIONS,
+    }
+    expect(matchesAccountFilters(seconded, filters)).toBe(false)
+  })
+
+  it('после срока командировки он снова в своём районе', () => {
+    const returned = { ...seconded, secondedUntil: '2000-02-01' }
+    const filters = {
+      subdivision: CENTRAL_OFFICE_PSSI_NAME,
+      position: ALL_POSITIONS,
+    }
+    expect(matchesAccountFilters(returned, filters)).toBe(true)
+  })
+
+  it('счётчик района считает его по фактическому месту', () => {
+    const options = buildSubdivisionOptions(
+      [...ACCOUNTS, seconded],
+      ALL_SUBDIVISIONS,
+      ALL_SUBDIVISIONS_LABEL,
+    )
+    expect(options.find((o) => o.value === 'ПССИ Нарын')?.count).toBe(3)
+  })
+})
+
 describe('buildSubdivisionOptions', () => {
   it('should_lead_with_the_all_option_counting_everyone', () => {
     const [first] = buildSubdivisionOptions(ACCOUNTS, CENTRAL_OFFICE_PSSI_NAME, ALL_SUBDIVISIONS_LABEL)

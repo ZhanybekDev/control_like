@@ -13,6 +13,7 @@ function account(overrides: Partial<DirectoryEntry> & { id: number }): Directory
     username: `user${overrides.id}`,
     fullName: null,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
+    secondedTo: null,
     birthDate: null,
     isActive: true,
     hasAvatar: false,

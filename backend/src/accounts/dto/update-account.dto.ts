@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { SecondmentFieldsDto } from './secondment-fields';
 import {
   IsBoolean,
   IsOptional,
@@ -28,7 +29,7 @@ const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 // Empty after normalization → null (lets a client clear the login).
-export class UpdateAccountDto {
+export class UpdateAccountDto extends SecondmentFieldsDto {
   @IsOptional()
   @Transform(normalizeUsername)
   @IsString()

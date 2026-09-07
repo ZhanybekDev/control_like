@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { SecondmentFieldsDto } from './secondment-fields';
 import {
   IsBoolean,
   IsIn,
@@ -32,7 +33,7 @@ const trim = ({ value }: { value: unknown }): unknown =>
 // strict subset of UpdateAccountDto: no username / telegramUsername / isActive /
 // role. Because the global ValidationPipe is `forbidNonWhitelisted`, a request
 // carrying any other field is rejected (400) — this DTO is the security boundary.
-export class UpdateMyProfileDto {
+export class UpdateMyProfileDto extends SecondmentFieldsDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)

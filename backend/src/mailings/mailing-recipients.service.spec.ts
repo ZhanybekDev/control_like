@@ -132,8 +132,14 @@ describe('MailingRecipientsService', () => {
 
     const [sql, params] = accounts.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain('r."code" = ANY($1::text[])');
-    expect(sql).toContain('a."pssiName" = ANY($2::text[])');
-    expect(params).toEqual([['hr'], ['ПССИ Ош']]);
+    // Подразделение фактическое: рассылка по району обязана дойти до тех, кто
+    // сегодня там работает по командировке, и не дойти до уехавших.
+    expect(sql).toContain('a."secondedTo"');
+    expect(sql).toContain('= ANY($3::text[])');
+    const [roles, onDate, subdivisions] = params;
+    expect(roles).toEqual(['hr']);
+    expect(onDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(subdivisions).toEqual(['ПССИ Ош']);
   });
 
   // «Всем сотрудникам» — это отсутствие сужения, а не пустой список получателей:

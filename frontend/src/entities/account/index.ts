@@ -25,6 +25,13 @@ export {
   useRefreshAccountSubscription,
 } from './model/mutations'
 export { AccountAvatar } from './ui/account-avatar'
+export {
+  effectiveSubdivision,
+  isSeconded,
+  relatedSubdivisions,
+  relatedSubdivisionsOf,
+  secondmentProblem,
+} from './lib/secondment'
 export type {
   BirthdayEvent,
   CalendarDate,

@@ -19,6 +19,7 @@ import {
 import { useHasPermission } from '@/entities/session'
 import {
   AccountAvatar,
+  isSeconded,
   type Account,
   type DirectoryEntry,
 } from '@/entities/account'
@@ -159,6 +160,16 @@ export function AccountDetailsDialog({
               ) : null}
             </Row>
             <Row label={t('fields.pssiName')}>{full.pssiName || '—'}</Row>
+            {isSeconded(full) ? (
+              <Row label={t('secondment.secondedTo')}>
+                {full.secondedTo}
+                {full.secondedUntil
+                  ? t('secondment.untilSuffix', {
+                      date: formatBirthDate(full.secondedUntil),
+                    })
+                  : t('secondment.noEndSuffix')}
+              </Row>
+            ) : null}
             <Row label={t('fields.position')}>{full.position || '—'}</Row>
             {canManage ? (
               <Row label={t('fields.pin')}>

@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { effectiveSubdivisionSqlPositional } from '../accounts/lib/secondment.sql';
+import { todayIsoInAppZone } from '../common/time.constants';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
@@ -139,8 +141,12 @@ export class MailingRecipientsService {
       conditions.push(`AND r."code" = ANY($${params.length}::text[])`);
     }
     if (filter.subdivisions.length > 0) {
+      // Подразделение фактическое: рассылка по району должна дойти до тех, кто
+      // сегодня там работает, включая откомандированных.
+      params.push(todayIsoInAppZone());
+      const subdivision = effectiveSubdivisionSqlPositional('a', params.length);
       params.push([...filter.subdivisions]);
-      conditions.push(`AND a."pssiName" = ANY($${params.length}::text[])`);
+      conditions.push(`AND ${subdivision} = ANY($${params.length}::text[])`);
     }
 
     const rows = await this.accounts.query<AudienceRow[]>(

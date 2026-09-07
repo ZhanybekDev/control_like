@@ -11,6 +11,7 @@ function account(overrides: Partial<Account> & { id: number }): Account {
     username: `user${overrides.id}`,
     fullName: `Иванов ${overrides.id}`,
     pssiName: CENTRAL_OFFICE_PSSI_NAME,
+    secondedTo: null,
     position: null,
     pin: null,
     birthDate: null,

@@ -216,4 +216,41 @@ describe("AccountsPage", () => {
     expect(await screen.findByText("Ниязов Нияз")).toBeInTheDocument();
     expect(screen.getByText("Асанов Асан")).toBeInTheDocument();
   });
+  // Кадровик, отбирающий район, должен видеть, кто там работает сейчас, — и
+  // понимать, почему человек оказался не там, где числится.
+  it("shows a seconded employee under the host district with a badge", async () => {
+    const seconded = {
+      id: 9,
+      username: "seconded",
+      fullName: "Осмонов Осмон",
+      pssiName: CENTRAL_OFFICE_PSSI_NAME,
+      position: "Специалист",
+      secondedTo: "ПССИ Нарын",
+      secondedFrom: "2000-01-01",
+      secondedUntil: null,
+      phone: "+996509311322",
+      isActive: true,
+      createdAt: "",
+      updatedAt: "",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/auth/me")
+          ? jsonResponse(adminUser)
+          : jsonResponse([seconded]),
+      ),
+    );
+
+    renderWithProviders(<AccountsPage />);
+
+    // Умолчание фильтра — центральный аппарат, а работает он в Нарыне.
+    await waitFor(() =>
+      expect(screen.queryByText("Осмонов Осмон")).not.toBeInTheDocument(),
+    );
+
+    await pickOption(userEvent.setup(), screen.getByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
+    expect(await screen.findByText("Осмонов Осмон")).toBeInTheDocument();
+    expect(screen.getByText("Откомандирован")).toBeInTheDocument();
+  });
 });

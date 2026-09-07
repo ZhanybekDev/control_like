@@ -27,7 +27,11 @@ import {
   pinProblemMessage,
   pinProblemOf,
 } from '@/shared/lib'
-import { useUpdateMyAccount, type Account } from '@/entities/account'
+import {
+  secondmentProblem,
+  useUpdateMyAccount,
+  type Account,
+} from '@/entities/account'
 import { MyAvatarEditor } from '@/features/edit-my-avatar'
 
 function saveErrorMessage(error: Error | null, t: TFunction): string | null {
@@ -70,6 +74,9 @@ export function EditMyProfileDialog({
   const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [phone, setPhone] = useState('')
+  const [secondedTo, setSecondedTo] = useState('')
+  const [secondedFrom, setSecondedFrom] = useState('')
+  const [secondedUntil, setSecondedUntil] = useState('')
 
   // Поля наполняются при каждом открытии: прошлая отмена или обновление данных
   // в фоне иначе оставили бы устаревшие значения.
@@ -80,6 +87,9 @@ export function EditMyProfileDialog({
     setPin(formatPinInput(account.pin ?? ''))
     setBirthDate(account.birthDate ?? '')
     setPhone(formatKgPhoneInput(account.phone))
+    setSecondedTo(account.secondedTo ?? '')
+    setSecondedFrom(account.secondedFrom ?? '')
+    setSecondedUntil(account.secondedUntil ?? '')
     update.reset()
     setOpen(true)
   }
@@ -92,7 +102,18 @@ export function EditMyProfileDialog({
   const pinValid = pinProblem === null
   const birthDateValid =
     birthDate.trim().length === 0 || isValidBirthDate(birthDate)
-  const canSave = pssiValid && phoneValid && pinValid && birthDateValid
+  // Правило одно на обе формы и зеркалит серверное: показать отказ до отправки
+  // честнее, чем после.
+  const secondmentProblemText = secondmentProblem(
+    { pssiName, secondedTo, secondedFrom, secondedUntil },
+    t,
+  )
+    const canSave =
+    pssiValid &&
+    phoneValid &&
+    pinValid &&
+    birthDateValid &&
+    secondmentProblemText === null
 
   function onSubmit(event: FormEvent): void {
     event.preventDefault()
@@ -105,6 +126,11 @@ export function EditMyProfileDialog({
         pin: pin.trim() ? normalizePin(pin) : undefined,
         birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
         phone: normalizeKgPhone(phone),
+        // `null` снимает командировку: пустое поле на форме — это команда
+        // вернуться в свой район, а не «оставить как было».
+        secondedTo: secondedTo.trim() || null,
+        secondedFrom: secondedTo.trim() ? secondedFrom || null : null,
+        secondedUntil: secondedTo.trim() ? secondedUntil || null : null,
       },
       { onSuccess: () => setOpen(false) },
     )
@@ -194,6 +220,68 @@ export function EditMyProfileDialog({
               invalid={birthDate.length > 0 && !birthDateValid}
               value={birthDate}
               onChange={setBirthDate}
+            />
+          </div>
+
+          {/* Командировку сотрудник оформляет себе сам: кадровик не всегда
+              рядом, а работать в другом районе человек начинает сегодня.
+              Родное подразделение выше при этом не меняется. */}
+          <div className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="my-seconded-to">{t('secondment.secondedTo')}</Label>
+              {secondedTo.trim() !== '' ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSecondedTo('')
+                    setSecondedFrom('')
+                    setSecondedUntil('')
+                  }}
+                >
+                  {t('secondment.returnHome')}
+                </Button>
+              ) : null}
+            </div>
+            <ConfigOptionSelect
+              id="my-seconded-to"
+              category="subdivision"
+              value={secondedTo}
+              onChange={setSecondedTo}
+              ariaLabel={t('secondment.district')}
+              placeholder={t('secondment.notSeconded')}
+              invalid={secondmentProblemText !== null}
+            />
+            {secondedTo.trim() !== '' ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="my-seconded-from">{t('secondment.from')}</Label>
+                  <DatePicker
+                    id="my-seconded-from"
+                    className="w-full"
+                    allowEmpty
+                    ariaLabel={t('secondment.fromDate')}
+                    value={secondedFrom}
+                    onChange={setSecondedFrom}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="my-seconded-until">{t('secondment.until')}</Label>
+                  <DatePicker
+                    id="my-seconded-until"
+                    className="w-full"
+                    allowEmpty
+                    ariaLabel={t('secondment.untilDate')}
+                    value={secondedUntil}
+                    onChange={setSecondedUntil}
+                  />
+                </div>
+              </div>
+            ) : null}
+            <FieldError
+              show={secondmentProblemText !== null}
+              text={secondmentProblemText ?? ''}
             />
           </div>
 

@@ -188,6 +188,38 @@ describe('ActivityService', () => {
       },
     );
 
+    // Сводку открывают за прошедший период: место берётся на конец того месяца,
+    // а не «сегодня», иначе прошлогодний отчёт переписывался бы задним числом.
+    it('ставит откомандированного в принимающий район на конец месяца', async () => {
+      accounts.find.mockResolvedValue([
+        staff({
+          id: 7,
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: '2026-08-01',
+          secondedUntil: '2026-08-31',
+        }),
+      ]);
+
+      const summary = await service.monthSummary('2026-08');
+
+      expect(summary.rows[0].pssiName).toBe('ПССИ Нарын');
+    });
+
+    it('в другом месяце тот же сотрудник числится в родном районе', async () => {
+      accounts.find.mockResolvedValue([
+        staff({
+          id: 7,
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: '2026-08-01',
+          secondedUntil: '2026-08-31',
+        }),
+      ]);
+
+      const summary = await service.monthSummary('2026-09');
+
+      expect(summary.rows[0].pssiName).toBe('Центральный аппарат');
+    });
+
     it('месяц начинается в местную полночь, а не в полночь UTC', async () => {
       await service.monthSummary('2026-08');
 
@@ -610,6 +642,41 @@ describe('ActivityService', () => {
           linked: false,
         },
       ]);
+    });
+
+    // Откомандированный попадает в ленту того района, где он в этот день
+    // работает: иначе руководитель принимающего не увидит своего человека.
+    it('ставит откомандированного в принимающий район', async () => {
+      accounts.find.mockResolvedValue([
+        staff({
+          id: 7,
+          fullName: 'Иван Иванов',
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: '2026-08-01',
+          secondedUntil: '2026-08-31',
+        }),
+      ]);
+      shifts.find.mockResolvedValue([]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.absent[0].pssiName).toBe('ПССИ Нарын');
+    });
+
+    it('после срока командировки возвращает его в родной район', async () => {
+      accounts.find.mockResolvedValue([
+        staff({
+          id: 7,
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: '2026-07-01',
+          secondedUntil: '2026-07-31',
+        }),
+      ]);
+      shifts.find.mockResolvedValue([]);
+
+      const report = await service.dayReport(DAY);
+
+      expect(report.absent[0].pssiName).toBe('Центральный аппарат');
     });
 
     it('день без единой смены перечисляет всех как не отметившихся', async () => {

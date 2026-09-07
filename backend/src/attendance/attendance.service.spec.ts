@@ -306,6 +306,50 @@ describe('AttendanceService', () => {
     const input = { account, photo: JPEG, ip: '203.0.113.10' };
     const NOON = new Date('2026-08-17T02:30:00Z');
 
+    // Откомандированный работает по графику принимающего района: он там
+    // физически, и опоздание ему считают по тамошнему началу дня.
+    it('берёт график подразделения, куда сотрудник откомандирован', async () => {
+      qb.execute.mockResolvedValue({ raw: [{ id: 51 }] });
+      shifts.findOneByOrFail.mockResolvedValue({ id: 51 });
+
+      await service.openShift(
+        {
+          ...input,
+          account: {
+            ...account,
+            secondedTo: 'ПССИ Нарын',
+            secondedFrom: '2026-08-01',
+            secondedUntil: '2026-08-31',
+          },
+        },
+        NOON,
+      );
+
+      expect(schedules.effectiveFor).toHaveBeenCalledWith('ПССИ Нарын');
+    });
+
+    // Срок вышел — человек уже дома, и график снова его собственный. Никакого
+    // ночного сценария для этого не нужно.
+    it('после срока командировки возвращает график родного подразделения', async () => {
+      qb.execute.mockResolvedValue({ raw: [{ id: 52 }] });
+      shifts.findOneByOrFail.mockResolvedValue({ id: 52 });
+
+      await service.openShift(
+        {
+          ...input,
+          account: {
+            ...account,
+            secondedTo: 'ПССИ Нарын',
+            secondedFrom: '2026-07-01',
+            secondedUntil: '2026-07-31',
+          },
+        },
+        NOON,
+      );
+
+      expect(schedules.effectiveFor).toHaveBeenCalledWith('ПССИ Ош');
+    });
+
     // Строка уже зафиксирована, а второй попытки у сотрудника нет: повторную
     // отметку отобьёт one_shift_per_day. Ответить ошибкой значило бы сказать
     // «не получилось» про уже отмеченный день.
@@ -650,6 +694,27 @@ describe('AttendanceService', () => {
       expect(conditions).toContain('name0');
       expect(conditions).toContain('name1');
       expect(conditions).toContain('fallbackThreshold');
+    });
+
+    // Смена откомандированного закрывается по сроку принимающего района: он там
+    // работает, и «десять часов» ему считает тамошний график.
+    it('сравнивает подразделение с учётом командировки, а не колонку напрямую', async () => {
+      schedules.findAll.mockResolvedValue([
+        { subdivision: 'ПССИ Ош', autoCloseHours: 10 },
+      ]);
+      qb.getRawMany.mockResolvedValue([]);
+
+      await service.autoCloseStale();
+
+      const [conditions, parameters] = qb.andWhere.mock.calls[0] as [
+        string,
+        Record<string, unknown>,
+      ];
+      expect(conditions).toContain('"secondedTo"');
+      expect(conditions).not.toContain('account."pssiName" = :name0');
+      // Дата, на которую считается командировка, уходит параметром — без неё
+      // выражение не собралось бы.
+      expect(parameters.onDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     });
   });
 
