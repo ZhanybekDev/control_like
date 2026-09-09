@@ -7,10 +7,6 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
   fullName: 'Иван Иванов',
   pssiName: 'Центральный аппарат',
   linked: true,
-  shifts: 0,
-  hours: 0,
-  late: 0,
-  flagged: 0,
   reports: 0,
   tasksAccepted: 0,
   tasksTotal: 0,
@@ -18,10 +14,10 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
   ...overrides,
 })
 
-const writes = row({ accountId: 1, fullName: 'Аида', shifts: 5, reports: 5 })
-const silent = row({ accountId: 2, fullName: 'Борис', shifts: 4, reports: 0 })
+const writes = row({ accountId: 1, fullName: 'Аида', reports: 5 })
+const silent = row({ accountId: 2, fullName: 'Борис', reports: 0 })
 const unlinked = row({ accountId: 3, fullName: 'Виктор', linked: false, pssiName: 'ПССИ Ош' })
-const partial = row({ accountId: 4, fullName: 'Гуля', pssiName: 'ПССИ Ош', shifts: 5, reports: 2 })
+const partial = row({ accountId: 4, fullName: 'Гуля', pssiName: 'ПССИ Ош', reports: 2 })
 
 describe('statusOf', () => {
   it('есть отчёты — пишет КПД', () => {
@@ -45,7 +41,7 @@ describe('statusOf', () => {
   })
 
   it('без Telegram остаётся «не подключён», даже если смен нет и быть не может', () => {
-    expect(statusOf(row({ linked: false, shifts: 0, reports: 0 }))).toBe('unlinked')
+    expect(statusOf(row({ linked: false, reports: 0 }))).toBe('unlinked')
   })
 })
 

@@ -1,0 +1,243 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AccountsService } from '../accounts/accounts.service';
+import { Account } from '../accounts/entities/account.entity';
+import { RolesService } from '../roles/roles.service';
+import { MIN_REPORT_LENGTH } from './kpd.constants';
+import * as texts from './kpd.texts';
+import { DailyReport } from './entities/daily-report.entity';
+import {
+  isEmptyReportDoc,
+  reportDocText,
+  sanitizeReportDoc,
+} from './report-doc';
+import { workDateOf } from './work-date';
+
+export interface SaveReportInput {
+  account: Account;
+  /** День в формате `ГГГГ-ММ-ДД`. По умолчанию — сегодняшний. */
+  day?: string;
+  /** Обычный текст: так приходит из Telegram — бот и Mini App разметки не дают. */
+  report?: string;
+  /** Документ редактора: так приходит из веба. Задан — побеждает `report`. */
+  doc?: unknown;
+}
+
+@Injectable()
+export class KpdService {
+  constructor(
+    @InjectRepository(DailyReport)
+    private readonly reports: Repository<DailyReport>,
+    @InjectRepository(Account)
+    private readonly accounts: Repository<Account>,
+    private readonly accountsService: AccountsService,
+    private readonly roles: RolesService,
+  ) {}
+
+  /**
+   * Сотрудник по идентификатору Telegram.
+   *
+   * `telegramChatId` — bigint, то есть в TypeORM это **строка**, а из подписи
+   * приходит число. Сравнение без приведения не совпало бы никогда, и каждый
+   * сотрудник получал бы «нажмите /start», уже нажав /start.
+   */
+  async resolveAccount(telegramUserId: number): Promise<Account> {
+    const account = await this.accounts.findOne({
+      where: { telegramChatId: String(telegramUserId) },
+    });
+    if (account === null) {
+      throw new ForbiddenException(texts.NOT_LINKED);
+    }
+    if (!account.isActive) {
+      throw new ForbiddenException(texts.DEACTIVATED);
+    }
+    return account;
+  }
+
+  /**
+   * Сотрудник по Telegram-id или `null`. Без исключений: боту нужно молча
+   * пройти мимо сообщения от человека, которого нет в списке.
+   */
+  async findAccountByTelegramId(
+    telegramUserId: number,
+  ): Promise<Account | null> {
+    return this.accounts.findOne({
+      where: { telegramChatId: String(telegramUserId), isActive: true },
+    });
+  }
+
+  async resolveAccountByLogin(login: string): Promise<Account> {
+    const account = await this.accountsService.findByLoginUsername(login);
+    if (account === null) {
+      throw new ForbiddenException(texts.NOT_AN_EMPLOYEE);
+    }
+    if (!account.isActive) {
+      throw new ForbiddenException(texts.DEACTIVATED);
+    }
+    return account;
+  }
+
+  /** КПД сотрудника за день, или `null`, если за этот день он не написан. */
+  async findReport(
+    accountId: number,
+    day: string,
+  ): Promise<DailyReport | null> {
+    return this.reports.findOneBy({ accountId, workDate: day });
+  }
+
+  /**
+   * Записать или переписать свой КПД.
+   *
+   * Один метод на все входы — сайт, Mini App и ответ боту: три места, решающие
+   * «создать или обновить» самостоятельно, разошлись бы на первой же правке.
+   *
+   * Вставка с `ON CONFLICT DO UPDATE`, а не чтение с последующей записью: между
+   * SELECT и INSERT успевает вклиниться второй запрос от того же двойного
+   * нажатия, и уникальный индекс `one_report_per_day` отдал бы ошибку вместо
+   * сохранения.
+   */
+  async saveReport(input: SaveReportInput): Promise<DailyReport> {
+    const prepared = this.prepareReport(input);
+    const day = input.day ?? workDateOf(new Date());
+    this.assertNotFuture(day);
+
+    await this.reports
+      .createQueryBuilder()
+      .insert()
+      .into(DailyReport)
+      .values({
+        accountId: input.account.id,
+        workDate: day,
+        report: prepared.report,
+        reportFormat: prepared.format,
+      })
+      .orUpdate(['report', 'reportFormat'], ['accountId', 'workDate'])
+      .execute();
+
+    // Читаем то, что легло в базу, а не собираем ответ из входа: при обновлении
+    // RETURNING отдал бы строку без полей, которых во вставке не было.
+    return this.reports.findOneByOrFail({
+      accountId: input.account.id,
+      workDate: day,
+    });
+  }
+
+  /**
+   * Правка КПД администратором.
+   *
+   * Отдельно от `saveReport`, потому что оставляет пометку: руководитель должен
+   * отличать свою правку от авторского текста, а автор — видеть, что его день
+   * переписали.
+   */
+  async updateReport(
+    reportId: number,
+    input: { report?: string; doc?: unknown },
+  ): Promise<DailyReport> {
+    const existing = await this.reports.findOneBy({ id: reportId });
+    if (existing === null) {
+      throw new NotFoundException(texts.NO_REPORT_THAT_DAY);
+    }
+
+    const prepared = this.prepareReport(input);
+    existing.report = prepared.report;
+    existing.reportFormat = prepared.format;
+    existing.editedByAdmin = true;
+    return this.reports.save(existing);
+  }
+
+  async deleteReport(reportId: number): Promise<void> {
+    const result = await this.reports.delete({ id: reportId });
+    if (result.affected === 0) {
+      throw new NotFoundException(texts.NO_REPORT_THAT_DAY);
+    }
+  }
+
+  /**
+   * Кому напомнить про КПД: активные, со связанным Telegram, сегодня не
+   * написавшие и обязанные писать по своей роли.
+   *
+   * Отбор целиком в базе: выбирать всех и просеивать в памяти значило бы тащить
+   * весь штат ради полутора десятков адресатов.
+   */
+  async accountsWithoutReportToday(now = new Date()): Promise<Account[]> {
+    const today = workDateOf(now);
+
+    const query = this.accounts
+      .createQueryBuilder('account')
+      .where('account."isActive" = true')
+      .andWhere('account."telegramChatId" IS NOT NULL')
+      .andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM "daily_report" r
+          WHERE r."accountId" = account."id" AND r."workDate" = :today
+        )`,
+        { today },
+      );
+
+    // Спрашивать КПД у того, кто его не сдаёт, — способ приучить человека
+    // отмахиваться от бота. Роль лежит на логине, поэтому связь идёт через ключ
+    // логина: та же формула `telegramUsername ?? username`, что и при заведении.
+    const exemptRoles = await this.roles.roleCodesWithoutKpd();
+    if (exemptRoles.length > 0) {
+      query.andWhere(
+        `NOT EXISTS (
+          SELECT 1 FROM "user" u
+          WHERE lower(u."username") = lower(COALESCE(account."telegramUsername", account."username"))
+            AND u."role" IN (:...exemptRoles)
+        )`,
+        { exemptRoles },
+      );
+    }
+
+    return query.getMany();
+  }
+
+  /**
+   * Привести отчёт к тому, что ляжет в базу.
+   *
+   * Единственная точка, где решается формат. Из Telegram приходит обычный текст,
+   * из веба — документ редактора; длина в обоих случаях меряется по ТЕКСТУ, а не
+   * по объёму разметки, иначе пустой абзац прошёл бы проверку.
+   */
+  private prepareReport(input: { report?: string; doc?: unknown }): {
+    report: string;
+    format: 'text' | 'doc';
+  } {
+    if (input.doc !== undefined) {
+      const doc = sanitizeReportDoc(input.doc);
+      const text = reportDocText(doc);
+      if (isEmptyReportDoc(doc) || text.length < MIN_REPORT_LENGTH) {
+        throw new UnprocessableEntityException(
+          texts.reportTooShort(MIN_REPORT_LENGTH),
+        );
+      }
+      return { report: JSON.stringify(doc), format: 'doc' };
+    }
+
+    const report = (input.report ?? '').trim();
+    if (report.length < MIN_REPORT_LENGTH) {
+      throw new UnprocessableEntityException(
+        texts.reportTooShort(MIN_REPORT_LENGTH),
+      );
+    }
+    return { report, format: 'text' };
+  }
+
+  /**
+   * КПД за завтра описывать нечего.
+   *
+   * Проверка здесь, а не в DTO: день приходит и из веба, и из бота, и «сегодня»
+   * зависит от зоны приложения, о которой валидатор не знает.
+   */
+  private assertNotFuture(day: string): void {
+    if (day > workDateOf(new Date())) {
+      throw new UnprocessableEntityException(texts.FUTURE_DAY);
+    }
+  }
+}

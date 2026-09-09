@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
  * React-элементами по белому списку узлов: текст остаётся текстом, и угловые
  * скобки внутри него доедут до читателя символами.
  *
- * Белый список здесь и на сервере (`backend/src/attendance/report-doc.ts`) —
+ * Белый список здесь и на сервере (`backend/src/kpd/report-doc.ts`) —
  * один набор.
  */
 type Mark = 'bold' | 'italic' | 'underline' | 'strike'

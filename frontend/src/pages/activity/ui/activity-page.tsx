@@ -32,7 +32,7 @@ import { MyKpdTab } from './my-kpd-tab'
 export function ActivityPage() {
   const { t } = useTranslation()
   const [month, setMonth] = useState(currentMonthValue())
-  const seesEveryone = useHasPermission('attendance.view')
+  const seesEveryone = useHasPermission('kpd.view')
 
   // Вкладка живёт в адресе: карточка рабочего дня ведёт сюда ссылкой
   // `/activity?tab=mine`, и без этого человек попадал бы в общую ленту, где

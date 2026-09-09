@@ -16,7 +16,7 @@ import {
   type Status,
 } from './segment'
 
-type SortKey = 'fullName' | 'pssiName' | 'shifts' | 'hours' | 'late'
+type SortKey = 'fullName' | 'pssiName' | 'reports'
 
 // Ключи перевода, а не подписи: таблица объявлена вне компонента, где `t()`
 // ещё нет, и переживает смену языка без пересоздания.
@@ -28,14 +28,12 @@ const COLUMNS: {
 }[] = [
   { key: 'fullName', labelKey: 'activity.summary.employee', numeric: false },
   { key: 'pssiName', labelKey: 'accounts.columns.pssi', numeric: false },
-  { key: 'shifts', labelKey: 'activity.summary.shifts', numeric: true },
   {
-    key: 'hours',
-    labelKey: 'activity.summary.hours',
+    key: 'reports',
+    labelKey: 'activity.summary.reportDays',
     numeric: true,
-    hintKey: 'activity.summary.finishedOnly',
+    hintKey: 'activity.summary.reportDaysHint',
   },
-  { key: 'late', labelKey: 'activity.summary.lateCount', numeric: true },
 ]
 
 const STATUS_STYLES: Record<Status, string> = {
@@ -246,15 +244,15 @@ export function MonthSummaryTab({ month }: { month: string }) {
                           )}
                         </td>
                         <td className="px-3 py-2 text-muted-foreground">{row.pssiName}</td>
-                        <td className="px-3 py-2 text-right">{row.shifts}</td>
-                        <td className="px-3 py-2 text-right">{row.hours}</td>
+                        {/* Ноль выделен: месяц без единого КПД — это то, ради
+                            чего сводку и открывают. */}
                         <td
                           className={cn(
-                            'px-3 py-2 text-right',
-                            row.late > 0 && 'font-semibold text-destructive',
+                            'px-3 py-2 text-right tabular-nums',
+                            row.reports === 0 && 'font-semibold text-destructive',
                           )}
                         >
-                          {row.late}
+                          {row.reports}
                         </td>
                       </tr>
                     ))}

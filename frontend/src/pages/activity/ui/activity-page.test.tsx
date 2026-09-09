@@ -17,11 +17,11 @@ describe('ActivityPage', () => {
   })
 
   // Право решает, что человек увидит: полный раздел или только свой КПД.
-  function stubApi(permissions: string[] = ['attendance.view']): ReturnType<typeof vi.fn> {
+  function stubApi(permissions: string[] = ['kpd.view']): ReturnType<typeof vi.fn> {
     const fetchMock = vi.fn(async (url: string) => {
       const path = String(url)
       if (path.endsWith('/auth/me')) return jsonResponse(sessionFixture({ permissions }))
-      if (path.includes('/attendance/me/days')) return jsonResponse({ days: [] })
+      if (path.includes('/kpd/me/days')) return jsonResponse({ days: [] })
       if (path.includes('/activity/days')) return jsonResponse({ days: [] })
       return jsonResponse({ month: '2026-08', rows: [] })
     })
@@ -49,7 +49,7 @@ describe('ActivityPage', () => {
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some((call) =>
-          /\/attendance\/activity\/days\?month=\d{4}-\d{2}/.test(String(call[0])),
+          /\/kpd\/activity\/days\?month=\d{4}-\d{2}/.test(String(call[0])),
         ),
       ).toBe(true),
     )
@@ -59,7 +59,7 @@ describe('ActivityPage', () => {
   // Без своей вкладки кнопка «Завершить день» с Главной приводила его в общую
   // ленту, где писать негде, и единственным способом сдать КПД оставался бот.
   it('should_give_its_own_kpd_tab_even_to_someone_who_sees_everyone', async () => {
-    stubApi(['attendance.view'])
+    stubApi(['kpd.view'])
     renderWithProviders(<ActivityPage />)
 
     expect(
@@ -70,7 +70,7 @@ describe('ActivityPage', () => {
   // Карточка рабочего дня ведёт сюда ссылкой `?tab=mine`, и раздел обязан
   // открыться сразу на ней — иначе человек снова окажется в чужой ленте.
   it('should_open_the_tab_named_in_the_address', async () => {
-    stubApi(['attendance.view'])
+    stubApi(['kpd.view'])
     renderWithProviders(<ActivityPage />, { route: '/activity?tab=mine' })
 
     expect(
@@ -112,14 +112,14 @@ describe('ActivityPage', () => {
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some((call) =>
-          String(call[0]).includes('/attendance/me/days'),
+          String(call[0]).includes('/kpd/me/days'),
         ),
       ).toBe(true),
     )
     // Ни одного обращения к админским маршрутам: там чужие данные.
     expect(
       fetchMock.mock.calls.some((call) =>
-        String(call[0]).includes('/attendance/activity'),
+        String(call[0]).includes('/kpd/activity'),
       ),
     ).toBe(false)
   })

@@ -153,10 +153,10 @@ function DayButton({
       {slot.isWeekend && <span className="text-xs text-muted-foreground">вых.</span>}
       <span className="ml-auto text-xs tabular-nums text-muted-foreground">
         {slot.reports > 0 && `${slot.reports} КПД`}
-        {slot.reports > 0 && slot.absent > 0 && ' · '}
-        {slot.absent > 0 && (
+        {slot.reports > 0 && slot.missing > 0 && ' · '}
+        {slot.missing > 0 && (
           <span className={cn(!slot.isWeekend && 'text-destructive')}>
-            нет {slot.absent}
+            нет {slot.missing}
           </span>
         )}
       </span>

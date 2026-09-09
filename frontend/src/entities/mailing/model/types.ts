@@ -74,7 +74,7 @@ export interface MailingScheduleRow {
 }
 
 /** Почему у строки нет времени: по часам, по графику смен или отправкой вручную. */
-export type MailingTrigger = 'time' | 'shift-schedule' | 'manual'
+export type MailingTrigger = 'time' | 'manual'
 
 /** Строка единого списка: и встроенная рассылка, и своя. */
 export interface MailingRow {

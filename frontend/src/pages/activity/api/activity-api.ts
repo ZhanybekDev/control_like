@@ -4,40 +4,32 @@ export interface ActivityRow {
   accountId: number
   fullName: string
   pssiName: string
-  /** Привязан ли Telegram: без него сотрудник не может отметиться в принципе. */
+  /** Привязан ли Telegram: без него сотрудник не получит напоминания. */
   linked: boolean
-  shifts: number
-  hours: number
-  late: number
-  flagged: number
-  /** Смен с написанным отчётом — «пишет КПД или нет». */
+  /** Дней с написанным КПД за месяц. */
   reports: number
   tasksAccepted: number
   tasksTotal: number
   proposals: number
 }
 
-export interface ShiftRow {
+export interface ReportRow {
   id: number
+  /** День, за который написан КПД, как `ГГГГ-ММ-ДД`. */
   date: string
-  checkinTime: string
-  checkoutTime: string | null
-  duration: string | null
-  isOpen: boolean
-  flags: string[]
-  flagsTitle: string
-  report: string | null
+  report: string
   reportFormat: 'text' | 'doc'
+  /** Правил администратор: текст не авторский. */
+  editedByAdmin: boolean
   /** Отчёт без разметки: администратор правит текст, а не документ. */
-  reportPlain: string | null
+  reportPlain: string
 }
 
 export interface EmployeeCard {
   accountId: number
   fullName: string
   month: string
-  hours: number
-  shifts: ShiftRow[]
+  reports: ReportRow[]
   tasks: { id: number; title: string; status: string; createdAt: string }[]
   proposals: { id: number; description: string; status: string; createdAt: string }[]
 }
@@ -48,35 +40,26 @@ export interface ActivitySummary {
 }
 
 export function fetchActivity(month: string): Promise<ActivitySummary> {
-  return apiGet<ActivitySummary>(`/attendance/activity?month=${month}`)
+  return apiGet<ActivitySummary>(`/kpd/activity?month=${month}`)
 }
 
 export function fetchEmployeeCard(accountId: number, month: string): Promise<EmployeeCard> {
-  return apiGet<EmployeeCard>(`/attendance/activity/employee/${accountId}?month=${month}`)
+  return apiGet<EmployeeCard>(`/kpd/activity/employee/${accountId}?month=${month}`)
 }
 
 export function activityCsvUrl(month: string): string {
-  return `/attendance/activity/export.csv?month=${month}`
+  return `/kpd/activity/export.csv?month=${month}`
 }
 
-export function shiftPhotoUrl(shiftId: number): string {
-  return `/attendance/activity/photo/${shiftId}`
-}
-
-/** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
+/** Запись ленты: чей это КПД и что в нём написано. */
 export interface DayEntry {
-  shiftId: number
+  reportId: number
   accountId: number
   fullName: string
   pssiName: string
-  checkinTime: string
-  checkoutTime: string | null
-  duration: string | null
-  isOpen: boolean
-  flags: string[]
-  flagsTitle: string
   report: string
   reportFormat: 'text' | 'doc'
+  editedByAdmin: boolean
 }
 
 export interface DayPerson {
@@ -85,47 +68,29 @@ export interface DayPerson {
   pssiName: string
 }
 
-/**
- * Отметившийся без КПД.
- *
- * Время здесь единственное, что известно про его день: отчёта, из которого обычно
- * видно приход и уход, ещё нет.
- */
-export interface DayWithoutReport extends DayPerson {
-  // Смена есть — значит есть и кадр прихода, обложка карточки.
-  shiftId: number
-  // Роль этого человека КПД не сдаёт: пустая карточка у него — норма, и лента
-  // обязана сказать об этом, иначе руководитель прочтёт молчание как прогул.
-  writesKpd: boolean
-  checkinTime: string
-  checkoutTime: string | null
-  duration: string | null
-  isOpen: boolean
-  flags: string[]
-  flagsTitle: string
-}
-
 export interface DayReport {
   day: string
   entries: DayEntry[]
-  /** Отметились, КПД нет. `isOpen` — смена ещё идёт, отчёт впереди. */
-  withoutReport: DayWithoutReport[]
-  /** Смены нет вовсе. `linked` отделяет дисциплину от техники. */
-  absent: (DayPerson & { linked: boolean })[]
+  /**
+   * КПД за день нет. `writesKpd` отделяет норму от недоработки — от роли
+   * водителя отчёта не ждут, — а `linked` отделяет дисциплину от техники: без
+   * привязанного Telegram человек не получит и напоминания.
+   */
+  missing: (DayPerson & { writesKpd: boolean; linked: boolean })[]
 }
 
 export interface DaySlot {
   date: string
   reports: number
-  checkins: number
-  absent: number
+  /** Сколько обязанных людей КПД за этот день не написали. */
+  missing: number
   isWeekend: boolean
 }
 
 export function fetchDayReport(day: string): Promise<DayReport> {
-  return apiGet<DayReport>(`/attendance/activity/day?day=${day}`)
+  return apiGet<DayReport>(`/kpd/activity/day?day=${day}`)
 }
 
 export function fetchMonthDays(month: string): Promise<{ days: DaySlot[] }> {
-  return apiGet<{ days: DaySlot[] }>(`/attendance/activity/days?month=${month}`)
+  return apiGet<{ days: DaySlot[] }>(`/kpd/activity/days?month=${month}`)
 }

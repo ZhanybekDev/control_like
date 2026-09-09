@@ -36,9 +36,6 @@ services:
     volumes:
       # Persist Baileys/WhatsApp session so re-linking isn't needed on restart.
       - wa_auth:/app/.whatsapp-auth
-      # Кадры прихода. Без тома они лежали бы внутри контейнера и исчезали при
-      # каждой пересборке — именно так и терялись до августа 2026.
-      - attendance_photos:/data/attendance-photos
     healthcheck:
       test:
         - CMD
@@ -62,4 +59,3 @@ services:
 volumes:
   pgdata:
   wa_auth:
-  attendance_photos:

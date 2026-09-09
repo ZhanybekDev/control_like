@@ -56,23 +56,16 @@ function docToText(doc: string): string {
 
 const slot = (over: Partial<MyDaySlot>): MyDaySlot => ({
   date: '2026-08-27',
-  state: 'no_report',
+  state: 'missing',
   isWeekend: false,
   ...over,
 })
 
-const closedDay = (report: string | null): MyDay => ({
+const dayWith = (report: string | null): MyDay => ({
   day: '2026-08-26',
-  shift: {
-    checkinTime: '09:02',
-    checkoutTime: '18:14',
-    duration: '8 ч 12 мин',
-    isOpen: false,
-    flags: [],
-    flagsTitle: '',
-    report,
-    reportFormat: 'text',
-  },
+  report,
+  reportFormat: 'text',
+  editedByAdmin: false,
 })
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -93,7 +86,7 @@ function stubApi(
       onWrite?.(method, String(url), JSON.parse(String(options?.body)))
       return jsonResponse(day)
     }
-    if (String(url).includes('/attendance/me/days')) {
+    if (String(url).includes('/kpd/me/days')) {
       return jsonResponse({ days })
     }
     return jsonResponse(day)
@@ -114,20 +107,20 @@ describe('MyKpdTab', () => {
     stubApi(
       [
         slot({ date: '2026-08-27', state: 'reported' }),
-        slot({ date: '2026-08-26', state: 'no_report' }),
-        slot({ date: '2026-08-25', state: 'absent' }),
+        slot({ date: '2026-08-26', state: 'missing' }),
       ],
-      closedDay(REPORT),
+      dayWith(REPORT),
     )
     renderWithProviders(<MyKpdTab month="2026-08" />)
 
+    // Состояний два, а не три: «не отмечался» исчезло вместе с отметками —
+    // день теперь либо описан, либо нет.
     expect(await screen.findByText('КПД сдан')).toBeInTheDocument()
     expect(screen.getByText('нет КПД')).toBeInTheDocument()
-    expect(screen.getByText('не отмечался')).toBeInTheDocument()
   })
 
   it('should_load_the_saved_report_into_the_field', async () => {
-    stubApi([slot({ date: '2026-08-26' })], closedDay(REPORT))
+    stubApi([slot({ date: '2026-08-26' })], dayWith(REPORT))
     renderWithProviders(<MyKpdTab month="2026-08" />)
 
     await waitFor(() =>
@@ -135,25 +128,22 @@ describe('MyKpdTab', () => {
     )
   })
 
-  // День без отметки — обычное состояние, а не ошибка. Пустое поле здесь
-  // означало бы «пиши», хотя писать некуда: КПД привязан к смене.
-  it('should_explain_why_a_day_without_a_shift_has_nothing_to_write', async () => {
-    stubApi([slot({ date: '2026-08-25', state: 'absent' })], {
-      day: '2026-08-25',
-      shift: null,
-    })
+  // Писать можно за любой прошедший день, поэтому пустой день открывается той
+  // же формой: пустое поле — приглашение, а не отказ.
+  it('should_offer_the_form_for_a_day_without_a_report', async () => {
+    stubApi([slot({ date: '2026-08-25', state: 'missing' })], dayWith(null))
     renderWithProviders(<MyKpdTab month="2026-08" />)
 
-    expect(await screen.findByText(/КПД привязан к смене/)).toBeInTheDocument()
-    expect(screen.queryByLabelText('КПД за день')).not.toBeInTheDocument()
+    expect(await screen.findByLabelText('КПД за день')).toHaveValue('')
   })
 
-  // Закрытый день правится через PUT: закрывать нечего, меняется только текст.
-  it('should_save_an_edit_of_a_finished_day_with_put', async () => {
+  // Один путь на любой день: сегодняшний и прошлый пишутся одинаково, и решает
+  // «создать или обновить» сервер.
+  it('should_save_any_day_with_put', async () => {
     const seen: { method: string; url: string }[] = []
     stubApi(
       [slot({ date: '2026-08-26' })],
-      closedDay('старый отчёт про вчерашний день'),
+      dayWith('старый отчёт про вчерашний день'),
       (method, url) => seen.push({ method, url }),
     )
     renderWithProviders(<MyKpdTab month="2026-08" />)
@@ -166,46 +156,11 @@ describe('MyKpdTab', () => {
 
     await waitFor(() => expect(seen).toHaveLength(1))
     expect(seen[0].method).toBe('PUT')
-    expect(seen[0].url).toContain('/attendance/me/report')
-  })
-
-  /**
-   * Открытую смену закрывает checkout — он проставляет реальное время ухода.
-   * Записать текст через PUT здесь нельзя: день остался бы открытым до ночного
-   * автозакрытия, и часы посчитались бы не по уходу человека.
-   */
-  it('should_finish_an_open_day_through_checkout_not_through_the_report_route', async () => {
-    const seen: { method: string; url: string }[] = []
-    stubApi(
-      [slot({ date: '2026-08-27' })],
-      {
-        day: '2026-08-27',
-        shift: {
-          checkinTime: '09:02',
-          checkoutTime: null,
-          duration: '3 ч',
-          isOpen: true,
-          flags: [],
-          flagsTitle: '',
-          report: null,
-          reportFormat: 'text',
-        },
-      },
-      (method, url) => seen.push({ method, url }),
-    )
-    renderWithProviders(<MyKpdTab month="2026-08" />)
-    const user = userEvent.setup()
-
-    await user.type(await screen.findByLabelText('КПД за день'), REPORT)
-    await user.click(screen.getByRole('button', { name: 'Завершить день' }))
-
-    await waitFor(() => expect(seen).toHaveLength(1))
-    expect(seen[0].method).toBe('POST')
-    expect(seen[0].url).toContain('/attendance/me/checkout')
+    expect(seen[0].url).toContain('/kpd/me/report')
   })
 
   it('should_keep_the_button_disabled_until_the_report_is_long_enough', async () => {
-    stubApi([slot({ date: '2026-08-26' })], closedDay(null))
+    stubApi([slot({ date: '2026-08-26' })], dayWith(null))
     renderWithProviders(<MyKpdTab month="2026-08" />)
     const user = userEvent.setup()
 
@@ -222,12 +177,12 @@ describe('MyKpdTab', () => {
       'fetch',
       vi.fn(async (url: string, options?: RequestInit) => {
         if ((options?.method ?? 'GET') !== 'GET') {
-          return jsonResponse({ message: 'День ещё не завершён' }, 409)
+          return jsonResponse({ message: 'Опишите день хотя бы в 30 символах.' }, 422)
         }
-        if (String(url).includes('/attendance/me/days')) {
+        if (String(url).includes('/kpd/me/days')) {
           return jsonResponse({ days: [slot({ date: '2026-08-26' })] })
         }
-        return jsonResponse(closedDay(null))
+        return jsonResponse(dayWith(null))
       }),
     )
     renderWithProviders(<MyKpdTab month="2026-08" />)
@@ -237,7 +192,7 @@ describe('MyKpdTab', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
 
     expect(
-      await screen.findByText(/День ещё не завершён/),
+      await screen.findByText(/хотя бы в 30 символах/),
     ).toBeInTheDocument()
   })
 })
