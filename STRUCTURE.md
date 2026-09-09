@@ -344,7 +344,10 @@ backend/src/migrations/1787100000000-DailyReportInsteadOfShift.ts
 ```
 frontend/src/entities/kpd/       свой КПД под сессией: типы, запрос, мутация
 frontend/src/pages/kpd/          Mini App: поле КПД за сегодня (маршрут /kpd вне RequireAuth)
-frontend/src/widgets/kpd-card/   карточка «Мой КПД за сегодня» на Главной
+frontend/src/widgets/kpd-card/   карточка «Мой КПД за сегодня» на Главной: пишут прямо отсюда,
+                                 кнопка открывает features/write-kpd, а не ведёт в раздел
+frontend/src/features/write-kpd/ диалог с редактором: курсор сразу в поле, форма живёт только
+                                 пока диалог открыт (черновик не переживает отмену)
 frontend/src/pages/activity/     раздел «КПД» (маршрут /activity, под kpd.view):
   ui/activity-page.tsx           оболочка: заголовок, MonthPicker, вкладки
   ui/day-tab.tsx                 «По дням»: слева дни месяца, справа лента
