@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Camera, Loader2, Trash2, TriangleAlert } from 'lucide-react'
-import { Button } from '@/shared/ui'
+import { Button, ImageZoom } from '@/shared/ui'
 import {
   MAX_IMAGE_INPUT_BYTES,
   isHeic,
@@ -82,14 +82,18 @@ export function MyAvatarEditor({ account }: { account: Account }) {
     <div className="flex items-center gap-4">
       <div className="relative shrink-0">
         {preview?.url ? (
-          <img
-            src={preview.url}
-            alt=""
-            aria-hidden
-            className="size-16 shrink-0 rounded-lg bg-muted object-cover"
-          />
+          // Только что выбранное фото: до сохранения его стоит рассмотреть,
+          // потому что заменить потом — ещё одна загрузка.
+          <ImageZoom src={preview.url} label={t('profile.avatarPreview')}>
+            <img
+              src={preview.url}
+              alt=""
+              aria-hidden
+              className="size-16 shrink-0 rounded-lg bg-muted object-cover"
+            />
+          </ImageZoom>
         ) : (
-          <AccountAvatar account={shown} className="size-16 text-xl" />
+          <AccountAvatar account={shown} className="size-16 text-xl" zoomable />
         )}
         {busy ? (
           <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/70">

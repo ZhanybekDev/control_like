@@ -104,10 +104,16 @@ describe("SubmitCvForm draft", () => {
 
     // A restored photo was never picked in this session, so the preview has to
     // come from the value — otherwise it reads as "your photo was lost".
-    const image = await screen.findByAltText("Загруженная фотография");
+    // Сама миниатюра декоративная: имя несёт кнопка, открывающая фото крупно.
+    const zoom = await screen.findByRole("button", {
+      name: "Загруженная фотография",
+    });
+    // `aria-hidden` снимает с картинки роль, поэтому берём её из DOM кнопки.
+    const image = zoom.querySelector("img");
+    expect(image).not.toBeNull();
     // A data URL, so nothing has to be revoked — StrictMode re-running the
     // effect would kill an object URL before the <img> ever loaded it.
-    expect(image.getAttribute("src")).toMatch(/^data:image\/jpeg/);
+    expect(image?.getAttribute("src")).toMatch(/^data:image\/jpeg/);
     expect(screen.queryByText("Фото")).not.toBeInTheDocument();
   });
 

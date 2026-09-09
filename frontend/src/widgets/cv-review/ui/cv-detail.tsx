@@ -152,7 +152,12 @@ function CvBody({ cv }: { cv: CvApplication }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start gap-4">
-        <CvPhoto id={cv.id} name={fullName} className="size-24 rounded-lg" />
+        <CvPhoto
+          id={cv.id}
+          name={fullName}
+          className="size-24 rounded-lg"
+          zoomable
+        />
         <div className="grid flex-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Pair label={t('fields.fio')} value={fullName} />
           <Pair label={t('fields.birthDate')} value={date(cv.birthDate)} />

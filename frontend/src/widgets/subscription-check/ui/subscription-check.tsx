@@ -33,7 +33,7 @@ export function SubscriptionCheck() {
         <ul className="max-h-[55vh] divide-y divide-border/60 overflow-y-auto rounded-lg border">
           {active.map((account) => (
             <li key={account.id} className="flex items-center gap-3 px-3 py-2">
-              <AccountAvatar account={account} className="size-8 text-xs" />
+              <AccountAvatar account={account} className="size-8 text-xs" zoomable />
               <span className="flex min-w-0 flex-1 flex-col">
                 {account.fullName ? (
                   <span className="truncate text-sm font-medium">

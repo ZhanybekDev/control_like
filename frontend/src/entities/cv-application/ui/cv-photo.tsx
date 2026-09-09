@@ -44,11 +44,21 @@ export function CvPhoto({
   id,
   name,
   className,
+  zoomable = false,
 }: {
   id: number
   name: string
   className?: string
+  /** Открывать ли фото крупно по нажатию. См. `UserAvatar`. */
+  zoomable?: boolean
 }) {
   const src = useCvPhotoUrl(id)
-  return <UserAvatar name={name} src={src} className={className} />
+  return (
+    <UserAvatar
+      name={name}
+      src={src}
+      className={className}
+      zoomable={zoomable}
+    />
+  )
 }

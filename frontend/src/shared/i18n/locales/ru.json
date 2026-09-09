@@ -98,7 +98,9 @@
     "processing": "Обрабатываю…",
     "uploading": "Загружаю…",
     "yes": "Да",
-    "no": "Нет"
+    "no": "Нет",
+    "enlargedImage": "Изображение крупным планом",
+    "photoOf": "Фото: {{name}}"
   },
   "birthdays": {
     "title": "Дни рождения коллег",
@@ -139,7 +141,8 @@
     "instagramLoginTelegramI": "Instagram-логин, Telegram и роль меняет администратор — их здесь нет.",
     "vyklyuchiteIKollegiUvidyat": "Выключите — и коллеги увидят только пометку, что логин скрыт. Администратору он остаётся виден: по нему заводится вход.",
     "pokazyvatMoyInstagram": "Показывать мой Instagram",
-    "redaktirovatProfil": "Редактировать профиль"
+    "redaktirovatProfil": "Редактировать профиль",
+    "avatarPreview": "Выбранное фото"
   },
   "accounts": {
     "title": "Пользователи",
@@ -546,7 +549,8 @@
       "announceHint": "Отправить объявление тем, кто ещё не скинулся",
       "sent": "Отправлено. Получателей: {{recipients}}.",
       "sentWithFailures": "Получателей: {{recipients}}. Не доставлено сообщений: {{failed}}.",
-      "telegramDisabled": "Telegram-бот отключён — рассылка невозможна."
+      "telegramDisabled": "Telegram-бот отключён — рассылка невозможна.",
+      "qrAlt": "QR для оплаты"
     },
     "title": "Сбор на дни рождения",
     "hint": "Сумма, QR для оплаты и кто скинулся в этом месяце.",
@@ -773,7 +777,8 @@
     "fotografiya": "Фотография",
     "hobbiSilnyeISlabye": "Хобби, сильные и слабые стороны, кто для вас пример и почему — или что-то своё.",
     "chtoMyDolzhnyZnat": "Что мы должны знать о вас, чтобы принять правильное решение?",
-    "submit": "Отправить анкету"
+    "submit": "Отправить анкету",
+    "zagruzhennayaFotografiya": "Загруженная фотография"
   },
   "register": {
     "instagramTaken": "Этот Instagram уже занят другим сотрудником. Укажите свой.",

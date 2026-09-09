@@ -1,4 +1,6 @@
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
+import { ImageZoom } from './image-zoom'
 
 // Initials from a name: first letters of the first two words (e.g. "Курманалиева
 // Гульнура" → "КГ"); for a single word, its first two letters ("admin" → "AD").
@@ -20,20 +22,48 @@ export function UserAvatar({
   name,
   src,
   className,
+  zoomable = false,
+  zoomLabel,
 }: {
   name: string
   // A resolved image URL (e.g. a blob object URL). Omitted → initials.
   src?: string | null
   className?: string
+  /**
+   * Открывать ли фото крупно по нажатию.
+   *
+   * Выключено по умолчанию: аватар часто лежит внутри строки-кнопки или ссылки
+   * — в списке сотрудников, в ленте дней рождения, в меню профиля, — и вложить
+   * туда вторую кнопку значит и сломать разметку, и отобрать у строки её
+   * собственное действие. Включают там, где нажимать больше не на что.
+   */
+  zoomable?: boolean
+  /** Имя действия для читающих с экрана. Не задано — «Фото: <имя>». */
+  zoomLabel?: string
 }) {
+  const { t } = useTranslation()
+
   if (src) {
-    return (
+    const photo = (
       <img
         src={src}
         alt=""
         aria-hidden
         className={cn('shrink-0 rounded-lg bg-muted object-cover', className)}
       />
+    )
+    // Инициалы не увеличиваются: разглядывать в них нечего, а кнопка вокруг
+    // текста обещала бы фото, которого нет.
+    return zoomable ? (
+      <ImageZoom
+        src={src}
+        label={zoomLabel ?? t('common.photoOf', { name })}
+        title={name}
+      >
+        {photo}
+      </ImageZoom>
+    ) : (
+      photo
     )
   }
   return (

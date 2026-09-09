@@ -214,9 +214,14 @@ export function EditAccountRow({
               name={account.fullName || account.username}
               src={avatarOverride.url}
               className="size-16 text-xl"
+              zoomable
             />
           ) : (
-            <AccountAvatar account={account} className="size-16 text-xl" />
+            <AccountAvatar
+              account={account}
+              className="size-16 text-xl"
+              zoomable
+            />
           )}
           <div className="flex flex-col gap-2">
             <input

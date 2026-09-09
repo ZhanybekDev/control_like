@@ -122,7 +122,11 @@ export function AccountDetailsDialog({
         {account !== null && full === null ? (
           <div className="space-y-4">
             <div className="flex justify-center">
-              <AccountAvatar account={account} className="size-24 text-2xl" />
+              <AccountAvatar
+                account={account}
+                className="size-24 text-2xl"
+                zoomable
+              />
             </div>
             <dl className="divide-y divide-border/60">
               <Row label={t('fields.fio')}>{account.fullName || '—'}</Row>

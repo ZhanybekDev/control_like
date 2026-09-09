@@ -49,6 +49,7 @@ function useAvatarUrl(
 export function AccountAvatar({
   account,
   className,
+  zoomable = false,
 }: {
   // Достаточно справочной записи: компоненту нужны только id, признак фото и
   // метка кэша.
@@ -59,6 +60,8 @@ export function AccountAvatar({
     username: string | null
   }
   className?: string
+  /** Открывать ли фото крупно по нажатию. См. `UserAvatar`. */
+  zoomable?: boolean
 }) {
   const src = useAvatarUrl(account)
   return (
@@ -66,6 +69,7 @@ export function AccountAvatar({
       name={account.fullName || account.username || '?'}
       src={src}
       className={className}
+      zoomable={zoomable}
     />
   )
 }

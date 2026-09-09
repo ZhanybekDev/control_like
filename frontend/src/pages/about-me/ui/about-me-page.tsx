@@ -56,6 +56,7 @@ export function AboutMePage() {
               <AccountAvatar
                 account={accountQuery.data}
                 className="size-16 text-xl"
+                zoomable
               />
             ) : (
               <UserAvatar name={profile.username} className="size-16 text-xl" />

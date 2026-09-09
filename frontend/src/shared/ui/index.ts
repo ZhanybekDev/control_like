@@ -24,6 +24,7 @@ export { PrefixedInput } from './prefixed-input'
 export { PageContainer } from './page-container'
 export { Pagination, DEFAULT_PAGE_SIZE } from './pagination'
 export { UserAvatar } from './user-avatar'
+export { ImageZoom } from './image-zoom'
 export {
   Tooltip,
   TooltipTrigger,

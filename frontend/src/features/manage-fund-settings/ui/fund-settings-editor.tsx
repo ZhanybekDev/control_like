@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Loader2, QrCode, Send, TriangleAlert, Upload, X } from 'lucide-react'
-import { Button, Input, Label } from '@/shared/ui'
+import { Button, ImageZoom, Input, Label } from '@/shared/ui'
 import { ENV } from '@/shared/config'
 import {
   useFundSettings,
@@ -155,11 +155,19 @@ export function FundSettingsEditor() {
         <div className="flex items-center gap-2">
           {setting?.hasQr ? (
             <>
-              <img
+              {/* QR разглядывают глазами и наводят на него камеру: в
+                  шестнадцати пикселях высоты он нечитаем ни тем, ни другим. */}
+              <ImageZoom
                 src={`${ENV.apiBaseUrl}/fund/settings/qr`}
-                alt="QR для оплаты"
-                className="size-16 rounded border object-contain"
-              />
+                label={t('fund.settings.qrAlt')}
+              >
+                <img
+                  src={`${ENV.apiBaseUrl}/fund/settings/qr`}
+                  alt=""
+                  aria-hidden
+                  className="size-16 rounded border object-contain"
+                />
+              </ImageZoom>
               <Button
                 variant="ghost"
                 size="icon"

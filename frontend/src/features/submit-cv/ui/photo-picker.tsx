@@ -6,7 +6,7 @@ import {
   isHeic,
   prepareImageForUpload,
 } from '@/shared/lib'
-import { Button } from '@/shared/ui'
+import { Button, ImageZoom } from '@/shared/ui'
 import { FieldError } from './form-controls'
 
 // «Фотография» — required by the questionnaire. The picked file is converted to
@@ -72,11 +72,20 @@ export function PhotoPicker({
       <div className="flex items-center gap-4">
         <div className="flex size-24 items-center justify-center overflow-hidden rounded-lg border border-input bg-muted/40 text-xs text-muted-foreground">
           {value && preview ? (
-            <img
+            // Человек только что выбрал файл с телефона и должен убедиться, что
+            // это нужное фото: в квадрате 96 на 96 лица не разобрать.
+            <ImageZoom
               src={preview}
-              alt="Загруженная фотография"
-              className="size-full object-cover"
-            />
+              label={t('cvForm.zagruzhennayaFotografiya')}
+              className="size-full"
+            >
+              <img
+                src={preview}
+                alt=""
+                aria-hidden
+                className="size-full object-cover"
+              />
+            </ImageZoom>
           ) : (
             'Фото'
           )}
