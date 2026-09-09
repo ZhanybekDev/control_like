@@ -62,7 +62,7 @@ describe('MailingRecipientsService', () => {
   });
 
   it('сужает до переданных аккаунтов', async () => {
-    await service.recipientsFor('mail.checkin', [7, 8]);
+    await service.recipientsFor('mail.kpd', [7, 8]);
 
     const [sql, params] = accounts.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain('ANY($2::int[])');
@@ -77,7 +77,7 @@ describe('MailingRecipientsService', () => {
    * исчезло бы из SQL.
    */
   it('пустой список получателей не превращается во «всех»', async () => {
-    const recipients = await service.recipientsFor('mail.checkin', []);
+    const recipients = await service.recipientsFor('mail.kpd', []);
 
     expect(recipients).toEqual([]);
     expect(accounts.query).not.toHaveBeenCalled();

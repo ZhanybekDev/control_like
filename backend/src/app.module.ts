@@ -7,7 +7,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AccountsModule } from './accounts/accounts.module';
-import { AttendanceModule } from './attendance/attendance.module';
+import { KpdModule } from './kpd/kpd.module';
 import { AuthModule } from './auth/auth.module';
 import { BirthdaysModule } from './birthdays/birthdays.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
@@ -41,13 +41,13 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     ThrottlerModule.forRoot([
       { ttl: GLOBAL_THROTTLE_TTL_MS, limit: GLOBAL_THROTTLE_LIMIT },
     ]),
-    // Нужен для рассылки поздравлений (BirthdaysModule) и для расписаний учёта
-    // рабочего дня (AttendanceModule).
+    // Нужен для рассылки поздравлений (BirthdaysModule) и для вечернего
+    // напоминания про КПД (KpdModule).
     ScheduleModule.forRoot(),
     UsersModule,
     AuthModule,
     AccountsModule,
-    AttendanceModule,
+    KpdModule,
     BirthdaysModule,
     ConfigOptionsModule,
     ContractsModule,

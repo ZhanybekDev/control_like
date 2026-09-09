@@ -35,7 +35,7 @@ describe('MailingSchedulesService', () => {
   });
 
   it('без своей записи отдаёт время из каталога', () => {
-    expect(service.timeOf('mail.kpd')).toBe('09:00');
+    expect(service.timeOf('mail.kpd')).toBe('17:30');
     expect(service.timeOf('mail.fund')).toBe('09:30');
     expect(service.timeOf('mail.contracts')).toBe('10:00');
   });
@@ -83,7 +83,7 @@ describe('MailingSchedulesService', () => {
 
       expect(saved.sendAt).toBe('11:45');
       expect(saved.custom).toBe(true);
-      expect(saved.defaultTime).toBe('09:00');
+      expect(saved.defaultTime).toBe('17:30');
     });
 
     // Молча подставить полночь вместо мусора значило бы разослать письма ночью.
@@ -104,7 +104,7 @@ describe('MailingSchedulesService', () => {
       const reset = await service.save('mail.kpd', '  ');
 
       expect(repo.delete).toHaveBeenCalledWith('mail.kpd');
-      expect(reset.sendAt).toBe('09:00');
+      expect(reset.sendAt).toBe('17:30');
       expect(reset.custom).toBe(false);
     });
 

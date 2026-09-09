@@ -1,10 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import {
-  BOT_MORNING_FOLLOWUP,
-  BOT_REMINDER_CHECKIN,
-} from '../attendance/attendance.texts';
+import { BOT_REMINDER_KPD } from '../kpd/kpd.texts';
 import { MailingTemplate } from './entities/mailing-template.entity';
 import { EDITABLE_TEXTS } from './mailing-templates.catalog';
 import { MailingTemplatesService } from './mailing-templates.service';
@@ -42,8 +39,7 @@ describe('MailingTemplatesService', () => {
    * в тот день не меняется.
    */
   it('без своего шаблона отдаёт встроенный текст слово в слово', () => {
-    expect(service.render('mail.checkin', {})).toBe(BOT_REMINDER_CHECKIN);
-    expect(service.render('mail.kpd', {})).toBe(BOT_MORNING_FOLLOWUP);
+    expect(service.render('mail.kpd', {})).toBe(BOT_REMINDER_KPD);
   });
 
   it('подставляет значения в шаблон', () => {
@@ -60,11 +56,11 @@ describe('MailingTemplatesService', () => {
 
   it('со своим шаблоном отдаёт его, а не встроенный', async () => {
     repo.find.mockResolvedValue([
-      { code: 'mail.checkin', body: 'Отметьтесь, пожалуйста.' },
+      { code: 'mail.kpd', body: 'Напишите КПД, пожалуйста.' },
     ]);
     await service.onModuleInit();
 
-    expect(service.render('mail.checkin', {})).toBe('Отметьтесь, пожалуйста.');
+    expect(service.render('mail.kpd', {})).toBe('Напишите КПД, пожалуйста.');
   });
 
   it('код не из каталога — ошибка, а не пустой текст', () => {
@@ -75,15 +71,13 @@ describe('MailingTemplatesService', () => {
 
   describe('сохранение', () => {
     it('записывает свой текст и показывает его как заданный', async () => {
-      repo.find.mockResolvedValue([
-        { code: 'mail.checkin', body: 'Новый текст' },
-      ]);
+      repo.find.mockResolvedValue([{ code: 'mail.kpd', body: 'Новый текст' }]);
 
-      const saved = await service.save('mail.checkin', 'Новый текст');
+      const saved = await service.save('mail.kpd', 'Новый текст');
 
       expect(saved.body).toBe('Новый текст');
       expect(saved.custom).toBe(true);
-      expect(saved.defaultBody).toBe(BOT_REMINDER_CHECKIN);
+      expect(saved.defaultBody).toBe(BOT_REMINDER_KPD);
     });
 
     /**
@@ -117,10 +111,10 @@ describe('MailingTemplatesService', () => {
     // Пустое поле — это «вернуть исходный», а не «письмо без текста»: Telegram
     // пустое сообщение всё равно не примет.
     it('пустой текст возвращает встроенный', async () => {
-      const reset = await service.save('mail.checkin', '   ');
+      const reset = await service.save('mail.kpd', '   ');
 
-      expect(repo.delete).toHaveBeenCalledWith('mail.checkin');
-      expect(reset.body).toBe(BOT_REMINDER_CHECKIN);
+      expect(repo.delete).toHaveBeenCalledWith('mail.kpd');
+      expect(reset.body).toBe(BOT_REMINDER_KPD);
       expect(reset.custom).toBe(false);
     });
 
@@ -132,10 +126,12 @@ describe('MailingTemplatesService', () => {
   });
 
   describe('каталог', () => {
-    it('отдаёт все девять текстов с подсказками', () => {
+    it('отдаёт все семь текстов с подсказками', () => {
       const list = service.list();
 
-      expect(list).toHaveLength(9);
+      // Было девять: напоминания «отметь приход» и «заверши день» ушли вместе с
+      // учётом присутствия.
+      expect(list).toHaveLength(7);
       for (const item of list) {
         expect(item.name.length).toBeGreaterThan(0);
         expect(item.hint.length).toBeGreaterThan(10);

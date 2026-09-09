@@ -7,10 +7,6 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
   fullName: "Иван Иванов",
   pssiName: "Центральный аппарат",
   linked: true,
-  shifts: 0,
-  hours: 0,
-  late: 0,
-  flagged: 0,
   reports: 0,
   tasksAccepted: 0,
   tasksTotal: 0,
@@ -20,21 +16,21 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
 
 describe("sortRows", () => {
   const rows = [
-    row({ accountId: 1, fullName: "Борис", hours: 120, late: 5 }),
-    row({ accountId: 2, fullName: "Аида", hours: 160, late: 0 }),
-    row({ accountId: 3, fullName: "Ыбрай", hours: 140, late: 2 }),
+    row({ accountId: 1, fullName: "Борис", reports: 12 }),
+    row({ accountId: 2, fullName: "Аида", reports: 20 }),
+    row({ accountId: 3, fullName: "Ыбрай", reports: 16 }),
   ];
 
-  it("по часам по убыванию — кто работал больше, тот сверху", () => {
-    expect(sortRows(rows, "hours", true).map((item) => item.hours)).toEqual([160, 140, 120]);
+  it("по дням с КПД по убыванию — кто писал чаще, тот сверху", () => {
+    expect(sortRows(rows, "reports", true).map((item) => item.reports)).toEqual([
+      20, 16, 12,
+    ]);
   });
 
-  it("по часам по возрастанию", () => {
-    expect(sortRows(rows, "hours", false).map((item) => item.hours)).toEqual([120, 140, 160]);
-  });
-
-  it("по опозданиям по убыванию", () => {
-    expect(sortRows(rows, "late", true).map((item) => item.late)).toEqual([5, 2, 0]);
+  it("по дням с КПД по возрастанию", () => {
+    expect(sortRows(rows, "reports", false).map((item) => item.reports)).toEqual([
+      12, 16, 20,
+    ]);
   });
 
   it("по имени — русский алфавит, а не кодовые точки", () => {
@@ -48,13 +44,13 @@ describe("sortRows", () => {
 
   it("не мутирует исходный массив", () => {
     const original = [...rows];
-    sortRows(rows, "hours", true);
+    sortRows(rows, "reports", true);
     expect(rows).toEqual(original);
   });
 
-  it("сотрудник без данных остаётся в списке с нулями", () => {
+  it("сотрудник без единого КПД остаётся в списке с нулём", () => {
     const withEmpty = [...rows, row({ accountId: 4, fullName: "Новый" })];
-    expect(sortRows(withEmpty, "hours", true)).toHaveLength(4);
-    expect(sortRows(withEmpty, "hours", false)[0].fullName).toBe("Новый");
+    expect(sortRows(withEmpty, "reports", true)).toHaveLength(4);
+    expect(sortRows(withEmpty, "reports", false)[0].fullName).toBe("Новый");
   });
 });

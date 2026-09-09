@@ -47,14 +47,10 @@ function formatMoment(iso: string): string {
 /**
  * Когда уходит письмо — человеческим языком.
  *
- * У прихода и ухода время своё в каждом подразделении, у лайков и комментариев
- * расписания нет вовсе. Промолчать про это значило бы отправить администратора
- * искать настройку, которой в этой строке нет.
+ * У лайков и комментариев расписания нет вовсе. Промолчать про это значило бы
+ * отправить администратора искать настройку, которой в этой строке нет.
  */
 function describeWhen(row: Row, t: TFunction): string {
-  if (row.trigger === 'shift-schedule') {
-    return t('mailings.byShiftSchedule')
-  }
   if (row.kind === 'custom') {
     const at = row.custom?.scheduledAt
     return at ? formatMoment(at) : t('mailings.manual')
@@ -374,11 +370,6 @@ export function MailingRow({
               <p className="text-xs text-muted-foreground">
                 {t('mailings.whoReceives')}
               </p>
-              {row.trigger === 'shift-schedule' ? (
-                <p className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-                  {t('mailings.scheduleFromConfig')}
-                </p>
-              ) : null}
               {/* Тот же приём, что у текста: сброс времени пересоздаёт
                   редактор, и в поле оказывается время из каталога. */}
               <ScheduleEditor

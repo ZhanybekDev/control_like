@@ -311,71 +311,51 @@ frontend/  →  backend/ (REST API)  →  backend/modules (services)  →  backe
 
 Не пытайся угадать где что — смотри в STRUCTURE.md.
 
-## Учёт прихода и ухода (attendance)
+## Ежедневный КПД (kpd)
 
 ```
-backend/src/attendance/
-├── entities/shift.entity.ts        смена: timestamptz, flags text[], checkinIp inet
-├── attendance.constants.ts         флаги, пороги, минимум отчёта, окна догоняющего ответа
-├── attendance.config.ts            ConfigService-обёртка; выключенные проверки логируются
-├── attendance.texts.ts             все русские тексты сотруднику и в бот
-├── init-data.util.ts / .guard.ts   проверка подписи Telegram (только `hash` вне check-string)
-├── client-ip.ts                    X-Real-IP → правый hop XFF → сокет (подделка не проходит)
-├── attendance-flags.ts, haversine.ts, duration.ts   чистые функции, покрыты юнит-тестами
-├── photo-storage.ts                staged → commit после вставки; traversal закрыт;
-│                                   каталог = workDate в зоне приложения, не UTC
-├── attendance.service.ts           смены: открыть/закрыть/автозакрыть/адресаты рассылок
-├── attendance-followup.service.ts  догоняющий отчёт из бота (без перехвата чужих сценариев)
-├── attendance-schedule.service.ts  @Cron в APP_TIME_ZONE: автозакрытие, вопрос, напоминания
-├── activity.service.ts             сводка и карточка: смены + задачи + предложения
-├── attendance.controller.ts        Mini App: /api/attendance/{state,checkin,checkout}
-└── attendance-admin.controller.ts  панель: /api/attendance/activity/**
-                                    (@RequirePermission('attendance.view'|'attendance.manage'),
-                                    в т.ч. photo/:shiftId — кадр прихода)
+backend/src/kpd/
+├── entities/daily-report.entity.ts  запись дня: accountId + workDate + report; отсутствие строки = КПД нет
+├── kpd.constants.ts                 минимум отчёта, срок годности подписи Mini App
+├── kpd.config.ts                    ConfigService-обёртка: токен бота и адрес Mini App
+├── kpd.texts.ts                     русские тексты сотруднику и в бот (кыргызские — common/i18n/kpd.ky.ts)
+├── init-data.util.ts / .guard.ts    проверка подписи Telegram (только `hash` вне check-string)
+├── report-doc.ts                    белый список узлов документа редактора; зеркало на фронте
+├── work-date.ts                     календарный день в зоне приложения; выходные
+├── kpd.service.ts                   запись/правка/удаление КПД, адресаты напоминания
+├── kpd-followup.service.ts          КПД, присланный сообщением боту (без перехвата чужих сценариев)
+├── kpd-schedule.service.ts          @Cron в APP_TIME_ZONE: одно вечернее напоминание
+├── kpd-activity.service.ts          лента дня, дни месяца, сводка, карточка сотрудника
+├── kpd.controller.ts                Mini App: /api/kpd/{state,report} под подписью initData
+├── my-kpd.controller.ts             свой КПД под сессией: /api/kpd/me/**
+└── kpd-admin.controller.ts          панель: /api/kpd/activity/**
+                                     (@RequirePermission('kpd.view'|'kpd.manage'))
 
-backend/src/migrations/1784800000000-CreateShift.ts   таблица + one_open_shift
-backend/src/migrations/1785700000000-DropShiftPhotoAndLimitToOnePerDay.ts
-                                                      workDate + one_shift_per_day
-backend/src/migrations/1785900000000-RestoreShiftPhoto.ts
-                                                      checkinPhoto text NULL (возврат съёмки)
-backend/src/common/time.constants.ts                  APP_TIME_ZONE (переехал из birthdays)
+backend/src/migrations/1787100000000-DailyReportInsteadOfShift.ts
+                                     смены → daily_report: времена, координаты и кадры удалены
+```
 
-frontend/src/shared/lib/use-camera.ts    поток, выбор стороны камеры, снимок кадра
-frontend/src/features/capture-checkin/   диалог съёмки для карточки на Главной
-frontend/src/widgets/workday-card/       карточка «Мой рабочий день» (Главная)
-frontend/src/pages/checkin/    Mini App: камера, отчёт, итог дня (маршрут вне RequireAuth)
-frontend/src/pages/activity/   раздел «КПД» (маршрут /activity, под attendance.view):
-  ui/activity-page.tsx           оболочка: заголовок, MonthPicker, две вкладки
+**Один КПД в день** держит уникальный индекс `one_report_per_day` по `(accountId, workDate)`, а не проверка в коде: между SELECT и INSERT успевает вклиниться второй запрос от того же двойного нажатия. Запись идёт `INSERT ... ON CONFLICT DO UPDATE`.
+
+**День — колонка `date`, а не вычисление из времени записи.** Дописать КПД можно за любой прошедший день, и тогда день отчёта не совпадает с днём, когда его написали. За будущий день писать нельзя — описывать нечего.
+
+**Напоминание одно, вечернее.** Время лежит в расписании рассылок (`mail.kpd`, по умолчанию 17:30) и правится в интерфейсе. Уходит тем, кто сегодня не написал, чья роль сдаёт КПД (`role.writesKpd`) и кто подписан на рассылку. В выходные не уходит.
+
+```
+frontend/src/entities/kpd/       свой КПД под сессией: типы, запрос, мутация
+frontend/src/pages/kpd/          Mini App: поле КПД за сегодня (маршрут /kpd вне RequireAuth)
+frontend/src/widgets/kpd-card/   карточка «Мой КПД за сегодня» на Главной
+frontend/src/pages/activity/     раздел «КПД» (маршрут /activity, под kpd.view):
+  ui/activity-page.tsx           оболочка: заголовок, MonthPicker, вкладки
   ui/day-tab.tsx                 «По дням»: слева дни месяца, справа лента
-  ui/day-feed.tsx                лента КПД + списки «Без отчёта» и «Не отмечались»
-  ui/month-summary-tab.tsx       «Сводка за месяц»: таблица, фильтры, пагинация
-  ui/shift-photo.tsx             миниатюра кадра, грузится по видимости
+  ui/day-feed.tsx                карточки КПД + блок «КПД за этот день нет»
+  ui/month-summary-tab.tsx       сводка: дни с КПД, фильтры, поиск, пагинация
+  ui/my-kpd-tab.tsx              «Мой КПД»: свои дни месяца и редактор за любой день
+  ui/employee-card-panel.tsx     карточка сотрудника: его КПД, задачи, предложения
+  ui/report-edit-form.tsx        правка чужого КПД администратором (текст без разметки)
 ```
 
-**Раздел отвечает на два разных вопроса**, потому и две вкладки. «Сводка за месяц» —
-вопрос кадровика: кто в принципе пишет отчёты. «По дням» — ежедневный вопрос
-руководителя: что команда написала вчера. Месяц общий, живёт в оболочке.
-
-**Два списка не сдавших раздельны намеренно.** «Без отчёта» — отметился, но не написал.
-«Не отмечались вовсе» — смены нет. Это разные разговоры, и общий список обесценил бы оба.
-
-**День отбирается по `workDate`**, а не по диапазону `checkinAt`. В `daysOfMonth` день
-просится у базы строкой через `TO_CHAR`: драйвер разбирает колонку `date` в JS-Date на
-местной полуночи, и сопоставление дней разваливается молча.
-
-**Кадры.** Каталог задаёт `ATTENDANCE_PHOTO_DIR`; в контейнере это точка монтирования тома
-`attendance_photos` (`docker-compose.yml`), и без тома кадры исчезали бы при каждой пересборке.
-Колонка `checkinPhoto` **nullable**: смены за сутки без съёмки кадра не имеют, обязательность
-для новых отметок держит проверка на входе.
-
-**Камера не поднимается сама нигде.** `useCamera` даёт `start()`/`stop()`, зовёт их потребитель:
-диалог на сайте — при открытии (`autoStart`), Mini App — только на экране отметки и гасит сразу
-после неё. Иначе разрешение на камеру спрашивалось бы у всех, кто просто открыл Главную, а в
-Mini App индикатор съёмки горел бы, пока человек пишет КПД.
-
-Границы: `attendance` не импортирует `telegram/telegram-bot.service`; наоборот — да
-(`TelegramModule` берёт `AttendanceFollowupService`). Рассылки идут через `TelegramSenderModule` —
-лист без зависимостей, поэтому цикла с поллящим ботом нет.
+Границы: `kpd` не импортирует `telegram/telegram-bot.service`; наоборот — да (`TelegramModule` берёт `KpdFollowupService` и `KpdConfig`). Рассылки идут через `TelegramSenderModule`.
 
 ## Срочные контракты (contracts)
 

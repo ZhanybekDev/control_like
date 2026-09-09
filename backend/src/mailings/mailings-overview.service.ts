@@ -21,7 +21,7 @@ import {
  * Четвёртого значения нет: каждое здесь имеет своего производителя, иначе
  * интерфейс обрабатывал бы случай, который не наступает.
  */
-export type MailingTrigger = 'time' | 'shift-schedule' | 'manual';
+export type MailingTrigger = 'time' | 'manual';
 
 export interface MailingRow {
   /** Ключ строки: код рассылки у встроенной, `custom:<id>` у своей. */
@@ -36,9 +36,6 @@ export interface MailingRow {
   /** Статус, счётчики и аудитория своей рассылки; у встроенной — null. */
   custom: CustomMailingView | null;
 }
-
-/** Рассылки, которые уходят по графику смен подразделения, а не по своему часу. */
-const BY_SHIFT_SCHEDULE = new Set(['mail.checkin', 'mail.workday_end']);
 
 /**
  * Единый список рассылок.
@@ -75,7 +72,7 @@ export class MailingsOverviewService {
         hint: mailing.hint,
         texts: texts.filter((text) => text.mailing === mailing.code),
         schedule,
-        trigger: triggerOf(mailing.code, schedule),
+        trigger: triggerOf(schedule),
         custom: null,
       };
     });
@@ -97,10 +94,6 @@ export class MailingsOverviewService {
   }
 }
 
-function triggerOf(
-  code: string,
-  schedule: ScheduleView | null,
-): MailingTrigger {
-  if (BY_SHIFT_SCHEDULE.has(code)) return 'shift-schedule';
+function triggerOf(schedule: ScheduleView | null): MailingTrigger {
   return schedule ? 'time' : 'manual';
 }

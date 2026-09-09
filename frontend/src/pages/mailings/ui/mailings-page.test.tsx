@@ -49,7 +49,7 @@ const builtinRow = (over: Partial<MailingRow> = {}): MailingRow => ({
   hint: 'Уходит утром тем, кто ещё не отметился.',
   texts: [template()],
   schedule: null,
-  trigger: 'shift-schedule',
+  trigger: 'time',
   custom: null,
   ...over,
 })
@@ -496,19 +496,6 @@ describe('MailingsPage', () => {
       expect(
         await screen.findByText(/Без \{ссылка\} письмо теряет смысл/),
       ).toBeInTheDocument()
-    })
-
-    /**
-     * У прихода и ухода время своё в каждом подразделении и живёт в «Графиках
-     * смен». Промолчать — значит отправить человека искать настройку, которой
-     * в этой строке нет.
-     */
-    it('про приход говорит, где искать его время', async () => {
-      stubApi([builtinRow()])
-      renderWithProviders(<MailingsPage />)
-      await open('Напоминание отметить приход')
-
-      expect(await screen.findByText(/Графики смен/)).toBeInTheDocument()
     })
 
     it('у договоров в одной строке оба текста', async () => {

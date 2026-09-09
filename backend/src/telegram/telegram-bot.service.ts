@@ -7,10 +7,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Bot, type Context, Keyboard } from 'grammy';
 import { TelegramCommandsService } from './telegram-commands.service';
-import { AttendanceConfig } from '../attendance/attendance.config';
-import { AttendanceFollowupService } from '../attendance/attendance-followup.service';
-import * as ruAttendanceTexts from '../attendance/attendance.texts';
-import type { AttendanceTexts } from '../common/i18n/attendance-texts';
+import { KpdConfig } from '../kpd/kpd.config';
+import { KpdFollowupService } from '../kpd/kpd-followup.service';
+import * as ruKpdTexts from '../kpd/kpd.texts';
+import type { KpdTexts } from '../common/i18n/kpd-texts';
 import {
   FundReceiptsService,
   type ReceiptOutcome,
@@ -56,8 +56,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly commands: TelegramCommandsService,
     private readonly fundReceipts: FundReceiptsService,
-    private readonly attendanceConfig: AttendanceConfig,
-    private readonly attendanceFollowup: AttendanceFollowupService,
+    private readonly kpdConfig: KpdConfig,
+    private readonly kpdFollowup: KpdFollowupService,
     private readonly users: UsersService,
   ) {}
 
@@ -105,9 +105,9 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     this.logger.log('Telegram bot started (long polling).');
 
     // Дефолтную кнопку ставим на всякий случай — вреда нет, но полагаться на неё
-    // нельзя (см. комментарий у setAttendanceMenuButton). Рабочая ставится в /start
+    // нельзя (см. комментарий у setKpdMenuButton). Рабочая ставится в /start
     // и /day каждому чату отдельно.
-    void this.setAttendanceMenuButton(bot);
+    void this.setKpdMenuButton(bot);
   }
 
   /**
@@ -119,16 +119,16 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
    * чату кнопка ставится и читается обратно корректно, поэтому ставим её каждому чату,
    * который взаимодействует с ботом.
    */
-  private async setAttendanceMenuButton(
+  private async setKpdMenuButton(
     bot: Bot,
     chatId?: number,
     // Подпись кнопки — на языке владельца чата. Для общей кнопки (без чата)
     // языка нет и быть не может: она одна на всех, и это русский.
-    texts: AttendanceTexts = ruAttendanceTexts,
+    texts: KpdTexts = ruKpdTexts,
   ): Promise<void> {
-    const url = this.attendanceConfig.miniAppUrl;
+    const url = this.kpdConfig.miniAppUrl;
     if (!url) {
-      // Причина уже названа в логе AttendanceConfig — здесь не дублируем.
+      // Причина уже названа в логе KpdConfig — здесь не дублируем.
       return;
     }
     try {
@@ -268,11 +268,9 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.command('start', async (ctx) => {
       // Кнопка меню ставится каждому чату: дефолтная Telegram'ом не применяется.
       if (ctx.chat?.type === 'private') {
-        void this.attendanceFollowup
+        void this.kpdFollowup
           .textsForTelegramUser(ctx.from?.id ?? 0)
-          .then((texts) =>
-            this.setAttendanceMenuButton(bot, ctx.chat?.id, texts),
-          );
+          .then((texts) => this.setKpdMenuButton(bot, ctx.chat?.id, texts));
       }
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -413,15 +411,13 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.command('day', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       // Заодно обновляем кнопку: адрес Mini App мог измениться с прошлого раза.
-      void this.attendanceFollowup
+      void this.kpdFollowup
         .textsForTelegramUser(ctx.from?.id ?? 0)
-        .then((texts) =>
-          this.setAttendanceMenuButton(bot, ctx.chat?.id, texts),
-        );
-      const url = this.attendanceConfig.miniAppUrl;
+        .then((texts) => this.setKpdMenuButton(bot, ctx.chat?.id, texts));
+      const url = this.kpdConfig.miniAppUrl;
       // Язык — из карточки того, кто пишет: подпись кнопки и приглашение должны
       // быть на нём же, что и сам Mini App.
-      const texts = await this.attendanceFollowup.textsForTelegramUser(
+      const texts = await this.kpdFollowup.textsForTelegramUser(
         ctx.from?.id ?? 0,
       );
       if (!url) {
@@ -500,7 +496,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       // Догоняющий отчёт за день, который закрылся автоматически. Проверяется
       // последним и только при наличии такой смены, поэтому обычные сообщения боту
       // по-прежнему остаются без ответа, как и раньше.
-      const followup = await this.attendanceFollowup.handleText(from.id, text);
+      const followup = await this.kpdFollowup.handleText(from.id, text);
       if (followup.handled && followup.reply) {
         await ctx.reply(followup.reply);
       }

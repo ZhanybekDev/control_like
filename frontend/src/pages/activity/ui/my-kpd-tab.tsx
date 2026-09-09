@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { Button } from '@/shared/ui'
 import { cn, toDisplayDate } from '@/shared/lib'
-import { useCheckout } from '@/entities/attendance'
 
 // ProseMirror не должен приезжать тому, кто просто читает свои отчёты.
 const RichTextEditor = lazy(() =>
@@ -29,15 +28,14 @@ const MIN_REPORT_LENGTH = 30
 // ещё нет.
 const STATE_TITLE_KEYS: Record<MyDayState, string> = {
   reported: 'activity.state.reported',
-  no_report: 'activity.state.noReport',
-  absent: 'activity.state.absent',
+  missing: 'activity.state.missing',
 }
 
 /**
  * Свой КПД: слева свои дни месяца, справа своя смена и поле отчёта.
  *
  * Ни одного чужого имени и ни одного чужого счётчика: данные приходят с
- * маршрутов `/attendance/me/**`, которые идентификатор сотрудника не принимают
+ * маршрутов `/kpd/me/**`, которые идентификатор сотрудника не принимают
  * вовсе — аккаунт сервер берёт из куки.
  */
 export function MyKpdTab({ month }: { month: string }) {
@@ -63,7 +61,7 @@ export function MyKpdTab({ month }: { month: string }) {
     enabled: day !== null,
   })
 
-  const shift = detail.data?.shift ?? null
+  const detailDay = detail.data ?? null
 
   return (
     <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
@@ -98,64 +96,53 @@ export function MyKpdTab({ month }: { month: string }) {
           <Notice icon="spinner">{t('activity.loadingDay')}</Notice>
         ) : detail.isError ? (
           <Notice icon="alert">{t('activity.loadDayFailed')}</Notice>
-        ) : shift === null ? (
-          <p className="text-sm text-muted-foreground">
-            За {toDisplayDate(day)} отметки нет. КПД привязан к смене: пока день
-            не отмечен, писать отчёт не о чем.
-          </p>
+        ) : detailDay === null ? (
+          <Notice icon="spinner">{t('activity.loadingDay')}</Notice>
         ) : (
           // key={day} — черновик живёт внутри формы и рождается заново вместе с
           // днём. Синхронизировать его эффектом нельзя: setState в эффекте даёт
           // каскад перерисовок, а «сбросить при смене дня» — это ровно то, что
           // ключ и означает.
-          <ReportForm key={day} day={day} shift={shift} />
+          //
+          // Форма показывается и для дня без КПД: писать можно за любой
+          // прошедший день, и пустое поле — это приглашение, а не отказ.
+          <ReportForm key={day} day={day} saved={detailDay} />
         )}
       </div>
     </div>
   )
 }
 
-function ReportForm({
-  day,
-  shift,
-}: {
-  day: string
-  shift: NonNullable<MyDay['shift']>
-}) {
+function ReportForm({ day, saved }: { day: string; saved: MyDay }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   // Старые отчёты — обычный текст. Открытый на правку, он становится документом
   // из одного абзаца: переносить всю базу ради этого незачем, а потерять текст
   // человека нельзя.
   const savedReport =
-    shift.reportFormat === 'doc'
-      ? (shift.report ?? '')
-      : textToDoc(shift.report ?? '')
+    saved.reportFormat === 'doc'
+      ? (saved.report ?? '')
+      : textToDoc(saved.report ?? '')
   const [draft, setDraft] = useState(savedReport)
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['my-kpd'] })
   }
 
-  const checkout = useCheckout()
   const save = useMutation({
     mutationFn: (text: string) => saveMyReport(day, text),
     onSuccess: invalidate,
   })
 
   const tooShort = docText(draft).length < MIN_REPORT_LENGTH
-  const busy = save.isPending || checkout.isPending
-  const failure = save.error ?? checkout.error
+  const busy = save.isPending
+  const failure = save.error
   const unchanged = docText(draft) === docText(savedReport)
 
+  // Один путь на любой день: сегодняшний и прошлый пишутся и правятся
+  // одинаково, и решать, «создать или обновить», обязан сервер.
   function submit(): void {
     if (tooShort || busy) return
-    // Открытую смену закрывает checkout — он же проставляет реальное время
-    // ухода. Отдельная запись отчёта закрыть день не может и не должна.
-    if (shift.isOpen) {
-      checkout.mutate(draft, { onSuccess: invalidate })
-      return
-    }
     save.mutate(draft)
   }
 
@@ -163,14 +150,9 @@ function ReportForm({
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-medium">{toDisplayDate(day)}</span>
-              <span className="text-sm tabular-nums text-muted-foreground">
-                {shift.checkinTime} →{' '}
-                {shift.isOpen ? t('activity.stillOnShift') : shift.checkoutTime}
-                {shift.duration !== null && ` · ${shift.duration}`}
-              </span>
-              {shift.flags.length > 0 && (
-                <span className="text-xs text-destructive">
-                  {shift.flagsTitle}
+              {saved.editedByAdmin && (
+                <span className="text-xs text-muted-foreground">
+                  {t('activity.editedByAdmin')}
                 </span>
               )}
             </div>
@@ -197,9 +179,7 @@ function ReportForm({
             <div className="flex items-center gap-3">
               <Button onClick={submit} disabled={tooShort || busy || unchanged}>
                 {busy && <Loader2 className="size-4 animate-spin" />}
-                {/* Названия разные не для красоты: первое необратимо
-                    заканчивает рабочий день, второе только правит текст. */}
-                {shift.isOpen ? t('workday.finishDay') : t('common.save')}
+                {t('common.save')}
               </Button>
               {tooShort ? (
                 <span className="text-xs text-muted-foreground">
@@ -272,9 +252,9 @@ function DayButton({
       <span
         className={cn(
           'ml-auto text-xs',
-          // Красным только «нет КПД» в будний день: в выходной и у «не
-          // отмечался» это обычное дело, а не повод пугать.
-          slot.state === 'no_report' && !slot.isWeekend
+          // Красным только «нет КПД» в будний день: в выходной это обычное
+          // дело, а не повод пугать.
+          slot.state === 'missing' && !slot.isWeekend
             ? 'text-destructive'
             : 'text-muted-foreground',
         )}

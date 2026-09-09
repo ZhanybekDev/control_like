@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
-import { AttendanceModule } from '../attendance/attendance.module';
+import { KpdModule } from '../kpd/kpd.module';
 import { FundModule } from '../fund/fund.module';
 import { LikesModule } from '../likes/likes.module';
 import { MailingsModule } from '../mailings/mailings.module';
@@ -14,7 +14,7 @@ import { TelegramController } from './telegram.controller';
 @Module({
   imports: [
     AccountsModule,
-    AttendanceModule,
+    KpdModule,
     FundModule,
     LikesModule,
     // Тексты напоминаний о посте живут здесь же, где и остальные шаблоны:

@@ -8,8 +8,7 @@ import { DayTab } from './day-tab'
 const slot = (overrides: Partial<DaySlot>): DaySlot => ({
   date: '2026-08-27',
   reports: 0,
-  checkins: 0,
-  absent: 0,
+  missing: 0,
   isWeekend: false,
   ...overrides,
 })
@@ -17,8 +16,7 @@ const slot = (overrides: Partial<DaySlot>): DaySlot => ({
 const emptyReport = (day: string): DayReport => ({
   day,
   entries: [],
-  withoutReport: [],
-  absent: [],
+  missing: [],
 })
 
 function jsonResponse(body: unknown): Response {
@@ -57,18 +55,13 @@ describe('DayTab', () => {
           ...emptyReport('2026-08-27'),
           entries: [
             {
-              shiftId: 1,
+              reportId: 1,
               accountId: 7,
               fullName: 'Иван Иванов',
               pssiName: 'Центральный аппарат',
-              checkinTime: '09:02',
-              checkoutTime: '18:14',
-              duration: '8 ч 12 мин',
-              isOpen: false,
-              flags: [],
-              flagsTitle: '',
               report: 'Разобрал заявки по контрактам',
               reportFormat: 'text' as const,
+              editedByAdmin: false,
             },
           ],
         },
@@ -87,18 +80,13 @@ describe('DayTab', () => {
         ...emptyReport('2026-08-26'),
         entries: [
           {
-            shiftId: 2,
+            reportId: 2,
             accountId: 8,
             fullName: 'Айгуль Токтосунова',
             pssiName: 'ПССИ Ош',
-            checkinTime: '09:40',
-            checkoutTime: '18:00',
-            duration: '8 ч 20 мин',
-            isOpen: false,
-            flags: [],
-            flagsTitle: '',
             report: 'Готовила отчёт по договорам',
             reportFormat: 'text' as const,
+            editedByAdmin: false,
           },
         ],
       },

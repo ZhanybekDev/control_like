@@ -1,8 +1,4 @@
-import {
-  BOT_MORNING_FOLLOWUP,
-  BOT_REMINDER_CHECKIN,
-  BOT_REMINDER_CHECKOUT,
-} from '../attendance/attendance.texts';
+import { BOT_REMINDER_KPD } from '../kpd/kpd.texts';
 import { DIGEST_HEADER } from '../contracts/contracts.texts';
 
 export interface Placeholder {
@@ -59,27 +55,11 @@ const POST_LINK: Placeholder = {
  */
 export const EDITABLE_TEXTS: readonly EditableText[] = [
   {
-    code: 'mail.checkin',
-    mailing: 'mail.checkin',
-    name: 'Напоминание отметить приход',
-    hint: 'Уходит утром тем, кто ещё не отметился.',
-    body: BOT_REMINDER_CHECKIN,
-    placeholders: [],
-  },
-  {
-    code: 'mail.workday_end',
-    mailing: 'mail.workday_end',
-    name: 'Напоминание завершить день',
-    hint: 'Уходит вечером тем, у кого смена всё ещё открыта.',
-    body: BOT_REMINDER_CHECKOUT,
-    placeholders: [],
-  },
-  {
     code: 'mail.kpd',
     mailing: 'mail.kpd',
-    name: 'Догоняющий вопрос про КПД',
-    hint: 'Уходит утром тем, чья смена закрылась автоматически, а отчёт остался ненаписанным. Ответ на это письмо бот дописывает в тот день.',
-    body: BOT_MORNING_FOLLOWUP,
+    name: 'Напоминание написать КПД',
+    hint: 'Уходит в конце рабочего дня тем, кто ещё не написал КПД за сегодня. Ответ на это письмо бот записывает как КПД за текущий день.',
+    body: BOT_REMINDER_KPD,
     placeholders: [],
   },
   {

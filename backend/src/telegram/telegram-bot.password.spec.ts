@@ -1,8 +1,8 @@
 import { ConfigService } from '@nestjs/config';
 import type { Context } from 'grammy';
 import { FundReceiptsService } from '../fund/fund-receipts.service';
-import { AttendanceConfig } from '../attendance/attendance.config';
-import { AttendanceFollowupService } from '../attendance/attendance-followup.service';
+import { KpdConfig } from '../kpd/kpd.config';
+import { KpdFollowupService } from '../kpd/kpd-followup.service';
 import { UsersService } from '../users/users.service';
 import { TelegramCommandsService } from './telegram-commands.service';
 import { TelegramBotService } from './telegram-bot.service';
@@ -55,8 +55,8 @@ describe('TelegramBotService — смена пароля из чата', () => {
       { get: () => undefined } as unknown as ConfigService,
       {} as TelegramCommandsService,
       {} as FundReceiptsService,
-      {} as AttendanceConfig,
-      {} as AttendanceFollowupService,
+      {} as KpdConfig,
+      {} as KpdFollowupService,
       { changePasswordFromTelegram } as unknown as UsersService,
     );
   });

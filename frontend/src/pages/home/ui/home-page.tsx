@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { PageContainer } from '@/shared/ui'
 import { BirthdayCarousel } from '@/widgets/birthday-carousel'
-import { WorkdayCard } from '@/widgets/workday-card'
+import { KpdCard } from '@/widgets/kpd-card'
 
 /**
  * Главная. Карточка «Обо мне» отсюда уехала на `/profile`, а на её место встала
@@ -12,7 +12,7 @@ export function HomePage() {
 
   return (
     <PageContainer title={t('nav.home')}>
-      <WorkdayCard />
+      <KpdCard />
       <BirthdayCarousel />
     </PageContainer>
   )
