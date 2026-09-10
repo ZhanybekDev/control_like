@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Bot, type Context, Keyboard } from 'grammy';
+import type { MenuButton } from 'grammy/types';
 import { TelegramCommandsService } from './telegram-commands.service';
 import { KpdConfig } from '../kpd/kpd.config';
 import { KpdFollowupService } from '../kpd/kpd-followup.service';
@@ -31,6 +32,10 @@ import {
 // Пауза между отправками рассылки — держим ниже лимита Telegram (~30 msg/s
 // на разных получателей), чтобы не ловить 429.
 const NOTIFY_DELAY_MS = 50;
+
+// Тот же порядок, что у рассылки: кнопки расставляются такими же запросами к
+// Bot API и упираются в тот же лимит.
+const MENU_BUTTON_DELAY_MS = 50;
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,20 +109,21 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     this.bot = bot;
     this.logger.log('Telegram bot started (long polling).');
 
-    // Дефолтную кнопку ставим на всякий случай — вреда нет, но полагаться на неё
-    // нельзя (см. комментарий у setKpdMenuButton). Рабочая ставится в /start
-    // и /day каждому чату отдельно.
+    // Дефолтная кнопка — для чатов, где своей ещё нет (новый сотрудник до
+    // первого /start). Всем остальным она не видна, поэтому следом идёт
+    // раскатка по чатам; дальше кнопку освежают /start и /day.
     void this.setKpdMenuButton(bot);
+    void this.syncKpdMenuButtons(bot);
   }
 
   /**
-   * Кнопка меню на Mini App учёта дня.
+   * Кнопка меню на Mini App с КПД.
    *
-   * `chat_id` обязателен. Проверено на живом Bot API: запрос БЕЗ `chat_id` (то есть
-   * установка кнопки «по умолчанию») отвечает `ok: true`, но `getChatMenuButton`
-   * продолжает отдавать `commands` — то есть сотрудник кнопки не увидит. По конкретному
-   * чату кнопка ставится и читается обратно корректно, поэтому ставим её каждому чату,
-   * который взаимодействует с ботом.
+   * Без `chat_id` ставится кнопка по умолчанию — она применяется только к чатам,
+   * где своей кнопки нет. Проверено на живом Bot API: у бота с правильной
+   * дефолтной кнопкой 43 из 45 сотрудников всё равно видели старую, потому что
+   * кнопка чата перекрывает дефолтную и живёт, пока её не перезапишут. Поэтому
+   * рабочая кнопка ставится каждому чату поимённо.
    */
   private async setKpdMenuButton(
     bot: Bot,
@@ -125,25 +131,81 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // Подпись кнопки — на языке владельца чата. Для общей кнопки (без чата)
     // языка нет и быть не может: она одна на всех, и это русский.
     texts: KpdTexts = ruKpdTexts,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const url = this.kpdConfig.miniAppUrl;
-    if (!url) {
-      // Причина уже названа в логе KpdConfig — здесь не дублируем.
-      return;
-    }
+    // Без адреса кнопку не убирают, а возвращают к списку команд. Просто выйти
+    // отсюда мало: кнопка живёт на стороне Telegram, переживает и деплой, и
+    // выключение Mini App, и молчание оставило бы сотруднику ссылку на страницу,
+    // которой больше нет. Причина пустого адреса уже названа в логе KpdConfig.
+    const menuButton: MenuButton = url
+      ? { type: 'web_app', text: texts.BOT_MENU_BUTTON, web_app: { url } }
+      : { type: 'commands' };
     try {
       await bot.api.setChatMenuButton({
         ...(chatId === undefined ? {} : { chat_id: chatId }),
-        menu_button: {
-          type: 'web_app',
-          text: texts.BOT_MENU_BUTTON,
-          web_app: { url },
-        },
+        menu_button: menuButton,
       });
+      return true;
     } catch (cause) {
       // Кнопка — удобство, а не обязанность бота: падать из-за неё нельзя.
-      this.logger.warn(`Не удалось поставить кнопку меню: ${String(cause)}`);
+      // Причина каждой неудачи — в debug, а на виду сводка от вызывающего:
+      // при раскатке по всему штату отказы идут десятками (чат заведён в базе,
+      // но с ботом человек не переписывался), и warn на каждый прячет
+      // остальной лог старта.
+      this.logger.debug(
+        `Не удалось поставить кнопку меню в чате ${chatId ?? 'по умолчанию'}: ${String(cause)}`,
+      );
+      return false;
     }
+  }
+
+  /**
+   * Раскатка кнопки меню по всем привязанным чатам при старте.
+   *
+   * Кнопка чата перекрывает дефолтную и меняется только по запросу к Bot API —
+   * сама она за кодом не следует. Так и вышло при переходе с учёта присутствия
+   * на КПД: адрес Mini App сменился, дефолтная кнопка обновилась, а у 43 из 45
+   * сотрудников осталась персональная кнопка на удалённый /checkin, и открывался
+   * пустой экран. Дожидаться, пока каждый напишет /start, — значит оставить их
+   * с нерабочей кнопкой навсегда, поэтому адрес разъезжается при старте
+   * процесса: деплой выкатывает и код, и кнопку.
+   */
+  private async syncKpdMenuButtons(bot: Bot): Promise<void> {
+    let chats: { chatId: number; texts: KpdTexts }[];
+    try {
+      chats = await this.kpdFollowup.chatsForMenuButton();
+    } catch (cause) {
+      // Кнопка — удобство: за неё не валят старт бота, но и молча её терять
+      // нельзя, иначе следующий разъезд адреса опять найдут только сотрудники.
+      this.logger.warn(
+        `Кнопку меню не раскатать — список чатов не получен: ${String(cause)}`,
+      );
+      return;
+    }
+
+    if (chats.length === 0) return;
+
+    let updated = 0;
+    for (const chat of chats) {
+      if (await this.setKpdMenuButton(bot, chat.chatId, chat.texts)) {
+        updated += 1;
+      }
+      // Тот же интервал, что у веерной рассылки: лимит Telegram общий на бота,
+      // и упереться в 429 на старте — потерять часть кнопок молча.
+      await sleep(MENU_BUTTON_DELAY_MS);
+    }
+
+    const failed = chats.length - updated;
+    const summary = `Кнопка меню: обновлена в ${updated} чатах из ${chats.length}`;
+    // Отказы — не фон: пока их число не названо, «обновлено 2 из 45» и
+    // «обновлено 45 из 45» в логе выглядят одинаково успешно.
+    if (failed > 0) {
+      this.logger.warn(
+        `${summary}, не удалось в ${failed} (причины — в debug).`,
+      );
+      return;
+    }
+    this.logger.log(`${summary}.`);
   }
 
   async onModuleDestroy(): Promise<void> {
