@@ -5,7 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { RolesService } from '../roles/roles.service';
@@ -156,6 +156,27 @@ export class KpdService {
     if (result.affected === 0) {
       throw new NotFoundException(texts.NO_REPORT_THAT_DAY);
     }
+  }
+
+  /**
+   * Все живые привязки Telegram — для рассылки кнопки меню.
+   *
+   * Кнопка меню хранится на стороне Telegram и переживает деплой: сменился
+   * адрес Mini App — у сотрудника всё равно останется прежний, пока он сам не
+   * напишет боту. Поэтому её раскатывают всем разом, и списка «кому сегодня
+   * надо» здесь мало: кнопка нужна и тому, кто КПД уже написал.
+   */
+  async linkedTelegramChats(): Promise<
+    { chatId: string; language: string | null }[]
+  > {
+    const accounts = await this.accounts.find({
+      where: { isActive: true, telegramChatId: Not(IsNull()) },
+      select: { telegramChatId: true, language: true },
+    });
+    return accounts.map((account) => ({
+      chatId: account.telegramChatId as string,
+      language: account.language,
+    }));
   }
 
   /**

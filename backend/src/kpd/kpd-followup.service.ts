@@ -31,6 +31,23 @@ export class KpdFollowupService {
     return kpdTexts(account?.language);
   }
 
+  /**
+   * Все привязанные чаты с подписью кнопки на языке владельца чата.
+   *
+   * Отдаётся сразу с текстами, а не сырыми карточками: язык — деталь карточки
+   * сотрудника, и боту, который просто расставляет кнопки, знать про неё
+   * незачем.
+   */
+  async chatsForMenuButton(): Promise<{ chatId: number; texts: KpdTexts }[]> {
+    const chats = await this.kpd.linkedTelegramChats();
+    return chats
+      .map((chat) => ({
+        chatId: Number(chat.chatId),
+        texts: kpdTexts(chat.language),
+      }))
+      .filter((chat) => Number.isSafeInteger(chat.chatId) && chat.chatId !== 0);
+  }
+
   async handleText(
     telegramUserId: number,
     text: string,

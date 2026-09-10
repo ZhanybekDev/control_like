@@ -188,7 +188,7 @@ control_like/
 │   │   │   └── scraper.module.ts                  # imports TypeOrmModule([ScrapeTask,ScrapedVideo]) + InstagramModule
 │   │   │   # instagram.service.ts +searchHashtagReels (POST tags/<tag>/sections/, webXhrHeaders+mobile fallback, reuse cookies/wwwClaim)
 │   │   ├── telegram/         # Telegram-бот (grammY, long-polling)
-│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start: с payload-токеном → deep-link handshake заявки, иначе регистрация сотрудников, runNotify (/notify в ЛС)
+│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start: с payload-токеном → deep-link handshake заявки, иначе регистрация сотрудников, runNotify (/notify в ЛС), syncKpdMenuButtons (кнопка меню живёт на стороне Telegram и кнопка чата перекрывает дефолтную — при старте раскатывается по всем привязанным чатам, иначе смена адреса Mini App доходит только до тех, кто напишет /start; пустой KPD_MINIAPP_URL ставит commands, а не оставляет прошлый адрес)
 │   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments + completeRegistration/completeTelegramHandshake(deep-link заявки, reuse SubmissionsService)/buildPostNotification (/notify) (reuse Accounts/Likes/Monitoring/Submissions)
 │   │   │   ├── password-command.ts           # `/newpassword` (+ кириллический алиас `/новый-пароль` через bot.hears — Telegram считает командой только латиницу): разбор пароля, тексты ответов, PasswordAttemptLimiter (5 за 10 мин на чат — против прогона bcrypt). Сам хендлер — handlePasswordCommand в telegram-bot.service: только личка (в группе пароль увидели все, бот там удалить его не может), сообщение с паролем удаляется ДО обращения к базе; не удалилось — пароль всё равно меняется, но ответ просит удалить вручную
 │   │   │   ├── telegram.formatter.ts         # форматирование ответов (список аккаунтов, результат лайков, не оставившие комментарий)
@@ -322,8 +322,8 @@ backend/src/kpd/
 ├── init-data.util.ts / .guard.ts    проверка подписи Telegram (только `hash` вне check-string)
 ├── report-doc.ts                    белый список узлов документа редактора; зеркало на фронте
 ├── work-date.ts                     календарный день в зоне приложения; выходные
-├── kpd.service.ts                   запись/правка/удаление КПД, адресаты напоминания
-├── kpd-followup.service.ts          КПД, присланный сообщением боту (без перехвата чужих сценариев)
+├── kpd.service.ts                   запись/правка/удаление КПД, адресаты напоминания, linkedTelegramChats (все привязки — для кнопки меню)
+├── kpd-followup.service.ts          КПД, присланный сообщением боту (без перехвата чужих сценариев); chatsForMenuButton — чаты с подписью кнопки на языке карточки
 ├── kpd-schedule.service.ts          @Cron в APP_TIME_ZONE: одно вечернее напоминание
 ├── kpd-activity.service.ts          лента дня, дни месяца, сводка, карточка сотрудника
 ├── kpd.controller.ts                Mini App: /api/kpd/{state,report} под подписью initData

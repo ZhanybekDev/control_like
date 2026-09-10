@@ -56,6 +56,7 @@ describe('KpdService', () => {
     };
     accounts = {
       findOne: jest.fn().mockResolvedValue(null),
+      find: jest.fn().mockResolvedValue([]),
       createQueryBuilder: jest.fn(() => selectQb),
     };
     accountsService.findByLoginUsername.mockReset();
@@ -195,6 +196,34 @@ describe('KpdService', () => {
       // Роль лежит на логине, а логин выводится из Telegram-хэндла, иначе из
       // Instagram — та же формула, что и при заведении логина.
       expect(exclusion).toContain('telegramUsername');
+    });
+  });
+
+  // Кнопка меню нужна каждому, у кого есть привязка, — включая тех, кто КПД уже
+  // написал: отбор «кому напомнить» здесь не годится.
+  describe('linkedTelegramChats', () => {
+    it('отдаёт все живые привязки с языком карточки', async () => {
+      accounts.find.mockResolvedValue([
+        { telegramChatId: '100', language: 'ru' },
+        { telegramChatId: '200', language: 'ky' },
+      ]);
+
+      const chats = await service.linkedTelegramChats();
+
+      expect(chats).toEqual([
+        { chatId: '100', language: 'ru' },
+        { chatId: '200', language: 'ky' },
+      ]);
+      const [options] = accounts.find.mock.calls[0] as [
+        { where: { isActive: boolean } },
+      ];
+      expect(options.where.isActive).toBe(true);
+    });
+
+    it('уволенных и непривязанных не отдаёт', async () => {
+      accounts.find.mockResolvedValue([]);
+
+      await expect(service.linkedTelegramChats()).resolves.toEqual([]);
     });
   });
 });
