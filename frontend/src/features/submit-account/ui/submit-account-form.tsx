@@ -20,7 +20,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label, PrefixedInput } from '@/shared/ui'
+import { Button, Input, Label, PasswordInput, PrefixedInput } from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   formatKgPhoneInput,
@@ -51,6 +51,9 @@ import {
 // public POST /submissions endpoint on the backend if spam protection is needed).
 const VERIFICATION_ENABLED: boolean = false
 
+// Та же планка, что у мастера первого входа и у бэкенда (CreateSubmissionDto).
+const MIN_PASSWORD_LENGTH = 6
+
 const CODE_TTL_MS = 5 * 60 * 1000
 const RESEND_COOLDOWN_MS = 30 * 1000
 
@@ -62,6 +65,9 @@ const RESEND_COOLDOWN_MS = 30 * 1000
 // v4: the date-of-birth field is gone — it is read out of the ПИН.
 const DRAFT_KEY = 'control-like:submit-account-draft-v4'
 
+// Пароль в черновик не входит намеренно: черновик лежит в localStorage до
+// отправки, и оставлять там пароль ради удобства возврата с Instagram незачем.
+// Поэтому он живёт отдельным состоянием и переживает только текущий рендер.
 type FormDraft = {
   fullName: string
   whatsapp: string
@@ -125,10 +131,14 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   )
 
   // Set once the form is submitted: the Telegram deep link + poll token that drive
-  // the "confirm in Telegram" step.
-  const [handshake, setHandshake] = useState<CreateSubmissionResult | null>(null)
+  // the "confirm in Telegram" step. `tabOpened` говорит, удалось ли увести
+  // человека в бота самим фактом отправки — если нет, шаг покажет кнопку.
+  const [handshake, setHandshake] = useState<
+    (CreateSubmissionResult & { tabOpened: boolean }) | null
+  >(null)
 
   const [form, setForm] = useState<FormDraft>(loadDraft)
+  const [password, setPassword] = useState('')
   const { fullName, whatsapp, pssiName, position, pin, instagram } = form
 
   const update =
@@ -168,13 +178,19 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const parsedPin = parsePin(pin)
   const pinTouched = pin.trim().length > 0
 
+  // Пароль не подрезается по краям: пробел внутри него значащий, и обрежь мы
+  // его здесь, человек не смог бы войти тем, что видел при наборе.
+  const passwordValid = password.length >= MIN_PASSWORD_LENGTH
+  const passwordTouched = password.length > 0
+
   const canSubmit =
     fullName.trim().length > 0 &&
     pssiName.trim().length > 0 &&
     position.trim().length > 0 &&
     parsedPin.ok &&
     whatsappValid &&
-    instagramValid
+    instagramValid &&
+    passwordValid
 
   const username = normalizeInstagramUsername(instagram)
   const payload: CreateSubmissionPayload = {
@@ -183,6 +199,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     pssiName: pssiName.trim(),
     position: position.trim(),
     pin: normalizePin(pin),
+    password,
     instagramUsername: username,
   }
 
@@ -200,15 +217,34 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     if (!canSubmit) return
     if (VERIFICATION_ENABLED) {
       sendCode()
-    } else {
-      createSubmission.mutate(payload, {
-        onSuccess: (result) => {
-          // Clear the draft now; the applicant moves on to confirm in Telegram.
-          clearDraft()
-          setHandshake(result)
-        },
-      })
+      return
     }
+
+    // Вкладка открывается здесь, внутри обработчика клика, и только потом
+    // уходит запрос: открытая после ответа сервера, она уже не связана с
+    // действием человека, и блокировщик всплывающих окон её закрывает. Адреса
+    // ещё нет — он придёт с ответом, поэтому вкладка пока пустая.
+    const telegramTab = window.open('', '_blank')
+
+    createSubmission.mutate(payload, {
+      onSuccess: (result) => {
+        // Черновик больше не нужен: дальше человек подтверждает личность в
+        // Telegram, а сюда возвращается уже к состоянию ожидания.
+        clearDraft()
+        // Вкладку могли и закрыть, пока шёл запрос. Тогда переходить человеку
+        // нечем, и `tabOpened` обязан это признать — иначе он останется перед
+        // ожиданием без единого способа открыть бота.
+        const opened = telegramTab !== null && !telegramTab.closed
+        if (opened) {
+          telegramTab.location.replace(result.telegramLink)
+        }
+        setHandshake({ ...result, tabOpened: opened })
+      },
+      onError: () => {
+        // Заявка не ушла — пустая вкладка на экране только собьёт с толку.
+        telegramTab?.close()
+      },
+    })
   }
 
   const submitPending = VERIFICATION_ENABLED
@@ -223,6 +259,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       <TelegramStep
         telegramLink={handshake.telegramLink}
         token={handshake.token}
+        tabOpened={handshake.tabOpened}
         onConfirmed={onSuccess}
       />
     )
@@ -353,6 +390,26 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
         ) : null}
       </div>
 
+      <div className="space-y-1.5">
+        <Label htmlFor="password">{t('register.passwordLabel')}</Label>
+        <PasswordInput
+          id="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          aria-invalid={passwordTouched && !passwordValid}
+        />
+        {passwordTouched && !passwordValid ? (
+          <p className="text-sm text-destructive">
+            {t('register.passwordTooShort')}
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t('register.passwordHint')}
+          </p>
+        )}
+      </div>
+
       {VERIFICATION_ENABLED ? (
         <p className="text-xs text-muted-foreground">
           {t('register.confirmHint')}
@@ -425,16 +482,21 @@ function AlreadyAppliedNotice({
   )
 }
 
-// After the form is submitted, the applicant confirms ownership by opening the
-// Telegram bot (deep link) and pressing Start. This step polls the handshake
-// status and advances to the success screen once the bot has captured them.
+// Бот открывается самой отправкой формы — отдельного шага «нажми, чтобы
+// перейти» нет. Здесь человек только ждёт: экран опрашивает статус и уходит
+// дальше, как только бот его поймал.
+//
+// Кнопка остаётся ровно на один случай — браузер не дал открыть вкладку. Тогда
+// перейти больше нечем, и без неё человек застрял бы перед вечным ожиданием.
 function TelegramStep({
   telegramLink,
   token,
+  tabOpened,
   onConfirmed,
 }: {
   telegramLink: string
   token: string
+  tabOpened: boolean
   onConfirmed: () => void
 }) {
   const { t } = useTranslation()
@@ -472,12 +534,14 @@ function TelegramStep({
         </p>
       </div>
 
-      <Button asChild className="w-full">
-        <a href={telegramLink} target="_blank" rel="noopener noreferrer">
-          <Send />
-          {t('register.openTelegram')}
-        </a>
-      </Button>
+      {tabOpened ? null : (
+        <Button asChild className="w-full">
+          <a href={telegramLink} target="_blank" rel="noopener noreferrer">
+            <Send />
+            {t('register.openTelegram')}
+          </a>
+        </Button>
+      )}
 
       <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin" />

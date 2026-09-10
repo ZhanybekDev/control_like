@@ -36,6 +36,10 @@ export interface CreateSubmissionPayload {
   pssiName: string
   position: string
   pin: string
+  // Пароль для входа. Задаётся при подаче, чтобы регистрация заканчивалась в
+  // одну сессию: сервер хранит только его bcrypt-хэш и переносит на логин при
+  // одобрении — временного пароля в переписке больше нет.
+  password: string
   instagramUsername: string
 }
 
