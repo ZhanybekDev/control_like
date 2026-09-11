@@ -67,3 +67,19 @@ export {
 } from './searchable-select'
 export { ReportBody } from './report-body'
 export { WhatsappLink } from './whatsapp-link'
+export { Popover, PopoverTrigger, PopoverAnchor, PopoverContent } from './popover'
+export { HoverCard, HoverCardTrigger, HoverCardContent } from './hover-card'
+export { Progress } from './progress'
+export {
+  AlertDialog,
+  AlertDialogTrigger,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from './alert-dialog'
+export { ToastProvider } from './toast'
+export { useToast, type ToastInput, type ToastVariant } from './toast-context'

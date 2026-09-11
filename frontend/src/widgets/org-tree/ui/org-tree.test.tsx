@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import { OrgTree } from './org-tree'
+import type { OrgTreeNode } from '../model/types'
+
+interface Person {
+  name: string
+}
+
+const node = (
+  id: number,
+  parentId: number | null,
+  name: string,
+  childCount = 0,
+): OrgTreeNode<Person> => ({ id, parentId, data: { name }, childCount })
+
+/** Директор → (Зам, Кадры); у зама один подчинённый. */
+const TREE: OrgTreeNode<Person>[] = [
+  node(1, null, 'Директор', 2),
+  node(2, 1, 'Зам', 1),
+  node(3, 1, 'Кадры'),
+  node(4, 2, 'Менеджер'),
+]
+
+const renderTree = (over: Partial<Parameters<typeof OrgTree<Person>>[0]> = {}) =>
+  renderWithProviders(
+    <OrgTree<Person>
+      nodes={TREE}
+      ariaLabel="Оргструктура"
+      labelOf={(item) => item.data.name}
+      renderNode={(context) => <span>{context.data.name}</span>}
+      {...over}
+    />,
+  )
+
+const item = (name: string): HTMLElement =>
+  screen.getByRole('treeitem', { name })
+
+describe('OrgTree', () => {
+  it('should_expose_the_aria_tree_pattern', () => {
+    renderTree({ defaultExpanded: 'all' })
+
+    expect(screen.getByRole('tree', { name: 'Оргструктура' })).toBeVisible()
+    expect(item('Директор')).toHaveAttribute('aria-level', '1')
+    expect(item('Зам')).toHaveAttribute('aria-level', '2')
+    expect(item('Менеджер')).toHaveAttribute('aria-level', '3')
+    // Второй из двух детей директора.
+    expect(item('Кадры')).toHaveAttribute('aria-posinset', '2')
+    expect(item('Кадры')).toHaveAttribute('aria-setsize', '2')
+    // Лист не объявляет раскрытие вовсе — раскрывать нечего.
+    expect(item('Менеджер')).not.toHaveAttribute('aria-expanded')
+  })
+
+  it('should_start_with_only_the_roots_open', () => {
+    renderTree()
+
+    expect(item('Директор')).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Зам')).toBeVisible()
+    // Ветка зама свёрнута: его подчинённого ещё не видно.
+    expect(screen.queryByText('Менеджер')).toBeNull()
+  })
+
+  // Tab входит в дерево и выходит из него, а не обходит сорок человек.
+  it('should_keep_exactly_one_node_in_the_tab_order', () => {
+    renderTree({ defaultExpanded: 'all' })
+
+    const focusable = screen
+      .getAllByRole('treeitem')
+      .map((node) => node.querySelector<HTMLElement>(':scope > [tabindex]'))
+      .filter((element): element is HTMLElement => element !== null)
+
+    expect(focusable).toHaveLength(4)
+    expect(focusable.filter((element) => element.tabIndex === 0)).toHaveLength(1)
+  })
+
+  describe('обход с клавиатуры', () => {
+    const focused = (): string => document.activeElement?.textContent ?? ''
+
+    it('should_walk_visible_nodes_with_up_and_down', async () => {
+      const user = userEvent.setup()
+      renderTree({ defaultExpanded: 'all' })
+
+      await user.tab()
+      expect(focused()).toBe('Директор')
+
+      await user.keyboard('{ArrowDown}')
+      expect(focused()).toBe('Зам')
+      await user.keyboard('{ArrowDown}')
+      expect(focused()).toBe('Менеджер')
+      await user.keyboard('{ArrowUp}')
+      expect(focused()).toBe('Зам')
+    })
+
+    // Свёрнутая ветка пропускается целиком, а не обходится вслепую.
+    it('should_skip_a_collapsed_branch', async () => {
+      const user = userEvent.setup()
+      renderTree()
+
+      await user.tab()
+      await user.keyboard('{ArrowDown}')
+      expect(focused()).toBe('Зам')
+      await user.keyboard('{ArrowDown}')
+      expect(focused()).toBe('Кадры')
+    })
+
+    it('should_open_a_node_with_right_then_step_into_it', async () => {
+      const user = userEvent.setup()
+      renderTree()
+
+      await user.tab()
+      await user.keyboard('{ArrowDown}')
+      expect(item('Зам')).toHaveAttribute('aria-expanded', 'false')
+
+      await user.keyboard('{ArrowRight}')
+      expect(item('Зам')).toHaveAttribute('aria-expanded', 'true')
+
+      await user.keyboard('{ArrowRight}')
+      expect(focused()).toBe('Менеджер')
+    })
+
+    it('should_collapse_with_left_then_step_out_to_the_parent', async () => {
+      const user = userEvent.setup()
+      renderTree({ defaultExpanded: 'all' })
+
+      await user.tab()
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{ArrowLeft}')
+      expect(item('Зам')).toHaveAttribute('aria-expanded', 'false')
+
+      await user.keyboard('{ArrowLeft}')
+      expect(focused()).toBe('Директор')
+    })
+
+    it('should_jump_to_the_first_and_last_visible_node', async () => {
+      const user = userEvent.setup()
+      renderTree({ defaultExpanded: 'all' })
+
+      await user.tab()
+      await user.keyboard('{End}')
+      expect(focused()).toBe('Кадры')
+      await user.keyboard('{Home}')
+      expect(focused()).toBe('Директор')
+    })
+
+    it('should_activate_a_node_with_enter', async () => {
+      const user = userEvent.setup()
+      const onActivate = vi.fn()
+      renderTree({ defaultExpanded: 'all', onActivate })
+
+      await user.tab()
+      await user.keyboard('{Enter}')
+
+      expect(onActivate).toHaveBeenCalledTimes(1)
+      expect(onActivate.mock.calls[0][0].data).toEqual({ name: 'Директор' })
+    })
+
+    // Без своего действия Enter делает единственное осмысленное — раскрывает.
+    it('should_toggle_with_enter_when_there_is_no_action', async () => {
+      const user = userEvent.setup()
+      renderTree()
+
+      await user.tab()
+      await user.keyboard('{Enter}')
+
+      expect(item('Директор')).toHaveAttribute('aria-expanded', 'false')
+    })
+  })
+
+  describe('ленивая подгрузка', () => {
+    it('should_ask_for_children_only_on_the_first_expand', async () => {
+      const user = userEvent.setup()
+      const onLoadChildren = vi.fn().mockResolvedValue(undefined)
+      renderTree({ onLoadChildren })
+
+      await user.tab()
+      await user.keyboard('{ArrowDown}{ArrowRight}')
+      expect(onLoadChildren).toHaveBeenCalledWith(2)
+
+      // Свернуть и развернуть обратно — не повод спрашивать сервер заново.
+      await user.keyboard('{ArrowLeft}{ArrowRight}')
+      expect(onLoadChildren).toHaveBeenCalledTimes(1)
+    })
+
+    it('should_mark_the_node_busy_while_children_are_loading', async () => {
+      const user = userEvent.setup()
+      let release = (): void => {}
+      const onLoadChildren = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            release = resolve
+          }),
+      )
+      renderTree({ onLoadChildren })
+
+      await user.tab()
+      await user.keyboard('{ArrowDown}{ArrowRight}')
+      expect(item('Зам')).toHaveAttribute('aria-busy', 'true')
+
+      release()
+      await vi.waitFor(() =>
+        expect(item('Зам')).not.toHaveAttribute('aria-busy'),
+      )
+    })
+  })
+
+  it('should_show_a_placeholder_when_there_is_nothing_to_draw', () => {
+    renderWithProviders(
+      <OrgTree<Person>
+        nodes={[]}
+        ariaLabel="Оргструктура"
+        labelOf={(item) => item.data.name}
+        emptyState={<p>Пусто</p>}
+      />,
+    )
+
+    expect(screen.getByText('Пусто')).toBeVisible()
+    expect(screen.queryByRole('tree')).toBeNull()
+  })
+})

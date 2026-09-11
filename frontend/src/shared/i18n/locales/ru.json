@@ -948,5 +948,28 @@
     "write": "Написать КПД",
     "edit": "Изменить",
     "done": "КПД за сегодня написан"
+  },
+  "org": {
+    "title": "Оргструктура",
+    "noName": "Без имени",
+    "empty": "Дерево пустое: руководители ещё не проставлены.",
+    "position": "Должность",
+    "subdivision": "Подразделение",
+    "role": "Роль",
+    "ownTasks": "Свои задачи",
+    "ratio": "{{done}} из {{total}}",
+    "percent": "{{percent}}%",
+    "progressLabel": "Выполнение задач: {{name}}",
+    "retry": "Повторить",
+    "loading": "Загружаем подчинённых",
+    "expand": "Показать подчинённых: {{name}}",
+    "collapse": "Скрыть подчинённых: {{name}}",
+    "subordinates": "Подчинённые",
+    "subordinatesCount_one": "{{count}} подчинённый",
+    "subordinatesCount_few": "{{count}} подчинённых",
+    "subordinatesCount_many": "{{count}} подчинённых",
+    "actionsFor": "Действия: {{name}}",
+    "breadcrumbsLabel": "Путь по оргструктуре",
+    "wholeTree": "Всё дерево"
   }
 }

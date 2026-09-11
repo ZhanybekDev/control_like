@@ -1,0 +1,224 @@
+import { useTranslation } from 'react-i18next'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Loader2,
+  RotateCw,
+  Users,
+} from 'lucide-react'
+import { AccountAvatar } from '@/entities/account'
+import { cn } from '@/shared/lib'
+import {
+  Button,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+  Progress,
+  Skeleton,
+} from '@/shared/ui'
+import { progressOf, type OrgNodeStatus } from '../model/status'
+import type { OrgNodeContext } from '../model/types'
+
+/**
+ * Что карточке по умолчанию нужно знать про человека.
+ *
+ * Ровно подмножество узла оргструктуры с сервера, объявленное отдельно: ядро
+ * дерева остаётся общим (`OrgTree<T>`), а карточка — та, что нужна этим трём
+ * страницам. Контейнер связывает одно с другим свойством `cardOf`, и связь
+ * видна в типах, а не держится на приведении.
+ */
+export interface OrgCardData {
+  id: number
+  fullName: string | null
+  username: string | null
+  position: string | null
+  pssiName: string
+  roleName: string | null
+  hasAvatar: boolean
+  updatedAt: string
+  isActive: boolean
+}
+
+/**
+ * Статус показан и обводкой, и значком.
+ *
+ * Двумя признаками, а не одним цветом: у восьми процентов мужчин нарушено
+ * цветовосприятие, и красная рамка для них ничем не отличается от жёлтой.
+ */
+const STATUS_RING: Record<OrgNodeStatus, string> = {
+  ok: 'ring-1 ring-border',
+  warning: 'ring-2 ring-amber-500/70',
+  danger: 'ring-2 ring-destructive/80',
+  neutral: 'ring-1 ring-border',
+}
+
+const STATUS_BAR: Record<OrgNodeStatus, string> = {
+  ok: 'bg-emerald-600 dark:bg-emerald-500',
+  warning: 'bg-amber-500',
+  danger: 'bg-destructive',
+  neutral: 'bg-muted-foreground/40',
+}
+
+function StatusIcon({ status }: { status: OrgNodeStatus }) {
+  if (status === 'ok') {
+    return (
+      <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-500" />
+    )
+  }
+  if (status === 'warning') {
+    return <AlertTriangle className="size-4 shrink-0 text-amber-500" />
+  }
+  if (status === 'danger') {
+    return <CircleAlert className="size-4 shrink-0 text-destructive" />
+  }
+  return null
+}
+
+export function OrgNodeCard<T>({
+  context,
+  person,
+  actionsSlot,
+}: {
+  context: OrgNodeContext<T>
+  person: OrgCardData
+  actionsSlot?: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const {
+    node,
+    status,
+    expanded,
+    loading,
+    loadError,
+    hasChildren,
+    childCount,
+    toggle,
+    retry,
+  } = context
+  const metrics = node.metrics
+  const percent = progressOf(metrics)
+  const name = person.fullName ?? person.username ?? t('org.noName')
+
+  return (
+    <div
+      className={cn(
+        'flex w-56 flex-col gap-2 rounded-xl bg-card p-3 text-left shadow-sm transition-shadow',
+        STATUS_RING[status],
+        person.isActive ? '' : 'opacity-60',
+      )}
+    >
+      <div className="flex items-start gap-2.5">
+        <AccountAvatar
+          account={{
+            id: person.id,
+            hasAvatar: person.hasAvatar,
+            updatedAt: person.updatedAt,
+            fullName: person.fullName,
+            username: person.username,
+          }}
+          className="size-9 shrink-0"
+        />
+        <div className="min-w-0 flex-1">
+          <HoverCard>
+            <HoverCardTrigger asChild>
+              <p className="truncate text-sm font-medium">{name}</p>
+            </HoverCardTrigger>
+            <HoverCardContent align="start" className="space-y-1.5">
+              <p className="text-sm font-medium">{name}</p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+                <dt className="text-muted-foreground">{t('org.position')}</dt>
+                <dd>{person.position ?? '—'}</dd>
+                <dt className="text-muted-foreground">
+                  {t('org.subdivision')}
+                </dt>
+                <dd>{person.pssiName}</dd>
+                {person.roleName ? (
+                  <>
+                    <dt className="text-muted-foreground">{t('org.role')}</dt>
+                    <dd>{person.roleName}</dd>
+                  </>
+                ) : null}
+                {metrics ? (
+                  <>
+                    <dt className="text-muted-foreground">{t('org.ownTasks')}</dt>
+                    <dd>{t('org.ratio', { done: metrics.done, total: metrics.total })}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </HoverCardContent>
+          </HoverCard>
+          <p className="truncate text-xs text-muted-foreground">
+            {person.position ?? person.pssiName}
+          </p>
+        </div>
+        {actionsSlot}
+      </div>
+
+      {metrics && percent !== null ? (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium tabular-nums">
+              <StatusIcon status={status} />
+              {t('org.ratio', { done: metrics.done, total: metrics.total })}
+            </span>
+            <span className="text-muted-foreground tabular-nums">
+              {t('org.percent', { percent })}
+            </span>
+          </div>
+          <Progress
+            value={percent}
+            indicatorClassName={STATUS_BAR[status]}
+            aria-label={t('org.progressLabel', { name })}
+          />
+        </div>
+      ) : null}
+
+      {loading ? <Skeleton className="h-7 w-full" /> : null}
+
+      {loadError ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full"
+          onClick={retry}
+        >
+          <RotateCw />
+          {t('org.retry')}
+        </Button>
+      ) : null}
+
+      {hasChildren && !loading && !loadError ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full justify-center text-muted-foreground"
+          onClick={toggle}
+          // Кнопка живёт внутри узла, у которого уже есть aria-expanded, —
+          // второй такой же атрибут читалка объявила бы дважды.
+          aria-label={
+            expanded
+              ? t('org.collapse', { name })
+              : t('org.expand', { name })
+          }
+          tabIndex={-1}
+        >
+          {expanded ? <ChevronDown /> : <ChevronRight />}
+          <Users className="size-3.5" />
+          {childCount === null
+            ? t('org.subordinates')
+            : t('org.subordinatesCount', { count: childCount })}
+        </Button>
+      ) : null}
+
+      {loading ? (
+        <span className="sr-only" role="status">
+          <Loader2 className="animate-spin" />
+          {t('org.loading')}
+        </span>
+      ) : null}
+    </div>
+  )
+}

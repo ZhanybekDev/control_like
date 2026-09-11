@@ -938,5 +938,26 @@
     "write": "ЭАК жазуу",
     "edit": "Өзгөртүү",
     "done": "Бүгүнкү ЭАК жазылды"
+  },
+  "org": {
+    "title": "Уюмдун түзүмү",
+    "noName": "Аты жок",
+    "empty": "Бак бош: жетекчилер али белгиленген эмес.",
+    "position": "Кызматы",
+    "subdivision": "Бөлүм",
+    "role": "Ролу",
+    "ownTasks": "Өз тапшырмалары",
+    "ratio": "{{total}} ичинен {{done}}",
+    "percent": "{{percent}}%",
+    "progressLabel": "Тапшырмалардын аткарылышы: {{name}}",
+    "retry": "Кайталоо",
+    "loading": "Багынуучулар жүктөлүүдө",
+    "expand": "Багынуучуларды көрсөтүү: {{name}}",
+    "collapse": "Багынуучуларды жашыруу: {{name}}",
+    "subordinates": "Багынуучулар",
+    "subordinatesCount_other": "{{count}} багынуучу",
+    "actionsFor": "Аракеттер: {{name}}",
+    "breadcrumbsLabel": "Уюм түзүмү боюнча жол",
+    "wholeTree": "Бүт бак"
   }
 }
