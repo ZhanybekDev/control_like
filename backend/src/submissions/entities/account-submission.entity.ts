@@ -87,6 +87,14 @@ export class AccountSubmission {
   @Column({ type: 'timestamp', nullable: true })
   codeSentAt: Date | null;
 
+  // Пароль, выбранный при подаче заявки, — сразу bcrypt-хэш: до модерации строка
+  // лежит в базе, и открытый пароль пережил бы в ней и отказ, и выгрузку.
+  // При одобрении переезжает на логин, при отказе затирается. select:false
+  // держит его вне списка заявок и карточки — админу он не нужен никогда.
+  // Null у заявок, поданных до этой возможности: их одобряют по-старому.
+  @Column({ type: 'varchar', nullable: true, select: false })
+  passwordHash: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

@@ -753,14 +753,17 @@
     "backToForm": "Вернуться к форме",
     "alreadyReviewed": "Ваша заявка уже рассмотрена администратором.",
     "confirmInTelegram": "Подтвердите заявку в Telegram",
-    "telegramHint": "Откройте нашего бота и нажмите «Start» — так мы свяжем заявку с вашим Telegram. После этого администратор проверит и добавит аккаунт.",
+    "telegramHint": "Бот открылся в соседней вкладке — нажмите там «Start», и мы свяжем заявку с вашим Telegram. После этого администратор проверит её и добавит аккаунт.",
     "openTelegram": "Открыть Telegram",
     "waitingConfirmation": "Ожидаем подтверждения…",
     "vernisSyudaINazhmi": "Вернись сюда и нажми «Проверить».",
     "vstavKodVOpisanie": "Вставь код в описание профиля и сохрани.",
     "zayavkaObrabotana": "Заявка обработана",
     "otkroyProfilInstagramI": "Открой профиль Instagram и нажми «Редактировать профиль».",
-    "podtverdiChtoEtoTvoy": "Подтверди, что это твой аккаунт"
+    "podtverdiChtoEtoTvoy": "Подтверди, что это твой аккаунт",
+    "passwordLabel": "Пароль для входа",
+    "passwordHint": "Минимум 6 символов. С этим паролем вы войдёте на сайт, когда заявку одобрят.",
+    "passwordTooShort": "Пароль короче 6 символов."
   },
   "mailings": {
     "status": {

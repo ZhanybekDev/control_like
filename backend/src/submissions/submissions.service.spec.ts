@@ -14,6 +14,8 @@ import { AccountsService } from '../accounts/accounts.service';
 import { InstagramService } from '../instagram/instagram.service';
 import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
+import { UsersService } from '../users/users.service';
+import * as bcrypt from 'bcrypt';
 
 const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
   fullName: 'Иван Иванов',
@@ -21,6 +23,7 @@ const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
   pssiName: 'Маркетинг',
   position: 'SMM',
   pin: '20910200300383',
+  password: 'ivanpass1',
   instagramUsername: 'ivan',
   ...over,
 });
@@ -54,6 +57,7 @@ describe('SubmissionsService', () => {
     linkTelegramChatByUsername: jest.fn(),
   };
   const config = { get: jest.fn().mockReturnValue('test_bot') };
+  const users = { applyChosenPassword: jest.fn() };
   const telegram = {
     isConfigured: jest.fn().mockReturnValue(true),
     sendReminders: jest.fn().mockResolvedValue({ sent: 1, failed: 0 }),
@@ -77,6 +81,7 @@ describe('SubmissionsService', () => {
         { provide: AccountsService, useValue: accounts },
         { provide: ConfigService, useValue: config },
         { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: UsersService, useValue: users },
       ],
     }).compile();
     service = module.get(SubmissionsService);
@@ -253,6 +258,31 @@ describe('SubmissionsService', () => {
       await expect(service.createAndAwaitTelegram(dto())).rejects.toThrow(
         /TELEGRAM_BOT_USERNAME/,
       );
+    });
+  });
+
+  // Пароль выбирается в самой заявке, чтобы регистрация заканчивалась в одну
+  // сессию: раньше человек получал временный пароль в чат и менял его мастером.
+  describe('пароль из заявки', () => {
+    it('should_store_a_hash_and_never_the_typed_password', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await service.createAndAwaitTelegram(dto({ password: 'ivanpass1' }));
+
+      const [saved] = repo.save.mock.calls[0];
+      expect(saved.passwordHash).toEqual(expect.stringMatching(/^\$2[aby]\$/));
+      expect(JSON.stringify(saved)).not.toContain('ivanpass1');
+    });
+
+    it('should_store_a_hash_that_verifies_against_the_typed_password', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await service.createAndAwaitTelegram(dto({ password: 'ivanpass1' }));
+
+      const [saved] = repo.save.mock.calls[0];
+      await expect(
+        bcrypt.compare('ivanpass1', saved.passwordHash as string),
+      ).resolves.toBe(true);
     });
   });
 
@@ -452,6 +482,111 @@ describe('SubmissionsService', () => {
       expect(account.id).toBe(42);
       expect(repo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'approved' }),
+      );
+    });
+
+    // Ради этого всё и затевалось: пароль, названный при подаче, становится
+    // паролем логина, и мастер первого входа человеку уже не показывается.
+    it('should_move_the_chosen_password_onto_the_new_login', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 7,
+        instagramUsername: 'ivan',
+        fullName: 'Иван Иванов',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '20910200300383',
+        birthDate: '2003-10-09',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockResolvedValue({
+        id: 44,
+        username: 'ivan',
+        telegramUsername: 'ivan_tg',
+      });
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      await service.approve(7);
+
+      // Ключ логина — с созданного аккаунта: `create` мог перенести человека на
+      // Telegram-хэндл, и заявочный Instagram-логин указывал бы в пустоту.
+      expect(users.applyChosenPassword).toHaveBeenCalledWith(
+        'ivan_tg',
+        '$2b$10$hash',
+      );
+    });
+
+    // Сообщение в Telegram живёт в истории чата вечно — пароль, который человек
+    // и так знает, слать туда незачем.
+    it('should_not_send_a_password_when_the_applicant_chose_one', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 8,
+        instagramUsername: 'ivan',
+        fullName: 'Иван Иванов',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '20910200300383',
+        birthDate: '2003-10-09',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockResolvedValue({ id: 45, username: 'ivan' });
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      await service.approve(8);
+
+      const [[recipient]] = telegram.sendReminders.mock.calls[0] as [
+        { text: string }[],
+      ];
+      expect(recipient.text).not.toContain('123456');
+      expect(recipient.text).toContain('20910200300383');
+    });
+
+    // Заявки, поданные до этой возможности, пароля не несут: им по-прежнему
+    // нужен временный, иначе человеку нечем войти.
+    it('should_still_send_the_temporary_password_to_an_older_submission', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 9,
+        instagramUsername: 'ivan',
+        fullName: 'Иван Иванов',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        pin: '20910200300383',
+        birthDate: '2003-10-09',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockResolvedValue({ id: 46, username: 'ivan' });
+      qb.getOne.mockResolvedValue({ passwordHash: null });
+
+      await service.approve(9);
+
+      expect(users.applyChosenPassword).not.toHaveBeenCalled();
+      const [[recipient]] = telegram.sendReminders.mock.calls[0] as [
+        { text: string }[],
+      ];
+      expect(recipient.text).toContain('123456');
+    });
+
+    // Одобрить отклонённую заявку нельзя, а хэш действующего пароля не должен
+    // лежать годами в отказном ряду.
+    it('should_wipe_the_password_hash_when_rejecting', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 10,
+        status: 'pending',
+        passwordHash: '$2b$10$hash',
+      });
+
+      await service.reject(10);
+
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'rejected', passwordHash: null }),
       );
     });
 

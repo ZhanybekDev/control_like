@@ -17,6 +17,7 @@ const valid = (
   pssiName: 'Маркетинг',
   position: 'SMM',
   pin: '20910200300383',
+  password: 'ivanpass1',
   instagramUsername: 'ivan',
   ...over,
 });
@@ -49,5 +50,43 @@ describe('CreateSubmissionDto', () => {
     ['13202200300383', 'DDMMYYYY'],
   ])('should_reject_pin_%s_naming_the_broken_part', (pin, expected) => {
     expect(messagesFor(valid({ pin })).join(' ')).toContain(expected);
+  });
+
+  // Пароль задаётся при подаче заявки, чтобы регистрация заканчивалась в одну
+  // сессию — без временного пароля в переписке и мастера при первом входе.
+  describe('пароль', () => {
+    it('should_require_a_password', () => {
+      const payload = valid();
+      delete payload.password;
+
+      expect(messagesFor(payload)).toContain(
+        'password must be longer than or equal to 6 characters',
+      );
+    });
+
+    it('should_reject_a_password_shorter_than_six_characters', () => {
+      expect(messagesFor(valid({ password: '12345' }))).toContain(
+        'password must be longer than or equal to 6 characters',
+      );
+    });
+
+    // bcrypt молча игнорирует всё после 72 байт: без явного отказа пароль на 80
+    // символов совпал бы со своим 72-символьным префиксом.
+    it('should_reject_a_password_longer_than_bcrypt_reads', () => {
+      expect(messagesFor(valid({ password: 'a'.repeat(73) }))).toContain(
+        'password must be shorter than or equal to 72 characters',
+      );
+    });
+
+    // Пробелы по краям — часть пароля, а не форматирование: обрежь мы их, как
+    // у имени, человек не смог бы войти тем, что задал.
+    it('should_keep_surrounding_spaces_as_part_of_the_password', () => {
+      const dto = plainToInstance(
+        CreateSubmissionDto,
+        valid({ password: ' secret ' }),
+      );
+
+      expect(dto.password).toBe(' secret ');
+    });
   });
 });
