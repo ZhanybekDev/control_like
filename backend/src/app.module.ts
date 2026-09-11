@@ -21,6 +21,7 @@ import { MailingsModule } from './mailings/mailings.module';
 import { RolesModule } from './roles/roles.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
+import { OrgModule } from './org/org.module';
 import { SubmissionsModule } from './submissions/submissions.module';
 import { ScraperModule } from './scraper/scraper.module';
 import { TasksModule } from './tasks/tasks.module';
@@ -61,6 +62,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     RolesModule,
     LikesModule,
     MonitoringModule,
+    OrgModule,
     SubmissionsModule,
     ScraperModule,
     TasksModule,

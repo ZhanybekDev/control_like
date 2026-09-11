@@ -2,6 +2,9 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -110,6 +113,28 @@ export class Account {
 
   @Column({ type: 'varchar', nullable: true })
   secondedUntil: string | null;
+
+  // Руководитель сотрудника — единственная вертикальная связь справочника.
+  //
+  // Ссылка на аккаунт, а не на логин: карточка заводится раньше доступа и живёт
+  // без него, а в оргструктуре человек обязан быть виден независимо от того,
+  // есть ли ему чем войти.
+  //
+  // `null` — корень дерева: директор, а также все, кому руководителя ещё не
+  // проставили. Отличить одно от другого по колонке нельзя и не нужно:
+  // незаполненный справочник выглядит как несколько корней, и это честно.
+  //
+  // Ациклчность держит `OrgService`, а не база: ограничением «не бывает петель»
+  // в SQL не выражается. Запросы поверх этой колонки обязаны нести `CYCLE` —
+  // прямой UPDATE мимо приложения способен завести петлю, и рекурсия по ней
+  // не должна подвешивать сервер.
+  @Index('IDX_account_manager')
+  @Column({ type: 'int', nullable: true })
+  managerId: number | null;
+
+  @ManyToOne(() => Account, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'managerId' })
+  manager: Account | null;
 
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })
