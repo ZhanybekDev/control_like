@@ -187,7 +187,12 @@ export function OrgNodeCard<T>({
         {hasChildren && childCount !== null && !loading && !loadError ? (
           <Badge
             variant={expanded ? 'outline' : 'secondary'}
-            className="h-5 shrink-0 tabular-nums"
+            // Одна цифра — кружок: ширина равна высоте, поля не нужны. Две и
+            // больше — та же скруглённая форма, растянутая полями в овал.
+            className={cn(
+              'h-5 min-w-5 shrink-0 rounded-full tabular-nums',
+              String(childCount).length > 1 ? 'px-1.5' : 'px-0',
+            )}
           >
             <span aria-hidden>{childCount}</span>
             <span className="sr-only">
