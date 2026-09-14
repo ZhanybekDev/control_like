@@ -155,6 +155,15 @@ export interface OrgTreeProps<T> {
   renderNode?: (context: OrgNodeContext<T>) => ReactNode
   /** Только блок действий внутри карточки по умолчанию. */
   renderActions?: (context: OrgNodeContext<T>) => ReactNode
+  /**
+   * Дополнительные строки справки, всплывающей при наведении на узел.
+   *
+   * Выводятся парами `<dt>` / `<dd>` после стандартных — должность,
+   * подразделение, роль и задачи ядро знает само. Слот нужен тому, что ядру
+   * взять неоткуда: контакты сотрудника лежат в другом запросе и за другим
+   * правом, а дерево про запросы не знает вовсе.
+   */
+  renderExtraDetails?: (context: OrgNodeContext<T>) => ReactNode
 
   /** Порядок детей. По умолчанию — по подписи узла. */
   sortChildren?: (a: OrgTreeNode<T>, b: OrgTreeNode<T>) => number

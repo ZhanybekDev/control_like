@@ -9,16 +9,9 @@ import {
 } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import { cn } from '@/shared/lib'
-import {
-  Button,
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-  Progress,
-  Skeleton,
-} from '@/shared/ui'
+import { Button, Progress, Skeleton } from '@/shared/ui'
 import { progressOf, type OrgNodeStatus } from '../model/status'
-import type { OrgNodeContext } from '../model/types'
+import type { OrgNodeContext, TaskCount } from '../model/types'
 
 /**
  * Что карточке по умолчанию нужно знать про человека.
@@ -75,6 +68,61 @@ function StatusIcon({ status }: { status: OrgNodeStatus }) {
   return null
 }
 
+/**
+ * Справка по узлу — то, что не влезло в карточку.
+ *
+ * Живёт отдельно от карточки, потому что всплывает по наведению на весь узел, а
+ * не на строку имени: цель в два пикселя высотой человек ловит мышью дольше,
+ * чем читает саму подсказку.
+ */
+export function OrgNodeDetails({
+  person,
+  metrics,
+  children,
+}: {
+  person: OrgCardData
+  /** Свои задачи узла, если они вообще считаются. */
+  metrics: TaskCount | null | undefined
+  /** Дополнительные пары `<dt>` / `<dd>` от страницы. */
+  children?: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const name = person.fullName ?? person.username ?? t('org.noName')
+
+  return (
+    <>
+      <p className="text-sm font-medium">{name}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+        <dt className="text-muted-foreground">{t('org.position')}</dt>
+        <dd>{person.position ?? '—'}</dd>
+        <dt className="text-muted-foreground">{t('org.subdivision')}</dt>
+        <dd>{person.pssiName}</dd>
+        {person.roleName ? (
+          <>
+            <dt className="text-muted-foreground">{t('org.role')}</dt>
+            <dd>{person.roleName}</dd>
+          </>
+        ) : null}
+        {person.username ? (
+          <>
+            <dt className="text-muted-foreground">{t('org.instagram')}</dt>
+            <dd>@{person.username}</dd>
+          </>
+        ) : null}
+        {metrics ? (
+          <>
+            <dt className="text-muted-foreground">{t('org.ownTasks')}</dt>
+            <dd>
+              {t('org.ratio', { done: metrics.done, total: metrics.total })}
+            </dd>
+          </>
+        ) : null}
+        {children}
+      </dl>
+    </>
+  )
+}
+
 export function OrgNodeCard<T>({
   context,
   person,
@@ -111,7 +159,10 @@ export function OrgNodeCard<T>({
         person.isActive ? '' : 'opacity-60',
       )}
     >
-      <div className="flex items-center gap-2.5">
+      {/* Высота шапки зафиксирована: в её середину приходит линия связи от
+          родителя (`--org-anchor` в `org-tree.css`). Без фиксации она
+          плавала бы вместе с длиной должности и переносом имени. */}
+      <div className="flex h-9 items-center gap-2.5">
         <AccountAvatar
           account={{
             id: person.id,
@@ -123,34 +174,7 @@ export function OrgNodeCard<T>({
           className="size-8 shrink-0"
         />
         <div className="min-w-0 flex-1">
-          <HoverCard>
-            <HoverCardTrigger asChild>
-              <p className="truncate text-sm font-medium">{name}</p>
-            </HoverCardTrigger>
-            <HoverCardContent align="start" className="space-y-1.5">
-              <p className="text-sm font-medium">{name}</p>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-                <dt className="text-muted-foreground">{t('org.position')}</dt>
-                <dd>{person.position ?? '—'}</dd>
-                <dt className="text-muted-foreground">
-                  {t('org.subdivision')}
-                </dt>
-                <dd>{person.pssiName}</dd>
-                {person.roleName ? (
-                  <>
-                    <dt className="text-muted-foreground">{t('org.role')}</dt>
-                    <dd>{person.roleName}</dd>
-                  </>
-                ) : null}
-                {metrics ? (
-                  <>
-                    <dt className="text-muted-foreground">{t('org.ownTasks')}</dt>
-                    <dd>{t('org.ratio', { done: metrics.done, total: metrics.total })}</dd>
-                  </>
-                ) : null}
-              </dl>
-            </HoverCardContent>
-          </HoverCard>
+          <p className="truncate text-sm font-medium">{name}</p>
           <p className="truncate text-xs text-muted-foreground">
             {person.position ?? person.pssiName}
           </p>

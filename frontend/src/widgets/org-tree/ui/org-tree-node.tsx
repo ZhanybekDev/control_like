@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui'
 import type { OrgTreeApi } from '../model/use-org-tree'
 import type {
   OrgNodeContext,
@@ -7,7 +8,7 @@ import type {
   OrgTreeNode as TreeNode,
 } from '../model/types'
 import { OrgNodeActions } from './org-node-actions'
-import { OrgNodeCard, type OrgCardData } from './org-node-card'
+import { OrgNodeCard, OrgNodeDetails, type OrgCardData } from './org-node-card'
 
 export interface OrgTreeNodeViewProps<T> {
   id: number
@@ -20,6 +21,7 @@ export interface OrgTreeNodeViewProps<T> {
   cardOf?: (node: TreeNode<T>) => OrgCardData
   renderNode?: (context: OrgNodeContext<T>) => ReactNode
   renderActions?: (context: OrgNodeContext<T>) => ReactNode
+  renderExtraDetails?: (context: OrgNodeContext<T>) => ReactNode
   onActivate?: (context: OrgNodeContext<T>) => void
   register: (id: number, element: HTMLElement | null) => void
 }
@@ -34,6 +36,7 @@ function OrgTreeNodeViewInner<T>({
   cardOf,
   renderNode,
   renderActions,
+  renderExtraDetails,
   onActivate,
   register,
 }: OrgTreeNodeViewProps<T>) {
@@ -97,6 +100,43 @@ function OrgTreeNodeViewInner<T>({
   const name = labelOf(node) ?? t('org.noName')
   const person = cardOf?.(node)
 
+  const body = (
+    <div
+      ref={bindRef}
+      // Блуждающий tabindex: в обходе Tab ровно один узел на всё дерево,
+      // остальные достаются стрелками. Иначе, чтобы выйти из дерева, пришлось
+      // бы нажать Tab столько раз, сколько в нём людей.
+      tabIndex={active ? 0 : -1}
+      onFocus={() => api.setActiveId(id)}
+      onClick={() => onActivate?.(context)}
+      className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {renderNode ? (
+        renderNode(context)
+      ) : person ? (
+        <OrgNodeCard
+          context={context}
+          person={person}
+          actionsSlot={
+            renderActions ? (
+              renderActions(context)
+            ) : (
+              <OrgNodeActions actions={context.actions} label={name} />
+            )
+          }
+        />
+      ) : (
+        // Ни своей разметки, ни адаптера карточки — показываем то немногое,
+        // что ядро знает наверняка. Пустой узел был бы хуже: дерево
+        // выглядело бы загруженным и при этом пустым. Высота строки та же,
+        // что у шапки карточки: линия связи входит на `--org-anchor`.
+        <div className="w-48 rounded-xl bg-card p-3 ring-1 ring-border">
+          <p className="flex h-9 items-center truncate text-sm">{name}</p>
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <li
       className="org-tree-branch"
@@ -108,39 +148,23 @@ function OrgTreeNodeViewInner<T>({
       aria-busy={loading || undefined}
       aria-label={name}
     >
-      <div
-        ref={bindRef}
-        // Блуждающий tabindex: в обходе Tab ровно один узел на всё дерево,
-        // остальные достаются стрелками. Иначе, чтобы выйти из дерева, пришлось
-        // бы нажать Tab столько раз, сколько в нём людей.
-        tabIndex={active ? 0 : -1}
-        onFocus={() => api.setActiveId(id)}
-        onClick={() => onActivate?.(context)}
-        className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {renderNode ? (
-          renderNode(context)
-        ) : person ? (
-          <OrgNodeCard
-            context={context}
-            person={person}
-            actionsSlot={
-              renderActions ? (
-                renderActions(context)
-              ) : (
-                <OrgNodeActions actions={context.actions} label={name} />
-              )
-            }
-          />
-        ) : (
-          // Ни своей разметки, ни адаптера карточки — показываем то немногое,
-          // что ядро знает наверняка. Пустой узел был бы хуже: дерево
-          // выглядело бы загруженным и при этом пустым.
-          <div className="w-48 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
-            {name}
-          </div>
-        )}
-      </div>
+      {/* Справка всплывает по наведению на весь узел — и по фокусу, потому что
+          подцеплена к тому же элементу, что держит блуждающий tabindex.
+          Клавиатура получает её теми же стрелками, что ведут по дереву, без
+          отдельного «нажмите, чтобы посмотреть». Своя разметка узла справки не
+          получает: что показывать, знает тогда только страница. */}
+      {person !== undefined && renderNode === undefined ? (
+        <HoverCard>
+          <HoverCardTrigger asChild>{body}</HoverCardTrigger>
+          <HoverCardContent align="start" side="top" className="space-y-1.5">
+            <OrgNodeDetails person={person} metrics={node.metrics}>
+              {renderExtraDetails?.(context)}
+            </OrgNodeDetails>
+          </HoverCardContent>
+        </HoverCard>
+      ) : (
+        body
+      )}
 
       {expanded && children.length > 0 ? (
         <ul className="org-tree-level" role="group">
@@ -156,6 +180,7 @@ function OrgTreeNodeViewInner<T>({
               cardOf={cardOf}
               renderNode={renderNode}
               renderActions={renderActions}
+              renderExtraDetails={renderExtraDetails}
               onActivate={onActivate}
               register={register}
             />

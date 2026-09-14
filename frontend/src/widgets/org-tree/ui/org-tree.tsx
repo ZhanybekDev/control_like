@@ -41,6 +41,7 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
     cardOf,
     renderNode,
     renderActions,
+    renderExtraDetails,
     renderBreadcrumb,
     onActivate,
     emptyState,
@@ -99,6 +100,7 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
               cardOf={cardOf}
               renderNode={renderNode}
               renderActions={renderActions}
+              renderExtraDetails={renderExtraDetails}
               onActivate={onActivate ? activate : undefined}
               register={register}
             />

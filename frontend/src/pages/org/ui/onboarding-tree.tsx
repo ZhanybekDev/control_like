@@ -1,16 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAccounts } from '@/entities/account'
 import { useHasPermission } from '@/entities/session'
 import type { OrgNode } from '@/entities/org'
+import { WhatsappLink } from '@/shared/ui'
 import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-  WhatsappLink,
-  useReturnFocus,
-} from '@/shared/ui'
-import { OrgTree, type OrgNodeContext, type OrgTreeNode } from '@/widgets/org-tree'
+  OrgTree,
+  type OrgNodeContext,
+  type OrgTreeNode,
+} from '@/widgets/org-tree'
 
 /**
  * Контакты коллеги — отдельным компонентом, и это не декомпозиция ради неё самой.
@@ -49,15 +47,15 @@ function ContactLines({ accountId }: { accountId: number }) {
  * то, как отдел закрывает задачи. Дерево раскрыто целиком: человек, впервые
  * увидевший организацию, не должен догадываться, что под карточками что-то
  * есть.
+ *
+ * Справка о человеке всплывает по наведению на карточку и по приходу на неё
+ * фокуса — своего диалога или поповера здесь нет. Раньше был: по нажатию. Это
+ * означало две всплывающие подсказки на одной карточке с наполовину
+ * одинаковым содержимым и обязательный клик ради строки «должность».
  */
 export function OnboardingTree({ nodes }: { nodes: readonly OrgNode[] }) {
   const { t } = useTranslation()
-  const [openId, setOpenId] = useState<number | null>(null)
   const seesContacts = useHasPermission('accounts.view')
-  // Триггера у поповера нет — только якорь, — поэтому фокус после закрытия
-  // возвращаем сами: иначе человек, нажавший Enter на узле и Escape на
-  // карточке, оказывался бы в начале страницы, потеряв место в дереве.
-  const returnFocus = useReturnFocus()
 
   const treeNodes = useMemo<OrgTreeNode<OrgNode>[]>(
     () =>
@@ -70,60 +68,21 @@ export function OnboardingTree({ nodes }: { nodes: readonly OrgNode[] }) {
     [nodes],
   )
 
-  const toggleCard = useCallback((context: OrgNodeContext<OrgNode>) => {
-    setOpenId((current) =>
-      current === context.node.id ? null : context.node.id,
-    )
-  }, [])
-
-  const openNode = openId === null ? null : nodes.find((n) => n.id === openId)
+  const contacts = useCallback(
+    (context: OrgNodeContext<OrgNode>) =>
+      seesContacts ? <ContactLines accountId={context.node.id} /> : null,
+    [seesContacts],
+  )
 
   return (
-    <>
-      <OrgTree<OrgNode>
-        nodes={treeNodes}
-        ariaLabel={t('org.title')}
-        mode="readonly"
-        defaultExpanded="all"
-        labelOf={(node) => node.data.fullName}
-        cardOf={(node) => node.data}
-        onActivate={toggleCard}
-      />
-
-      {/* Поповер один на всё дерево: сорок поповеров, по одному на карточку, —
-          это сорок порталов в разметке ради одного открытого. Якорем служит
-          середина экрана, потому что карточка могла уехать за горизонтальную
-          прокрутку, и поповер уехал бы вместе с ней. */}
-      <Popover
-        open={openNode !== undefined && openNode !== null}
-        onOpenChange={(open) => {
-          if (!open) setOpenId(null)
-        }}
-      >
-        <PopoverAnchor className="fixed left-1/2 top-1/2" />
-        <PopoverContent className="w-80 space-y-2" {...returnFocus}>
-          {openNode == null ? null : (
-            <>
-              <p className="text-sm font-medium">
-                {openNode.fullName ?? t('org.noName')}
-              </p>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-muted-foreground">{t('org.position')}</dt>
-                <dd>{openNode.position ?? '—'}</dd>
-                <dt className="text-muted-foreground">{t('org.subdivision')}</dt>
-                <dd>{openNode.pssiName}</dd>
-                {openNode.username ? (
-                  <>
-                    <dt className="text-muted-foreground">{t('org.instagram')}</dt>
-                    <dd>@{openNode.username}</dd>
-                  </>
-                ) : null}
-                {seesContacts ? <ContactLines accountId={openNode.id} /> : null}
-              </dl>
-            </>
-          )}
-        </PopoverContent>
-      </Popover>
-    </>
+    <OrgTree<OrgNode>
+      nodes={treeNodes}
+      ariaLabel={t('org.title')}
+      mode="readonly"
+      defaultExpanded="all"
+      labelOf={(node) => node.data.fullName}
+      cardOf={(node) => node.data}
+      renderExtraDetails={contacts}
+    />
   )
 }

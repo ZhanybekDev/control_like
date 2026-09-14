@@ -7,6 +7,11 @@
  * постоянной ширины, а высоту набирает столбец, который прокручивается так же
  * привычно, как список.
  *
+ * Карточка родителя стоит вровень с первым ребёнком, а не по центру всех:
+ * центрирование двигало бы родителя (и всё, что выше) каждый раз, когда под ним
+ * раскрывают ветку, — человек нажимает на карточку и теряет её из виду. При
+ * выравнивании по верху ветка растёт только вниз.
+ *
  * Линии связей рисуются псевдоэлементами, а не библиотекой. Позиции считает
  * движок вёрстки, поэтому линии сходятся сами при любой высоте карточки и любом
  * числе детей; координат в JavaScript нет ни одной. Цвет — из токена темы,
@@ -16,8 +21,14 @@
 .org-tree-root {
   /* Коридор между уровнями: в нём умещаются вертикаль и два отрезка к ней. */
   --org-gap: 2.75rem;
-  /* Радиус уголка там, где вертикаль поворачивает к крайнему ребёнку. */
+  /* Просвет между соседями. Вертикаль обязана его перекрывать, иначе рассыпется
+     на штрихи: каждый ребёнок рисует свой кусок в границах собственного блока. */
+  --org-row-gap: 0.75rem;
+  /* Радиус уголка там, где вертикаль поворачивает к последнему ребёнку. */
   --org-elbow: 0.625rem;
+  /* Где связь входит в карточку: середина её верхней строки. Держится за `h-9`
+     шапки в `org-node-card.tsx` — меняешь там, поменяй и здесь. */
+  --org-anchor: 1.875rem;
   --org-line: 1px solid var(--border);
 
   position: relative;
@@ -28,20 +39,20 @@
   min-width: fit-content;
 }
 
-/* Ветка: карточка слева, её подчинённые — столбцом справа, по центру. */
+/* Ветка: карточка слева, её подчинённые — столбцом справа, от той же верхней
+   линии. */
 .org-tree-branch {
   position: relative;
   display: flex;
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .org-tree-level {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.75rem;
+  gap: var(--org-row-gap);
   padding-left: var(--org-gap);
 }
 
@@ -49,7 +60,7 @@
 .org-tree-level::before {
   content: '';
   position: absolute;
-  top: 50%;
+  top: var(--org-anchor);
   left: 0;
   width: calc(var(--org-gap) / 2);
   border-top: var(--org-line);
@@ -57,25 +68,28 @@
 
 /*
  * Вертикаль уровня собирается из кусков: каждый ребёнок рисует отрезок вдоль
- * собственной высоты. Так линия сама тянется ровно от первого центра до
- * последнего, не зная ни числа детей, ни высоты их поддеревьев.
+ * собственной высоты и просвета под собой. Так линия сама тянется от первого
+ * ребёнка до последнего, не зная ни их числа, ни высоты их поддеревьев.
  */
 .org-tree-level > .org-tree-branch::after {
   content: '';
   position: absolute;
   top: 0;
-  bottom: 0;
+  bottom: calc(var(--org-row-gap) * -1);
   left: calc(var(--org-gap) / -2);
   border-left: var(--org-line);
 }
 
-/* Крайние обрываются на своих центрах — за ними линии быть не должно. */
+/* Первый ребёнок стоит вровень с родителем: линия к нему прямая, а вертикаль к
+   остальным уходит вниз от той же точки — это тройник, а не поворот. */
 .org-tree-level > .org-tree-branch:first-child::after {
-  top: calc(50% + var(--org-elbow));
+  top: var(--org-anchor);
 }
 
+/* За последним линии быть не должно: она обрывается на его уголке. */
 .org-tree-level > .org-tree-branch:last-child::after {
-  bottom: calc(50% + var(--org-elbow));
+  bottom: auto;
+  height: calc(var(--org-anchor) - var(--org-elbow));
 }
 
 .org-tree-level > .org-tree-branch:only-child::after {
@@ -86,26 +100,19 @@
 .org-tree-level > .org-tree-branch::before {
   content: '';
   position: absolute;
-  top: 50%;
+  top: var(--org-anchor);
   left: calc(var(--org-gap) / -2);
   width: calc(var(--org-gap) / 2);
   border-top: var(--org-line);
 }
 
 /*
- * У крайних детей отрезок и поворот вертикали — это один уголок, а не стык
+ * У последнего ребёнка отрезок и поворот вертикали — это один уголок, а не стык
  * тавром: прямой угол в развилке читается как ошибка отрисовки, скруглённый —
  * как линия.
  */
-.org-tree-level > .org-tree-branch:first-child:not(:only-child)::before {
-  height: var(--org-elbow);
-  border-left: var(--org-line);
-  border-top-left-radius: var(--org-elbow);
-}
-
 .org-tree-level > .org-tree-branch:last-child:not(:only-child)::before {
-  top: auto;
-  bottom: 50%;
+  top: calc(var(--org-anchor) - var(--org-elbow));
   height: var(--org-elbow);
   border-top: none;
   border-bottom: var(--org-line);
@@ -155,6 +162,7 @@
 @media (max-width: 767px) {
   .org-tree-root {
     --org-gap: 1.25rem;
+    --org-row-gap: 0.5rem;
     display: block;
     min-width: 0;
   }
@@ -165,9 +173,8 @@
   }
 
   .org-tree-level {
-    padding-top: 0.5rem;
+    padding-top: var(--org-row-gap);
     padding-left: var(--org-gap);
-    gap: 0.5rem;
   }
 
   .org-tree-level::before {
@@ -177,12 +184,13 @@
   /* Вертикаль уходит к левому краю отступа и тянется вдоль всего списка. */
   .org-tree-level > .org-tree-branch::after {
     top: 0;
-    bottom: 0;
+    bottom: calc(var(--org-row-gap) * -1);
     left: calc(var(--org-gap) * -1);
+    height: auto;
   }
 
   .org-tree-level > .org-tree-branch:first-child::after {
-    top: 0;
+    top: calc(var(--org-row-gap) * -1);
   }
 
   /* За последним ребёнком линии нет, а до него её рисует сам уголок. */
@@ -192,13 +200,11 @@
 
   /* Уголок «сверху вниз и направо» — одинаковый у всех, крайние не особые. */
   .org-tree-level > .org-tree-branch::before,
-  .org-tree-level > .org-tree-branch:first-child:not(:only-child)::before,
   .org-tree-level > .org-tree-branch:last-child:not(:only-child)::before {
-    top: 0;
-    bottom: auto;
+    top: calc(var(--org-row-gap) * -1);
     left: calc(var(--org-gap) * -1);
     width: var(--org-gap);
-    height: 1.25rem;
+    height: calc(var(--org-anchor) + var(--org-row-gap));
     border-top: none;
     border-bottom: var(--org-line);
     border-left: var(--org-line);
