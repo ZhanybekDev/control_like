@@ -2,14 +2,13 @@ import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronRight,
   CircleAlert,
   Loader2,
   RotateCw,
 } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import { cn } from '@/shared/lib'
-import { Button, InstagramLink, Progress, Skeleton } from '@/shared/ui'
+import { Badge, Button, InstagramLink, Progress, Skeleton } from '@/shared/ui'
 import { progressOf, type OrgNodeStatus } from '../model/status'
 import type { OrgNodeContext, TaskCount } from '../model/types'
 
@@ -143,7 +142,6 @@ export function OrgNodeCard<T>({
     loadError,
     hasChildren,
     childCount,
-    toggle,
     retry,
   } = context
   const metrics = node.metrics
@@ -180,35 +178,22 @@ export function OrgNodeCard<T>({
         </div>
         {actionsSlot}
 
-        {hasChildren && !loading && !loadError ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 shrink-0 gap-1 px-1.5 text-muted-foreground tabular-nums"
-            onClick={toggle}
-            // Узел уже объявляет `aria-expanded`; второй такой же атрибут на
-            // кнопке читалка проговорила бы дважды. Поэтому здесь — только имя
-            // действия, а число подчинённых уходит в него же: цифра рядом со
-            // стрелкой понятна глазом, но не на слух.
-            aria-label={
-              childCount === null
-                ? expanded
-                  ? t('org.collapse', { name })
-                  : t('org.expand', { name })
-                : expanded
-                  ? t('org.collapseCount', { name, count: childCount })
-                  : t('org.expandCount', { name, count: childCount })
-            }
-            tabIndex={-1}
+        {/* Число подчинённых — счётчик, а не кнопка: раскрывает узел нажатие
+            по карточке целиком (`ui/org-tree-node.tsx`). Свёрнутый узел держит
+            счётчик заметным — за ним спрятаны люди; у раскрытого они на
+            экране, и счётчик уходит в контур. Состояние читалке сообщает
+            `aria-expanded` на самом узле, поэтому здесь только число, а словами
+            оно сказано для чтения с экрана: «3» на слух ничего не значит. */}
+        {hasChildren && childCount !== null && !loading && !loadError ? (
+          <Badge
+            variant={expanded ? 'outline' : 'secondary'}
+            className="h-5 shrink-0 tabular-nums"
           >
-            <ChevronRight
-              className={cn(
-                'transition-transform duration-200',
-                expanded && 'rotate-90',
-              )}
-            />
-            {childCount === null ? null : childCount}
-          </Button>
+            <span aria-hidden>{childCount}</span>
+            <span className="sr-only">
+              {t('org.subordinates', { count: childCount })}
+            </span>
+          </Badge>
         ) : null}
       </div>
 

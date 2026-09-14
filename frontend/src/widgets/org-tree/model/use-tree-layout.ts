@@ -79,6 +79,15 @@ export function useTreeLayout({
   const observed = useRef(new Map<Element, number>())
   /** Последняя раскладка — для наблюдателя, у которого своей нет. */
   const relayout = useRef<() => void>(() => {})
+  /**
+   * Дерево, которому принадлежат запомненные места.
+   *
+   * Ссылки переживают размонтирование, а холст — нет: страница показывает
+   * заглушку, пока дерево не пришло, и возвращается уже с новым холстом в
+   * начале координат. Раскладка же считала бы это продолжением прежней и
+   * оставила бы холст там, где он оказался, вместо первого показа.
+   */
+  const drawnIn = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     return () => {
@@ -104,6 +113,14 @@ export function useTreeLayout({
     }
 
     const run = (): void => {
+      if (drawnIn.current !== container) {
+        drawnIn.current = container
+        previous.current = new Map()
+        previousParents.current = new Map()
+        anchor.current = null
+        holdUntil.current = 0
+      }
+
       const visible = new Set(visibleIds)
       const sizes = new Map<number, Size>()
       const branches = new Map<number, HTMLElement>()
