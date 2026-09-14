@@ -2,7 +2,7 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-08-26
+**Последнее обновление:** 2026-09-14
 
 ---
 
@@ -14,6 +14,28 @@
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 19 модулей бэкенда, схема данных, аутентификация, известные несоответствия | Всем |
 | [`docs/ROLES.md`](docs/ROLES.md) | Права и роли, роль против должности, как добавить новое право | Всем, кто трогает доступ |
 | [`docs/GITHUB-ACCESS.md`](docs/GITHUB-ACCESS.md) | Выдача и отзыв доступа к репозиторию | Владельцу |
+
+---
+
+## Оргструктура (2026-09-14)
+
+Дерево подчинённости, метрики задач по поддереву и оповещение руководителя в Telegram. Иерархии в системе до этого не было: её завела колонка `account.managerId` (self-FK `ON DELETE SET NULL`).
+
+**Бэкенд** — один новый модуль `backend/src/org/`:
+
+- `org.service.ts` — дерево, дети, смена руководителя с проверкой круга; `org-metrics.service.ts` — агрегаты задач; `org-nudge.service.ts` — оповещение, права и пауза
+- `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), проверяются `org.sql.spec.ts` на настоящем PostgreSQL
+- `entities/org-nudge.entity.ts` — журнал оповещений, он же основание паузы
+- Миграции `1787200000000-AddAccountManager.ts`, `1787300000000-CreateOrgNudge.ts`
+- Права: раздел `org` в `backend/src/auth/permissions.ts` (`org.view`, `org.manage`, `org.notify`)
+
+**Фронтенд:**
+
+- `frontend/src/entities/org/` — типы, запросы, мутации, разбор отказов
+- `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, движение), `ui/` (дерево, узел, карточка, действия, крошки, `org-tree.css`), `README.md`
+- `frontend/src/features/change-manager/`, `frontend/src/features/notify-manager/`
+- `frontend/src/pages/org/` — три контейнера над одним ядром: онбординг, кадры, мониторинг задач
+- `frontend/src/shared/ui/` — новые примитивы `popover`, `hover-card`, `alert-dialog`, `progress`, `toast` (+ `toast-context`) и `return-focus` (возврат фокуса из наложений без триггера)
 
 ---
 
