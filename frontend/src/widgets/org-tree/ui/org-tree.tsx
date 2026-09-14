@@ -1,7 +1,9 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useNodeRegistry } from '../model/use-node-registry'
 import { useOrgTree } from '../model/use-org-tree'
 import { useTreeKeyboard } from '../model/use-tree-keyboard'
+import { useTreeMotion } from '../model/use-tree-motion'
 import type { OrgNodeContext, OrgTreeNode, OrgTreeProps } from '../model/types'
 import { OrgBreadcrumbs } from './org-breadcrumbs'
 import { OrgTreeNodeView } from './org-tree-node'
@@ -20,12 +22,13 @@ export interface OrgTreeViewProps<T> extends OrgTreeProps<T> {
 }
 
 /**
- * Дерево оргструктуры: пирамида сверху вниз.
+ * Дерево оргструктуры: растёт слева направо.
  *
- * Раскладка — обычный DOM: уровень это flex-строка, связи — рамки на
- * псевдоэлементах (см. `org-tree.css`). Ни canvas, ни SVG, ни расчёта координат
- * в JavaScript: узлы не перетаскиваются, а значит вся работа, ради которой
- * берут графовые библиотеки, здесь не нужна.
+ * Раскладка — обычный DOM: уровень это flex-столбец справа от карточки, связи —
+ * рамки на псевдоэлементах (см. `org-tree.css`). Ни canvas, ни SVG, ни расчёта
+ * координат: узлы не перетаскиваются, а значит вся работа, ради которой берут
+ * графовые библиотеки, здесь не нужна. Единственное, что меряется, — переезд
+ * карточек при раскрытии, и только чтобы его сгладить (`use-tree-motion`).
  *
  * Доступность — шаблон `tree` из WAI-ARIA: роли `tree` / `treeitem` / `group`,
  * `aria-expanded`, `aria-level`, `aria-posinset`, `aria-setsize` и блуждающий
@@ -46,13 +49,21 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
   } = props
 
   const api = useOrgTree(props)
+  const root = useRef<HTMLUListElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
+  const { register, elements } = useNodeRegistry()
+  useTreeMotion(root, viewport, elements, api.visibleIds)
 
   const activate = useCallback(
     (context: OrgNodeContext<T>) => onActivate?.(context),
     [onActivate],
   )
 
-  const { onKeyDown, register } = useTreeKeyboard(api, onActivate !== undefined)
+  const { onKeyDown } = useTreeKeyboard(
+    api,
+    onActivate !== undefined,
+    elements,
+  )
 
   if (api.shape.byId.size === 0) {
     return <>{emptyState ?? <p className="text-sm text-muted-foreground">{t('org.empty')}</p>}</>
@@ -66,10 +77,11 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
           ))
         : null}
 
-      {/* Прокрутка живёт в своей обёртке: широкий уровень не должен тащить
+      {/* Прокрутка живёт в своей обёртке: глубокое дерево не должно тащить
           вбок всю страницу. */}
-      <div className="overflow-x-auto pb-2">
+      <div ref={viewport} className="overflow-x-auto pb-2">
         <ul
+          ref={root}
           role="tree"
           aria-label={ariaLabel}
           onKeyDown={onKeyDown}

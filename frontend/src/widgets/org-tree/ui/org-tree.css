@@ -1,150 +1,207 @@
 /*
- * Линии связей рисуются псевдоэлементами, а не рисуются вовсе.
+ * Дерево растёт слева направо: карточка, за ней столбец подчинённых.
  *
- * Ни одна библиотека для этого не нужна: уровень — это flex-строка, а отрезки
- * между уровнями — рамки на `::before` и `::after`. Позиции считает движок
- * вёрстки, поэтому линии сходятся сами при любой ширине карточки и любом числе
- * детей, а главный поток остаётся свободен.
+ * Горизонталь выбрана не из вкуса. В пирамиде сверху вниз каждый новый уровень
+ * умножает ширину на число детей, и уже на третьем уровне строка не помещается
+ * ни в один экран. Вбок дерево растёт линейно: уровень добавляет одну колонку
+ * постоянной ширины, а высоту набирает столбец, который прокручивается так же
+ * привычно, как список.
  *
- * Цвет один и берётся из токена темы: своя палитра здесь означала бы линии,
- * не меняющиеся вместе с тёмной темой.
+ * Линии связей рисуются псевдоэлементами, а не библиотекой. Позиции считает
+ * движок вёрстки, поэтому линии сходятся сами при любой высоте карточки и любом
+ * числе детей; координат в JavaScript нет ни одной. Цвет — из токена темы,
+ * иначе линии не менялись бы вместе с тёмной темой.
  */
 
-/* Корневой ряд: отрезка вверх у него нет — над корнями ничего не стоит. */
 .org-tree-root {
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 1.5rem;
-  min-width: fit-content;
-  position: relative;
-}
+  /* Коридор между уровнями: в нём умещаются вертикаль и два отрезка к ней. */
+  --org-gap: 2.75rem;
+  /* Радиус уголка там, где вертикаль поворачивает к крайнему ребёнку. */
+  --org-elbow: 0.625rem;
+  --org-line: 1px solid var(--border);
 
-.org-tree-root > .org-tree-branch {
-  padding-top: 0;
-}
-
-.org-tree-root > .org-tree-branch::before,
-.org-tree-root > .org-tree-branch::after {
-  display: none;
-}
-
-@media (max-width: 767px) {
-  .org-tree-root {
-    display: block;
-    min-width: 0;
-  }
-}
-
-.org-tree-level {
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 1.5rem;
-  padding-top: 1.75rem;
-  position: relative;
-}
-
-/* Отрезок вниз от родителя к горизонтали уровня. */
-.org-tree-level::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  height: 0.875rem;
-  border-left: 1px solid var(--border);
-}
-
-.org-tree-branch {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+  min-width: fit-content;
+}
+
+/* Ветка: карточка слева, её подчинённые — столбцом справа, по центру. */
+.org-tree-branch {
+  position: relative;
+  display: flex;
+  flex-direction: row;
   align-items: center;
-  padding-top: 0.875rem;
 }
 
-/* Отрезок вверх от ребёнка к горизонтали. */
-.org-tree-branch::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  height: 0.875rem;
-  border-left: 1px solid var(--border);
+.org-tree-level {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-left: var(--org-gap);
 }
 
-/* Горизонталь: половинка влево и половинка вправо у каждого ребёнка. Края
-   первого и последнего не рисуются — иначе линия торчала бы за крайние узлы. */
-.org-tree-branch::after {
+/* Отрезок от карточки родителя до вертикали уровня. */
+.org-tree-level::before {
   content: '';
   position: absolute;
-  top: 0;
+  top: 50%;
   left: 0;
-  right: 0;
-  border-top: 1px solid var(--border);
-}
-
-.org-tree-branch:first-child::after {
-  left: 50%;
-}
-
-.org-tree-branch:last-child::after {
-  right: 50%;
-}
-
-/* Единственный ребёнок: горизонтали нет вовсе, только прямой отрезок. */
-.org-tree-branch:only-child::after {
-  display: none;
+  width: calc(var(--org-gap) / 2);
+  border-top: var(--org-line);
 }
 
 /*
- * Узкий экран: пирамида не умещается ни при какой ширине карточки, и
- * горизонтальная прокрутка на телефоне — это прокрутка вслепую. Дерево
- * разворачивается в привычный список с отступом, а линии становятся уголками
- * «вниз и вправо».
+ * Вертикаль уровня собирается из кусков: каждый ребёнок рисует отрезок вдоль
+ * собственной высоты. Так линия сама тянется ровно от первого центра до
+ * последнего, не зная ни числа детей, ни высоты их поддеревьев.
+ */
+.org-tree-level > .org-tree-branch::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--org-gap) / -2);
+  border-left: var(--org-line);
+}
+
+/* Крайние обрываются на своих центрах — за ними линии быть не должно. */
+.org-tree-level > .org-tree-branch:first-child::after {
+  top: calc(50% + var(--org-elbow));
+}
+
+.org-tree-level > .org-tree-branch:last-child::after {
+  bottom: calc(50% + var(--org-elbow));
+}
+
+.org-tree-level > .org-tree-branch:only-child::after {
+  display: none;
+}
+
+/* Отрезок от вертикали к карточке ребёнка. */
+.org-tree-level > .org-tree-branch::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--org-gap) / -2);
+  width: calc(var(--org-gap) / 2);
+  border-top: var(--org-line);
+}
+
+/*
+ * У крайних детей отрезок и поворот вертикали — это один уголок, а не стык
+ * тавром: прямой угол в развилке читается как ошибка отрисовки, скруглённый —
+ * как линия.
+ */
+.org-tree-level > .org-tree-branch:first-child:not(:only-child)::before {
+  height: var(--org-elbow);
+  border-left: var(--org-line);
+  border-top-left-radius: var(--org-elbow);
+}
+
+.org-tree-level > .org-tree-branch:last-child:not(:only-child)::before {
+  top: auto;
+  bottom: 50%;
+  height: var(--org-elbow);
+  border-top: none;
+  border-bottom: var(--org-line);
+  border-left: var(--org-line);
+  border-bottom-left-radius: var(--org-elbow);
+}
+
+/*
+ * Появление ветки. Переезд уже стоящих карточек анимируется приёмом FLIP в
+ * `use-tree-motion.ts`, здесь — только вход новых: без него раскрытие выглядит
+ * как подмена кадра.
+ *
+ * Свойство `translate`, а не `transform`: `transform` на этих же карточках
+ * занят переездом, и два источника одного свойства перебивали бы друг друга.
+ */
+@keyframes org-branch-in {
+  from {
+    opacity: 0;
+    translate: -0.75rem 0;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+/*
+ * Без `fill-mode`: с ним анимация остаётся «действующей» навсегда, а
+ * действующая анимация — это контекст наложения и слой композитора на каждую
+ * ветку дерева. Конечный кадр и так совпадает с обычным состоянием элемента.
+ */
+.org-tree-level {
+  animation: org-branch-in 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-tree-level {
+    animation: none;
+  }
+}
+
+/*
+ * Узкий экран: коридор в 44 пикселя на каждом уровне съедает телефон за три
+ * шага. Дерево разворачивается в список с отступом — та же связь «родитель →
+ * дети», только уголками «вниз и вправо».
  */
 @media (max-width: 767px) {
-  .org-tree-level {
+  .org-tree-root {
+    --org-gap: 1.25rem;
     display: block;
-    padding-top: 0;
-    padding-left: 1.25rem;
+    min-width: 0;
+  }
+
+  .org-tree-branch {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .org-tree-level {
+    padding-top: 0.5rem;
+    padding-left: var(--org-gap);
+    gap: 0.5rem;
   }
 
   .org-tree-level::before {
     display: none;
   }
 
-  .org-tree-branch {
-    align-items: stretch;
-    padding-top: 0.5rem;
-    padding-left: 1.25rem;
-  }
-
-  .org-tree-branch::before {
+  /* Вертикаль уходит к левому краю отступа и тянется вдоль всего списка. */
+  .org-tree-level > .org-tree-branch::after {
     top: 0;
-    left: 0;
-    height: 100%;
+    bottom: 0;
+    left: calc(var(--org-gap) * -1);
   }
 
-  .org-tree-branch:last-child::before {
-    height: 1.75rem;
+  .org-tree-level > .org-tree-branch:first-child::after {
+    top: 0;
   }
 
-  .org-tree-branch::after {
-    top: 1.75rem;
-    left: 0;
-    right: auto;
-    width: 1.25rem;
-    border-top: 1px solid var(--border);
+  /* За последним ребёнком линии нет, а до него её рисует сам уголок. */
+  .org-tree-level > .org-tree-branch:last-child::after {
+    display: none;
   }
 
-  .org-tree-branch:first-child::after,
-  .org-tree-branch:last-child::after {
-    left: 0;
-    right: auto;
-  }
-
-  .org-tree-branch:only-child::after {
-    display: block;
+  /* Уголок «сверху вниз и направо» — одинаковый у всех, крайние не особые. */
+  .org-tree-level > .org-tree-branch::before,
+  .org-tree-level > .org-tree-branch:first-child:not(:only-child)::before,
+  .org-tree-level > .org-tree-branch:last-child:not(:only-child)::before {
+    top: 0;
+    bottom: auto;
+    left: calc(var(--org-gap) * -1);
+    width: var(--org-gap);
+    height: 1.25rem;
+    border-top: none;
+    border-bottom: var(--org-line);
+    border-left: var(--org-line);
+    border-radius: 0 0 0 var(--org-elbow);
   }
 }

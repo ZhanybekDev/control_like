@@ -1,4 +1,5 @@
-import { useCallback, useRef, type KeyboardEvent } from 'react'
+import { useCallback, type KeyboardEvent } from 'react'
+import type { NodeRegistry } from './use-node-registry'
 import type { OrgTreeApi } from './use-org-tree'
 
 /**
@@ -25,21 +26,16 @@ export function useTreeKeyboard<T>(
    * раскрываем узел, потому что больше на нём делать нечего.
    */
   hasActivate: boolean,
+  /** Живые элементы узлов: фокус переносится на настоящий DOM-элемент. */
+  elements: NodeRegistry['elements'],
 ) {
-  const elements = useRef(new Map<number, HTMLElement>())
-
-  const register = useCallback((id: number, element: HTMLElement | null) => {
-    if (element === null) elements.current.delete(id)
-    else elements.current.set(id, element)
-  }, [])
-
   const moveTo = useCallback(
     (id: number | undefined) => {
       if (id === undefined) return
       api.setActiveId(id)
       elements.current.get(id)?.focus()
     },
-    [api],
+    [api, elements],
   )
 
   const onKeyDown = useCallback(
@@ -90,8 +86,8 @@ export function useTreeKeyboard<T>(
         default:
       }
     },
-    [api, moveTo, hasActivate],
+    [api, moveTo, hasActivate, elements],
   )
 
-  return { onKeyDown, register }
+  return { onKeyDown }
 }

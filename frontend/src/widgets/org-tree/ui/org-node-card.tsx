@@ -2,12 +2,10 @@ import { useTranslation } from 'react-i18next'
 import {
   AlertTriangle,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   Loader2,
   RotateCw,
-  Users,
 } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import { cn } from '@/shared/lib'
@@ -105,12 +103,15 @@ export function OrgNodeCard<T>({
   return (
     <div
       className={cn(
-        'flex w-56 flex-col gap-2 rounded-xl bg-card p-3 text-left shadow-sm transition-shadow',
+        // Ширина фиксирована только на широком экране: колонки уровней должны
+        // стоять ровно. На телефоне дерево — список с отступом, и там 256
+        // пикселей на четвёртом уровне уехали бы за край.
+        'flex w-full flex-col gap-2 rounded-xl bg-card p-3 text-left shadow-sm transition-shadow hover:shadow-md md:w-64',
         STATUS_RING[status],
         person.isActive ? '' : 'opacity-60',
       )}
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-center gap-2.5">
         <AccountAvatar
           account={{
             id: person.id,
@@ -119,7 +120,7 @@ export function OrgNodeCard<T>({
             fullName: person.fullName,
             username: person.username,
           }}
-          className="size-9 shrink-0"
+          className="size-8 shrink-0"
         />
         <div className="min-w-0 flex-1">
           <HoverCard>
@@ -155,6 +156,37 @@ export function OrgNodeCard<T>({
           </p>
         </div>
         {actionsSlot}
+
+        {hasChildren && !loading && !loadError ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 shrink-0 gap-1 px-1.5 text-muted-foreground tabular-nums"
+            onClick={toggle}
+            // Узел уже объявляет `aria-expanded`; второй такой же атрибут на
+            // кнопке читалка проговорила бы дважды. Поэтому здесь — только имя
+            // действия, а число подчинённых уходит в него же: цифра рядом со
+            // стрелкой понятна глазом, но не на слух.
+            aria-label={
+              childCount === null
+                ? expanded
+                  ? t('org.collapse', { name })
+                  : t('org.expand', { name })
+                : expanded
+                  ? t('org.collapseCount', { name, count: childCount })
+                  : t('org.expandCount', { name, count: childCount })
+            }
+            tabIndex={-1}
+          >
+            <ChevronRight
+              className={cn(
+                'transition-transform duration-200',
+                expanded && 'rotate-90',
+              )}
+            />
+            {childCount === null ? null : childCount}
+          </Button>
+        ) : null}
       </div>
 
       {metrics && percent !== null ? (
@@ -187,29 +219,6 @@ export function OrgNodeCard<T>({
         >
           <RotateCw />
           {t('org.retry')}
-        </Button>
-      ) : null}
-
-      {hasChildren && !loading && !loadError ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-center text-muted-foreground"
-          onClick={toggle}
-          // Кнопка живёт внутри узла, у которого уже есть aria-expanded, —
-          // второй такой же атрибут читалка объявила бы дважды.
-          aria-label={
-            expanded
-              ? t('org.collapse', { name })
-              : t('org.expand', { name })
-          }
-          tabIndex={-1}
-        >
-          {expanded ? <ChevronDown /> : <ChevronRight />}
-          <Users className="size-3.5" />
-          {childCount === null
-            ? t('org.subordinates')
-            : t('org.subordinatesCount', { count: childCount })}
         </Button>
       ) : null}
 
