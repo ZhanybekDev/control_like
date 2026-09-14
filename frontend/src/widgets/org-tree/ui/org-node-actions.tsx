@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, MoreHorizontal } from 'lucide-react'
 import {
@@ -18,6 +18,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useReturnFocus,
 } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { ResolvedAction } from '../model/types'
@@ -41,13 +42,18 @@ export function OrgNodeActions({
   const { t } = useTranslation()
   const [pending, setPending] = useState<ResolvedAction | null>(null)
   const busy = actions.some((action) => action.running)
+  const returnFocus = useReturnFocus()
+  const trigger = useRef<HTMLButtonElement>(null)
 
   if (actions.length === 0) return null
 
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        {/* Ссылка живёт на триггере, а не на кнопке: свой `ref` на `Button`
+            внутри `asChild` перебивает тот, которым Radix держит триггер, и
+            меню перестаёт открываться вовсе. */}
+        <DropdownMenuTrigger asChild ref={trigger}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -67,11 +73,14 @@ export function OrgNodeActions({
               <DropdownMenuItem
                 key={action.id}
                 disabled={action.disabled || action.running}
-                onSelect={(event) => {
-                  // Меню закрывается само; подтверждение должно открыться
-                  // ПОСЛЕ него, иначе Radix вернёт фокус на закрывшийся пункт
-                  // и заберёт его у диалога.
-                  event.preventDefault()
+                onSelect={() => {
+                  // Фокус уходит на кнопку меню ДО открытия диалога, и это не
+                  // косметика. Без `preventDefault` меню закрывается — так и
+                  // надо, иначе пункт остался бы висеть под диалогом, — но
+                  // вместе с ним исчезает и элемент, на который диалог вернул
+                  // бы фокус, и человек с клавиатуры оказывается в начале
+                  // страницы. Кнопка действий остаётся на карточке.
+                  trigger.current?.focus()
                   if (action.confirm) setPending(action)
                   else action.run()
                 }}
@@ -109,7 +118,7 @@ export function OrgNodeActions({
           if (!open) setPending(null)
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent {...returnFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{pending?.confirm?.title}</AlertDialogTitle>
             <AlertDialogDescription>

@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ClipboardList,
   FileSignature,
+  Network,
   FileUser,
   Home,
   Info,
@@ -66,6 +67,8 @@ const NAV_ITEMS: readonly {
     end: false,
   },
   { to: '/tasks', labelKey: 'nav.tasks', icon: ClipboardList, end: false },
+  // Без права: дерево видит каждый, а закрытые вкладки прячет сама страница.
+  { to: '/org', labelKey: 'nav.org', icon: Network, end: false },
   {
     to: '/contracts',
     labelKey: 'nav.contracts',

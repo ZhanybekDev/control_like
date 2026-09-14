@@ -83,3 +83,4 @@ export {
 } from './alert-dialog'
 export { ToastProvider } from './toast'
 export { useToast, type ToastInput, type ToastVariant } from './toast-context'
+export { useReturnFocus } from './return-focus'

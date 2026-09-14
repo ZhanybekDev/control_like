@@ -57,7 +57,8 @@
     "open": "Открыть меню",
     "close": "Закрыть меню",
     "logout": "Выйти",
-    "language": "Язык интерфейса"
+    "language": "Язык интерфейса",
+    "org": "Оргструктура"
   },
   "login": {
     "title": "Вход",
@@ -970,6 +971,47 @@
     "subordinatesCount_many": "{{count}} подчинённых",
     "actionsFor": "Действия: {{name}}",
     "breadcrumbsLabel": "Путь по оргструктуре",
-    "wholeTree": "Всё дерево"
+    "wholeTree": "Всё дерево",
+    "subtitle": "Кто кому подчиняется, чем занимается отдел и как он закрывает задачи.",
+    "monitorTitle": "Мониторинг задач по оргструктуре",
+    "instagram": "Instagram",
+    "telegram": "Telegram",
+    "tabs": {
+      "structure": "Структура",
+      "hr": "Кадры",
+      "monitor": "Мониторинг задач"
+    }
+  },
+  "changeManager": {
+    "action": "Сменить руководителя",
+    "title": "Смена руководителя",
+    "description": "Кому подчиняется {{name}}.",
+    "field": "Руководитель",
+    "placeholder": "Выберите руководителя",
+    "noManager": "Без руководителя (корень)",
+    "saved": "Руководитель изменён: {{name}}",
+    "cycle": "Нельзя назначить руководителем собственного подчинённого — получился бы круг.",
+    "failed": "Не удалось сменить руководителя."
+  },
+  "notifyManager": {
+    "action": "Оповестить",
+    "waitLabel": "Оповестить (через {{time}})",
+    "confirmTitle": "Отправить оповещение?",
+    "confirmBody": "{{name}} получит личное сообщение в Telegram о незакрытых задачах своего направления.",
+    "sent": "Оповещение отправлено: {{name}}",
+    "sentHint": "Сообщение ушло в Telegram.",
+    "tooEarly": "Этому сотруднику уже писали: {{name}}",
+    "retryIn": "Повторить можно через {{time}}.",
+    "waitSeconds_one": "{{count}} секунду",
+    "waitSeconds_few": "{{count}} секунды",
+    "waitSeconds_many": "{{count}} секунд",
+    "waitMinutes_one": "{{count}} минуту",
+    "waitMinutes_few": "{{count}} минуты",
+    "waitMinutes_many": "{{count}} минут",
+    "noTelegram": "Telegram не привязан: {{name}}",
+    "noTelegramHint": "Сотрудник ещё не нажимал «Старт» у бота — доставить сообщение некуда.",
+    "forbidden": "Недостаточно прав",
+    "forbiddenHint": "Оповестить можно только того, кто находится ниже вас в оргструктуре.",
+    "failed": "Не удалось оповестить: {{name}}"
   }
 }
