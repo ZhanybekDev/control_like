@@ -7,23 +7,45 @@
  * постоянной ширины, а высоту набирает столбец, который прокручивается так же
  * привычно, как список.
  *
- * Карточка родителя стоит вровень с первым ребёнком, а не по центру всех:
- * центрирование двигало бы родителя (и всё, что выше) каждый раз, когда под ним
- * раскрывают ветку, — человек нажимает на карточку и теряет её из виду. При
- * выравнивании по верху ветка растёт только вниз.
- *
- * Линия выходит из середины карточки родителя и входит в середину карточки
- * ребёнка. Середины могут не совпадать: карточка с метриками выше карточки
- * без них, — тогда вертикаль начинается с той, что выше, а вторая приходит в
- * неё тройником.
+ * Карточка родителя стоит по центру столбца подчинённых, как на классической
+ * схеме: между двумя детьми — на равном расстоянии от обоих, при трёх — вровень
+ * со средним. Раскрытая ветка расходится от родителя вверх и вниз, а не
+ * свисает под ним. Чтобы при этом сам родитель не уезжал с экрана, полотно
+ * прокручивается на величину его сдвига (`use-tree-motion.ts`) — поэтому
+ * дерево лежит не на странице, а на своём полотне с запасом сверху и снизу:
+ * на странице прокручивать бывает некуда.
  *
  * Линии связей рисуются псевдоэлементами, а не библиотекой. Позиции считает
  * движок вёрстки, поэтому линии сходятся сами при любой высоте карточки и любом
- * числе детей. Единственное число из JavaScript — половина высоты карточки в
- * `--org-anchor` (пишет реестр узлов): ветка и уровень, на которых рисуются
- * линии, высоты карточки не знают. Цвет — из токена темы, иначе линии не
- * менялись бы вместе с тёмной темой.
+ * числе детей; координат в JavaScript нет ни одной. Середина ветки — это
+ * середина её карточки, потому что карточка в ветке центрирована; отсюда `50%`
+ * во всех отрезках. Цвет — из токена темы, иначе линии не менялись бы вместе с
+ * тёмной темой.
  */
+
+/*
+ * Полотно: окно до низа экрана, внутри которого дерево прокручивается в обе
+ * стороны. Запас над деревом и под ним равен высоте окна: вниз узел держится
+ * при любом раскрытии (дерево растёт вдвое быстрее, чем сдвигается его
+ * середина), вверх — при сворачивании на высоту до целого экрана. Отступ
+ * сверху страницы измеряет `use-panel-height.ts`: в CSS его взять неоткуда.
+ */
+.org-tree-viewport {
+  --org-panel: calc(100dvh - var(--org-panel-top, 0px) - 1.5rem);
+
+  position: relative;
+  height: var(--org-panel);
+  min-height: 20rem;
+  overflow: auto;
+}
+
+/* Запас лежит на вложенном холсте, а не на окне: отступы окна — часть его
+   собственной высоты, и два запаса по высоте окна растянули бы его втрое. */
+.org-tree-canvas {
+  padding-block: var(--org-panel);
+  /* Справа — на зазор доводки: раскрытой колонке есть куда не липнуть к краю. */
+  padding-inline-end: 1.5rem;
+}
 
 .org-tree-root {
   /* Коридор между уровнями: в нём умещаются вертикаль и два отрезка к ней. */
@@ -31,11 +53,8 @@
   /* Просвет между соседями. Вертикаль обязана его перекрывать, иначе рассыпется
      на штрихи: каждый ребёнок рисует свой кусок в границах собственного блока. */
   --org-row-gap: 0.75rem;
-  /* Радиус уголка там, где вертикаль поворачивает к последнему ребёнку. */
+  /* Радиус уголка там, где вертикаль поворачивает к крайнему ребёнку. */
   --org-elbow: 0.625rem;
-  /* Где связь входит в карточку: её середина. Настоящее значение каждая ветка
-     получает от реестра узлов; это — на первый кадр, пока замера ещё нет. */
-  --org-anchor: 1.875rem;
   --org-line: 1px solid var(--border);
 
   position: relative;
@@ -44,34 +63,35 @@
   align-items: flex-start;
   gap: 1.25rem;
   min-width: fit-content;
+  /* Прокруткой при раскрытии управляет само дерево: оно держит на месте
+     раскрытый узел. Браузерный якорь прокрутки держал бы свой, и две поправки
+     складывались бы в один лишний сдвиг. */
+  overflow-anchor: none;
 }
 
-/* Ветка: карточка слева, её подчинённые — столбцом справа, от той же верхней
-   линии. */
+/* Ветка: карточка слева, её подчинённые — столбцом справа, по центру. */
 .org-tree-branch {
   position: relative;
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
+  align-items: center;
 }
 
 .org-tree-level {
-  /* Середина родителя под своим именем: дети перекроют `--org-anchor` своими
-     серединами, а первому из них нужна ещё и родительская. */
-  --org-parent-anchor: var(--org-anchor);
-
   position: relative;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: var(--org-row-gap);
   padding-left: var(--org-gap);
 }
 
-/* Отрезок от карточки родителя до вертикали уровня. */
+/* Отрезок от карточки родителя до вертикали уровня. Середина уровня — это и
+   середина карточки родителя: оба центрированы в одной ветке. */
 .org-tree-level::before {
   content: '';
   position: absolute;
-  top: var(--org-anchor);
+  top: 50%;
   left: 0;
   width: calc(var(--org-gap) / 2);
   border-top: var(--org-line);
@@ -91,46 +111,53 @@
   border-left: var(--org-line);
 }
 
-/* Первый ребёнок стоит вровень с родителем, и вертикаль начинается с той из
-   двух середин, что выше: при равных высотах линия к нему прямая, а вертикаль
-   к остальным уходит вниз от той же точки — тройник, а не поворот. */
+/* Крайние обрываются на своих серединах — за ними линии быть не должно. */
 .org-tree-level > .org-tree-branch:first-child::after {
-  top: min(var(--org-parent-anchor), var(--org-anchor));
+  top: calc(50% + var(--org-elbow));
 }
 
-/* За последним линии быть не должно: она обрывается на его уголке. */
 .org-tree-level > .org-tree-branch:last-child::after {
-  bottom: auto;
-  height: calc(var(--org-anchor) - var(--org-elbow));
+  bottom: calc(50% + var(--org-elbow));
 }
 
-/* Единственный ребёнок: вертикаль — только перемычка между двумя серединами.
-   При равных высотах её длина ноль, и линия прямая. */
 .org-tree-level > .org-tree-branch:only-child::after {
-  top: min(var(--org-parent-anchor), var(--org-anchor));
-  height: calc(
-    max(var(--org-parent-anchor), var(--org-anchor)) -
-      min(var(--org-parent-anchor), var(--org-anchor))
-  );
+  display: none;
 }
 
-/* Отрезок от вертикали к карточке ребёнка. */
-.org-tree-level > .org-tree-branch::before {
+/* Отрезок от вертикали к карточке ребёнка — на самой карточке, в её середину.
+   На карточке, а не на ветке, ради телефона: там карточка стоит сверху своей
+   ветки, и середина ветки с её серединой уже не совпадает. */
+.org-tree-node {
+  position: relative;
+}
+
+.org-tree-level > .org-tree-branch > .org-tree-node::before {
   content: '';
   position: absolute;
-  top: var(--org-anchor);
+  top: 50%;
   left: calc(var(--org-gap) / -2);
   width: calc(var(--org-gap) / 2);
   border-top: var(--org-line);
 }
 
 /*
- * У последнего ребёнка отрезок и поворот вертикали — это один уголок, а не стык
+ * У крайних детей отрезок и поворот вертикали — это один уголок, а не стык
  * тавром: прямой угол в развилке читается как ошибка отрисовки, скруглённый —
  * как линия.
  */
-.org-tree-level > .org-tree-branch:last-child:not(:only-child)::before {
-  top: calc(var(--org-anchor) - var(--org-elbow));
+.org-tree-level
+  > .org-tree-branch:first-child:not(:only-child)
+  > .org-tree-node::before {
+  height: var(--org-elbow);
+  border-left: var(--org-line);
+  border-top-left-radius: var(--org-elbow);
+}
+
+.org-tree-level
+  > .org-tree-branch:last-child:not(:only-child)
+  > .org-tree-node::before {
+  top: auto;
+  bottom: 50%;
   height: var(--org-elbow);
   border-top: none;
   border-bottom: var(--org-line);
@@ -178,6 +205,18 @@
  * дети», только уголками «вниз и вправо».
  */
 @media (max-width: 767px) {
+  /* Список живёт на странице, а не на полотне: родитель в нём стоит над
+     детьми, раскрытие его не двигает, и держать нечего. */
+  .org-tree-viewport {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .org-tree-canvas {
+    padding: 0;
+  }
+
   .org-tree-root {
     --org-gap: 1.25rem;
     --org-row-gap: 0.5rem;
@@ -204,7 +243,6 @@
     top: 0;
     bottom: calc(var(--org-row-gap) * -1);
     left: calc(var(--org-gap) * -1);
-    height: auto;
   }
 
   .org-tree-level > .org-tree-branch:first-child::after {
@@ -216,13 +254,20 @@
     display: none;
   }
 
-  /* Уголок «сверху вниз и направо» — одинаковый у всех, крайние не особые. */
-  .org-tree-level > .org-tree-branch::before,
-  .org-tree-level > .org-tree-branch:last-child:not(:only-child)::before {
+  /* Уголок «сверху вниз и направо» — одинаковый у всех, крайние не особые.
+     Начинается в просвете над карточкой и дотягивается до её середины. */
+  .org-tree-level > .org-tree-branch > .org-tree-node::before,
+  .org-tree-level
+    > .org-tree-branch:first-child:not(:only-child)
+    > .org-tree-node::before,
+  .org-tree-level
+    > .org-tree-branch:last-child:not(:only-child)
+    > .org-tree-node::before {
     top: calc(var(--org-row-gap) * -1);
+    bottom: auto;
     left: calc(var(--org-gap) * -1);
     width: var(--org-gap);
-    height: calc(var(--org-anchor) + var(--org-row-gap));
+    height: calc(50% + var(--org-row-gap));
     border-top: none;
     border-bottom: var(--org-line);
     border-left: var(--org-line);

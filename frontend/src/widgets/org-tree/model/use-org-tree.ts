@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
 import { buildTree, defaultChildOrder, type TreeShape } from './build-tree'
 import { DEFAULT_THRESHOLDS, statusOf, type OrgNodeStatus } from './status'
 import type {
@@ -52,6 +52,14 @@ export interface OrgTreeApi<T> {
   setActiveId: (id: number) => void
   isExpanded: (id: number) => boolean
   toggle: (id: number) => void
+  /**
+   * Кого человек раскрыл или свернул последним — сам, кнопкой или клавишей.
+   *
+   * Ссылка, а не состояние: нужна не для перерисовки, а движению, чтобы
+   * держать на месте экрана именно этот узел. Раскрытие «по умолчанию» и
+   * подгрузка корней сюда не попадают — их никто не нажимал.
+   */
+  lastToggled: RefObject<number | null>
   retry: (id: number) => void
   isLoading: (id: number) => boolean
   hasLoadError: (id: number) => boolean
@@ -145,8 +153,11 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
     [onLoadChildren],
   )
 
+  const lastToggled = useRef<number | null>(null)
+
   const toggle = useCallback(
     (id: number) => {
+      lastToggled.current = id
       const willOpen = !expanded.has(id)
       const next = new Set(expanded)
       if (willOpen) next.add(id)
@@ -324,6 +335,7 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
     setActiveId,
     isExpanded,
     toggle,
+    lastToggled,
     retry: load,
     isLoading,
     hasLoadError,

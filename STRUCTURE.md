@@ -32,7 +32,7 @@
 **Фронтенд:**
 
 - `frontend/src/entities/org/` — типы, запросы, мутации, разбор отказов
-- `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, движение), `ui/` (дерево, узел, карточка, действия, крошки, `org-tree.css`), `README.md`
+- `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, движение, высота полотна), `ui/` (дерево, узел, карточка, действия, крошки, `org-tree.css`), `README.md`
 - `frontend/src/features/change-manager/`, `frontend/src/features/notify-manager/`
 - `frontend/src/pages/org/` — три контейнера над одним ядром: онбординг, кадры, мониторинг задач
 - `frontend/src/shared/ui/` — новые примитивы `popover`, `hover-card`, `alert-dialog`, `progress`, `toast` (+ `toast-context`) и `return-focus` (возврат фокуса из наложений без триггера)

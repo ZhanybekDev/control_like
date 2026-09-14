@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNodeRegistry } from '../model/use-node-registry'
 import { useOrgTree } from '../model/use-org-tree'
+import { usePanelHeight } from '../model/use-panel-height'
 import { useTreeKeyboard } from '../model/use-tree-keyboard'
 import { useTreeMotion } from '../model/use-tree-motion'
 import type { OrgNodeContext, OrgTreeNode, OrgTreeProps } from '../model/types'
@@ -53,7 +54,19 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
   const root = useRef<HTMLUListElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const { register, elements } = useNodeRegistry()
-  useTreeMotion(root, viewport, elements, api.visibleIds)
+  const parentOf = useCallback(
+    (id: number) => api.shape.parentOf.get(id) ?? null,
+    [api.shape],
+  )
+  const bindViewport = usePanelHeight(viewport)
+  useTreeMotion(
+    root,
+    viewport,
+    elements,
+    api.visibleIds,
+    parentOf,
+    api.lastToggled,
+  )
 
   const activate = useCallback(
     (context: OrgNodeContext<T>) => onActivate?.(context),
@@ -78,34 +91,37 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
           ))
         : null}
 
-      {/* Прокрутка живёт в своей обёртке: глубокое дерево не должно тащить
-          вбок всю страницу. */}
-      <div ref={viewport} className="overflow-x-auto pb-2">
-        <ul
-          ref={root}
-          role="tree"
-          aria-label={ariaLabel}
-          onKeyDown={onKeyDown}
-          className="org-tree-root"
-        >
-          {api.roots.map((id, index) => (
-            <OrgTreeNodeView
-              key={id}
-              id={id}
-              depth={0}
-              position={index + 1}
-              setSize={api.roots.length}
-              api={api}
-              labelOf={labelOf}
-              cardOf={cardOf}
-              renderNode={renderNode}
-              renderActions={renderActions}
-              renderExtraDetails={renderExtraDetails}
-              onActivate={onActivate ? activate : undefined}
-              register={register}
-            />
-          ))}
-        </ul>
+      {/* Полотно: дерево прокручивается внутри него в обе стороны, а не тащит
+          за собой страницу. Ему же дерево поручает держать раскрытый узел на
+          месте экрана — см. `org-tree.css` и `use-tree-motion.ts`. */}
+      <div ref={bindViewport} className="org-tree-viewport">
+        <div className="org-tree-canvas">
+          <ul
+            ref={root}
+            role="tree"
+            aria-label={ariaLabel}
+            onKeyDown={onKeyDown}
+            className="org-tree-root"
+          >
+            {api.roots.map((id, index) => (
+              <OrgTreeNodeView
+                key={id}
+                id={id}
+                depth={0}
+                position={index + 1}
+                setSize={api.roots.length}
+                api={api}
+                labelOf={labelOf}
+                cardOf={cardOf}
+                renderNode={renderNode}
+                renderActions={renderActions}
+                renderExtraDetails={renderExtraDetails}
+                onActivate={onActivate ? activate : undefined}
+                register={register}
+              />
+            ))}
+          </ul>
+        </div>
       </div>
     </div>
   )

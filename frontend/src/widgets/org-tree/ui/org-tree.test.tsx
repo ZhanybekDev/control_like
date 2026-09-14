@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { OrgTree } from './org-tree'
@@ -217,45 +217,5 @@ describe('OrgTree', () => {
 
     expect(screen.getByText('Пусто')).toBeVisible()
     expect(screen.queryByRole('tree')).toBeNull()
-  })
-
-  describe('середина карточки для линий связей', () => {
-    afterEach(() => {
-      vi.unstubAllGlobals()
-    })
-
-    it('should_write_half_of_the_node_height_to_its_branch', () => {
-      // jsdom наблюдателя не знает и высот не считает: подменяем и то, и другое.
-      const observed: Element[] = []
-      let notify: ResizeObserverCallback = () => {}
-      vi.stubGlobal(
-        'ResizeObserver',
-        class {
-          constructor(callback: ResizeObserverCallback) {
-            notify = callback
-          }
-          observe(target: Element) {
-            observed.push(target)
-          }
-          unobserve() {}
-          disconnect() {}
-        },
-      )
-
-      renderTree({ defaultExpanded: 'all' })
-      const branch = item('Зам')
-      const nodeElement = observed.find((el) => el.parentElement === branch)
-      expect(nodeElement).toBeInstanceOf(HTMLElement)
-      Object.defineProperty(nodeElement, 'offsetHeight', { value: 94 })
-
-      act(() => {
-        notify(
-          [{ target: nodeElement } as ResizeObserverEntry],
-          {} as ResizeObserver,
-        )
-      })
-
-      expect(branch.style.getPropertyValue('--org-anchor')).toBe('47px')
-    })
   })
 })

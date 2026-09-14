@@ -109,7 +109,7 @@ function OrgTreeNodeViewInner<T>({
       tabIndex={active ? 0 : -1}
       onFocus={() => api.setActiveId(id)}
       onClick={() => onActivate?.(context)}
-      className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="org-tree-node rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {renderNode ? (
         renderNode(context)
