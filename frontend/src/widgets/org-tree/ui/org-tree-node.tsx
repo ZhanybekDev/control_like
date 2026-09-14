@@ -128,10 +128,9 @@ function OrgTreeNodeViewInner<T>({
       ) : (
         // Ни своей разметки, ни адаптера карточки — показываем то немногое,
         // что ядро знает наверняка. Пустой узел был бы хуже: дерево
-        // выглядело бы загруженным и при этом пустым. Высота строки та же,
-        // что у шапки карточки: линия связи входит на `--org-anchor`.
-        <div className="w-48 rounded-xl bg-card p-3 ring-1 ring-border">
-          <p className="flex h-9 items-center truncate text-sm">{name}</p>
+        // выглядело бы загруженным и при этом пустым.
+        <div className="w-48 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
+          {name}
         </div>
       )}
     </div>

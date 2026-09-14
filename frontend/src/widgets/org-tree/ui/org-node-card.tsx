@@ -159,10 +159,7 @@ export function OrgNodeCard<T>({
         person.isActive ? '' : 'opacity-60',
       )}
     >
-      {/* Высота шапки зафиксирована: в её середину приходит линия связи от
-          родителя (`--org-anchor` в `org-tree.css`). Без фиксации она
-          плавала бы вместе с длиной должности и переносом имени. */}
-      <div className="flex h-9 items-center gap-2.5">
+      <div className="flex items-center gap-2.5">
         <AccountAvatar
           account={{
             id: person.id,
