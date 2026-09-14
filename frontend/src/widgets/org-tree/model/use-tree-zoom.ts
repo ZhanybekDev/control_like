@@ -15,11 +15,6 @@ export const MAX_SCALE = 2
 const SCALE_STEP = 1.25
 /** Отступ от края окна при вписывании, первом показе и доводке. */
 export const VIEW_MARGIN_PX = 24
-/**
- * Сколько дерева обязано оставаться в окне при любой панораме. Полностью
- * увести дерево за край и потерять его — самая частая беда бесконечных полотен.
- */
-const KEEP_VISIBLE_PX = 96
 /** Колесо мыши в Firefox шлёт строки, а не пиксели. */
 const LINE_PX = 16
 
@@ -284,6 +279,12 @@ export function useTreeZoom(
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) return
       event.preventDefault()
+      // Переход снимается здесь, а не в обработчике начала жеста: тот отличает
+      // жест от программной установки по исходному событию, а у `translateBy`
+      // его нет — для библиотеки это программный вызов. С оставшимся переходом
+      // каждый щелчок колеса ехал бы свои 260 мс, и вместо панорамы получались
+      // бы ступеньки.
+      sheet.removeAttribute(SMOOTH_ATTRIBUTE)
       const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE
           ? LINE_PX
@@ -344,9 +345,19 @@ export function useTreeZoom(
 }
 
 /**
- * Ограничение панорамы: дерево может уходить за край, но не целиком — в окне
- * остаётся хотя бы `KEEP_VISIBLE_PX` по каждой оси (или всё дерево, если оно
- * меньше). Возвращает ту же трансформацию, если двигать нечего.
+ * Границы панорамы: за дерево полотно не уезжает.
+ *
+ * Дерево больше окна — его края не заходят внутрь: докуда ни тяни, окно
+ * остаётся над деревом, а не над пустотой. Дерево меньше окна — целиком в нём
+ * и остаётся. Уехать в пустое поле и потерять дерево из виду — самая частая
+ * беда бесконечных полотен, а искать его потом нечем: полосы прокрутки у
+ * полотна нет.
+ *
+ * Меньшее дерево библиотека на нашем месте ставила бы по центру окна; здесь оно
+ * только прижимается к ближайшей границе. Центрирование двигало бы дерево само
+ * по себе — в том числе тот узел, который движение обязано держать на месте.
+ *
+ * Возвращает ту же трансформацию, если двигать нечего.
  */
 export function keepInView(
   transform: ZoomTransform,
@@ -356,18 +367,32 @@ export function keepInView(
   const [[left, top], [right, bottom]] = extent
   const [x0, y0] = transform.apply(world[0])
   const [x1, y1] = transform.apply(world[1])
-  const keepX = Math.min(KEEP_VISIBLE_PX, x1 - x0)
-  const keepY = Math.min(KEEP_VISIBLE_PX, y1 - y0)
-
-  let dx = 0
-  if (x1 < left + keepX) dx = left + keepX - x1
-  else if (x0 > right - keepX) dx = right - keepX - x0
-  let dy = 0
-  if (y1 < top + keepY) dy = top + keepY - y1
-  else if (y0 > bottom - keepY) dy = bottom - keepY - y0
+  const dx = shiftIntoBounds(x0, x1, left, right)
+  const dy = shiftIntoBounds(y0, y1, top, bottom)
 
   if (dx === 0 && dy === 0) return transform
   return transform.translate(dx / transform.k, dy / transform.k)
+}
+
+/** На сколько подвинуть отрезок дерева по оси, чтобы он не ушёл за границы. */
+function shiftIntoBounds(
+  start: number,
+  end: number,
+  min: number,
+  max: number,
+): number {
+  const near = min + VIEW_MARGIN_PX
+  const far = max - VIEW_MARGIN_PX
+  if (end - start <= far - near) {
+    // Помещается: не даём выйти за поля окна.
+    if (start < near) return near - start
+    if (end > far) return far - end
+    return 0
+  }
+  // Не помещается: не даём краям дерева зайти внутрь окна.
+  if (start > near) return near - start
+  if (end < far) return far - end
+  return 0
 }
 
 /**
