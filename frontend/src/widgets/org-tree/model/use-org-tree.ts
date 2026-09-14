@@ -35,6 +35,7 @@ function initialExpanded(
   shape: TreeShape<unknown>,
   initial: InitialExpansion,
 ): Set<number> {
+  if (initial === 'none') return new Set()
   if (initial === 'all') return new Set(shape.byId.keys())
   if (initial === 'roots') return new Set(shape.roots)
   return new Set(initial)

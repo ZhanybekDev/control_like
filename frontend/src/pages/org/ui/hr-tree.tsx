@@ -7,8 +7,10 @@ import { ChangeManagerDialog } from '@/features/change-manager'
 import {
   OrgTree,
   type OrgNodeAction,
+  type OrgNodeContext,
   type OrgTreeNode,
 } from '@/widgets/org-tree'
+import { ContactLines } from './contact-lines'
 
 /**
  * Кадры: то же дерево, но руководителя можно сменить.
@@ -56,6 +58,13 @@ export function HrTree({ nodes }: { nodes: readonly OrgNode[] }) {
     [canManage, t],
   )
 
+  const contacts = useCallback(
+    (context: OrgNodeContext<OrgNode>) => (
+      <ContactLines accountId={context.node.id} />
+    ),
+    [],
+  )
+
   const closeDialog = useCallback((open: boolean) => {
     if (!open) setEditing(null)
   }, [])
@@ -66,10 +75,11 @@ export function HrTree({ nodes }: { nodes: readonly OrgNode[] }) {
         nodes={treeNodes}
         ariaLabel={t('org.title')}
         mode={canManage ? 'editable' : 'readonly'}
-        defaultExpanded="all"
+        defaultExpanded="none"
         labelOf={(node) => node.data.fullName}
         cardOf={(node) => node.data}
         actions={actions}
+        renderExtraDetails={contacts}
       />
 
       <ChangeManagerDialog

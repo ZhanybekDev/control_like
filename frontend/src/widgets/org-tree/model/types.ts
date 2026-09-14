@@ -34,8 +34,11 @@ export interface OrgTreeNode<T> {
 
 export type OrgTreeMode = 'readonly' | 'editable'
 
-/** С чего начинать: только корни, всё дерево или названные узлы. */
-export type InitialExpansion = 'roots' | 'all' | readonly number[]
+/**
+ * С чего начинать: всё свёрнуто, раскрыты корни, раскрыто всё дерево или
+ * названные узлы.
+ */
+export type InitialExpansion = 'none' | 'roots' | 'all' | readonly number[]
 
 export interface ActionConfirm {
   title: string

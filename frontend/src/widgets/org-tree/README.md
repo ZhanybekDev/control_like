@@ -22,7 +22,7 @@ const { data } = useOrgTree()
   ariaLabel="Оргструктура"
   labelOf={(node) => node.data.fullName}
   cardOf={(node) => node.data}
-  defaultExpanded="all"
+  defaultExpanded="none"
 />
 ```
 

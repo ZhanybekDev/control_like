@@ -13,8 +13,10 @@ import { MonthPicker, currentMonthValue } from '@/shared/ui'
 import {
   OrgTree,
   type OrgNodeAction,
+  type OrgNodeContext,
   type OrgTreeNode,
 } from '@/widgets/org-tree'
+import { ContactLines } from './contact-lines'
 import { MONITOR_THRESHOLDS } from './thresholds'
 
 /**
@@ -33,18 +35,14 @@ export function MonitorTree() {
   const nudge = useNudge()
 
   const roots = useQuery(orgChildrenQuery(null))
-  const rootIds = useMemo(
-    () => (roots.data ?? []).map((node) => node.id),
-    [roots.data],
-  )
 
   /**
-   * Раскрытие: корни открыты, остальное закрыто, поверх — решения человека.
+   * Раскрытие: сначала всё свёрнуто, открыто только то, что открыл человек.
    *
-   * Не состояние «какие узлы раскрыты», а состояние «что человек переключил».
-   * Разница видна в тот момент, когда приезжают корни: с обычным множеством
-   * пришлось бы дописывать их эффектом после загрузки, а это лишний рендер
-   * и запрещённая линтером запись состояния из эффекта.
+   * Раскрытие здесь управляемое, поэтому `defaultExpanded` дереву не передаётся
+   * — оно бы всё равно ничего не решало. Уровни подгружаются по мере
+   * раскрытия: пустое множество значит и пустой список запросов, то есть при
+   * открытии страницы сервер спрашивают ровно про корни.
    */
   const [overrides, setOverrides] = useState<ReadonlyMap<number, boolean>>(
     new Map(),
@@ -52,10 +50,9 @@ export function MonitorTree() {
 
   const expanded = useMemo(() => {
     const open = new Set<number>()
-    for (const id of rootIds) if (overrides.get(id) !== false) open.add(id)
     for (const [id, isOpen] of overrides) if (isOpen) open.add(id)
     return open
-  }, [rootIds, overrides])
+  }, [overrides])
 
   const expandedIds = useMemo(() => [...expanded], [expanded])
 
@@ -168,6 +165,13 @@ export function MonitorTree() {
     [nudge, t],
   )
 
+  const contacts = useCallback(
+    (context: OrgNodeContext<OrgNode>) => (
+      <ContactLines accountId={context.node.id} />
+    ),
+    [],
+  )
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -187,6 +191,7 @@ export function MonitorTree() {
         labelOf={(node) => node.data.fullName}
         cardOf={(node) => node.data}
         actions={actions}
+        renderExtraDetails={contacts}
       />
     </div>
   )

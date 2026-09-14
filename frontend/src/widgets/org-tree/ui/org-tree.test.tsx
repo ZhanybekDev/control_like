@@ -53,6 +53,15 @@ describe('OrgTree', () => {
     expect(item('Менеджер')).not.toHaveAttribute('aria-expanded')
   })
 
+  it('should_start_with_everything_collapsed_when_asked', () => {
+    renderTree({ defaultExpanded: 'none' })
+
+    expect(item('Директор')).toHaveAttribute('aria-expanded', 'false')
+    // Виден только корень: его подчинённых ещё не раскрывали.
+    expect(screen.queryByText('Зам')).toBeNull()
+    expect(screen.queryByText('Кадры')).toBeNull()
+  })
+
   it('should_start_with_only_the_roots_open', () => {
     renderTree()
 
