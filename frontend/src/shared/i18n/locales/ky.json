@@ -21,6 +21,12 @@
     "whatsapp": {
       "write": "WhatsApp аркылуу жазуу"
     },
+    "instagram": {
+      "open": "Instagram профилин ачуу"
+    },
+    "telegram": {
+      "write": "Telegram аркылуу жазуу"
+    },
     "datePicker": {
       "placeholder": "Күндү тандаңыз",
       "open": "Календарды ачуу",
@@ -964,6 +970,13 @@
     "monitorTitle": "Уюм түзүмү боюнча тапшырмаларды көзөмөлдөө",
     "instagram": "Instagram",
     "telegram": "Telegram",
+    "zoom": {
+      "label": "Дарактын масштабы",
+      "in": "Жакындатуу",
+      "out": "Алыстатуу",
+      "fit": "Даракты терезеге батыруу",
+      "reset": "Масштаб {{percent}} — 1:1 кайтаруу"
+    },
     "tabs": {
       "structure": "Түзүм",
       "hr": "Кадрлар",

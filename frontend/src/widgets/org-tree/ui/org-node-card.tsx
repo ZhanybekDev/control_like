@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import { cn } from '@/shared/lib'
-import { Button, Progress, Skeleton } from '@/shared/ui'
+import { Button, InstagramLink, Progress, Skeleton } from '@/shared/ui'
 import { progressOf, type OrgNodeStatus } from '../model/status'
 import type { OrgNodeContext, TaskCount } from '../model/types'
 
@@ -106,7 +106,9 @@ export function OrgNodeDetails({
         {person.username ? (
           <>
             <dt className="text-muted-foreground">{t('org.instagram')}</dt>
-            <dd>@{person.username}</dd>
+            <dd>
+              <InstagramLink username={person.username} />
+            </dd>
           </>
         ) : null}
         {metrics ? (

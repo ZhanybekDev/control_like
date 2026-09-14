@@ -33,7 +33,9 @@ export function useTreeKeyboard<T>(
     (id: number | undefined) => {
       if (id === undefined) return
       api.setActiveId(id)
-      elements.current.get(id)?.focus()
+      // Без прокрутки: окно полотна обрезает, а не прокручивает, и показать узел
+      // — забота полотна. Иначе браузер прокрутил бы страницу к его месту.
+      elements.current.get(id)?.focus({ preventScroll: true })
     },
     [api, elements],
   )

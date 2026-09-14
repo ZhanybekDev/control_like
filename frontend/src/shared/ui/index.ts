@@ -67,6 +67,7 @@ export {
 } from './searchable-select'
 export { ReportBody } from './report-body'
 export { WhatsappLink } from './whatsapp-link'
+export { InstagramLink, TelegramLink } from './handle-links'
 export { Popover, PopoverTrigger, PopoverAnchor, PopoverContent } from './popover'
 export { HoverCard, HoverCardTrigger, HoverCardContent } from './hover-card'
 export { Progress } from './progress'

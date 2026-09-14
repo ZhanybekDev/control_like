@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui'
 import type { OrgTreeApi } from '../model/use-org-tree'
@@ -100,6 +100,29 @@ function OrgTreeNodeViewInner<T>({
   const name = labelOf(node) ?? t('org.noName')
   const person = cardOf?.(node)
 
+  /**
+   * Нажатие по карточке целиком — то же, что Enter на ней: действие страницы,
+   * а без него раскрытие. В стрелку размером с ноготь целиться незачем, когда
+   * рядом лежит карточка в четверть тысячи пикселей шириной.
+   *
+   * Кнопки и ссылки внутри карточки делают своё дело сами — стрелка раскрытия,
+   * меню действий, «Повторить», ссылки в справке, — поэтому их нажатия сюда не
+   * доходят: иначе стрелка раскрывала бы ветку дважды и тем закрывала обратно.
+   */
+  const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, input, select, textarea') !== null
+    ) {
+      return
+    }
+    if (onActivate !== undefined) {
+      onActivate(context)
+      return
+    }
+    if (state.hasChildren) toggle()
+  }
+
   const body = (
     <div
       ref={bindRef}
@@ -108,7 +131,10 @@ function OrgTreeNodeViewInner<T>({
       // бы нажать Tab столько раз, сколько в нём людей.
       tabIndex={active ? 0 : -1}
       onFocus={() => api.setActiveId(id)}
-      onClick={() => onActivate?.(context)}
+      onClick={handleClick}
+      // Курсор берёт на себя CSS: на полотне у окна своя «рука», и класс
+      // Tailwind ей проигрывает по весу селектора (`ui/org-tree.css`).
+      data-clickable={onActivate !== undefined || state.hasChildren ? '' : undefined}
       className="org-tree-node rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {renderNode ? (

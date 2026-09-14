@@ -32,10 +32,11 @@
 **Фронтенд:**
 
 - `frontend/src/entities/org/` — типы, запросы, мутации, разбор отказов
-- `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, движение, высота полотна), `ui/` (дерево, узел, карточка, действия, крошки, `org-tree.css`), `README.md`
+- `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, раскладка `layout.ts` + `use-tree-layout.ts`, полотно `use-tree-zoom.ts`, высота окна), `ui/` (дерево, узел, карточка, действия, крошки, кнопки масштаба, `org-tree.css`), `README.md`
 - `frontend/src/features/change-manager/`, `frontend/src/features/notify-manager/`
 - `frontend/src/pages/org/` — три контейнера над одним ядром: онбординг, кадры, мониторинг задач
-- `frontend/src/shared/ui/` — новые примитивы `popover`, `hover-card`, `alert-dialog`, `progress`, `toast` (+ `toast-context`) и `return-focus` (возврат фокуса из наложений без триггера)
+- `frontend/src/shared/ui/` — новые примитивы `popover`, `hover-card`, `alert-dialog`, `progress`, `toast` (+ `toast-context`), `return-focus` (возврат фокуса из наложений без триггера) и `handle-links` (ссылки на профиль в Instagram и на переписку в Telegram)
+- `frontend/src/shared/lib/use-media-query.ts` — подписка на медиазапрос: по ней дерево выбирает полотно или список
 
 ---
 

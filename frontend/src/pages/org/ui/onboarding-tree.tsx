@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAccounts } from '@/entities/account'
 import { useHasPermission } from '@/entities/session'
 import type { OrgNode } from '@/entities/org'
-import { WhatsappLink } from '@/shared/ui'
+import { TelegramLink, WhatsappLink } from '@/shared/ui'
 import {
   OrgTree,
   type OrgNodeContext,
@@ -33,7 +33,9 @@ function ContactLines({ accountId }: { accountId: number }) {
       {account.telegramUsername ? (
         <>
           <dt className="text-muted-foreground">{t('org.telegram')}</dt>
-          <dd>@{account.telegramUsername}</dd>
+          <dd>
+            <TelegramLink username={account.telegramUsername} />
+          </dd>
         </>
       ) : null}
     </>

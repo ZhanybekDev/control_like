@@ -1,15 +1,27 @@
 import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMediaQuery } from '@/shared/lib'
 import { useNodeRegistry } from '../model/use-node-registry'
 import { useOrgTree } from '../model/use-org-tree'
 import { usePanelHeight } from '../model/use-panel-height'
 import { useTreeKeyboard } from '../model/use-tree-keyboard'
-import { useTreeMotion } from '../model/use-tree-motion'
+import { useTreeLayout } from '../model/use-tree-layout'
+import { useTreeZoom } from '../model/use-tree-zoom'
 import type { OrgNodeContext, OrgTreeNode, OrgTreeProps } from '../model/types'
 import { OrgBreadcrumbs } from './org-breadcrumbs'
+import { OrgTreeControls } from './org-tree-controls'
 import { OrgTreeNodeView } from './org-tree-node'
 import type { OrgCardData } from './org-node-card'
 import './org-tree.css'
+
+/**
+ * С какой ширины дерево лежит на полотне, а не разворачивается в список.
+ *
+ * Тот же порог, что `md` у Tailwind: карточка по умолчанию получает свою
+ * ширину в 256 пикселей ровно с него (`org-node-card.tsx`), и два разных
+ * порога дали бы полосу экранов, где список идёт карточками для полотна.
+ */
+export const CANVAS_MEDIA_QUERY = '(min-width: 768px)'
 
 export interface OrgTreeViewProps<T> extends OrgTreeProps<T> {
   /**
@@ -23,13 +35,18 @@ export interface OrgTreeViewProps<T> extends OrgTreeProps<T> {
 }
 
 /**
- * Дерево оргструктуры: растёт слева направо.
+ * Дерево оргструктуры: растёт слева направо на полотне с панорамой и
+ * масштабом.
  *
- * Раскладка — обычный DOM: уровень это flex-столбец справа от карточки, связи —
- * рамки на псевдоэлементах (см. `org-tree.css`). Ни canvas, ни SVG, ни расчёта
- * координат: узлы не перетаскиваются, а значит вся работа, ради которой берут
- * графовые библиотеки, здесь не нужна. Единственное, что меряется, — переезд
- * карточек при раскрытии, и только чтобы его сгладить (`use-tree-motion`).
+ * Разметка — вложенные `ul` / `li` с ролями дерева, как у обычного списка;
+ * места веткам считает `use-tree-layout` («аккуратное дерево», родитель по
+ * центру детей) и записывает CSS-переменными, связи — рамки на
+ * псевдоэлементах (`org-tree.css`). Полотно (`use-tree-zoom`) двигает и
+ * масштабирует холст трансформацией. Узлы не перетаскиваются — графовый
+ * редактор со своими узлами и фокусом здесь заменил бы дерево с ролями на
+ * набор прямоугольников.
+ *
+ * На узком экране полотна нет: дерево разворачивается в список с отступом.
  *
  * Доступность — шаблон `tree` из WAI-ARIA: роли `tree` / `treeitem` / `group`,
  * `aria-expanded`, `aria-level`, `aria-posinset`, `aria-setsize` и блуждающий
@@ -53,20 +70,24 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
   const api = useOrgTree(props)
   const root = useRef<HTMLUListElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLDivElement>(null)
   const { register, elements } = useNodeRegistry()
-  const parentOf = useCallback(
-    (id: number) => api.shape.parentOf.get(id) ?? null,
-    [api.shape],
-  )
   const bindViewport = usePanelHeight(viewport)
-  useTreeMotion(
+  const onCanvas = useMediaQuery(CANVAS_MEDIA_QUERY)
+  // Полотно есть только вместе с деревом: до первого узла показана заглушка,
+  // и окна с холстом в разметке нет.
+  const layoutEnabled = onCanvas && api.shape.byId.size > 0
+  const zoom = useTreeZoom(viewport, canvas, layoutEnabled)
+  useTreeLayout({
     root,
-    viewport,
     elements,
-    api.visibleIds,
-    parentOf,
-    api.lastToggled,
-  )
+    roots: api.roots,
+    visibleIds: api.visibleIds,
+    shape: api.shape,
+    lastToggled: api.lastToggled,
+    zoom,
+    enabled: layoutEnabled,
+  })
 
   const activate = useCallback(
     (context: OrgNodeContext<T>) => onActivate?.(context),
@@ -91,11 +112,15 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
           ))
         : null}
 
-      {/* Полотно: дерево прокручивается внутри него в обе стороны, а не тащит
-          за собой страницу. Ему же дерево поручает держать раскрытый узел на
-          месте экрана — см. `org-tree.css` и `use-tree-motion.ts`. */}
-      <div ref={bindViewport} className="org-tree-viewport">
-        <div className="org-tree-canvas">
+      {/* Полотно: окно ловит жесты и обрезает, холст внутри едет и
+          масштабируется. Оно же держит раскрытый узел на месте экрана — см.
+          `use-tree-layout.ts`. */}
+      <div
+        ref={bindViewport}
+        className="org-tree-viewport"
+        data-layout={onCanvas ? 'canvas' : 'list'}
+      >
+        <div ref={canvas} className="org-tree-canvas">
           <ul
             ref={root}
             role="tree"
@@ -122,6 +147,7 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
             ))}
           </ul>
         </div>
+        {onCanvas ? <OrgTreeControls zoom={zoom} /> : null}
       </div>
     </div>
   )

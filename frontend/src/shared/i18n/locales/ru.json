@@ -21,6 +21,12 @@
     "whatsapp": {
       "write": "Написать в WhatsApp"
     },
+    "instagram": {
+      "open": "Открыть профиль в Instagram"
+    },
+    "telegram": {
+      "write": "Написать в Telegram"
+    },
     "datePicker": {
       "placeholder": "Выберите дату",
       "open": "Открыть календарь",
@@ -978,6 +984,13 @@
     "monitorTitle": "Мониторинг задач по оргструктуре",
     "instagram": "Instagram",
     "telegram": "Telegram",
+    "zoom": {
+      "label": "Масштаб дерева",
+      "in": "Приблизить",
+      "out": "Отдалить",
+      "fit": "Вписать дерево в окно",
+      "reset": "Масштаб {{percent}} — вернуть 1:1"
+    },
     "tabs": {
       "structure": "Структура",
       "hr": "Кадры",

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { OrgTree } from './org-tree'
@@ -165,6 +165,54 @@ describe('OrgTree', () => {
       await user.keyboard('{Enter}')
 
       expect(item('Директор')).toHaveAttribute('aria-expanded', 'false')
+    })
+  })
+
+  describe('нажатие мышью', () => {
+    it('should_toggle_children_when_the_whole_card_is_clicked', async () => {
+      const user = userEvent.setup()
+      renderTree()
+
+      await user.click(screen.getByText('Зам'))
+
+      expect(item('Зам')).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByText('Менеджер')).toBeVisible()
+    })
+
+    it('should_prefer_the_page_action_over_toggling_when_the_card_is_clicked', async () => {
+      const user = userEvent.setup()
+      const onActivate = vi.fn()
+      renderTree({ onActivate })
+
+      await user.click(screen.getByText('Зам'))
+
+      expect(onActivate).toHaveBeenCalledTimes(1)
+      expect(item('Зам')).toHaveAttribute('aria-expanded', 'false')
+    })
+
+    // Стрелка раскрытия и меню действий лежат внутри карточки: раскрой их
+    // нажатие ветку ещё и через карточку — ветка тут же закрылась бы обратно.
+    it('should_leave_a_click_on_a_button_inside_the_card_to_that_button', async () => {
+      const user = userEvent.setup()
+      const onPress = vi.fn()
+      renderTree({
+        renderNode: (context) => (
+          <span>
+            {context.data.name}
+            <button type="button" onClick={onPress}>
+              Действие
+            </button>
+          </span>
+        ),
+      })
+
+      const own = within(item('Директор')).getAllByRole('button', {
+        name: 'Действие',
+      })[0]
+      await user.click(own)
+
+      expect(onPress).toHaveBeenCalledTimes(1)
+      expect(item('Директор')).toHaveAttribute('aria-expanded', 'true')
     })
   })
 
