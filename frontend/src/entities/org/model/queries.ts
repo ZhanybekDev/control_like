@@ -37,6 +37,9 @@ export function useOrgRoots(enabled = true) {
   return useQuery<OrgNode[]>({ ...orgChildrenQuery(null), enabled })
 }
 
+/** Позиция месяца в ключе метрик — см. `orgKeys.metrics`. */
+const METRICS_KEY_MONTH_INDEX = 2
+
 /**
  * Метрики задач по узлам за месяц.
  *
@@ -55,5 +58,15 @@ export function useOrgMetrics(
     // Метрики держатся дольше общего умолчания: раскрытие уровня меняет набор
     // узлов, и без этого каждое нажатие било бы в сервер заново.
     staleTime: 60_000,
+    // Пока едет ответ про расширенный набор, прежние числа остаются на месте:
+    // иначе каждое раскрытие на миг стирало бы прогресс у всего дерева, и
+    // карточки сжимались бы, а потом росли обратно. Новым узлам взять пока
+    // нечего — они серые до своего ответа. Только в пределах того же месяца:
+    // цифры августа под заголовком «Сентябрь» были бы ложью, пусть и на
+    // полсекунды.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[METRICS_KEY_MONTH_INDEX] === month
+        ? previous
+        : undefined,
   })
 }
