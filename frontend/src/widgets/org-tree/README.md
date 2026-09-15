@@ -168,6 +168,7 @@ const { data } = useOrgTree()
 |---|---|
 | `pages/org/ui/onboarding-tree.tsx` | Только чтение, без метрик, поповер с должностью, подразделением и контактами |
 | `pages/org/ui/hr-tree.tsx` | Редактирование: «Сменить руководителя» по праву `org.manage` |
-| `pages/org/ui/monitor-tree.tsx` | Метрики, пороги, ленивые уровни, «Оповестить» с паузой |
+| `pages/org/ui/kpd-tree.tsx` | Метрики, пороги, ленивые уровни, «Оповестить» с паузой |
 
-Пороги мониторинга — `pages/org/ui/thresholds.ts`.
+Пороги КПД — `pages/org/ui/thresholds.ts`. Какой контейнер показать, выбирают
+не вкладками, а списком в выезжающей панели (`pages/org/ui/view-picker.tsx`).

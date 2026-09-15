@@ -17,10 +17,10 @@ import {
   type OrgTreeNode,
 } from '@/widgets/org-tree'
 import { ContactLines } from './contact-lines'
-import { MONITOR_THRESHOLDS } from './thresholds'
+import { KPD_THRESHOLDS } from './thresholds'
 
 /**
- * Мониторинг задач: дерево с метриками и кнопкой «Оповестить».
+ * КПД: дерево с долей закрытых задач и кнопкой «Оповестить».
  *
  * Уровни подгружаются по мере раскрытия, и хранилища у контейнера нет вовсе:
  * каждый раскрытый узел — это отдельный запрос TanStack Query, а список узлов
@@ -28,7 +28,7 @@ import { MONITOR_THRESHOLDS } from './thresholds'
  * означало бы второй кэш поверх существующего, который пришлось бы
  * синхронизировать вручную при каждой смене руководителя.
  */
-export function MonitorTree() {
+export function KpdTree() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(currentMonthValue())
@@ -180,14 +180,14 @@ export function MonitorTree() {
 
       <OrgTree<OrgNode>
         nodes={treeNodes}
-        ariaLabel={t('org.monitorTitle')}
+        ariaLabel={t('org.kpdTitle')}
         mode="readonly"
         expandedIds={expanded}
         onExpandedChange={onExpandedChange}
         onLoadChildren={reload}
         loadingIds={loadingIds}
         errorIds={errorIds}
-        thresholds={MONITOR_THRESHOLDS}
+        thresholds={KPD_THRESHOLDS}
         labelOf={(node) => node.data.fullName}
         cardOf={(node) => node.data}
         actions={actions}

@@ -82,6 +82,14 @@ export {
   AlertDialogAction,
   AlertDialogCancel,
 } from './alert-dialog'
+export {
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from './sheet'
 export { ToastProvider } from './toast'
 export { useToast, type ToastInput, type ToastVariant } from './toast-context'
 export { useReturnFocus } from './return-focus'

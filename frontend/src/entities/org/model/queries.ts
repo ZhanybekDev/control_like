@@ -11,11 +11,17 @@ export const orgKeys = {
     [...orgKeys.all, 'metrics', month, [...nodeIds].sort((a, b) => a - b)] as const,
 }
 
-/** Всё дерево разом: онбординг и кадры показывают его целиком. */
-export function useOrgTree() {
+/**
+ * Всё дерево разом: онбординг и кадры показывают его целиком.
+ *
+ * `enabled` — для страницы, которая показывает эти виды не всегда: у КПД
+ * уровни свои, ленивые, и целое дерево ему не нужно.
+ */
+export function useOrgTree(enabled = true) {
   return useQuery<OrgNode[]>({
     queryKey: orgKeys.tree(),
     queryFn: ({ signal }) => orgApi.tree(signal),
+    enabled,
   })
 }
 
