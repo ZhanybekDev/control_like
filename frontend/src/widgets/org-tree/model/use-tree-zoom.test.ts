@@ -116,6 +116,38 @@ describe('keepInView', () => {
       expect(x).toBe(CENTER_X - 10)
     })
   })
+
+  // До середины окна доезжает СЕРЕДИНА крайней карточки, а не край дерева:
+  // половины крайних карточек приходят от раскладки.
+  describe('половины крайних карточек', () => {
+    const big = world(3000, 2000)
+    const inset = { left: 160, top: 40, right: 100, bottom: 30 }
+
+    it('should_let_the_first_card_center_reach_the_window_center', () => {
+      const [x, y] = corners(keepInView(at(900, 500), WINDOW, big, inset), big)
+
+      expect(x).toBe(CENTER_X - inset.left)
+      expect(y).toBe(CENTER_Y - inset.top)
+    })
+
+    it('should_let_the_last_card_center_reach_the_window_center', () => {
+      const [, , right, bottom] = corners(
+        keepInView(at(-2900, -1900), WINDOW, big, inset),
+        big,
+      )
+
+      expect(right).toBe(CENTER_X + inset.right)
+      expect(bottom).toBe(CENTER_Y + inset.bottom)
+    })
+
+    // Половины — в координатах дерева, и на четверти масштаба они вчетверо
+    // меньше на экране.
+    it('should_scale_the_halves_with_the_tree', () => {
+      const [x] = corners(keepInView(at(900, 0, 0.25), WINDOW, big, inset), big)
+
+      expect(x).toBe(CENTER_X - inset.left * 0.25)
+    })
+  })
 })
 
 describe('shiftToReveal', () => {

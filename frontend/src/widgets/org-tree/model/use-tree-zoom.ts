@@ -7,7 +7,7 @@ import {
   type D3ZoomEvent,
   type ZoomBehavior,
 } from 'd3-zoom'
-import type { Size } from './layout'
+import { ZERO_INSET, type Inset, type Size } from './layout'
 
 export const MIN_SCALE = 0.25
 export const MAX_SCALE = 2
@@ -55,8 +55,11 @@ export interface TreeZoom {
    * карточки: так удержание узла и переезд соседей идут в одном ритме.
    */
   set: (next: ZoomTransform, smooth: boolean) => void
-  /** Сообщить габариты дерева: от них зависят границы панорамы и вписывание. */
-  setWorld: (size: Size) => void
+  /**
+   * Сообщить габариты дерева и половины крайних карточек: от них зависят
+   * границы панорамы и вписывание.
+   */
+  setWorld: (size: Size, inset: Inset) => void
   /**
    * Подвинуть полотно так, чтобы прямоугольник стал виден.
    *
@@ -105,6 +108,7 @@ export function useTreeZoom(
 ): TreeZoom {
   const behavior = useRef<ZoomBehavior<HTMLElement, unknown> | null>(null)
   const world = useRef<Size>({ width: 0, height: 0 })
+  const inset = useRef<Inset>(ZERO_INSET)
   const scale = useRef(1)
   const listeners = useRef(new Set<() => void>())
 
@@ -146,6 +150,7 @@ export function useTreeZoom(
           [0, 0],
           [world.current.width, world.current.height],
         ],
+        inset.current,
       )
       if (smooth) sheet.setAttribute(SMOOTH_ATTRIBUTE, '')
       else sheet.removeAttribute(SMOOTH_ATTRIBUTE)
@@ -165,8 +170,9 @@ export function useTreeZoom(
       current,
       viewport: viewportSize,
       set,
-      setWorld: (size) => {
+      setWorld: (size, halves) => {
         world.current = size
+        inset.current = halves
         behavior.current?.translateExtent([
           [0, 0],
           [size.width, size.height],
@@ -239,7 +245,7 @@ export function useTreeZoom(
           : true
       })
       .constrain((transform, extent, translateExtent) =>
-        keepInView(transform, extent, translateExtent),
+        keepInView(transform, extent, translateExtent, inset.current),
       )
       .on('start', (event: D3ZoomEvent<HTMLElement, unknown>) => {
         // Жест человека — движение за курсором, без перехода: с ним холст
@@ -345,14 +351,16 @@ export function useTreeZoom(
 }
 
 /**
- * Границы панорамы: под серединой окна всегда есть дерево.
+ * Границы панорамы: под серединой окна всегда есть карточка.
  *
- * Край дерева может дойти до середины окна, но не дальше: тянут вправо —
- * директор доезжает до центра экрана и там останавливается; тянут влево —
- * до центра доезжает самая дальняя колонка. Так крайний узел можно поставить
- * в центр, а не только прижать к краю (просьба владельца). Уехать дальше и
- * потерять дерево из виду — самая частая беда бесконечных полотен, а искать
- * его потом нечем: полосы прокрутки у полотна нет.
+ * Середина крайней карточки может дойти до середины окна, но не дальше:
+ * тянут вправо — директор встаёт в центр экрана и там останавливается;
+ * тянут влево — в центр встаёт самая дальняя колонка. Так крайний узел
+ * можно поставить в центр, а не только прижать к краю (просьба владельца).
+ * Где у крайней карточки середина, говорит `inset` — половины крайних
+ * карточек от раскладки. Уехать дальше и потерять дерево из виду — самая
+ * частая беда бесконечных полотен, а искать его потом нечем: полосы
+ * прокрутки у полотна нет.
  *
  * Библиотека на нашем месте либо прижимала бы дерево к краю, либо ставила по
  * центру; центрирование двигало бы дерево само по себе — в том числе тот
@@ -365,18 +373,30 @@ export function keepInView(
   transform: ZoomTransform,
   extent: Extent,
   world: Extent,
+  inset: Inset = ZERO_INSET,
 ): ZoomTransform {
   const [[left, top], [right, bottom]] = extent
   const [x0, y0] = transform.apply(world[0])
   const [x1, y1] = transform.apply(world[1])
-  const dx = shiftIntoBounds(x0, x1, left, right)
-  const dy = shiftIntoBounds(y0, y1, top, bottom)
+  const k = transform.k
+  const dx = shiftIntoBounds(
+    x0 + inset.left * k,
+    x1 - inset.right * k,
+    left,
+    right,
+  )
+  const dy = shiftIntoBounds(
+    y0 + inset.top * k,
+    y1 - inset.bottom * k,
+    top,
+    bottom,
+  )
 
   if (dx === 0 && dy === 0) return transform
   return transform.translate(dx / transform.k, dy / transform.k)
 }
 
-/** На сколько подвинуть отрезок дерева по оси, чтобы он накрывал середину окна. */
+/** На сколько подвинуть отрезок по оси, чтобы он накрывал середину окна. */
 function shiftIntoBounds(
   start: number,
   end: number,

@@ -29,11 +29,26 @@ export const SPACING = {
   elbow: 10,
 } as const
 
+/**
+ * Половины крайних карточек — на сколько середина крайней карточки отстоит от
+ * края дерева с каждой стороны. Нужны границам панорамы: до середины окна
+ * должна доезжать середина крайней карточки, а не её край.
+ */
+export interface Inset {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+export const ZERO_INSET: Inset = { left: 0, top: 0, right: 0, bottom: 0 }
+
 export interface TreeLayout {
   boxes: ReadonlyMap<number, Box>
   /** Габариты всего дерева: от нуля до правого и нижнего края. */
   width: number
   height: number
+  inset: Inset
 }
 
 /** Узел раскладки; `null` — служебный корень, за которым стоят настоящие. */
@@ -123,8 +138,25 @@ export function layoutTree(
     bottom = Math.max(bottom, box.y + box.height)
     right = Math.max(right, box.x + box.width)
   }
-  if (boxes.size === 0) return { boxes, width: 0, height: 0 }
+  if (boxes.size === 0) {
+    return { boxes, width: 0, height: 0, inset: ZERO_INSET }
+  }
 
   for (const box of boxes.values()) box.y -= top
-  return { boxes, width: right, height: bottom - top }
+  const height = bottom - top
+  // На каждом краю крайних карточек может быть несколько (столбец корней,
+  // одинаково высокие соседи); берётся самая большая половина — до середины
+  // окна тогда доезжает середина каждой из них.
+  const inset: Inset = { left: 0, top: 0, right: 0, bottom: 0 }
+  for (const box of boxes.values()) {
+    if (box.x === 0) inset.left = Math.max(inset.left, box.width / 2)
+    if (box.x + box.width === right) {
+      inset.right = Math.max(inset.right, box.width / 2)
+    }
+    if (box.y === 0) inset.top = Math.max(inset.top, box.height / 2)
+    if (box.y + box.height === height) {
+      inset.bottom = Math.max(inset.bottom, box.height / 2)
+    }
+  }
+  return { boxes, width: right, height, inset }
 }

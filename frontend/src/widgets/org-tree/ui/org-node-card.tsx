@@ -38,8 +38,8 @@ export type { OrgCardData, OrgCardHolder } from '../model/types'
  * Двумя признаками, а не одним цветом: у восьми процентов мужчин нарушено
  * цветовосприятие, и красная рамка для них ничем не отличается от жёлтой.
  *
- * Рамка — та же, что у окна полотна: один пиксель цветом `--border`, без
- * тени. Статус меняет ей только цвет.
+ * Рамка — та же, что у окна полотна: один пиксель цветом `--border` на фоне
+ * страницы, без тени и заливки. Статус меняет ей только цвет.
  */
 const STATUS_BORDER: Record<OrgNodeStatus, string> = {
   ok: 'border-border',
@@ -285,8 +285,8 @@ function HolderRow({
  * Узел дерева — должность, строки в нём — люди на ней.
  *
  * Рамка с подписью на верхней кромке, как у `fieldset` с `legend`: слева
- * название должности, справа счётчик подчинённых должностей. Внутри — по
- * строке на человека, у каждой своё фото, имя, меню и справка;
+ * название должности, справа подразделение и счётчик подчинённых должностей.
+ * Внутри — по строке на человека, у каждой своё фото, имя, меню и справка;
  * никого — строка «Вакантно» пунктиром. Цифры направления — в подвале, одной
  * строкой на всех: задачи людей на должности и всех должностей под ней. На
  * должности с несколькими людьми у каждого под именем ещё и свои.
@@ -336,90 +336,102 @@ export function OrgNodeCard<T>({
 
   return (
     // Ширина фиксирована только на широком экране: колонки уровней должны
-    // стоять ровно. На телефоне дерево — список с отступом, и там 320
-    // пикселей на четвёртом уровне уехали бы за край. Верхний отступ —
-    // под подпись, которая наполовину выходит за кромку.
-    <div
-      className={cn(
-        'relative mt-2.5 flex w-full flex-col gap-1 rounded-xl border bg-card px-2 pt-3.5 pb-2 md:w-80',
-        STATUS_BORDER[status],
-        vacant && 'border-dashed border-muted-foreground/40',
-      )}
-    >
-      {/* Подпись на кромке: фон карточки закрывает под ней линию рамки.
-          Только название — подразделению рядом не хватает места, и резалось
-          бы название («Заместитель директ…»); оно в справке о человеке, а в
-          дереве его подсказывает ветка, на которой должность висит. */}
-      <div className="pointer-events-none absolute inset-x-2 -top-2.5 flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate rounded-sm bg-card px-1.5 text-xs font-medium leading-5">
-          {position.title}
-        </span>
-        <span className="pointer-events-auto flex shrink-0 items-center rounded-sm bg-card px-1 leading-5">
-          <ChildCountBadge context={context} />
-        </span>
-      </div>
-
-      {vacant ? (
-        <div className="flex items-center gap-2 rounded-lg px-1.5 py-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <UserRound className="size-4" aria-hidden />
+    // стоять ровно. На телефоне дерево — список с отступом, и там 416
+    // пикселей на четвёртом уровне уехали бы за край.
+    //
+    // Место под подпись, которая наполовину выходит за кромку, — ОТСТУП, а не
+    // поле: поле схлопнулось бы наружу обёртки узла, и раскладка мерила бы
+    // карточку без него, а ветка стояла бы на 8 px ниже, чем она думает, —
+    // линии связей приходили бы мимо середин.
+    <div className="w-full pt-2 md:w-104">
+      <div
+        className={cn(
+          // Фон — как у страницы, а не отдельный цвет карточки: рамка тогда
+          // единственная граница узла, ровно как у окна полотна вокруг.
+          'relative flex w-full flex-col gap-1 rounded-xl border bg-background px-2 pt-3 pb-2',
+          STATUS_BORDER[status],
+          vacant && 'border-dashed border-muted-foreground/40',
+        )}
+      >
+        {/* Подпись на кромке: фон закрывает под ней линию рамки. Слева
+            название, справа подразделение и счётчик; названию отдан остаток
+            ширины, подразделение режется первым — его подсказывает и ветка. */}
+        <div className="pointer-events-none absolute inset-x-2 -top-2 flex items-center justify-between gap-2 leading-4">
+          <span className="min-w-0 truncate rounded-sm bg-background px-1.5 text-xs font-medium">
+            {position.title}
           </span>
-          <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground italic">
-            {t('org.vacant')}
-          </p>
-          {actionsFor(null)}
+          <span className="flex shrink-0 items-center gap-1 rounded-sm bg-background px-1">
+            <span className="max-w-44 truncate text-[11px] text-muted-foreground">
+              {position.pssiName}
+            </span>
+            <span className="pointer-events-auto">
+              <ChildCountBadge context={context} />
+            </span>
+          </span>
         </div>
-      ) : (
-        holders.map((holder) => (
-          <HolderRow
-            key={holder.id}
-            holder={holder}
-            position={position}
-            metrics={shared ? holder.metrics : undefined}
-            status={shared ? rate(holder.metrics) : status}
-            actions={actionsFor(holder)}
-            extra={renderExtraDetails?.(context, holder)}
-          />
-        ))
-      )}
 
-      {/* На должности с несколькими людьми подвал отчёркнут: иначе третья
-          полоса подряд читалась бы как ещё чья-то, а не как итог. */}
-      {node.metrics ? (
-        <div
-          className={cn(
-            'px-1.5 pt-0.5',
-            shared && 'mt-0.5 border-t border-border/60 pt-1.5',
-          )}
-        >
-          <TaskBar
-            metrics={node.metrics}
-            status={status}
-            label={position.title}
-          />
-        </div>
-      ) : null}
+        {vacant ? (
+          <div className="flex items-center gap-2 rounded-lg px-1.5 py-1">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <UserRound className="size-4" aria-hidden />
+            </span>
+            <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground italic">
+              {t('org.vacant')}
+            </p>
+            {actionsFor(null)}
+          </div>
+        ) : (
+          holders.map((holder) => (
+            <HolderRow
+              key={holder.id}
+              holder={holder}
+              position={position}
+              metrics={shared ? holder.metrics : undefined}
+              status={shared ? rate(holder.metrics) : status}
+              actions={actionsFor(holder)}
+              extra={renderExtraDetails?.(context, holder)}
+            />
+          ))
+        )}
 
-      {loading ? <Skeleton className="h-7 w-full" /> : null}
+        {/* На должности с несколькими людьми подвал отчёркнут: иначе третья
+            полоса подряд читалась бы как ещё чья-то, а не как итог. */}
+        {node.metrics ? (
+          <div
+            className={cn(
+              'px-1.5 pt-0.5',
+              shared && 'mt-0.5 border-t border-border/60 pt-1.5',
+            )}
+          >
+            <TaskBar
+              metrics={node.metrics}
+              status={status}
+              label={position.title}
+            />
+          </div>
+        ) : null}
 
-      {loadError ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={retry}
-        >
-          <RotateCw />
-          {t('org.retry')}
-        </Button>
-      ) : null}
+        {loading ? <Skeleton className="h-7 w-full" /> : null}
 
-      {loading ? (
-        <span className="sr-only" role="status">
-          <Loader2 className="animate-spin" />
-          {t('org.loading')}
-        </span>
-      ) : null}
+        {loadError ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            onClick={retry}
+          >
+            <RotateCw />
+            {t('org.retry')}
+          </Button>
+        ) : null}
+
+        {loading ? (
+          <span className="sr-only" role="status">
+            <Loader2 className="animate-spin" />
+            {t('org.loading')}
+          </span>
+        ) : null}
+      </div>
     </div>
   )
 }

@@ -152,7 +152,10 @@ export function useTreeLayout({
       // окна, а чтение размера применяет уже записанные стили — и переходы
       // карточек стартовали бы на несколько миллисекунд раньше перехода
       // полотна. Пока стили не записаны, читать можно сколько угодно.
-      zoom.setWorld({ width: layout.width, height: layout.height })
+      zoom.setWorld(
+        { width: layout.width, height: layout.height },
+        layout.inset,
+      )
       if (before.size === 0) {
         zoom.set(firstView(layout.height, zoom.viewport().height), false)
       } else {
