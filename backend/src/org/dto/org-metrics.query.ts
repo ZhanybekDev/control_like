@@ -41,11 +41,18 @@ export class OrgMetricsQuery {
   month: string;
 }
 
-/** Метрики одной должности: задачи её держателей и всего поддерева. */
+/** Задачи одного человека на должности. */
+export interface OrgHolderMetrics {
+  accountId: number;
+  done: number;
+  total: number;
+}
+
+/** Метрики одной должности: по каждому, кто на ней стоит, и всего поддерева. */
 export interface OrgNodeMetrics {
   positionId: number;
-  /** Задачи, выданные тем, кто стоит на этой должности. */
-  own: { done: number; total: number };
-  /** Они сами плюс все должности под ними на любой глубине. */
+  /** Задачи каждого держателя этой должности; вакансия — пустой список. */
+  holders: OrgHolderMetrics[];
+  /** Держатели плюс все должности под ними на любой глубине. */
   subtree: { done: number; total: number };
 }

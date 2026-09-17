@@ -142,10 +142,16 @@ export const ANCESTORS_SQL = `
  * задачи.
  *
  * Считается за один проход: `sub` разворачивает поддерево каждой запрошенной
- * должности, `stats` считает задачи держателей только тех должностей, что в
- * эти поддеревья попали, а внешний `SELECT` складывает их и отдельно вынимает
- * собственные числа корня через `FILTER`. Запрос на узел означал бы сорок
- * запросов на один экран.
+ * должности, `stats` считает задачи КАЖДОГО держателя тех должностей, что в
+ * эти поддеревья попали, `totals` складывает их по корню, а `holders` собирает
+ * числа людей на самой запрошенной должности в JSON. Запрос на узел означал
+ * бы сорок запросов на один экран.
+ *
+ * Держатели — отдельно от суммы, потому что карточка в дереве — человек, а не
+ * должность: на «Специалисте» стоят трое, и у каждого свои цифры. Складывать
+ * их обратно — дело клиента. Логин здесь через LEFT JOIN: у кого логина нет,
+ * тот задач иметь не может, но строку с нулями получить обязан — иначе на
+ * карточке он выглядел бы как тот, чьи цифры не приехали.
  *
  * Задача принадлежит тому, КОМУ она выдана (`assigneeId`): метрика отвечает на
  * вопрос «сколько работы закрыл отдел», а не «сколько её отдел раздал».
@@ -164,26 +170,47 @@ export const SUBTREE_TASK_METRICS_SQL = `
   ) CYCLE "nodeId" SET "isCycle" USING "cyclePath",
   stats AS (
     SELECT a."positionId",
+           a."id" AS "accountId",
            count(t."id")::int AS "total",
            count(t."id") FILTER (WHERE t."status" = $4)::int AS "done"
     FROM "account" a
-    ${LOGIN_JOIN}
+    LEFT ${LOGIN_JOIN}
     LEFT JOIN "task" t
       ON t."assigneeId" = u."id"
      AND t."createdAt" >= $2
      AND t."createdAt" < $3
     WHERE a."positionId" IN (SELECT "nodeId" FROM sub WHERE NOT "isCycle")
-    GROUP BY a."positionId"
+    GROUP BY a."positionId", a."id"
+  ),
+  totals AS (
+    SELECT s."rootId" AS "positionId",
+           COALESCE(sum(st."total"), 0)::int AS "subtreeTotal",
+           COALESCE(sum(st."done"), 0)::int AS "subtreeDone"
+    FROM sub s
+    LEFT JOIN stats st ON st."positionId" = s."nodeId"
+    WHERE NOT s."isCycle"
+    GROUP BY s."rootId"
+  ),
+  holders AS (
+    SELECT st."positionId",
+           json_agg(
+             json_build_object(
+               'accountId', st."accountId",
+               'done', st."done",
+               'total', st."total"
+             )
+             ORDER BY st."accountId"
+           ) AS "holders"
+    FROM stats st
+    WHERE st."positionId" = ANY($1::int[])
+    GROUP BY st."positionId"
   )
-  SELECT s."rootId" AS "positionId",
-         COALESCE(sum(st."total"), 0)::int AS "subtreeTotal",
-         COALESCE(sum(st."done"), 0)::int AS "subtreeDone",
-         COALESCE(sum(st."total") FILTER (WHERE st."positionId" = s."rootId"), 0)::int AS "ownTotal",
-         COALESCE(sum(st."done") FILTER (WHERE st."positionId" = s."rootId"), 0)::int AS "ownDone"
-  FROM sub s
-  LEFT JOIN stats st ON st."positionId" = s."nodeId"
-  WHERE NOT s."isCycle"
-  GROUP BY s."rootId"
+  SELECT tt."positionId",
+         tt."subtreeTotal",
+         tt."subtreeDone",
+         COALESCE(h."holders", '[]'::json) AS "holders"
+  FROM totals tt
+  LEFT JOIN holders h ON h."positionId" = tt."positionId"
 `;
 
 /** Сотрудники, которых в дереве нет: должность в карточке не проставлена. */

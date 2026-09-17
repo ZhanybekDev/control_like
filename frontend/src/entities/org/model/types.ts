@@ -54,11 +54,16 @@ export interface TaskCount {
   total: number
 }
 
+/** Задачи одного человека на должности. */
+export interface OrgHolderMetrics extends TaskCount {
+  accountId: number
+}
+
 export interface OrgNodeMetrics {
   positionId: number
-  /** Задачи, выданные тем, кто стоит на этой должности. */
-  own: TaskCount
-  /** Они сами плюс все должности под ними на любой глубине. */
+  /** По каждому, кто стоит на этой должности; вакансия — пустой список. */
+  holders: OrgHolderMetrics[]
+  /** Люди на должности плюс все должности под ней на любой глубине. */
   subtree: TaskCount
 }
 

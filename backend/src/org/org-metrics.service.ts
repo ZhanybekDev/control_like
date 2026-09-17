@@ -1,17 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import type { OrgNodeMetrics } from './dto/org-metrics.query';
+import type { OrgHolderMetrics, OrgNodeMetrics } from './dto/org-metrics.query';
 import { OrgPosition } from './entities/org-position.entity';
 import { monthRange } from './month-range';
 import { SUBTREE_TASK_METRICS_SQL, TASK_STATUS_ACCEPTED } from './org.sql';
 
 interface MetricsRow {
   positionId: number;
-  ownTotal: number;
-  ownDone: number;
   subtreeTotal: number;
   subtreeDone: number;
+  holders: OrgHolderMetrics[];
 }
 
 /**
@@ -58,7 +57,11 @@ export class OrgMetricsService {
       const row = byId.get(id);
       return {
         positionId: id,
-        own: { done: row?.ownDone ?? 0, total: row?.ownTotal ?? 0 },
+        holders: (row?.holders ?? []).map((holder) => ({
+          accountId: Number(holder.accountId),
+          done: Number(holder.done),
+          total: Number(holder.total),
+        })),
         subtree: {
           done: row?.subtreeDone ?? 0,
           total: row?.subtreeTotal ?? 0,

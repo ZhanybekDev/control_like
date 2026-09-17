@@ -25,7 +25,7 @@
 
 - `entities/org-position.entity.ts` — должность; `position-resolver.ts` — найти-или-создать узел по паре «подразделение + название» (им пользуется `AccountsService` на каждой записи карточки: занятые должности появляются в дереве сами)
 - `org.service.ts` — дерево, дети, смена вышестоящей должности с проверкой круга, вакантные должности (создать / удалить пустую), сотрудники без должности, `isAncestor` по должностям; `org-metrics.service.ts` — агрегаты задач по должности; `org-nudge.service.ts` — оповещение, права и пауза
-- `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), люди на должности — `LATERAL json_agg`; проверяются `org.sql.spec.ts` на настоящем PostgreSQL
+- `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), люди на должности — `LATERAL json_agg`, метрики — по поддереву и по каждому человеку (`holders[]`); проверяются `org.sql.spec.ts` на настоящем PostgreSQL
 - `entities/org-nudge.entity.ts` — журнал оповещений, он же основание паузы
 - Миграции `1787200000000-CreateOrgPositions.ts` (таблица, `account.positionId`, бэкфилл из `account.position`/`pssiName`), `1787300000000-CreateOrgNudge.ts`
 - Права: раздел `org` в `backend/src/auth/permissions.ts` (`org.view`, `org.manage`, `org.notify`)

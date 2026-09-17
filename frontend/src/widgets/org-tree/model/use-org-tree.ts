@@ -10,6 +10,7 @@ import type {
   OrgTreeNode,
   OrgTreeProps,
   ResolvedAction,
+  TaskCount,
 } from './types'
 
 const EMPTY_SET: ReadonlySet<number> = new Set()
@@ -67,6 +68,7 @@ export interface OrgTreeApi<T> {
   focusSubtree: (id: number | null) => void
   childrenOf: (id: number) => readonly OrgTreeNode<T>[]
   statusOfNode: (node: OrgTreeNode<T>) => OrgNodeStatus
+  rate: (metrics: TaskCount | null | undefined) => OrgNodeStatus
   resolveActions: (state: OrgNodeState<T>) => readonly ResolvedAction[]
   breadcrumb: OrgBreadcrumbContext<T> | null
 }
@@ -260,6 +262,14 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
     [getStatus, thresholds],
   )
 
+  // Те же пороги для цифр, у которых нет своего узла, — задач одного человека
+  // на должности, где их несколько. `getStatus` сюда не подходит: он про узел.
+  const rate = useCallback(
+    (metrics: TaskCount | null | undefined): OrgNodeStatus =>
+      statusOf(metrics, thresholds),
+    [thresholds],
+  )
+
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set<string>())
 
   const runAction = useCallback(
@@ -290,6 +300,7 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
             id: action.id,
             label: action.label(state),
             icon: action.icon,
+            holderId: action.holderId ?? null,
             disabled,
             disabledReason:
               typeof verdict === 'object' ? verdict.reason : null,
@@ -344,6 +355,7 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
     focusSubtree,
     childrenOf,
     statusOfNode,
+    rate,
     resolveActions,
     breadcrumb,
   }

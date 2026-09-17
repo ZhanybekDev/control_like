@@ -19,6 +19,7 @@ export type {
   OrgUnplaced,
   CreatePositionPayload,
   OrgNodeMetrics,
+  OrgHolderMetrics,
   TaskCount,
   NudgeResult,
 } from './model/types'

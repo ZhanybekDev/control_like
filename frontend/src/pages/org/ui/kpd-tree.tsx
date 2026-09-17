@@ -13,11 +13,13 @@ import { formatWait, useNudge } from '@/features/notify-manager'
 import { MonthPicker, currentMonthValue } from '@/shared/ui'
 import {
   OrgTree,
+  type OrgCardData,
   type OrgCardHolder,
   type OrgNodeAction,
   type OrgNodeContext,
   type OrgNodeState,
   type OrgTreeNode,
+  type TaskCount,
 } from '@/widgets/org-tree'
 import { ContactLines } from './contact-lines'
 import { KPD_THRESHOLDS } from './thresholds'
@@ -36,9 +38,9 @@ function holderName(holder: OrgHolder, fallback: string): string {
  * означало бы второй кэш поверх существующего, который пришлось бы
  * синхронизировать вручную при каждой перестановке в структуре.
  *
- * Метрики считаются по должности — задачи её поддерева, — а оповещение уходит
- * человеку: должности в Telegram не напишешь. Поэтому у должности с двумя
- * держателями два пункта «Оповестить», у вакантной — ни одного.
+ * Метрики считаются по должности — задачи её поддерева, — и отдельно по
+ * каждому, кто на ней стоит. Оповещение уходит человеку: должности в
+ * Telegram не напишешь, и пункт «Оповестить» лежит в меню его карточки.
  */
 export function KpdTree() {
   const { t } = useTranslation()
@@ -99,16 +101,22 @@ export function KpdTree() {
   const { data: metrics } = useOrgMetrics(nodeIds, month)
 
   const metricsById = useMemo(() => {
-    const map = new Map<number, { done: number; total: number }>()
+    const map = new Map<number, TaskCount>()
     for (const row of metrics ?? []) map.set(row.positionId, row.subtree)
     return map
   }, [metrics])
 
-  // Свои задачи должности — без поддерева: их показывает справка о человеке,
-  // и там они означают «что на этом месте», а не «что во всей ветке».
-  const ownById = useMemo(() => {
-    const map = new Map<number, { done: number; total: number }>()
-    for (const row of metrics ?? []) map.set(row.positionId, row.own)
+  // Задачи каждого человека — карточке в стопке и справке о нём.
+  const ownByAccount = useMemo(() => {
+    const map = new Map<number, TaskCount>()
+    for (const row of metrics ?? []) {
+      for (const holder of row.holders) {
+        map.set(holder.accountId, {
+          done: holder.done,
+          total: holder.total,
+        })
+      }
+    }
     return map
   }, [metrics])
 
@@ -125,6 +133,24 @@ export function KpdTree() {
       })),
     [nodes, metricsById],
   )
+
+  // Карточки с цифрами людей — считаются вместе с узлами, а не в `cardOf` на
+  // каждый рендер: карточка держит фото, и новая ссылка на держателя
+  // перезапрашивала бы его.
+  const cards = useMemo(() => {
+    const map = new Map<number, OrgCardData>()
+    for (const node of nodes) {
+      map.set(node.id, {
+        ...node,
+        holders: node.holders.map((holder) => ({
+          ...holder,
+          // `null` — цифры ещё не приехали: карточка остаётся серой.
+          metrics: ownByAccount.get(holder.id) ?? null,
+        })),
+      })
+    }
+    return map
+  }, [nodes, ownByAccount])
 
   const onExpandedChange = useCallback(
     (next: ReadonlySet<number>) => {
@@ -151,26 +177,17 @@ export function KpdTree() {
       const value = state.node.metrics
       if (value == null || value.total <= value.done) return []
 
-      const holders = state.data.holders
-      return holders.map((holder) => {
+      return state.data.holders.map((holder) => {
         const name = holderName(holder, t('org.noName'))
-        // Один человек на должности — просто «Оповестить»; двое — пункты надо
-        // различать по имени, иначе они выглядят как один, продублированный.
-        const action =
-          holders.length === 1
-            ? t('notifyManager.action')
-            : t('notifyManager.actionFor', { name })
         return {
           id: `nudge-${holder.id}`,
+          holderId: holder.id,
           icon: Send,
           label: () => {
             const left = nudge.secondsLeft(holder.id)
             return left > 0
-              ? t('notifyManager.waitLabel', {
-                  action,
-                  time: formatWait(t, left),
-                })
-              : action
+              ? t('notifyManager.waitLabel', { time: formatWait(t, left) })
+              : t('notifyManager.action')
           },
           isDisabled: () => {
             if (nudge.isSending(holder.id)) return true
@@ -195,24 +212,11 @@ export function KpdTree() {
     [nudge, t],
   )
 
-  const details = useCallback(
-    (context: OrgNodeContext<OrgNode>, holder: OrgCardHolder) => {
-      const own = ownById.get(context.node.id)
-      return (
-        <>
-          {own ? (
-            <>
-              <dt className="text-muted-foreground">
-                {t('org.positionTasks')}
-              </dt>
-              <dd>{t('org.ratio', { done: own.done, total: own.total })}</dd>
-            </>
-          ) : null}
-          <ContactLines accountId={holder.id} />
-        </>
-      )
-    },
-    [ownById, t],
+  const contacts = useCallback(
+    (_context: OrgNodeContext<OrgNode>, holder: OrgCardHolder) => (
+      <ContactLines accountId={holder.id} />
+    ),
+    [],
   )
 
   return (
@@ -232,9 +236,9 @@ export function KpdTree() {
         errorIds={errorIds}
         thresholds={KPD_THRESHOLDS}
         labelOf={(node) => node.data.title}
-        cardOf={(node) => node.data}
+        cardOf={(node) => cards.get(node.id) ?? node.data}
         actions={actions}
-        renderExtraDetails={details}
+        renderExtraDetails={contacts}
       />
     </div>
   )

@@ -103,10 +103,9 @@ const PEOPLE: Person[] = [
 
 interface MetricsRow {
   positionId: number;
-  ownTotal: number;
-  ownDone: number;
   subtreeTotal: number;
   subtreeDone: number;
+  holders: { accountId: number; done: number; total: number }[];
 }
 
 interface Holder {
@@ -240,32 +239,40 @@ describe('SQL оргструктуры против настоящего Postgre
       TASK_STATUS_ACCEPTED,
     ]);
 
-  it('should_count_the_whole_subtree_and_the_node_own_tasks_apart', async () => {
+  it('should_count_the_whole_subtree_and_each_holder_apart', async () => {
     const rows = await metrics(['Директор', 'Зам', 'Менеджер']);
     const byPost = (title: string): MetricsRow =>
       rows.find((row) => Number(row.positionId) === postOf.get(title))!;
 
     // У директора своих задач нет вовсе, но отдел за него отчитывается: 2 из 5.
     expect(byPost('Директор')).toMatchObject({
-      ownTotal: 0,
-      ownDone: 0,
       subtreeTotal: 5,
       subtreeDone: 2,
+      holders: [{ accountId: idOf.get('sqlspec-dir'), done: 0, total: 0 }],
     });
     // У зама свои 1 из 2, а вместе с менеджером — те же 2 из 5.
     expect(byPost('Зам')).toMatchObject({
-      ownTotal: 2,
-      ownDone: 1,
       subtreeTotal: 5,
       subtreeDone: 2,
+      holders: [{ accountId: idOf.get('sqlspec-zam'), done: 1, total: 2 }],
     });
     // Лист: поддерево равно самому себе.
     expect(byPost('Менеджер')).toMatchObject({
-      ownTotal: 3,
-      ownDone: 1,
       subtreeTotal: 3,
       subtreeDone: 1,
+      holders: [{ accountId: idOf.get('sqlspec-mgr'), done: 1, total: 3 }],
     });
+  });
+
+  // Карточка в дереве — человек: на должности с двумя держателями цифры
+  // приходят на каждого, включая выключенного — его задачи остаются работой
+  // отдела. Порядок по id, чтобы ответ не менялся от прогона к прогону.
+  it('should_list_every_holder_of_a_shared_position', async () => {
+    const [row] = await metrics(['Сам по себе']);
+    expect(row.holders).toEqual([
+      { accountId: idOf.get('sqlspec-orphan'), done: 0, total: 0 },
+      { accountId: idOf.get('sqlspec-orphan2'), done: 0, total: 0 },
+    ]);
   });
 
   it('should_count_only_accepted_tasks_as_done', async () => {
@@ -279,10 +286,9 @@ describe('SQL оргструктуры против настоящего Postgre
   it('should_return_zeroes_for_a_vacant_position', async () => {
     const [row] = await metrics(['Вакансия']);
     expect(row).toMatchObject({
-      ownTotal: 0,
-      ownDone: 0,
       subtreeTotal: 0,
       subtreeDone: 0,
+      holders: [],
     });
   });
 

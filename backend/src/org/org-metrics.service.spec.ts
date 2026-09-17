@@ -36,10 +36,11 @@ describe('OrgMetricsService', () => {
     positions.query.mockResolvedValue([
       {
         positionId: 1,
-        ownTotal: 2,
-        ownDone: 1,
         subtreeTotal: 5,
         subtreeDone: 2,
+        // Как отдаёт драйвер: числа из JSON приходят числами, но Number()
+        // на них — страховка от строк из count()::int в других драйверах.
+        holders: [{ accountId: 10, done: 1, total: 2 }],
       },
     ]);
 
@@ -48,12 +49,12 @@ describe('OrgMetricsService', () => {
     expect(rows).toEqual([
       {
         positionId: 1,
-        own: { done: 1, total: 2 },
+        holders: [{ accountId: 10, done: 1, total: 2 }],
         subtree: { done: 2, total: 5 },
       },
       {
         positionId: 7,
-        own: { done: 0, total: 0 },
+        holders: [],
         subtree: { done: 0, total: 0 },
       },
     ]);
@@ -63,17 +64,15 @@ describe('OrgMetricsService', () => {
     positions.query.mockResolvedValue([
       {
         positionId: 3,
-        ownTotal: 0,
-        ownDone: 0,
         subtreeTotal: 0,
         subtreeDone: 0,
+        holders: [],
       },
       {
         positionId: 1,
-        ownTotal: 0,
-        ownDone: 0,
         subtreeTotal: 0,
         subtreeDone: 0,
+        holders: [],
       },
     ]);
 

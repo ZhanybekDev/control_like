@@ -140,7 +140,8 @@ describe('OrgPage', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Что показать' })
     await user.click(within(sheet).getByRole('button', { name: /^Кадры/ }))
 
-    expect(await picker('Действия: Директор')).toBeInTheDocument()
+    // Меню — на карточке человека, и названо оно его именем.
+    expect(await picker('Действия: Айгуль Курманалиева')).toBeInTheDocument()
     expect(await picker('Добавить должность')).toBeInTheDocument()
   })
 })

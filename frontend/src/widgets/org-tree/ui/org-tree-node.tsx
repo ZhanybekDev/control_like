@@ -8,7 +8,6 @@ import type {
   OrgNodeState,
   OrgTreeNode as TreeNode,
 } from '../model/types'
-import { OrgNodeActions } from './org-node-actions'
 import { OrgNodeCard } from './org-node-card'
 
 export interface OrgTreeNodeViewProps<T> {
@@ -21,7 +20,10 @@ export interface OrgTreeNodeViewProps<T> {
   labelOf: (node: TreeNode<T>) => string | null
   cardOf?: (node: TreeNode<T>) => OrgCardData
   renderNode?: (context: OrgNodeContext<T>) => ReactNode
-  renderActions?: (context: OrgNodeContext<T>) => ReactNode
+  renderActions?: (
+    context: OrgNodeContext<T>,
+    holder: OrgCardHolder | null,
+  ) => ReactNode
   renderExtraDetails?: (
     context: OrgNodeContext<T>,
     holder: OrgCardHolder,
@@ -80,6 +82,7 @@ function OrgTreeNodeViewInner<T>({
       toggle,
       retry,
       focusSubtree,
+      rate: api.rate,
     }
   }, [
     node,
@@ -151,14 +154,8 @@ function OrgTreeNodeViewInner<T>({
         <OrgNodeCard
           context={context}
           position={card}
+          renderActions={renderActions}
           renderExtraDetails={renderExtraDetails}
-          actionsSlot={
-            renderActions ? (
-              renderActions(context)
-            ) : (
-              <OrgNodeActions actions={context.actions} label={name} />
-            )
-          }
         />
       ) : (
         // Ни своей разметки, ни адаптера карточки — показываем то немногое,
