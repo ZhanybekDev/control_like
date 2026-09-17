@@ -10,6 +10,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { IsNull } from 'typeorm';
 import { AccountsService } from './accounts.service';
 import { Account } from './entities/account.entity';
+import { OrgPosition } from '../org/entities/org-position.entity';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { UsersService } from '../users/users.service';
@@ -28,6 +29,8 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   username: 'john',
   fullName: null,
   pssiName: 'Центральный аппарат',
+  position: null,
+  positionId: null,
   pin: null,
   birthDate: null,
   telegramUsername: null,
@@ -46,6 +49,11 @@ describe('AccountsService', () => {
   let repository: MockRepository;
   const instagram = { isFollowerOf: jest.fn() };
   const settings = { get: jest.fn() };
+  const positions = {
+    findOne: jest.fn(),
+    create: jest.fn((row: object) => row),
+    save: jest.fn(),
+  };
   const users = {
     ensureLoginUser: jest.fn(),
     disableLogin: jest.fn(),
@@ -65,6 +73,9 @@ describe('AccountsService', () => {
       findOne: jest.fn(),
       remove: jest.fn(),
     };
+    // Должность в дереве находится с первого раза: гонка заведения новой
+    // должности — забота `position-resolver.spec.ts`, не этого файла.
+    positions.findOne.mockResolvedValue({ id: 7 });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -78,6 +89,7 @@ describe('AccountsService', () => {
           },
         },
         { provide: getRepositoryToken(Account), useValue: repository },
+        { provide: getRepositoryToken(OrgPosition), useValue: positions },
         { provide: InstagramService, useValue: instagram },
         { provide: SettingsService, useValue: settings },
         { provide: UsersService, useValue: users },
@@ -218,6 +230,8 @@ describe('AccountsService', () => {
         fullName: null,
         pssiName: 'Центральный аппарат',
         position: null,
+        // Без должности человек в дереве не стоит — и ни к какой не прикреплён.
+        positionId: null,
         pin: null,
         birthDate: null,
         telegramUsername: null,
@@ -250,6 +264,32 @@ describe('AccountsService', () => {
           pin: '12345678901234',
           birthDate: '1990-06-15',
         }),
+      );
+    });
+
+    // Должность в карточке — это место в оргструктуре: узел дерева находится
+    // по паре «подразделение + название», и карточка прикрепляется к нему.
+    it('should_attach_the_account_to_the_position_node_of_its_unit', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+      positions.findOne.mockResolvedValue({ id: 42 });
+
+      await service.create({
+        username: 'jane',
+        phone: '+996509311322',
+        pssiName: 'ПССИ Нарын',
+        position: 'Инспектор',
+      });
+
+      expect(positions.findOne).toHaveBeenCalledWith({
+        where: { pssiName: 'ПССИ Нарын', title: 'Инспектор' },
+        select: { id: true },
+      });
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ positionId: 42 }),
       );
     });
 
@@ -545,6 +585,32 @@ describe('AccountsService', () => {
 
       expect(result.fullName).toBe('John Doe');
       expect(result.isActive).toBe(false);
+    });
+
+    // Перевод в другое подразделение или на другую должность — это переезд
+    // на другой узел дерева: снятие должности снимает и с дерева.
+    it('should_move_the_account_to_the_position_node_matching_its_new_fields', async () => {
+      const account = buildAccount({
+        pssiName: 'ПССИ Нарын',
+        position: 'Инспектор',
+        positionId: 7,
+      });
+      repository.findOne.mockResolvedValue(account);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+      positions.findOne.mockResolvedValue({ id: 9 });
+
+      const moved = await service.update(1, { pssiName: 'ПССИ Ош' });
+      expect(positions.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { pssiName: 'ПССИ Ош', title: 'Инспектор' },
+        }),
+      );
+      expect(moved.positionId).toBe(9);
+
+      const dropped = await service.update(1, { position: '' });
+      expect(dropped.positionId).toBeNull();
     });
 
     it('should_update_phone_when_provided', async () => {

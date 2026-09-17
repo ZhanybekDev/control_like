@@ -15,6 +15,34 @@ export interface TaskCount {
   total: number
 }
 
+/**
+ * Что карточке по умолчанию нужно знать про должность и людей на ней.
+ *
+ * Ровно подмножество узла оргструктуры с сервера, объявленное отдельно: ядро
+ * дерева остаётся общим (`OrgTree<T>`), а карточка — та, что нужна этим трём
+ * страницам. Контейнер связывает одно с другим свойством `cardOf`, и связь
+ * видна в типах, а не держится на приведении.
+ */
+export interface OrgCardData {
+  id: number
+  title: string
+  pssiName: string
+  /** Пустой список — вакансия: место есть, человека на нём нет. */
+  holders: readonly OrgCardHolder[]
+}
+
+export interface OrgCardHolder {
+  id: number
+  fullName: string | null
+  username: string | null
+  /** Подразделение человека на сегодня — может отличаться от подразделения должности. */
+  pssiName: string
+  roleName: string | null
+  hasAvatar: boolean
+  updatedAt: string
+  isActive: boolean
+}
+
 /** Узел, каким его принимает дерево. Всё доменное лежит в `data`. */
 export interface OrgTreeNode<T> {
   id: number
@@ -153,20 +181,32 @@ export interface OrgTreeProps<T> {
   onFocusChange?: (id: number | null) => void
   renderBreadcrumb?: (context: OrgBreadcrumbContext<T>) => ReactNode
 
-  actions?: readonly OrgNodeAction<T>[]
+  /**
+   * Действия узла — списком или функцией от состояния узла.
+   *
+   * Функция нужна там, где действий столько, сколько людей на должности:
+   * «Оповестить» пишут человеку, а не должности, и у должности с двумя
+   * держателями пунктов два. Список сам по себе этого выразить не может.
+   */
+  actions?:
+    | readonly OrgNodeAction<T>[]
+    | ((state: OrgNodeState<T>) => readonly OrgNodeAction<T>[])
   /** Содержимое узла целиком. Без него — карточка по умолчанию. */
   renderNode?: (context: OrgNodeContext<T>) => ReactNode
   /** Только блок действий внутри карточки по умолчанию. */
   renderActions?: (context: OrgNodeContext<T>) => ReactNode
   /**
-   * Дополнительные строки справки, всплывающей при наведении на узел.
+   * Дополнительные строки справки, всплывающей при наведении на человека.
    *
-   * Выводятся парами `<dt>` / `<dd>` после стандартных — должность,
-   * подразделение, роль и задачи ядро знает само. Слот нужен тому, что ядру
-   * взять неоткуда: контакты сотрудника лежат в другом запросе и за другим
-   * правом, а дерево про запросы не знает вовсе.
+   * Выводятся парами `<dt>` / `<dd>` после стандартных — роль, Instagram и
+   * задачи ядро знает само. Слот нужен тому, что ядру взять неоткуда:
+   * контакты сотрудника лежат в другом запросе и за другим правом, а дерево
+   * про запросы не знает вовсе. Второй аргумент — чья это справка.
    */
-  renderExtraDetails?: (context: OrgNodeContext<T>) => ReactNode
+  renderExtraDetails?: (
+    context: OrgNodeContext<T>,
+    holder: OrgCardHolder,
+  ) => ReactNode
 
   /** Порядок детей. По умолчанию — по подписи узла. */
   sortChildren?: (a: OrgTreeNode<T>, b: OrgTreeNode<T>) => number

@@ -4,13 +4,14 @@ import { AccountsModule } from '../accounts/accounts.module';
 import { Account } from '../accounts/entities/account.entity';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { OrgNudge } from './entities/org-nudge.entity';
+import { OrgPosition } from './entities/org-position.entity';
 import { OrgController } from './org.controller';
 import { OrgMetricsService } from './org-metrics.service';
 import { OrgNudgeService } from './org-nudge.service';
 import { OrgService } from './org.service';
 
 /**
- * Оргструктура: дерево подчинённости, метрики задач по отделам, оповещение
+ * Оргструктура: дерево должностей, метрики задач по отделам, оповещение
  * руководителя.
  *
  * `TelegramSenderModule` — лист без зависимости от поллящего `TelegramModule`,
@@ -21,7 +22,7 @@ import { OrgService } from './org.service';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Account, OrgNudge]),
+    TypeOrmModule.forFeature([Account, OrgNudge, OrgPosition]),
     TelegramSenderModule,
     AccountsModule,
   ],

@@ -7,11 +7,15 @@ import { usePanelHeight } from '../model/use-panel-height'
 import { useTreeKeyboard } from '../model/use-tree-keyboard'
 import { useTreeLayout } from '../model/use-tree-layout'
 import { useTreeZoom } from '../model/use-tree-zoom'
-import type { OrgNodeContext, OrgTreeNode, OrgTreeProps } from '../model/types'
+import type {
+  OrgCardData,
+  OrgNodeContext,
+  OrgTreeNode,
+  OrgTreeProps,
+} from '../model/types'
 import { OrgBreadcrumbs } from './org-breadcrumbs'
 import { OrgTreeControls } from './org-tree-controls'
 import { OrgTreeNodeView } from './org-tree-node'
-import type { OrgCardData } from './org-node-card'
 import './org-tree.css'
 
 /**

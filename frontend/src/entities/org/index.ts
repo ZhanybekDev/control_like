@@ -5,10 +5,19 @@ export {
   useOrgTree,
   useOrgRoots,
   useOrgMetrics,
+  useOrgUnplaced,
 } from './model/queries'
-export { useSetManager, useNudgeManager } from './model/mutations'
+export {
+  useSetParent,
+  useCreatePosition,
+  useDeletePosition,
+  useNudgeManager,
+} from './model/mutations'
 export type {
   OrgNode,
+  OrgHolder,
+  OrgUnplaced,
+  CreatePositionPayload,
   OrgNodeMetrics,
   TaskCount,
   NudgeResult,
@@ -17,6 +26,6 @@ export {
   nudgeTooEarly,
   nudgeHasNoTelegram,
   nudgeForbidden,
-  managerCycle,
+  hierarchyConflict,
   type NudgeTooEarly,
 } from './lib/nudge-error'

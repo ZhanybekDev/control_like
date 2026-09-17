@@ -8,16 +8,22 @@ import { OrgPage } from './org-page'
 
 const DIRECTOR: OrgNode = {
   id: 1,
-  managerId: null,
-  fullName: 'Айгуль Курманалиева',
-  username: null,
-  position: 'Директор',
+  parentId: null,
+  title: 'Директор',
   pssiName: 'Бишкек',
-  isActive: true,
-  hasAvatar: false,
-  updatedAt: '2026-09-01T00:00:00.000Z',
-  roleName: null,
   childCount: 0,
+  holders: [
+    {
+      id: 10,
+      fullName: 'Айгуль Курманалиева',
+      username: null,
+      pssiName: 'Бишкек',
+      isActive: true,
+      hasAvatar: false,
+      updatedAt: '2026-09-01T00:00:00.000Z',
+      roleName: null,
+    },
+  ],
 }
 
 function jsonResponse(body: unknown): Response {
@@ -35,6 +41,7 @@ function stubApi(permissions: string[] = []): ReturnType<typeof vi.fn> {
       return jsonResponse(sessionFixture({ permissions }))
     }
     if (path.includes('/org/metrics')) return jsonResponse([])
+    if (path.includes('/org/unplaced')) return jsonResponse([])
     if (path.includes('/org/')) return jsonResponse([DIRECTOR])
     return jsonResponse([])
   })
@@ -123,7 +130,7 @@ describe('OrgPage', () => {
   })
 
   // Кадры от структуры отличает не заголовок дерева, а действие на карточке:
-  // сменить руководителя можно только здесь.
+  // переподчинить должность можно только здесь.
   it('should_give_the_hr_view_its_node_actions', async () => {
     const user = userEvent.setup()
     stubApi(['org.manage'])
@@ -133,8 +140,7 @@ describe('OrgPage', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Что показать' })
     await user.click(within(sheet).getByRole('button', { name: /^Кадры/ }))
 
-    expect(
-      await picker('Действия: Айгуль Курманалиева'),
-    ).toBeInTheDocument()
+    expect(await picker('Действия: Директор')).toBeInTheDocument()
+    expect(await picker('Добавить должность')).toBeInTheDocument()
   })
 })

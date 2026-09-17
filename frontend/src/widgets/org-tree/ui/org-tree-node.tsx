@@ -1,14 +1,15 @@
 import { memo, useCallback, useMemo, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/shared/ui'
 import type { OrgTreeApi } from '../model/use-org-tree'
 import type {
+  OrgCardData,
+  OrgCardHolder,
   OrgNodeContext,
   OrgNodeState,
   OrgTreeNode as TreeNode,
 } from '../model/types'
 import { OrgNodeActions } from './org-node-actions'
-import { OrgNodeCard, OrgNodeDetails, type OrgCardData } from './org-node-card'
+import { OrgNodeCard } from './org-node-card'
 
 export interface OrgTreeNodeViewProps<T> {
   id: number
@@ -21,7 +22,10 @@ export interface OrgTreeNodeViewProps<T> {
   cardOf?: (node: TreeNode<T>) => OrgCardData
   renderNode?: (context: OrgNodeContext<T>) => ReactNode
   renderActions?: (context: OrgNodeContext<T>) => ReactNode
-  renderExtraDetails?: (context: OrgNodeContext<T>) => ReactNode
+  renderExtraDetails?: (
+    context: OrgNodeContext<T>,
+    holder: OrgCardHolder,
+  ) => ReactNode
   onActivate?: (context: OrgNodeContext<T>) => void
   register: (id: number, element: HTMLElement | null) => void
 }
@@ -98,7 +102,7 @@ function OrgTreeNodeViewInner<T>({
   if (node === undefined || state === null || context === null) return null
 
   const name = labelOf(node) ?? t('org.noName')
-  const person = cardOf?.(node)
+  const card = cardOf?.(node)
 
   /**
    * Нажатие по карточке целиком — то же, что Enter на ней: действие страницы,
@@ -108,12 +112,16 @@ function OrgTreeNodeViewInner<T>({
    * Кнопки и ссылки внутри карточки делают своё дело сами — стрелка раскрытия,
    * меню действий, «Повторить», ссылки в справке, — поэтому их нажатия сюда не
    * доходят: иначе стрелка раскрывала бы ветку дважды и тем закрывала обратно.
+   *
+   * То же с порталами: меню действий, диалог подтверждения и справка о человеке
+   * в DOM лежат в `<body>`, но в дереве React остаются детьми карточки, и их
+   * нажатия всплывают сюда. Пункт меню — не кнопка, и без проверки «внутри ли
+   * карточки» выбор действия заодно переключал бы ветку.
    */
   const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (
-      event.target instanceof Element &&
-      event.target.closest('button, a, input, select, textarea') !== null
-    ) {
+    if (!(event.target instanceof Element)) return
+    if (!event.currentTarget.contains(event.target)) return
+    if (event.target.closest('button, a, input, select, textarea') !== null) {
       return
     }
     if (onActivate !== undefined) {
@@ -139,10 +147,11 @@ function OrgTreeNodeViewInner<T>({
     >
       {renderNode ? (
         renderNode(context)
-      ) : person ? (
+      ) : card ? (
         <OrgNodeCard
           context={context}
-          person={person}
+          position={card}
+          renderExtraDetails={renderExtraDetails}
           actionsSlot={
             renderActions ? (
               renderActions(context)
@@ -173,23 +182,7 @@ function OrgTreeNodeViewInner<T>({
       aria-busy={loading || undefined}
       aria-label={name}
     >
-      {/* Справка всплывает по наведению на весь узел — и по фокусу, потому что
-          подцеплена к тому же элементу, что держит блуждающий tabindex.
-          Клавиатура получает её теми же стрелками, что ведут по дереву, без
-          отдельного «нажмите, чтобы посмотреть». Своя разметка узла справки не
-          получает: что показывать, знает тогда только страница. */}
-      {person !== undefined && renderNode === undefined ? (
-        <HoverCard>
-          <HoverCardTrigger asChild>{body}</HoverCardTrigger>
-          <HoverCardContent align="start" side="top" className="space-y-1.5">
-            <OrgNodeDetails person={person} metrics={node.metrics}>
-              {renderExtraDetails?.(context)}
-            </OrgNodeDetails>
-          </HoverCardContent>
-        </HoverCard>
-      ) : (
-        body
-      )}
+      {body}
 
       {expanded && children.length > 0 ? (
         <ul className="org-tree-level" role="group">

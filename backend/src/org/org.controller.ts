@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -13,28 +14,30 @@ import {
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
+import { CreatePositionDto } from './dto/create-position.dto';
 import type { NudgeResponse } from './dto/nudge-response.dto';
 import { OrgChildrenQuery, OrgTreeQuery } from './dto/org-children.query';
 import { OrgMetricsQuery, type OrgNodeMetrics } from './dto/org-metrics.query';
-import type { OrgNode } from './dto/org-node.dto';
-import { SetManagerDto } from './dto/set-manager.dto';
+import type { OrgNode, OrgUnplaced } from './dto/org-node.dto';
+import { SetParentDto } from './dto/set-parent.dto';
 import { OrgMetricsService } from './org-metrics.service';
 import { OrgNudgeService } from './org-nudge.service';
 import { OrgService, canSeeRole } from './org.service';
 
 /**
- * Оргструктура: кто кому подчиняется.
+ * Оргструктура: какая должность какой подчиняется и кто на них стоит.
  *
- * Само дерево — имена, фото, должности, подразделения — открыто любому
- * авторизованному: по нему в организации ориентируются, и прятать его не от
- * кого. Всё, что сверх этого, закрыто поимённо:
+ * Само дерево — должности, имена, фото — открыто любому авторизованному: по
+ * нему в организации ориентируются, и прятать его не от кого. Всё, что сверх
+ * этого, закрыто поимённо:
  *   `org.view`   — метрики задач по отделам,
- *   `org.manage` — смена руководителя,
+ *   `org.manage` — должности: завести, подвесить, удалить; список «без должности»,
  *   `org.notify` — личное сообщение руководителю в Telegram.
  *
  * Порядок маршрутов важен: `@Get(':id')` здесь нет вовсе, и заводить его нельзя
- * — он проглотил бы `children` и `metrics`. Узел по идентификатору отдаётся
- * ответом на смену руководителя, отдельного маршрута ему не нужно.
+ * — он проглотил бы `children`, `metrics` и `unplaced`. Узел по идентификатору
+ * отдаётся ответом на смену вышестоящей должности и на создание, отдельного
+ * маршрута ему не нужно.
  */
 @Controller('org')
 export class OrgController {
@@ -53,7 +56,7 @@ export class OrgController {
     return this.org.tree(query.includeInactive ?? false, canSeeRole(actor));
   }
 
-  /** Прямые подчинённые узла; без `parentId` — корни дерева. */
+  /** Подчинённые должности узла; без `parentId` — корни дерева. */
   @Get('children')
   children(
     @CurrentUser() actor: AuthenticatedUser,
@@ -78,25 +81,61 @@ export class OrgController {
     return this.metrics.forNodes(query.nodeIds, query.month);
   }
 
-  /** Сменить руководителя сотрудника. `managerId: null` делает его корнем. */
+  /**
+   * Сотрудники, которых в дереве нет: должность в карточке не проставлена.
+   * Кадровику — чтобы дерево не выглядело полным, когда это не так.
+   */
   @RequirePermission('org.manage')
-  @Patch(':id/manager')
-  setManager(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: SetManagerDto,
-  ): Promise<OrgNode> {
-    return this.org.setManager(id, dto.managerId, actor);
+  @Get('unplaced')
+  unplaced(): Promise<OrgUnplaced[]> {
+    return this.org.unplaced();
   }
 
-  /** Написать руководителю в Telegram про задачи его направления. */
+  /** Завести вакантную должность — ради структуры, занятые появляются сами. */
+  @RequirePermission('org.manage')
+  @Post('positions')
+  create(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: CreatePositionDto,
+  ): Promise<OrgNode> {
+    return this.org.create(dto, actor);
+  }
+
+  /** Сменить вышестоящую должность. `parentId: null` делает её корнем. */
+  @RequirePermission('org.manage')
+  @Patch('positions/:id/parent')
+  setParent(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SetParentDto,
+  ): Promise<OrgNode> {
+    return this.org.setParent(id, dto.parentId, actor);
+  }
+
+  /** Удалить пустую должность без подчинённых. */
+  @RequirePermission('org.manage')
+  @Delete('positions/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    return this.org.remove(id, actor);
+  }
+
+  /**
+   * Написать руководителю в Telegram про задачи его направления.
+   *
+   * Адресат — человек, а не должность: сообщение уходит в личный чат, и на
+   * должности их может стоять несколько — каждому пишут отдельно.
+   */
   @RequirePermission('org.notify')
-  @Post(':id/nudge')
+  @Post('holders/:accountId/nudge')
   @HttpCode(HttpStatus.OK)
   nudge(
     @CurrentUser() actor: AuthenticatedUser,
-    @Param('id', ParseIntPipe) id: number,
+    @Param('accountId', ParseIntPipe) accountId: number,
   ): Promise<NudgeResponse> {
-    return this.nudges.nudge(id, actor);
+    return this.nudges.nudge(accountId, actor);
   }
 }

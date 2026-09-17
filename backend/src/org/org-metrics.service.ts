@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Account } from '../accounts/entities/account.entity';
 import type { OrgNodeMetrics } from './dto/org-metrics.query';
+import { OrgPosition } from './entities/org-position.entity';
 import { monthRange } from './month-range';
 import { SUBTREE_TASK_METRICS_SQL, TASK_STATUS_ACCEPTED } from './org.sql';
 
 interface MetricsRow {
-  accountId: number;
+  positionId: number;
   ownTotal: number;
   ownDone: number;
   subtreeTotal: number;
@@ -15,7 +15,7 @@ interface MetricsRow {
 }
 
 /**
- * Метрики задач по узлам оргструктуры.
+ * Метрики задач по узлам оргструктуры — по должностям и их поддеревьям.
  *
  * Отдельная служба, а не метод `OrgService`: дерево открыто любому сотруднику,
  * метрики закрыты правом `org.view`. Держать их в одном классе значило бы
@@ -29,8 +29,8 @@ interface MetricsRow {
 @Injectable()
 export class OrgMetricsService {
   constructor(
-    @InjectRepository(Account)
-    private readonly accounts: Repository<Account>,
+    @InjectRepository(OrgPosition)
+    private readonly positions: Repository<OrgPosition>,
   ) {}
 
   /**
@@ -47,17 +47,17 @@ export class OrgMetricsService {
     if (nodeIds.length === 0) return [];
     const { start, end } = monthRange(month);
 
-    const rows = await this.accounts.query<MetricsRow[]>(
+    const rows = await this.positions.query<MetricsRow[]>(
       SUBTREE_TASK_METRICS_SQL,
       [[...nodeIds], start, end, TASK_STATUS_ACCEPTED],
     );
 
-    const byId = new Map(rows.map((row) => [Number(row.accountId), row]));
+    const byId = new Map(rows.map((row) => [Number(row.positionId), row]));
 
     return nodeIds.map((id) => {
       const row = byId.get(id);
       return {
-        accountId: id,
+        positionId: id,
         own: { done: row?.ownDone ?? 0, total: row?.ownTotal ?? 0 },
         subtree: {
           done: row?.subtreeDone ?? 0,

@@ -41,11 +41,11 @@ export class OrgMetricsQuery {
   month: string;
 }
 
-/** Метрики одного узла: свои задачи и задачи всего поддерева. */
+/** Метрики одной должности: задачи её держателей и всего поддерева. */
 export interface OrgNodeMetrics {
-  accountId: number;
-  /** Задачи, выданные лично этому человеку. */
+  positionId: number;
+  /** Задачи, выданные тем, кто стоит на этой должности. */
   own: { done: number; total: number };
-  /** Он сам плюс все, кто под ним на любой глубине. */
+  /** Они сами плюс все должности под ними на любой глубине. */
   subtree: { done: number; total: number };
 }

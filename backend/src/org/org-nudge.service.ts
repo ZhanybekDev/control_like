@@ -103,10 +103,18 @@ export class OrgNudgeService {
         fullName: true,
         telegramChatId: true,
         language: true,
+        positionId: true,
       },
     });
     if (!recipient) {
       throw new NotFoundException('Сотрудник не найден');
+    }
+    if (recipient.positionId === null) {
+      // 422, а не 403: дело не в правах отправителя, а в карточке получателя
+      // — без должности ему нечего «направление», о котором писать.
+      throw new UnprocessableEntityException(
+        `У сотрудника ${recipient.fullName ?? `#${recipient.id}`} не проставлена должность — он не стоит в оргструктуре`,
+      );
     }
 
     // Полный доступ проверку предка проходит: это роль, которой доверено всё,
@@ -150,8 +158,10 @@ export class OrgNudgeService {
       );
     }
 
+    // Направление руководителя — поддерево его ДОЛЖНОСТИ: те, кто под ней,
+    // остаются его людьми, кто бы ни сменился на самой должности.
     const [metrics] = await this.metrics.forNodes(
-      [recipientId],
+      [recipient.positionId],
       todayIsoInAppZone(now).slice(0, 7),
     );
     const text = nudgeText(recipient.language)({

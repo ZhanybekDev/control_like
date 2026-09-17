@@ -2,23 +2,48 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { accountKeys } from '@/entities/account'
 import { orgApi } from '../api/org-api'
 import { orgKeys } from './queries'
-import type { NudgeResult, OrgNode } from './types'
+import type { CreatePositionPayload, NudgeResult, OrgNode } from './types'
 
 /**
- * Смена руководителя.
+ * Любая правка структуры сбрасывает всё дерево, а не один узел.
  *
- * Инвалидируется всё дерево, а не один узел: перевешивание человека меняет
- * `childCount` у прежнего начальника и у нового, а их на экране может не быть
- * вовсе. Заодно справочник — карточка сотрудника показывает то же поле.
+ * Перевешивание должности меняет `childCount` у прежней вышестоящей и у новой,
+ * а их на экране может не быть вовсе; новая должность появляется в списке
+ * кандидатов у всех остальных; удалённая пропадает отовсюду. Заодно
+ * справочник — карточка сотрудника показывает то же поле должности.
  */
-export function useSetManager() {
+function useOrgInvalidation(): () => void {
   const qc = useQueryClient()
-  return useMutation<OrgNode, Error, { id: number; managerId: number | null }>({
-    mutationFn: ({ id, managerId }) => orgApi.setManager(id, managerId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: orgKeys.all })
-      void qc.invalidateQueries({ queryKey: accountKeys.all })
-    },
+  return () => {
+    void qc.invalidateQueries({ queryKey: orgKeys.all })
+    void qc.invalidateQueries({ queryKey: accountKeys.all })
+  }
+}
+
+/** Смена вышестоящей должности. */
+export function useSetParent() {
+  const invalidate = useOrgInvalidation()
+  return useMutation<OrgNode, Error, { id: number; parentId: number | null }>({
+    mutationFn: ({ id, parentId }) => orgApi.setParent(id, parentId),
+    onSuccess: invalidate,
+  })
+}
+
+/** Вакантная должность — ради структуры: занятые появляются из карточек. */
+export function useCreatePosition() {
+  const invalidate = useOrgInvalidation()
+  return useMutation<OrgNode, Error, CreatePositionPayload>({
+    mutationFn: (payload) => orgApi.createPosition(payload),
+    onSuccess: invalidate,
+  })
+}
+
+/** Удаление пустой должности без подчинённых. */
+export function useDeletePosition() {
+  const invalidate = useOrgInvalidation()
+  return useMutation<void, Error, number>({
+    mutationFn: (id) => orgApi.deletePosition(id),
+    onSuccess: invalidate,
   })
 }
 
@@ -31,6 +56,6 @@ export function useSetManager() {
  */
 export function useNudgeManager() {
   return useMutation<NudgeResult, Error, number>({
-    mutationFn: (id) => orgApi.nudge(id),
+    mutationFn: (accountId) => orgApi.nudge(accountId),
   })
 }

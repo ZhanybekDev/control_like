@@ -46,7 +46,11 @@ export function nudgeForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403
 }
 
-/** Смена руководителя замкнула бы круг в иерархии. */
-export function managerCycle(error: unknown): boolean {
+/**
+ * Правка структуры упёрлась в её состояние: круг в иерархии, должность с таким
+ * названием уже есть, на удаляемой кто-то стоит. Сервер объясняет словами в
+ * `message`; здесь только распознаётся, что это отказ по существу, а не сбой.
+ */
+export function hierarchyConflict(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409
 }

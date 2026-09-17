@@ -5,32 +5,28 @@ import {
   CircleAlert,
   Loader2,
   RotateCw,
+  UserRound,
 } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import { cn } from '@/shared/lib'
-import { Badge, Button, InstagramLink, Progress, Skeleton } from '@/shared/ui'
+import {
+  Badge,
+  Button,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+  InstagramLink,
+  Progress,
+  Skeleton,
+} from '@/shared/ui'
 import { progressOf, type OrgNodeStatus } from '../model/status'
-import type { OrgNodeContext, TaskCount } from '../model/types'
+import type {
+  OrgCardData,
+  OrgCardHolder,
+  OrgNodeContext,
+} from '../model/types'
 
-/**
- * Что карточке по умолчанию нужно знать про человека.
- *
- * Ровно подмножество узла оргструктуры с сервера, объявленное отдельно: ядро
- * дерева остаётся общим (`OrgTree<T>`), а карточка — та, что нужна этим трём
- * страницам. Контейнер связывает одно с другим свойством `cardOf`, и связь
- * видна в типах, а не держится на приведении.
- */
-export interface OrgCardData {
-  id: number
-  fullName: string | null
-  username: string | null
-  position: string | null
-  pssiName: string
-  roleName: string | null
-  hasAvatar: boolean
-  updatedAt: string
-  isActive: boolean
-}
+export type { OrgCardData, OrgCardHolder } from '../model/types'
 
 /**
  * Статус показан и обводкой, и значком.
@@ -68,53 +64,50 @@ function StatusIcon({ status }: { status: OrgNodeStatus }) {
 }
 
 /**
- * Справка по узлу — то, что не влезло в карточку.
+ * Справка о человеке — то, что не влезло в строку с именем.
  *
- * Живёт отдельно от карточки, потому что всплывает по наведению на весь узел, а
- * не на строку имени: цель в два пикселя высотой человек ловит мышью дольше,
- * чем читает саму подсказку.
+ * Всплывает по наведению на строку держателя и по приходу на неё фокуса.
+ * Должность и подразделение узла здесь не повторяются — они на самой карточке;
+ * подразделение человека показывается, только если он откомандирован и оно
+ * не совпадает с подразделением должности. Задачи ядро сюда не пишет: у
+ * дерева есть только цифры по должности, а справка — про человека; что из
+ * них показать и как назвать, решает страница через `children`.
  */
-export function OrgNodeDetails({
-  person,
-  metrics,
+export function OrgHolderDetails({
+  holder,
+  unit,
   children,
 }: {
-  person: OrgCardData
-  /** Свои задачи узла, если они вообще считаются. */
-  metrics: TaskCount | null | undefined
+  holder: OrgCardHolder
+  /** Подразделение должности — чтобы не повторять его, когда оно то же. */
+  unit: string
   /** Дополнительные пары `<dt>` / `<dd>` от страницы. */
   children?: React.ReactNode
 }) {
   const { t } = useTranslation()
-  const name = person.fullName ?? person.username ?? t('org.noName')
+  const name = holder.fullName ?? holder.username ?? t('org.noName')
 
   return (
     <>
       <p className="text-sm font-medium">{name}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
-        <dt className="text-muted-foreground">{t('org.position')}</dt>
-        <dd>{person.position ?? '—'}</dd>
-        <dt className="text-muted-foreground">{t('org.subdivision')}</dt>
-        <dd>{person.pssiName}</dd>
-        {person.roleName ? (
+        {holder.pssiName !== unit ? (
           <>
-            <dt className="text-muted-foreground">{t('org.role')}</dt>
-            <dd>{person.roleName}</dd>
+            <dt className="text-muted-foreground">{t('org.secondedTo')}</dt>
+            <dd>{holder.pssiName}</dd>
           </>
         ) : null}
-        {person.username ? (
+        {holder.roleName ? (
+          <>
+            <dt className="text-muted-foreground">{t('org.role')}</dt>
+            <dd>{holder.roleName}</dd>
+          </>
+        ) : null}
+        {holder.username ? (
           <>
             <dt className="text-muted-foreground">{t('org.instagram')}</dt>
             <dd>
-              <InstagramLink username={person.username} />
-            </dd>
-          </>
-        ) : null}
-        {metrics ? (
-          <>
-            <dt className="text-muted-foreground">{t('org.ownTasks')}</dt>
-            <dd>
-              {t('org.ratio', { done: metrics.done, total: metrics.total })}
+              <InstagramLink username={holder.username} />
             </dd>
           </>
         ) : null}
@@ -124,14 +117,71 @@ export function OrgNodeDetails({
   )
 }
 
+/**
+ * Строка держателя: фото и имя, по наведению — справка.
+ *
+ * Кнопка, а не `div`: справка обязана открываться и с клавиатуры, а фокус
+ * получает только то, что можно нажать. Нажатие само по себе ничего не
+ * делает — это цель для наведения и для Tab, не действие.
+ */
+function HolderRow({
+  holder,
+  unit,
+  extra,
+}: {
+  holder: OrgCardHolder
+  unit: string
+  extra?: React.ReactNode
+}) {
+  const { t } = useTranslation()
+  const name = holder.fullName ?? holder.username ?? t('org.noName')
+
+  return (
+    <HoverCard>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          className={cn(
+            'flex w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring',
+            holder.isActive ? '' : 'opacity-60',
+          )}
+        >
+          <AccountAvatar
+            account={{
+              id: holder.id,
+              hasAvatar: holder.hasAvatar,
+              updatedAt: holder.updatedAt,
+              fullName: holder.fullName,
+              username: holder.username,
+            }}
+            className="size-6 shrink-0 text-[10px]"
+          />
+          <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent align="start" side="top" className="space-y-1.5">
+        <OrgHolderDetails holder={holder} unit={unit}>
+          {extra}
+        </OrgHolderDetails>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}
+
 export function OrgNodeCard<T>({
   context,
-  person,
+  position,
   actionsSlot,
+  renderExtraDetails,
 }: {
   context: OrgNodeContext<T>
-  person: OrgCardData
+  position: OrgCardData
   actionsSlot?: React.ReactNode
+  /** Дополнительные строки справки о человеке — от страницы. */
+  renderExtraDetails?: (
+    context: OrgNodeContext<T>,
+    holder: OrgCardHolder,
+  ) => React.ReactNode
 }) {
   const { t } = useTranslation()
   const {
@@ -146,7 +196,7 @@ export function OrgNodeCard<T>({
   } = context
   const metrics = node.metrics
   const percent = progressOf(metrics)
-  const name = person.fullName ?? person.username ?? t('org.noName')
+  const vacant = position.holders.length === 0
 
   return (
     <div
@@ -156,34 +206,27 @@ export function OrgNodeCard<T>({
         // пикселей на четвёртом уровне уехали бы за край.
         'flex w-full flex-col gap-2 rounded-xl bg-card p-3 text-left shadow-sm transition-shadow hover:shadow-md md:w-64',
         STATUS_RING[status],
-        person.isActive ? '' : 'opacity-60',
+        // Вакансия — место без человека: контур пунктиром, чтобы читалась как
+        // пустое, а не как ещё одна занятая должность.
+        vacant ? 'border border-dashed border-muted-foreground/40' : '',
       )}
     >
-      <div className="flex items-center gap-2.5">
-        <AccountAvatar
-          account={{
-            id: person.id,
-            hasAvatar: person.hasAvatar,
-            updatedAt: person.updatedAt,
-            fullName: person.fullName,
-            username: person.username,
-          }}
-          className="size-8 shrink-0"
-        />
+      <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{name}</p>
+          <p className="text-sm font-medium leading-tight">{position.title}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {person.position ?? person.pssiName}
+            {position.pssiName}
           </p>
         </div>
         {actionsSlot}
 
-        {/* Число подчинённых — счётчик, а не кнопка: раскрывает узел нажатие
-            по карточке целиком (`ui/org-tree-node.tsx`). Свёрнутый узел держит
-            счётчик заметным — за ним спрятаны люди; у раскрытого они на
-            экране, и счётчик уходит в контур. Состояние читалке сообщает
-            `aria-expanded` на самом узле, поэтому здесь только число, а словами
-            оно сказано для чтения с экрана: «3» на слух ничего не значит. */}
+        {/* Число подчинённых должностей — счётчик, а не кнопка: раскрывает
+            узел нажатие по карточке целиком (`ui/org-tree-node.tsx`).
+            Свёрнутый узел держит счётчик заметным — за ним спрятаны люди; у
+            раскрытого они на экране, и счётчик уходит в контур. Состояние
+            читалке сообщает `aria-expanded` на самом узле, поэтому здесь
+            только число, а словами оно сказано для чтения с экрана: «3» на
+            слух ничего не значит. */}
         {hasChildren && childCount !== null && !loading && !loadError ? (
           <Badge
             variant={expanded ? 'outline' : 'secondary'}
@@ -202,6 +245,28 @@ export function OrgNodeCard<T>({
         ) : null}
       </div>
 
+      {/* Держатели — списком: на должности бывает и трое. Пустой список —
+          вакансия, и это сказано словами, а не пустотой: пустая карточка
+          читалась бы как ошибка загрузки. */}
+      {vacant ? (
+        <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground italic">
+          <UserRound className="size-4 shrink-0 opacity-60" aria-hidden />
+          {t('org.vacant')}
+        </p>
+      ) : (
+        <ul className="-mx-1 flex flex-col">
+          {position.holders.map((holder) => (
+            <li key={holder.id}>
+              <HolderRow
+                holder={holder}
+                unit={position.pssiName}
+                extra={renderExtraDetails?.(context, holder)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+
       {metrics && percent !== null ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-xs">
@@ -216,7 +281,7 @@ export function OrgNodeCard<T>({
           <Progress
             value={percent}
             indicatorClassName={STATUS_BAR[status]}
-            aria-label={t('org.progressLabel', { name })}
+            aria-label={t('org.progressLabel', { name: position.title })}
           />
         </div>
       ) : null}

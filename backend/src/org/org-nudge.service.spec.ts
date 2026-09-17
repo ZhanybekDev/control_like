@@ -38,6 +38,7 @@ const RECIPIENT = {
   fullName: 'Зам Замов',
   telegramChatId: '555',
   language: 'ru',
+  positionId: 200,
 };
 
 describe('OrgNudgeService', () => {
@@ -72,7 +73,7 @@ describe('OrgNudgeService', () => {
     org.isAncestor.mockResolvedValue(true);
     metrics.forNodes.mockResolvedValue([
       {
-        accountId: RECIPIENT.id,
+        positionId: RECIPIENT.positionId,
         own: { done: 1, total: 2 },
         subtree: { done: 34, total: 40 },
       },
@@ -187,6 +188,28 @@ describe('OrgNudgeService', () => {
     await expect(service.nudge(999, actor(), NOW)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  // Направление руководителя — поддерево его должности, а не он сам: метрики
+  // спрашиваются по должности, чтобы смена человека на ней ничего не ломала.
+  it('should_measure_the_subtree_of_the_recipient_position', async () => {
+    await service.nudge(RECIPIENT.id, actor(), NOW);
+
+    expect(metrics.forNodes).toHaveBeenCalledWith(
+      [RECIPIENT.positionId],
+      expect.any(String),
+    );
+  });
+
+  // 422: дело в карточке получателя, а не в правах отправителя — без
+  // должности у человека нет направления, о котором можно написать.
+  it('should_refuse_a_recipient_who_is_not_placed_in_the_tree', async () => {
+    accounts.findOne.mockResolvedValue({ ...RECIPIENT, positionId: null });
+
+    await expect(
+      service.nudge(RECIPIENT.id, actor(), NOW),
+    ).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(telegram.sendReminders).not.toHaveBeenCalled();
   });
 
   // 422, а не 404: сотрудник есть, просто он не нажимал /start у бота, и

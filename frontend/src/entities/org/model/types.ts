@@ -1,18 +1,29 @@
 /**
- * Узел оргструктуры — то, что сервер отдаёт про коллегу любому авторизованному.
+ * Узел оргструктуры — должность в подразделении и те, кто её занимает.
  *
- * Зеркалит `backend/src/org/dto/org-node.dto.ts`. Против справочника здесь есть
- * должность и нет контактов: пирамида отвечает на вопрос «кто чем занимается»,
- * а телефон с Telegram остаются за правом `accounts.view`.
+ * Зеркалит `backend/src/org/dto/org-node.dto.ts`. Узел — ДОЛЖНОСТЬ, а не
+ * человек: подчинение идёт между должностями, поэтому смена руководителя не
+ * оставляет его отдел сиротами — место остаётся, и преемник его занимает. На
+ * должности может стоять несколько человек или никого — тогда это вакансия.
  */
 export interface OrgNode {
   id: number
-  /** `null` — корень: директор либо тот, кому руководителя ещё не проставили. */
-  managerId: number | null
+  /** `null` — корень: директор либо должность, которую ещё не подвесили. */
+  parentId: number | null
+  title: string
+  pssiName: string
+  /** Сколько подчинённых должностей — по должностям, а не по людям. `0` — раскрывать нечего. */
+  childCount: number
+  /** Кто занимает должность; пустой список — вакансия. */
+  holders: OrgHolder[]
+}
+
+/** Человек на должности — то, что сервер отдаёт про коллегу любому авторизованному. */
+export interface OrgHolder {
+  id: number
   fullName: string | null
   /** `null` — сотрудник скрыл Instagram от коллег. */
   username: string | null
-  position: string | null
   /** Подразделение на сегодня: командировка уже учтена сервером. */
   pssiName: string
   isActive: boolean
@@ -21,8 +32,20 @@ export interface OrgNode {
   updatedAt: string
   /** Название роли логина; `null` — спрашивающему её видеть не положено. */
   roleName: string | null
-  /** Сколько прямых подчинённых. `0` — раскрывать нечего. */
-  childCount: number
+}
+
+/** Сотрудник, которого в дереве нет: должность в карточке не проставлена. */
+export interface OrgUnplaced {
+  id: number
+  fullName: string | null
+  pssiName: string
+}
+
+/** Что нужно, чтобы завести вакантную должность. */
+export interface CreatePositionPayload {
+  title: string
+  pssiName: string
+  parentId: number | null
 }
 
 /** Пара «сделано / всего». */
@@ -32,10 +55,10 @@ export interface TaskCount {
 }
 
 export interface OrgNodeMetrics {
-  accountId: number
-  /** Задачи, выданные лично этому человеку. */
+  positionId: number
+  /** Задачи, выданные тем, кто стоит на этой должности. */
   own: TaskCount
-  /** Он сам плюс все, кто под ним на любой глубине. */
+  /** Они сами плюс все должности под ними на любой глубине. */
   subtree: TaskCount
 }
 

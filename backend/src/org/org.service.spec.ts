@@ -7,6 +7,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { PG_UNIQUE_VIOLATION } from '../common/db.constants';
+import { OrgPosition } from './entities/org-position.entity';
 import { OrgService, canSeeRole } from './org.service';
 
 const actor = (over: Partial<AuthenticatedUser> = {}): AuthenticatedUser => ({
@@ -23,141 +25,247 @@ const actor = (over: Partial<AuthenticatedUser> = {}): AuthenticatedUser => ({
 describe('OrgService', () => {
   let service: OrgService;
 
-  const accounts = {
+  const positions = {
     findOne: jest.fn(),
     update: jest.fn(),
+    query: jest.fn(),
+    count: jest.fn(),
+    create: jest.fn((row: object) => row),
+    save: jest.fn(),
+    delete: jest.fn(),
+  };
+  const accounts = {
+    findOne: jest.fn(),
+    count: jest.fn(),
     query: jest.fn(),
   };
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    positions.create.mockImplementation((row: object) => row);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrgService,
+        { provide: getRepositoryToken(OrgPosition), useValue: positions },
         { provide: getRepositoryToken(Account), useValue: accounts },
       ],
     }).compile();
     service = module.get(OrgService);
   });
 
-  /** Ответ `ANCESTORS_SQL`: цепочка вверх от узла, считая его самого. */
+  /** Ответ `ANCESTORS_SQL`: цепочка вверх от должности, считая её саму. */
   const ancestors = (...ids: number[]): void => {
-    accounts.query.mockResolvedValueOnce(ids.map((id) => ({ id })));
+    positions.query.mockResolvedValueOnce(ids.map((id) => ({ id })));
   };
 
   /** Ответ на перечитывание узла после записи. */
   const nodeRow = (id: number): void => {
-    accounts.query.mockResolvedValueOnce([{ id, managerId: null }]);
+    positions.query.mockResolvedValueOnce([
+      { id, parentId: null, holders: [] },
+    ]);
   };
 
-  describe('setManager', () => {
-    it('should_reject_when_the_employee_does_not_exist', async () => {
-      accounts.findOne.mockResolvedValueOnce(null);
+  const position = (id: number, parentId: number | null = null) => ({
+    id,
+    title: 'Специалист',
+    pssiName: 'ПССИ Нарын',
+    parentId,
+  });
 
-      await expect(service.setManager(7, 3, actor())).rejects.toBeInstanceOf(
+  describe('setParent', () => {
+    it('should_reject_when_the_position_does_not_exist', async () => {
+      positions.findOne.mockResolvedValueOnce(null);
+
+      await expect(service.setParent(7, 3, actor())).rejects.toBeInstanceOf(
         NotFoundException,
       );
-      expect(accounts.update).not.toHaveBeenCalled();
+      expect(positions.update).not.toHaveBeenCalled();
     });
 
-    it('should_reject_when_the_manager_does_not_exist', async () => {
-      accounts.findOne
-        .mockResolvedValueOnce({
-          id: 7,
-          fullName: 'Сотрудник',
-          managerId: null,
-        })
+    it('should_reject_when_the_parent_does_not_exist', async () => {
+      positions.findOne
+        .mockResolvedValueOnce(position(7))
         .mockResolvedValueOnce(null);
 
-      await expect(service.setManager(7, 3, actor())).rejects.toBeInstanceOf(
+      await expect(service.setParent(7, 3, actor())).rejects.toBeInstanceOf(
         NotFoundException,
       );
-      expect(accounts.update).not.toHaveBeenCalled();
+      expect(positions.update).not.toHaveBeenCalled();
     });
 
-    // Отдельная ошибка, а не «цикл»: человек, назначивший начальником себя,
+    // Отдельная ошибка, а не «цикл»: тот, кто подчинил должность самой себе,
     // ошибся иначе, чем тот, кто замкнул цепочку через три уровня.
-    it('should_reject_making_somebody_their_own_manager', async () => {
-      accounts.findOne.mockResolvedValueOnce({
-        id: 7,
-        fullName: 'Сотрудник',
-        managerId: null,
-      });
+    it('should_reject_hanging_a_position_under_itself', async () => {
+      positions.findOne.mockResolvedValueOnce(position(7));
 
-      await expect(service.setManager(7, 7, actor())).rejects.toBeInstanceOf(
+      await expect(service.setParent(7, 7, actor())).rejects.toBeInstanceOf(
         BadRequestException,
       );
-      expect(accounts.update).not.toHaveBeenCalled();
+      expect(positions.update).not.toHaveBeenCalled();
     });
 
-    it('should_reject_when_the_new_manager_is_a_subordinate', async () => {
-      accounts.findOne
-        .mockResolvedValueOnce({ id: 1, fullName: 'Директор', managerId: null })
-        .mockResolvedValueOnce({ id: 3, fullName: 'Менеджер' });
-      // Вверх от менеджера: менеджер → зам → директор. Директор в цепочке,
-      // значит связь замкнула бы кольцо.
+    it('should_reject_when_the_new_parent_is_a_subordinate', async () => {
+      positions.findOne
+        .mockResolvedValueOnce(position(1))
+        .mockResolvedValueOnce(position(3, 2));
+      // Вверх от должности 3: 3 → 2 → 1. Единица в цепочке, значит связь
+      // замкнула бы кольцо.
       ancestors(3, 2, 1);
 
-      await expect(service.setManager(1, 3, actor())).rejects.toBeInstanceOf(
+      await expect(service.setParent(1, 3, actor())).rejects.toBeInstanceOf(
         ConflictException,
       );
-      expect(accounts.update).not.toHaveBeenCalled();
+      expect(positions.update).not.toHaveBeenCalled();
     });
 
-    it('should_save_when_the_new_manager_is_outside_the_subtree', async () => {
-      accounts.findOne
-        .mockResolvedValueOnce({
-          id: 5,
-          fullName: 'Сотрудник',
-          managerId: null,
-        })
-        .mockResolvedValueOnce({ id: 2, fullName: 'Зам' });
+    it('should_save_when_the_new_parent_is_outside_the_subtree', async () => {
+      positions.findOne
+        .mockResolvedValueOnce(position(5))
+        .mockResolvedValueOnce(position(2, 1));
       ancestors(2, 1);
-      accounts.update.mockResolvedValueOnce({ affected: 1 });
+      positions.update.mockResolvedValueOnce({ affected: 1 });
       nodeRow(5);
 
-      await service.setManager(5, 2, actor());
+      await service.setParent(5, 2, actor());
 
-      expect(accounts.update).toHaveBeenCalledWith({ id: 5 }, { managerId: 2 });
+      expect(positions.update).toHaveBeenCalledWith({ id: 5 }, { parentId: 2 });
     });
 
     // `null` — команда «сделать корнем», а не пропуск поля: проверять цепочку
     // не у чего, и лишний запрос к базе здесь был бы ошибкой.
-    it('should_clear_the_manager_without_walking_the_hierarchy', async () => {
-      accounts.findOne.mockResolvedValueOnce({
-        id: 5,
-        fullName: 'Сотрудник',
-        managerId: 2,
-      });
-      accounts.update.mockResolvedValueOnce({ affected: 1 });
+    it('should_detach_without_walking_the_hierarchy', async () => {
+      positions.findOne.mockResolvedValueOnce(position(5, 2));
+      positions.update.mockResolvedValueOnce({ affected: 1 });
       nodeRow(5);
 
-      await service.setManager(5, null, actor());
+      await service.setParent(5, null, actor());
 
-      expect(accounts.update).toHaveBeenCalledWith(
+      expect(positions.update).toHaveBeenCalledWith(
         { id: 5 },
-        { managerId: null },
+        { parentId: null },
       );
       // Единственный query — перечитывание узла для ответа.
-      expect(accounts.query).toHaveBeenCalledTimes(1);
+      expect(positions.query).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('create', () => {
+    it('should_store_the_trimmed_key_under_the_given_parent', async () => {
+      positions.findOne.mockResolvedValueOnce(position(2));
+      positions.save.mockResolvedValueOnce({ id: 9 });
+      nodeRow(9);
+
+      await service.create(
+        { title: '  Начальник ПССИ ', pssiName: 'ПССИ Нарын', parentId: 2 },
+        actor(),
+      );
+
+      expect(positions.save).toHaveBeenCalledWith({
+        title: 'Начальник ПССИ',
+        pssiName: 'ПССИ Нарын',
+        parentId: 2,
+      });
+    });
+
+    it('should_reject_a_parent_that_does_not_exist', async () => {
+      positions.findOne.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create(
+          { title: 'Начальник', pssiName: 'ПССИ Нарын', parentId: 42 },
+          actor(),
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(positions.save).not.toHaveBeenCalled();
+    });
+
+    // Уникальность держит база: второй такой же INSERT — 409 словами, а не
+    // пятисотка с текстом ограничения.
+    it('should_answer_conflict_when_the_pair_already_exists', async () => {
+      positions.save.mockRejectedValueOnce({ code: PG_UNIQUE_VIOLATION });
+
+      await expect(
+        service.create(
+          { title: 'Специалист', pssiName: 'ПССИ Нарын' },
+          actor(),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+  });
+
+  describe('remove', () => {
+    it('should_refuse_while_somebody_holds_the_position', async () => {
+      positions.findOne.mockResolvedValueOnce(position(5));
+      accounts.count.mockResolvedValueOnce(2);
+
+      await expect(service.remove(5, actor())).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(positions.delete).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_while_the_position_has_subordinates', async () => {
+      positions.findOne.mockResolvedValueOnce(position(5));
+      accounts.count.mockResolvedValueOnce(0);
+      positions.count.mockResolvedValueOnce(1);
+
+      await expect(service.remove(5, actor())).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(positions.delete).not.toHaveBeenCalled();
+    });
+
+    it('should_delete_a_vacant_leaf', async () => {
+      positions.findOne.mockResolvedValueOnce(position(5));
+      accounts.count.mockResolvedValueOnce(0);
+      positions.count.mockResolvedValueOnce(0);
+
+      await service.remove(5, actor());
+
+      expect(positions.delete).toHaveBeenCalledWith({ id: 5 });
     });
   });
 
   describe('isAncestor', () => {
+    /** Должности сотрудников по порядку вопросов: кандидат, затем подчинённый. */
+    const holding = (
+      candidate: number | null,
+      subject: number | null,
+    ): void => {
+      accounts.findOne
+        .mockResolvedValueOnce({ id: 1, positionId: candidate })
+        .mockResolvedValueOnce({ id: 3, positionId: subject });
+    };
+
     it('should_confirm_an_ancestor_several_levels_up', async () => {
-      ancestors(3, 2, 1);
+      holding(10, 30);
+      ancestors(30, 20, 10);
       await expect(service.isAncestor(1, 3)).resolves.toBe(true);
     });
 
     it('should_reject_somebody_from_another_branch', async () => {
-      ancestors(3, 2, 1);
-      await expect(service.isAncestor(9, 3)).resolves.toBe(false);
+      holding(90, 30);
+      ancestors(30, 20, 10);
+      await expect(service.isAncestor(1, 3)).resolves.toBe(false);
     });
 
-    // Иначе «оповестить» превратилось бы в «написать самому себе».
-    it('should_not_treat_a_node_as_its_own_ancestor', async () => {
+    // Коллеги на одной должности друг другу не начальники — иначе
+    // «оповестить» превратилось бы в «написать соседу по столу».
+    it('should_not_treat_a_peer_on_the_same_position_as_an_ancestor', async () => {
+      holding(30, 30);
+      await expect(service.isAncestor(1, 3)).resolves.toBe(false);
+      expect(positions.query).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_when_either_side_has_no_position', async () => {
+      holding(null, 30);
+      await expect(service.isAncestor(1, 3)).resolves.toBe(false);
+      expect(positions.query).not.toHaveBeenCalled();
+    });
+
+    it('should_not_treat_a_person_as_their_own_ancestor', async () => {
       await expect(service.isAncestor(3, 3)).resolves.toBe(false);
-      expect(accounts.query).not.toHaveBeenCalled();
+      expect(accounts.findOne).not.toHaveBeenCalled();
     });
   });
 });

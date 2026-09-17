@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -222,6 +223,34 @@ describe('OrgTree', () => {
 
       expect(onPress).toHaveBeenCalledTimes(1)
       expect(item('Директор')).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    // Меню действий и диалог подтверждения рисуются порталом в `<body>`, но в
+    // дереве React остаются детьми карточки — их нажатия всплывают в неё.
+    // Пункт меню — не кнопка, и выбор действия переключал бы ветку.
+    it('should_ignore_clicks_that_bubble_from_a_portal', async () => {
+      const user = userEvent.setup()
+      const onPress = vi.fn()
+      renderTree({
+        renderNode: (context) => (
+          <span>
+            {context.data.name}
+            {context.data.name === 'Зам'
+              ? createPortal(
+                  <div role="menuitem" tabIndex={-1} onClick={onPress}>
+                    Оповестить
+                  </div>,
+                  document.body,
+                )
+              : null}
+          </span>
+        ),
+      })
+
+      await user.click(screen.getByRole('menuitem', { name: 'Оповестить' }))
+
+      expect(onPress).toHaveBeenCalledTimes(1)
+      expect(item('Зам')).toHaveAttribute('aria-expanded', 'false')
     })
   })
 

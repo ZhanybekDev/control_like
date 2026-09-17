@@ -4,13 +4,16 @@ import { effectiveSubdivisionSqlPositional } from '../accounts/lib/secondment.sq
  * Запросы оргструктуры одним местом.
  *
  * Вынесены из сервисов по той же причине, что `secondment.sql.ts`: рекурсия по
- * `managerId` встречается четырежды — поддерево, путь вверх для проверки цикла,
- * путь вверх для проверки «предок», хлебные крошки, — и четыре копии разъехались
- * бы на первой правке. Разъехавшись, они дали бы худшее из возможного: проверка
- * цикла, считающая иерархию не так, как её считает дерево.
+ * `parentId` должностей встречается трижды — поддерево для метрик, цепочка
+ * вверх для проверки цикла, она же для проверки «выше по иерархии», — и три
+ * копии разъехались бы на первой правке. Разъехавшись, они дали бы худшее из
+ * возможного: проверка цикла, считающая иерархию не так, как её считает дерево.
+ *
+ * Узел дерева — ДОЛЖНОСТЬ, а не человек: подчинение идёт между должностями,
+ * люди на них — держатели, их может быть несколько или ни одного.
  *
  * КАЖДЫЙ рекурсивный запрос здесь несёт `CYCLE` (PostgreSQL 14+, у нас 17).
- * Ациклчность не выражается ограничением базы, её держит приложение — а прямой
+ * Ацикличность не выражается ограничением базы, её держит приложение — а прямой
  * UPDATE мимо приложения способен завести петлю. Без `CYCLE` такая петля не
  * вернула бы ошибку, а подвесила бы соединение навсегда.
  */
@@ -30,91 +33,102 @@ export const TASK_STATUS_ACCEPTED = 'Принято';
 const LOGIN_JOIN = `JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")`;
 
 /**
- * Колонки узла дерева.
+ * Держатели должности одним JSON-массивом — по строке на должность.
  *
- * `$1` — сегодняшняя дата (командировка), `$2` — показывать ли роль логина.
- * Роль решается здесь, а не в разметке: право `accounts.view` есть не у всех,
- * а спрятанное на клиенте всё равно доехало бы в браузер — так уже было
- * с ПИНами (см. MEMORY.md).
+ * `$1` — сегодняшняя дата (командировка), `$2` — показывать ли роль логина,
+ * `$3` — включать ли выключенных сотрудников. Роль решается здесь, а не в
+ * разметке: право `accounts.view` есть не у всех, а спрятанное на клиенте всё
+ * равно доехало бы в браузер — так уже было с ПИНами (см. MEMORY.md).
+ *
+ * Пустой массив, а не `NULL`, у вакантной должности: клиенту нужен список,
+ * а «нет держателей» — это список без элементов, не отсутствие списка.
  */
-export function orgNodeColumns(): string {
+function holdersOf(): string {
   return `
-    a."id",
-    a."managerId",
-    a."fullName",
-    CASE WHEN a."showsInstagram" THEN a."username" ELSE NULL END AS "username",
-    a."position",
-    ${effectiveSubdivisionSqlPositional('a', 1)} AS "pssiName",
-    a."isActive",
-    (a."avatarMime" IS NOT NULL) AS "hasAvatar",
-    a."updatedAt",
-    CASE WHEN $2 THEN r."name" ELSE NULL END AS "roleName",
-    COALESCE(kids."childCount", 0)::int AS "childCount"
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(json_agg(json_build_object(
+        'id', a."id",
+        'fullName', a."fullName",
+        'username', CASE WHEN a."showsInstagram" THEN a."username" ELSE NULL END,
+        'pssiName', ${effectiveSubdivisionSqlPositional('a', 1)},
+        'isActive', a."isActive",
+        'hasAvatar', (a."avatarMime" IS NOT NULL),
+        'updatedAt', a."updatedAt",
+        'roleName', CASE WHEN $2 THEN r."name" ELSE NULL END
+      ) ORDER BY a."fullName" ASC NULLS LAST, a."id" ASC), '[]'::json) AS "holders"
+      FROM "account" a
+      LEFT JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
+      LEFT JOIN "role" r ON r."code" = u."role"
+      WHERE a."positionId" = p."id" AND ($3 OR a."isActive")
+    ) h ON TRUE
   `;
 }
 
 /**
- * Откуда берутся колонки узла: роль логина и число подчинённых.
+ * Колонки узла дерева и откуда они берутся.
  *
- * `$3` — включать ли выключенных сотрудников. Он же в подсчёте детей: иначе
- * кнопка раскрытия обещала бы троих, а разворачивала одного, и это читалось бы
- * как поломка, а не как фильтр.
+ * Число подчинённых считается по должностям, а не по людям: под «Начальником
+ * ПССИ» три должности, даже если на одной из них сейчас никого. Это и есть
+ * ответ на вопрос «что тут раскроется».
  */
-function orgNodeFrom(): string {
+function orgNodeSelect(): string {
   return `
-    FROM "account" a
-    LEFT JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
-    LEFT JOIN "role" r ON r."code" = u."role"
+    SELECT
+      p."id",
+      p."parentId",
+      p."title",
+      p."pssiName",
+      COALESCE(kids."childCount", 0)::int AS "childCount",
+      h."holders"
+    FROM "org_position" p
     LEFT JOIN (
-      SELECT c."managerId", count(*)::int AS "childCount"
-      FROM "account" c
-      WHERE c."managerId" IS NOT NULL AND ($3 OR c."isActive")
-      GROUP BY c."managerId"
-    ) kids ON kids."managerId" = a."id"
+      SELECT c."parentId", count(*)::int AS "childCount"
+      FROM "org_position" c
+      WHERE c."parentId" IS NOT NULL
+      GROUP BY c."parentId"
+    ) kids ON kids."parentId" = p."id"
+    ${holdersOf()}
   `;
 }
 
-/** Всё дерево разом. Для онбординга: людей десятки, и ленивая подгрузка здесь
- *  добавила бы запросов, а не сняла их. */
+const NODE_ORDER = `ORDER BY p."pssiName" ASC, p."title" ASC, p."id" ASC`;
+
+/** Всё дерево разом. Для онбординга: должностей десятки, и ленивая подгрузка
+ *  здесь добавила бы запросов, а не сняла их. */
 export const ALL_NODES_SQL = `
-  SELECT ${orgNodeColumns()}
-  ${orgNodeFrom()}
-  WHERE ($3 OR a."isActive")
-  ORDER BY a."fullName" ASC NULLS LAST, a."id" ASC
+  ${orgNodeSelect()}
+  ${NODE_ORDER}
 `;
 
-/** Прямые подчинённые узла; `$4 IS NULL` — корни дерева. */
+/** Подчинённые должности узла; `$4 IS NULL` — корни дерева. */
 export const CHILDREN_SQL = `
-  SELECT ${orgNodeColumns()}
-  ${orgNodeFrom()}
-  WHERE ($3 OR a."isActive")
-    AND ($4::int IS NULL AND a."managerId" IS NULL OR a."managerId" = $4::int)
-  ORDER BY a."fullName" ASC NULLS LAST, a."id" ASC
+  ${orgNodeSelect()}
+  WHERE ($4::int IS NULL AND p."parentId" IS NULL OR p."parentId" = $4::int)
+  ${NODE_ORDER}
 `;
 
-/** Один узел по идентификатору — ответ на смену руководителя. */
+/** Одна должность по идентификатору — ответ на смену вышестоящей и на создание. */
 export const NODE_BY_ID_SQL = `
-  SELECT ${orgNodeColumns()}
-  ${orgNodeFrom()}
-  WHERE a."id" = $4::int
+  ${orgNodeSelect()}
+  WHERE p."id" = $4::int
 `;
 
 /**
- * Цепочка руководителей вверх от `$1`, включая сам узел.
+ * Цепочка вышестоящих должностей вверх от `$1`, включая саму должность.
  *
- * Одна формула на два вопроса: «не замкнётся ли круг, если назначить X
- * руководителем Y» (идём вверх от X и ищем Y) и «вправе ли отправитель дёргать
- * получателя» (идём вверх от получателя и ищем отправителя).
+ * Одна формула на два вопроса: «не замкнётся ли круг, если подвесить X под Y»
+ * (идём вверх от Y и ищем X) и «вправе ли отправитель дёргать получателя»
+ * (идём вверх от должности получателя и ищем должность отправителя).
  */
 export const ANCESTORS_SQL = `
   WITH RECURSIVE up AS (
-    SELECT a."id", a."managerId"
-    FROM "account" a
-    WHERE a."id" = $1::int
+    SELECT p."id", p."parentId"
+    FROM "org_position" p
+    WHERE p."id" = $1::int
     UNION ALL
-    SELECT a."id", a."managerId"
-    FROM "account" a
-    JOIN up ON a."id" = up."managerId"
+    SELECT p."id", p."parentId"
+    FROM "org_position" p
+    JOIN up ON p."id" = up."parentId"
   ) CYCLE "id" SET "isCycle" USING "cyclePath"
   SELECT up."id"
   FROM up
@@ -122,30 +136,34 @@ export const ANCESTORS_SQL = `
 `;
 
 /**
- * Метрики задач по поддеревьям — один запрос на весь экран.
+ * Метрики задач по поддеревьям должностей — один запрос на весь экран.
  *
- * `$1` — массив узлов, `$2`/`$3` — границы месяца, `$4` — статус закрытой задачи.
+ * `$1` — массив должностей, `$2`/`$3` — границы месяца, `$4` — статус закрытой
+ * задачи.
  *
- * Считается за один проход: `sub` разворачивает поддерево каждого запрошенного
- * узла, `stats` считает задачи только тех, кто в эти поддеревья попал, а внешний
- * `SELECT` складывает их и отдельно вынимает собственные числа корня через
- * `FILTER`. Запрос на узел означал бы сорок запросов на один экран.
+ * Считается за один проход: `sub` разворачивает поддерево каждой запрошенной
+ * должности, `stats` считает задачи держателей только тех должностей, что в
+ * эти поддеревья попали, а внешний `SELECT` складывает их и отдельно вынимает
+ * собственные числа корня через `FILTER`. Запрос на узел означал бы сорок
+ * запросов на один экран.
  *
  * Задача принадлежит тому, КОМУ она выдана (`assigneeId`): метрика отвечает на
  * вопрос «сколько работы закрыл отдел», а не «сколько её отдел раздал».
+ * Считаются все держатели, и выключенные тоже: задача, выданная человеку в
+ * этом месяце, не перестаёт быть работой отдела оттого, что он уволился.
  */
 export const SUBTREE_TASK_METRICS_SQL = `
   WITH RECURSIVE sub AS (
-    SELECT a."id" AS "rootId", a."id" AS "nodeId"
-    FROM "account" a
-    WHERE a."id" = ANY($1::int[])
+    SELECT p."id" AS "rootId", p."id" AS "nodeId"
+    FROM "org_position" p
+    WHERE p."id" = ANY($1::int[])
     UNION ALL
     SELECT s."rootId", c."id"
     FROM sub s
-    JOIN "account" c ON c."managerId" = s."nodeId"
+    JOIN "org_position" c ON c."parentId" = s."nodeId"
   ) CYCLE "nodeId" SET "isCycle" USING "cyclePath",
   stats AS (
-    SELECT a."id" AS "accountId",
+    SELECT a."positionId",
            count(t."id")::int AS "total",
            count(t."id") FILTER (WHERE t."status" = $4)::int AS "done"
     FROM "account" a
@@ -154,18 +172,26 @@ export const SUBTREE_TASK_METRICS_SQL = `
       ON t."assigneeId" = u."id"
      AND t."createdAt" >= $2
      AND t."createdAt" < $3
-    WHERE a."id" IN (SELECT "nodeId" FROM sub WHERE NOT "isCycle")
-    GROUP BY a."id"
+    WHERE a."positionId" IN (SELECT "nodeId" FROM sub WHERE NOT "isCycle")
+    GROUP BY a."positionId"
   )
-  SELECT s."rootId" AS "accountId",
+  SELECT s."rootId" AS "positionId",
          COALESCE(sum(st."total"), 0)::int AS "subtreeTotal",
          COALESCE(sum(st."done"), 0)::int AS "subtreeDone",
-         COALESCE(sum(st."total") FILTER (WHERE st."accountId" = s."rootId"), 0)::int AS "ownTotal",
-         COALESCE(sum(st."done") FILTER (WHERE st."accountId" = s."rootId"), 0)::int AS "ownDone"
+         COALESCE(sum(st."total") FILTER (WHERE st."positionId" = s."rootId"), 0)::int AS "ownTotal",
+         COALESCE(sum(st."done") FILTER (WHERE st."positionId" = s."rootId"), 0)::int AS "ownDone"
   FROM sub s
-  LEFT JOIN stats st ON st."accountId" = s."nodeId"
+  LEFT JOIN stats st ON st."positionId" = s."nodeId"
   WHERE NOT s."isCycle"
   GROUP BY s."rootId"
+`;
+
+/** Сотрудники, которых в дереве нет: должность в карточке не проставлена. */
+export const UNPLACED_SQL = `
+  SELECT a."id", a."fullName", a."pssiName"
+  FROM "account" a
+  WHERE a."positionId" IS NULL AND a."isActive"
+  ORDER BY a."fullName" ASC NULLS LAST, a."id" ASC
 `;
 
 /** Когда эта пара общалась в последний раз — основание для паузы. */

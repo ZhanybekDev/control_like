@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { OrgPosition } from '../../org/entities/org-position.entity';
 
 // Default unit ("Название ПССИ") applied to accounts created without one —
 // existing rows are backfilled to this in the migration, and the bot's /add
@@ -114,27 +115,23 @@ export class Account {
   @Column({ type: 'varchar', nullable: true })
   secondedUntil: string | null;
 
-  // Руководитель сотрудника — единственная вертикальная связь справочника.
+  // Должность в оргструктуре — узел дерева `org_position`, к которому человек
+  // прикреплён. Подчинение идёт между должностями, а не между людьми: уйдёт
+  // руководитель — его место с подчинёнными останется, и преемник его займёт.
   //
-  // Ссылка на аккаунт, а не на логин: карточка заводится раньше доступа и живёт
-  // без него, а в оргструктуре человек обязан быть виден независимо от того,
-  // есть ли ему чем войти.
+  // Не редактируется руками: выводится из пары (`pssiName`, `position`) при
+  // каждой записи этих полей (`org/position-resolver.ts`). `null` — должность
+  // не проставлена, и в дереве такого человека нет; кадровику он показан
+  // отдельным списком.
   //
-  // `null` — корень дерева: директор, а также все, кому руководителя ещё не
-  // проставили. Отличить одно от другого по колонке нельзя и не нужно:
-  // незаполненный справочник выглядит как несколько корней, и это честно.
-  //
-  // Ациклчность держит `OrgService`, а не база: ограничением «не бывает петель»
-  // в SQL не выражается. Запросы поверх этой колонки обязаны нести `CYCLE` —
-  // прямой UPDATE мимо приложения способен завести петлю, и рекурсия по ней
-  // не должна подвешивать сервер.
-  @Index('IDX_account_manager')
+  // `ON DELETE SET NULL`: удаление должности не уносит карточку сотрудника.
+  @Index('IDX_account_position')
   @Column({ type: 'int', nullable: true })
-  managerId: number | null;
+  positionId: number | null;
 
-  @ManyToOne(() => Account, { onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'managerId' })
-  manager: Account | null;
+  @ManyToOne(() => OrgPosition, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'positionId' })
+  orgPosition: OrgPosition | null;
 
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })

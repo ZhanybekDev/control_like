@@ -24,6 +24,8 @@ import { isSeconded } from './lib/secondment';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
+import { OrgPosition } from '../org/entities/org-position.entity';
+import { resolvePositionId } from '../org/position-resolver';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
@@ -89,6 +91,8 @@ export class AccountsService {
   constructor(
     @InjectRepository(Account)
     private readonly accountsRepository: Repository<Account>,
+    @InjectRepository(OrgPosition)
+    private readonly positions: Repository<OrgPosition>,
     private readonly instagram: InstagramService,
     private readonly settings: SettingsService,
     private readonly users: UsersService,
@@ -304,11 +308,14 @@ export class AccountsService {
       await this.assertPinIsFree(dto.pin);
     }
 
+    const pssiName = dto.pssiName ?? DEFAULT_PSSI_NAME;
+    const position = dto.position ?? null;
     const account = this.accountsRepository.create({
       username,
       fullName: dto.fullName ?? null,
-      pssiName: dto.pssiName ?? DEFAULT_PSSI_NAME,
-      position: dto.position ?? null,
+      pssiName,
+      position,
+      positionId: await resolvePositionId(this.positions, pssiName, position),
       pin: dto.pin ?? null,
       birthDate: dto.birthDate ?? null,
       telegramUsername: dto.telegramUsername ?? null,
@@ -512,6 +519,7 @@ export class AccountsService {
       account.language = dto.language;
     }
     this.applySecondment(account, dto);
+    await this.placeInOrg(account);
     return this.accountsRepository.save(account);
   }
 
@@ -670,10 +678,26 @@ export class AccountsService {
       account.isActive = dto.isActive;
     }
     this.applySecondment(account, dto);
+    await this.placeInOrg(account);
 
     const saved = await this.accountsRepository.save(account);
     await this.syncLogin(saved, previousLogin);
     return saved;
+  }
+
+  /**
+   * Место в оргструктуре следует из карточки: подразделение плюс должность.
+   *
+   * Зовётся перед каждой записью этих полей — так узел дерева появляется сам,
+   * а не заводится кадровиком отдельно, и текст должности в карточке не может
+   * разойтись с названием узла. Пустая должность снимает человека с дерева.
+   */
+  private async placeInOrg(account: Account): Promise<void> {
+    account.positionId = await resolvePositionId(
+      this.positions,
+      account.pssiName,
+      account.position,
+    );
   }
 
   // Удаление сотрудника обязано отзывать доступ: открытая сессия должна умереть,

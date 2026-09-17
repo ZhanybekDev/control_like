@@ -280,7 +280,8 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
   const resolveActions = useCallback(
     (state: OrgNodeState<T>): readonly ResolvedAction[] => {
       if (actions === undefined) return []
-      return actions
+      const list = typeof actions === 'function' ? actions(state) : actions
+      return list
         .filter((action) => action.isVisible?.(state) ?? true)
         .map((action) => {
           const verdict = action.isDisabled?.(state) ?? false

@@ -1,6 +1,6 @@
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import { orgApi } from '../api/org-api'
-import type { OrgNode, OrgNodeMetrics } from './types'
+import type { OrgNode, OrgNodeMetrics, OrgUnplaced } from './types'
 
 export const orgKeys = {
   all: ['org'] as const,
@@ -9,6 +9,21 @@ export const orgKeys = {
     [...orgKeys.all, 'children', parentId] as const,
   metrics: (month: string, nodeIds: readonly number[]) =>
     [...orgKeys.all, 'metrics', month, [...nodeIds].sort((a, b) => a - b)] as const,
+  unplaced: () => [...orgKeys.all, 'unplaced'] as const,
+}
+
+/**
+ * Сотрудники без должности — их в дереве нет.
+ *
+ * `enabled` — по праву `org.manage`: маршрут закрыт им же, и спрашивать без
+ * права значило бы получать 403 на каждом открытии страницы.
+ */
+export function useOrgUnplaced(enabled: boolean) {
+  return useQuery<OrgUnplaced[]>({
+    queryKey: orgKeys.unplaced(),
+    queryFn: ({ signal }) => orgApi.unplaced(signal),
+    enabled,
+  })
 }
 
 /**
