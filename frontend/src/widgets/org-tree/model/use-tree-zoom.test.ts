@@ -3,7 +3,6 @@ import { ZoomTransform } from 'd3-zoom'
 import {
   keepInView,
   shiftToReveal,
-  VIEW_MARGIN_PX,
   type Extent,
 } from './use-tree-zoom'
 
@@ -29,6 +28,9 @@ const corners = (
 ]
 
 describe('keepInView', () => {
+  const CENTER_X = 500
+  const CENTER_Y = 300
+
   describe('дерево больше окна', () => {
     const big = world(3000, 2000)
 
@@ -38,32 +40,42 @@ describe('keepInView', () => {
       expect(keepInView(view, WINDOW, big)).toBe(view)
     })
 
-    // Тянут вправо — уезжает левый край дерева; за него полотно не пускают.
-    it('should_stop_at_the_near_edge_when_dragged_past_the_start', () => {
-      const [x] = corners(keepInView(at(400, 50), WINDOW, big), big)
+    // Тянут вправо — уезжает левый край дерева. Ему можно дойти до середины
+    // окна: так директор встаёт в центр экрана, — но не дальше.
+    it('should_stop_the_near_edge_at_the_window_center', () => {
+      const [x, y] = corners(keepInView(at(900, 500), WINDOW, big), big)
 
-      expect(x).toBe(VIEW_MARGIN_PX)
+      expect(x).toBe(CENTER_X)
+      expect(y).toBe(CENTER_Y)
     })
 
-    it('should_stop_at_the_far_edge_when_dragged_past_the_end', () => {
+    it('should_let_the_near_edge_reach_the_center_untouched', () => {
+      const view = at(CENTER_X, CENTER_Y)
+
+      expect(keepInView(view, WINDOW, big)).toBe(view)
+    })
+
+    // Тянут влево — уезжает правый край: самая дальняя колонка доезжает до
+    // середины и там останавливается.
+    it('should_stop_the_far_edge_at_the_window_center', () => {
       const [, , right, bottom] = corners(
-        keepInView(at(-2600, -1700), WINDOW, big),
+        keepInView(at(-2900, -1900), WINDOW, big),
         big,
       )
 
-      expect(right).toBe(1000 - VIEW_MARGIN_PX)
-      expect(bottom).toBe(600 - VIEW_MARGIN_PX)
+      expect(right).toBe(CENTER_X)
+      expect(bottom).toBe(CENTER_Y)
     })
 
-    // Дерево больше окна только пока не отдалили: на четверти те же 3000 × 2000
-    // рисуются как 750 × 500 и в окно помещаются — значит, и держать их надо
-    // внутри, а не краями наружу.
+    // Границы считаются по нарисованному размеру: на четверти те же
+    // 3000 × 2000 рисуются как 750 × 500, и до середины доезжает правый край
+    // именно этих 750.
     it('should_bound_by_the_drawn_size_not_the_layout_size', () => {
-      const shrunk = keepInView(at(900, 500, 0.25), WINDOW, big)
+      const shrunk = keepInView(at(-700, -400, 0.25), WINDOW, big)
       const [x, y, right, bottom] = corners(shrunk, big)
 
-      expect(right).toBe(1000 - VIEW_MARGIN_PX)
-      expect(bottom).toBe(600 - VIEW_MARGIN_PX)
+      expect(right).toBe(CENTER_X)
+      expect(bottom).toBe(CENTER_Y)
       expect(right - x).toBe(3000 * 0.25)
       expect(bottom - y).toBe(2000 * 0.25)
     })
@@ -72,35 +84,36 @@ describe('keepInView', () => {
   describe('дерево меньше окна', () => {
     const small = world(400, 200)
 
-    it('should_leave_the_transform_alone_when_the_tree_is_inside', () => {
-      const view = at(100, 100)
+    it('should_leave_the_transform_alone_when_the_tree_covers_the_center', () => {
+      const view = at(400, 250)
 
       expect(keepInView(view, WINDOW, small)).toBe(view)
     })
 
-    it('should_pull_the_tree_back_when_it_goes_past_the_far_edge', () => {
+    it('should_pull_the_tree_back_when_it_leaves_past_the_far_side', () => {
+      const [x, y] = corners(keepInView(at(5000, 4000), WINDOW, small), small)
+
+      expect(x).toBe(CENTER_X)
+      expect(y).toBe(CENTER_Y)
+    })
+
+    it('should_push_the_tree_back_when_it_leaves_past_the_near_side', () => {
       const [, , right, bottom] = corners(
-        keepInView(at(5000, 4000), WINDOW, small),
+        keepInView(at(-5000, -4000), WINDOW, small),
         small,
       )
 
-      expect(right).toBe(1000 - VIEW_MARGIN_PX)
-      expect(bottom).toBe(600 - VIEW_MARGIN_PX)
+      expect(right).toBe(CENTER_X)
+      expect(bottom).toBe(CENTER_Y)
     })
 
-    it('should_push_the_tree_back_when_it_goes_past_the_near_edge', () => {
-      const [x, y] = corners(keepInView(at(-5000, -4000), WINDOW, small), small)
+    // Притягивается к середине ровно настолько, чтобы её накрыть, а не встаёт
+    // по центру: центрирование двигало бы и тот узел, который движение
+    // обязано держать на месте.
+    it('should_not_center_a_tree_that_already_covers_the_center', () => {
+      const [x] = corners(keepInView(at(CENTER_X - 10, 250), WINDOW, small), small)
 
-      expect(x).toBe(VIEW_MARGIN_PX)
-      expect(y).toBe(VIEW_MARGIN_PX)
-    })
-
-    // Прижимается к ближайшей границе, а не встаёт по центру: центрирование
-    // двигало бы и тот узел, который движение обязано держать на месте.
-    it('should_not_center_a_tree_that_is_already_inside', () => {
-      const [x] = corners(keepInView(at(VIEW_MARGIN_PX, 100), WINDOW, small), small)
-
-      expect(x).toBe(VIEW_MARGIN_PX)
+      expect(x).toBe(CENTER_X - 10)
     })
   })
 })

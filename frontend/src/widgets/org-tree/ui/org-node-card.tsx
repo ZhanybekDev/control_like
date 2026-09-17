@@ -33,16 +33,19 @@ import { OrgNodeActions } from './org-node-actions'
 export type { OrgCardData, OrgCardHolder } from '../model/types'
 
 /**
- * Статус показан и обводкой, и значком.
+ * Статус показан и рамкой, и значком.
  *
  * Двумя признаками, а не одним цветом: у восьми процентов мужчин нарушено
  * цветовосприятие, и красная рамка для них ничем не отличается от жёлтой.
+ *
+ * Рамка — та же, что у окна полотна: один пиксель цветом `--border`, без
+ * тени. Статус меняет ей только цвет.
  */
-const STATUS_RING: Record<OrgNodeStatus, string> = {
-  ok: 'ring-1 ring-border',
-  warning: 'ring-2 ring-amber-500/70',
-  danger: 'ring-2 ring-destructive/80',
-  neutral: 'ring-1 ring-border',
+const STATUS_BORDER: Record<OrgNodeStatus, string> = {
+  ok: 'border-border',
+  warning: 'border-amber-500/70',
+  danger: 'border-destructive/80',
+  neutral: 'border-border',
 }
 
 const STATUS_BAR: Record<OrgNodeStatus, string> = {
@@ -190,7 +193,9 @@ export function OrgHolderDetails({
             </dd>
           </>
         ) : null}
-        {holder.metrics ? (
+        {/* «0 из 0» — не сведения, а пустая строка: задач не было, и
+            говорить не о чем. Строка появляется, когда есть что считать. */}
+        {holder.metrics && holder.metrics.total > 0 ? (
           <>
             <dt className="text-muted-foreground">{t('org.ownTasks')}</dt>
             <dd>
@@ -280,8 +285,8 @@ function HolderRow({
  * Узел дерева — должность, строки в нём — люди на ней.
  *
  * Рамка с подписью на верхней кромке, как у `fieldset` с `legend`: слева
- * название должности, справа подразделение и счётчик подчинённых должностей.
- * Внутри — по строке на человека, у каждой своё фото, имя, меню и справка;
+ * название должности, справа счётчик подчинённых должностей. Внутри — по
+ * строке на человека, у каждой своё фото, имя, меню и справка;
  * никого — строка «Вакантно» пунктиром. Цифры направления — в подвале, одной
  * строкой на всех: задачи людей на должности и всех должностей под ней. На
  * должности с несколькими людьми у каждого под именем ещё и свои.
@@ -336,23 +341,21 @@ export function OrgNodeCard<T>({
     // под подпись, которая наполовину выходит за кромку.
     <div
       className={cn(
-        'relative mt-2.5 flex w-full flex-col gap-1 rounded-xl bg-card px-2 pt-3.5 pb-2 shadow-sm transition-shadow hover:shadow-md md:w-80',
-        STATUS_RING[status],
-        vacant && 'border border-dashed border-muted-foreground/40',
+        'relative mt-2.5 flex w-full flex-col gap-1 rounded-xl border bg-card px-2 pt-3.5 pb-2 md:w-80',
+        STATUS_BORDER[status],
+        vacant && 'border-dashed border-muted-foreground/40',
       )}
     >
-      {/* Подпись на кромке: фон карточки закрывает под ней линию рамки. */}
+      {/* Подпись на кромке: фон карточки закрывает под ней линию рамки.
+          Только название — подразделению рядом не хватает места, и резалось
+          бы название («Заместитель директ…»); оно в справке о человеке, а в
+          дереве его подсказывает ветка, на которой должность висит. */}
       <div className="pointer-events-none absolute inset-x-2 -top-2.5 flex items-center justify-between gap-2">
         <span className="min-w-0 truncate rounded-sm bg-card px-1.5 text-xs font-medium leading-5">
           {position.title}
         </span>
-        <span className="flex min-w-0 shrink-0 items-center gap-1 rounded-sm bg-card px-1.5 leading-5">
-          <span className="max-w-32 truncate text-[11px] text-muted-foreground">
-            {position.pssiName}
-          </span>
-          <span className="pointer-events-auto">
-            <ChildCountBadge context={context} />
-          </span>
+        <span className="pointer-events-auto flex shrink-0 items-center rounded-sm bg-card px-1 leading-5">
+          <ChildCountBadge context={context} />
         </span>
       </div>
 
