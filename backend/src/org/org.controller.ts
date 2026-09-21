@@ -16,7 +16,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { CreatePositionDto } from './dto/create-position.dto';
 import type { NudgeResponse } from './dto/nudge-response.dto';
-import { OrgChildrenQuery, OrgTreeQuery } from './dto/org-children.query';
+import { OrgChildrenQuery } from './dto/org-children.query';
 import { OrgMetricsQuery, type OrgNodeMetrics } from './dto/org-metrics.query';
 import type { OrgNode, OrgUnplaced } from './dto/org-node.dto';
 import { SetParentDto } from './dto/set-parent.dto';
@@ -49,11 +49,8 @@ export class OrgController {
 
   /** Всё дерево разом — для онбординга: людей десятки, и лениться тут не на чем. */
   @Get('tree')
-  tree(
-    @CurrentUser() actor: AuthenticatedUser,
-    @Query() query: OrgTreeQuery,
-  ): Promise<OrgNode[]> {
-    return this.org.tree(query.includeInactive ?? false, canSeeRole(actor));
+  tree(@CurrentUser() actor: AuthenticatedUser): Promise<OrgNode[]> {
+    return this.org.tree(canSeeRole(actor));
   }
 
   /** Подчинённые должности узла; без `parentId` — корни дерева. */
@@ -62,11 +59,7 @@ export class OrgController {
     @CurrentUser() actor: AuthenticatedUser,
     @Query() query: OrgChildrenQuery,
   ): Promise<OrgNode[]> {
-    return this.org.children(
-      query.parentId,
-      query.includeInactive ?? false,
-      canSeeRole(actor),
-    );
+    return this.org.children(query.parentId, canSeeRole(actor));
   }
 
   /**
@@ -126,8 +119,8 @@ export class OrgController {
   /**
    * Написать руководителю в Telegram про задачи его направления.
    *
-   * Адресат — человек, а не должность: сообщение уходит в личный чат, и на
-   * должности их может стоять несколько — каждому пишут отдельно.
+   * Адресат — человек, а не должность: сообщение уходит в личный чат, а
+   * вакантной должности писать некому.
    */
   @RequirePermission('org.notify')
   @Post('holders/:accountId/nudge')

@@ -9,7 +9,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { isUniqueViolation } from '../common/db.constants';
 import { todayIsoInAppZone } from '../common/time.constants';
 import type { CreatePositionDto } from './dto/create-position.dto';
 import type { OrgNode, OrgUnplaced } from './dto/org-node.dto';
@@ -41,10 +40,11 @@ export function canSeeRole(actor: AuthenticatedUser): boolean {
 /**
  * Дерево должностей: кто кому подчиняется — по местам, а не по людям.
  *
- * Узел — должность в подразделении, человек лишь занимает её. Поэтому здесь
- * два разных вопроса: «кому подчиняется должность» (это и есть структура,
- * её меняет кадровик) и «кто на должности стоит» (это карточка сотрудника,
- * и меняется она там — `AccountsService` сам прикрепляет карточку к узлу).
+ * Узел — должность в подразделении, человек лишь занимает её, и не больше
+ * одного на место. Поэтому здесь два разных вопроса: «кому подчиняется
+ * должность» (это и есть структура, её меняет кадровик) и «кто на должности
+ * стоит» (это карточка сотрудника, и меняется она там — `AccountsService` сам
+ * сажает карточку на место).
  */
 @Injectable()
 export class OrgService {
@@ -65,38 +65,27 @@ export class OrgService {
    * строить хлебные крошки. Отдать дерево значило бы заставить его развернуть
    * вложенность обратно в карту.
    */
-  tree(includeInactive: boolean, withRole: boolean): Promise<OrgNode[]> {
-    return this.query(ALL_NODES_SQL, [
-      todayIsoInAppZone(),
-      withRole,
-      includeInactive,
-    ]);
+  tree(withRole: boolean): Promise<OrgNode[]> {
+    return this.query(ALL_NODES_SQL, [todayIsoInAppZone(), withRole]);
   }
 
   /** Подчинённые должности узла; без `parentId` — корни дерева. */
   children(
     parentId: number | undefined,
-    includeInactive: boolean,
     withRole: boolean,
   ): Promise<OrgNode[]> {
     return this.query(CHILDREN_SQL, [
       todayIsoInAppZone(),
       withRole,
-      includeInactive,
       parentId ?? null,
     ]);
   }
 
-  /**
-   * Одна должность по идентификатору — ответ на смену вышестоящей и на
-   * создание. Держатели считаются как в дереве по умолчанию — только
-   * действующие, иначе узел в ответе разошёлся бы с тем, что рядом на экране.
-   */
+  /** Одна должность по идентификатору — ответ на смену вышестоящей и на создание. */
   async node(id: number, withRole: boolean): Promise<OrgNode> {
     const rows = await this.query(NODE_BY_ID_SQL, [
       todayIsoInAppZone(),
       withRole,
-      false,
       id,
     ]);
     if (rows.length === 0) {
@@ -150,9 +139,10 @@ export class OrgService {
    * Новая должность — вакантная, ради структуры.
    *
    * Занятые появляются сами из карточек; этот путь — для мест, на которых пока
-   * никого. Такая же пара «подразделение + название» уже есть — 409: вторая
-   * строка с тем же ключом всё равно не пройдёт уникальность, а кадровику
-   * надо сказать, что должность уже заведена, а не «что-то пошло не так».
+   * никого: под начальника, которого ещё не наняли, или второе место
+   * специалиста рядом с занятым. Место персональное, поэтому одинаковых
+   * названий в одном подразделении может быть сколько угодно — столько,
+   * сколько людей на них планируется.
    */
   async create(
     dto: CreatePositionDto,
@@ -172,17 +162,9 @@ export class OrgService {
         throw new NotFoundException('Вышестоящая должность не найдена');
     }
 
-    let created: OrgPosition;
-    try {
-      created = await this.positions.save(
-        this.positions.create({ ...key, parentId }),
-      );
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error;
-      throw new ConflictException(
-        `Должность «${key.title}» в подразделении «${key.pssiName}» уже есть`,
-      );
-    }
+    const created = await this.positions.save(
+      this.positions.create({ ...key, parentId }),
+    );
     this.logger.log(
       `Должность «${key.title}» (${key.pssiName}) заведена как #${created.id}` +
         ` под #${parentId ?? 'корень'}; завёл ${actor.username} (#${actor.id})`,
@@ -191,9 +173,9 @@ export class OrgService {
   }
 
   /**
-   * Удаление должности — только пустой и без подчинённых.
+   * Удаление должности — только вакантной и без подчинённых.
    *
-   * Занятую удалять нельзя даже с `SET NULL`: люди молча выпали бы из дерева,
+   * Занятую удалять нельзя даже с `SET NULL`: человек молча выпал бы из дерева,
    * а кадровик узнал бы об этом из списка «без должности» спустя время.
    * С подчинёнными — тоже: ветка стала бы россыпью корней. Оба случая — 409:
    * это не ошибка запроса, а состояние, которое сначала надо разобрать.
@@ -206,12 +188,12 @@ export class OrgService {
     if (!position) {
       throw new NotFoundException('Должность не найдена');
     }
-    // Включая выключенных: их карточки всё ещё ссылаются на должность, и
+    // Включая выключенного: его карточка всё ещё ссылается на должность, и
     // после возвращения на работу человек должен оказаться на своём месте.
     const holders = await this.accounts.count({ where: { positionId } });
     if (holders > 0) {
       throw new ConflictException(
-        'На должности стоят сотрудники — сначала переведите их',
+        'На должности стоит сотрудник — сначала переведите его',
       );
     }
     const children = await this.positions.count({
@@ -247,10 +229,9 @@ export class OrgService {
    * Стоит ли сотрудник `candidateId` выше сотрудника `accountId` по иерархии.
    *
    * По должностям: должность первого — среди вышестоящих у должности второго.
-   * Строго выше: коллеги на одной должности друг другу не начальники, иначе
-   * «оповестить» превратилось бы в «написать соседу по столу». Тот, кто в
-   * дереве не стоит, ни над кем не стоит и ни под кем — обе стороны обязаны
-   * иметь должность.
+   * Строго выше: сам себе человек не начальник, иначе «оповестить»
+   * превратилось бы в «написать себе». Тот, кто в дереве не стоит, ни над
+   * кем не стоит и ни под кем — обе стороны обязаны иметь должность.
    */
   async isAncestor(candidateId: number, accountId: number): Promise<boolean> {
     if (candidateId === accountId) return false;

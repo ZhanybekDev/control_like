@@ -10,7 +10,7 @@ import { effectiveSubdivisionSqlPositional } from '../accounts/lib/secondment.sq
  * возможного: проверка цикла, считающая иерархию не так, как её считает дерево.
  *
  * Узел дерева — ДОЛЖНОСТЬ, а не человек: подчинение идёт между должностями,
- * люди на них — держатели, их может быть несколько или ни одного.
+ * человек на ней — держатель, один или ни одного (`UQ_account_position_holder`).
  *
  * КАЖДЫЙ рекурсивный запрос здесь несёт `CYCLE` (PostgreSQL 14+, у нас 17).
  * Ацикличность не выражается ограничением базы, её держит приложение — а прямой
@@ -33,20 +33,25 @@ export const TASK_STATUS_ACCEPTED = 'Принято';
 const LOGIN_JOIN = `JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")`;
 
 /**
- * Держатели должности одним JSON-массивом — по строке на должность.
+ * Держатель должности одним JSON-объектом — по строке на должность.
  *
- * `$1` — сегодняшняя дата (командировка), `$2` — показывать ли роль логина,
- * `$3` — включать ли выключенных сотрудников. Роль решается здесь, а не в
- * разметке: право `accounts.view` есть не у всех, а спрятанное на клиенте всё
- * равно доехало бы в браузер — так уже было с ПИНами (см. MEMORY.md).
+ * `$1` — сегодняшняя дата (командировка), `$2` — показывать ли роль логина.
+ * Роль решается здесь, а не в разметке: право `accounts.view` есть не у всех,
+ * а спрятанное на клиенте всё равно доехало бы в браузер — так уже было с
+ * ПИНами (см. MEMORY.md).
  *
- * Пустой массив, а не `NULL`, у вакантной должности: клиенту нужен список,
- * а «нет держателей» — это список без элементов, не отсутствие списка.
+ * Держатель показывается и выключенным: место персональное, и пока карточка на
+ * него ссылается, оно занято — новый сотрудник с той же должностью его не
+ * получит. Спрятать выключенного значило бы показать место вакантным, каким
+ * оно не является; что человек выключен, видно по признаку `isActive`.
+ *
+ * `NULL` у вакантной должности: держателя нет — и это отсутствие объекта, а не
+ * объект с пустыми полями. Больше одной строки быть не может — держит индекс.
  */
-function holdersOf(): string {
+function holderOf(): string {
   return `
     LEFT JOIN LATERAL (
-      SELECT COALESCE(json_agg(json_build_object(
+      SELECT json_build_object(
         'id', a."id",
         'fullName', a."fullName",
         'username', CASE WHEN a."showsInstagram" THEN a."username" ELSE NULL END,
@@ -55,11 +60,11 @@ function holdersOf(): string {
         'hasAvatar', (a."avatarMime" IS NOT NULL),
         'updatedAt', a."updatedAt",
         'roleName', CASE WHEN $2 THEN r."name" ELSE NULL END
-      ) ORDER BY a."fullName" ASC NULLS LAST, a."id" ASC), '[]'::json) AS "holders"
+      ) AS "holder"
       FROM "account" a
       LEFT JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
       LEFT JOIN "role" r ON r."code" = u."role"
-      WHERE a."positionId" = p."id" AND ($3 OR a."isActive")
+      WHERE a."positionId" = p."id"
     ) h ON TRUE
   `;
 }
@@ -79,7 +84,7 @@ function orgNodeSelect(): string {
       p."title",
       p."pssiName",
       COALESCE(kids."childCount", 0)::int AS "childCount",
-      h."holders"
+      h."holder"
     FROM "org_position" p
     LEFT JOIN (
       SELECT c."parentId", count(*)::int AS "childCount"
@@ -87,7 +92,7 @@ function orgNodeSelect(): string {
       WHERE c."parentId" IS NOT NULL
       GROUP BY c."parentId"
     ) kids ON kids."parentId" = p."id"
-    ${holdersOf()}
+    ${holderOf()}
   `;
 }
 
@@ -100,17 +105,38 @@ export const ALL_NODES_SQL = `
   ${NODE_ORDER}
 `;
 
-/** Подчинённые должности узла; `$4 IS NULL` — корни дерева. */
+/** Подчинённые должности узла; `$3 IS NULL` — корни дерева. */
 export const CHILDREN_SQL = `
   ${orgNodeSelect()}
-  WHERE ($4::int IS NULL AND p."parentId" IS NULL OR p."parentId" = $4::int)
+  WHERE ($3::int IS NULL AND p."parentId" IS NULL OR p."parentId" = $3::int)
   ${NODE_ORDER}
 `;
 
 /** Одна должность по идентификатору — ответ на смену вышестоящей и на создание. */
 export const NODE_BY_ID_SQL = `
   ${orgNodeSelect()}
-  WHERE p."id" = $4::int
+  WHERE p."id" = $3::int
+`;
+
+/**
+ * Свободное место с таким названием в таком подразделении — самое давнее.
+ *
+ * Занято место, пока на него ссылается хоть одна карточка, выключенная тоже:
+ * выключенный сотрудник с места не снят, и отдать его место другому значило
+ * бы посадить двоих на одно — индекс этого и не позволит. Самое давнее — чтобы
+ * два одинаковых свободных места занимались в предсказуемом порядке, а не в
+ * порядке чтения с диска.
+ */
+export const VACANT_POSITION_SQL = `
+  SELECT p."id"
+  FROM "org_position" p
+  WHERE p."pssiName" = $1
+    AND p."title" = $2
+    AND NOT EXISTS (
+      SELECT 1 FROM "account" a WHERE a."positionId" = p."id"
+    )
+  ORDER BY p."id" ASC
+  LIMIT 1
 `;
 
 /**
@@ -142,21 +168,21 @@ export const ANCESTORS_SQL = `
  * задачи.
  *
  * Считается за один проход: `sub` разворачивает поддерево каждой запрошенной
- * должности, `stats` считает задачи КАЖДОГО держателя тех должностей, что в
- * эти поддеревья попали, `totals` складывает их по корню, а `holders` собирает
- * числа людей на самой запрошенной должности в JSON. Запрос на узел означал
- * бы сорок запросов на один экран.
+ * должности, `stats` считает задачи держателя каждой должности, попавшей в
+ * эти поддеревья, `totals` складывает их по корню, а собственные числа
+ * запрошенной должности берутся из той же `stats` напрямую. Запрос на узел
+ * означал бы сорок запросов на один экран.
  *
- * Держатели — отдельно от суммы, потому что карточка в дереве — человек, а не
- * должность: на «Специалисте» стоят трое, и у каждого свои цифры. Складывать
- * их обратно — дело клиента. Логин здесь через LEFT JOIN: у кого логина нет,
- * тот задач иметь не может, но строку с нулями получить обязан — иначе на
- * карточке он выглядел бы как тот, чьи цифры не приехали.
+ * Свои цифры — отдельно от суммы: направление руководителя — это его люди, а
+ * его собственные задачи — это он сам, и в справке о нём показываются именно
+ * они. Логин здесь через LEFT JOIN: у кого логина нет, тот задач иметь не
+ * может, но нули получить обязан — иначе на карточке он выглядел бы как тот,
+ * чьи цифры не приехали.
  *
  * Задача принадлежит тому, КОМУ она выдана (`assigneeId`): метрика отвечает на
  * вопрос «сколько работы закрыл отдел», а не «сколько её отдел раздал».
- * Считаются все держатели, и выключенные тоже: задача, выданная человеку в
- * этом месяце, не перестаёт быть работой отдела оттого, что он уволился.
+ * Считаются и выключенные держатели: задача, выданная человеку в этом месяце,
+ * не перестаёт быть работой отдела оттого, что он уволился.
  */
 export const SUBTREE_TASK_METRICS_SQL = `
   WITH RECURSIVE sub AS (
@@ -170,7 +196,6 @@ export const SUBTREE_TASK_METRICS_SQL = `
   ) CYCLE "nodeId" SET "isCycle" USING "cyclePath",
   stats AS (
     SELECT a."positionId",
-           a."id" AS "accountId",
            count(t."id")::int AS "total",
            count(t."id") FILTER (WHERE t."status" = $4)::int AS "done"
     FROM "account" a
@@ -180,7 +205,7 @@ export const SUBTREE_TASK_METRICS_SQL = `
      AND t."createdAt" >= $2
      AND t."createdAt" < $3
     WHERE a."positionId" IN (SELECT "nodeId" FROM sub WHERE NOT "isCycle")
-    GROUP BY a."positionId", a."id"
+    GROUP BY a."positionId"
   ),
   totals AS (
     SELECT s."rootId" AS "positionId",
@@ -190,27 +215,14 @@ export const SUBTREE_TASK_METRICS_SQL = `
     LEFT JOIN stats st ON st."positionId" = s."nodeId"
     WHERE NOT s."isCycle"
     GROUP BY s."rootId"
-  ),
-  holders AS (
-    SELECT st."positionId",
-           json_agg(
-             json_build_object(
-               'accountId', st."accountId",
-               'done', st."done",
-               'total', st."total"
-             )
-             ORDER BY st."accountId"
-           ) AS "holders"
-    FROM stats st
-    WHERE st."positionId" = ANY($1::int[])
-    GROUP BY st."positionId"
   )
   SELECT tt."positionId",
          tt."subtreeTotal",
          tt."subtreeDone",
-         COALESCE(h."holders", '[]'::json) AS "holders"
+         COALESCE(own."total", 0)::int AS "ownTotal",
+         COALESCE(own."done", 0)::int AS "ownDone"
   FROM totals tt
-  LEFT JOIN holders h ON h."positionId" = tt."positionId"
+  LEFT JOIN stats own ON own."positionId" = tt."positionId"
 `;
 
 /** Сотрудники, которых в дереве нет: должность в карточке не проставлена. */

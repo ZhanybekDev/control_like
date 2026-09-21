@@ -1,4 +1,5 @@
 import { DataSource, In } from 'typeorm';
+import { PG_UNIQUE_VIOLATION } from '../common/db.constants';
 import { dataSourceOptions } from '../config/typeorm.config';
 import { Account } from '../accounts/entities/account.entity';
 import { Role } from '../roles/entities/role.entity';
@@ -12,7 +13,9 @@ import {
   SUBTREE_TASK_METRICS_SQL,
   TASK_STATUS_ACCEPTED,
   UNPLACED_SQL,
+  VACANT_POSITION_SQL,
 } from './org.sql';
+import { ONE_HOLDER_PER_POSITION } from './position-resolver';
 
 /**
  * Рекурсивные запросы оргструктуры против настоящего PostgreSQL.
@@ -48,10 +51,11 @@ interface Person {
 }
 
 /**
- * Должности: директор → зам → менеджер, плюс никому не подчинённая, плюс
- * вакантная под замом. Люди: по одному на первых трёх, двое на четвёртой.
+ * Должности: директор → зам → менеджер, плюс никому не подчинённая (занята
+ * выключенным), плюс вакантная под замом. По одному человеку на место — и не
+ * больше, это держит индекс.
  *
- * Вакансия нужна не для симметрии: у неё нет держателей, а значит нет и задач,
+ * Вакансия нужна не для симметрии: у неё нет держателя, а значит нет и задач,
  * — и метрики обязаны отдать ей нули, а не пропустить строку. Пропуск клиент
  * не отличил бы от «метрики не приехали».
  */
@@ -83,13 +87,6 @@ const PEOPLE: Person[] = [
     post: 'Сам по себе',
     tasks: [],
     hasLogin: false,
-  },
-  {
-    login: 'sqlspec-orphan2',
-    name: 'Второй сам по себе',
-    post: 'Сам по себе',
-    tasks: [],
-    hasLogin: false,
     isActive: false,
   },
   {
@@ -105,7 +102,8 @@ interface MetricsRow {
   positionId: number;
   subtreeTotal: number;
   subtreeDone: number;
-  holders: { accountId: number; done: number; total: number }[];
+  ownTotal: number;
+  ownDone: number;
 }
 
 interface Holder {
@@ -121,7 +119,7 @@ interface NodeRow {
   title: string;
   pssiName: string;
   childCount: number;
-  holders: Holder[];
+  holder: Holder | null;
 }
 
 /**
@@ -239,7 +237,7 @@ describe('SQL оргструктуры против настоящего Postgre
       TASK_STATUS_ACCEPTED,
     ]);
 
-  it('should_count_the_whole_subtree_and_each_holder_apart', async () => {
+  it('should_count_the_whole_subtree_and_the_holder_apart', async () => {
     const rows = await metrics(['Директор', 'Зам', 'Менеджер']);
     const byPost = (title: string): MetricsRow =>
       rows.find((row) => Number(row.positionId) === postOf.get(title))!;
@@ -248,31 +246,31 @@ describe('SQL оргструктуры против настоящего Postgre
     expect(byPost('Директор')).toMatchObject({
       subtreeTotal: 5,
       subtreeDone: 2,
-      holders: [{ accountId: idOf.get('sqlspec-dir'), done: 0, total: 0 }],
+      ownTotal: 0,
+      ownDone: 0,
     });
     // У зама свои 1 из 2, а вместе с менеджером — те же 2 из 5.
     expect(byPost('Зам')).toMatchObject({
       subtreeTotal: 5,
       subtreeDone: 2,
-      holders: [{ accountId: idOf.get('sqlspec-zam'), done: 1, total: 2 }],
+      ownTotal: 2,
+      ownDone: 1,
     });
     // Лист: поддерево равно самому себе.
     expect(byPost('Менеджер')).toMatchObject({
       subtreeTotal: 3,
       subtreeDone: 1,
-      holders: [{ accountId: idOf.get('sqlspec-mgr'), done: 1, total: 3 }],
+      ownTotal: 3,
+      ownDone: 1,
     });
   });
 
-  // Карточка в дереве — человек: на должности с двумя держателями цифры
-  // приходят на каждого, включая выключенного — его задачи остаются работой
-  // отдела. Порядок по id, чтобы ответ не менялся от прогона к прогону.
-  it('should_list_every_holder_of_a_shared_position', async () => {
+  // Выключенный держатель без логина — строка с нулями, а не пропуск: его
+  // задачи остались бы работой отдела, а «нет строки» клиент прочёл бы как
+  // «цифры не приехали».
+  it('should_give_zeroes_to_a_holder_without_a_login', async () => {
     const [row] = await metrics(['Сам по себе']);
-    expect(row.holders).toEqual([
-      { accountId: idOf.get('sqlspec-orphan'), done: 0, total: 0 },
-      { accountId: idOf.get('sqlspec-orphan2'), done: 0, total: 0 },
-    ]);
+    expect(row).toMatchObject({ ownTotal: 0, ownDone: 0 });
   });
 
   it('should_count_only_accepted_tasks_as_done', async () => {
@@ -288,7 +286,8 @@ describe('SQL оргструктуры против настоящего Postgre
     expect(row).toMatchObject({
       subtreeTotal: 0,
       subtreeDone: 0,
-      holders: [],
+      ownTotal: 0,
+      ownDone: 0,
     });
   });
 
@@ -368,20 +367,13 @@ describe('SQL оргструктуры против настоящего Postgre
   });
 
   describe('колонки узла', () => {
-    const nodes = (
-      withRole: boolean,
-      includeInactive: boolean,
-    ): Promise<NodeRow[]> =>
-      dataSource.query<NodeRow[]>(ALL_NODES_SQL, [
-        TODAY,
-        withRole,
-        includeInactive,
-      ]);
+    const nodes = (withRole: boolean): Promise<NodeRow[]> =>
+      dataSource.query<NodeRow[]>(ALL_NODES_SQL, [TODAY, withRole]);
     const find = (rows: NodeRow[], title: string): NodeRow =>
       rows.find((row) => Number(row.id) === postOf.get(title))!;
 
     it('should_count_subordinate_positions_including_vacant_ones', async () => {
-      const rows = await nodes(false, false);
+      const rows = await nodes(false);
 
       expect(find(rows, 'Директор').childCount).toBe(1);
       // Под замом менеджер и вакансия: вакансия — тоже место в структуре.
@@ -391,37 +383,36 @@ describe('SQL оргструктуры против настоящего Postgre
       expect(find(rows, 'Вакансия').childCount).toBe(0);
     });
 
-    it('should_list_holders_and_give_a_vacancy_an_empty_list', async () => {
-      const rows = await nodes(false, false);
+    it('should_give_the_holder_and_leave_a_vacancy_null', async () => {
+      const rows = await nodes(false);
 
-      expect(
-        find(rows, 'Зам').holders.map((holder) => holder.fullName),
-      ).toEqual(['Зам']);
-      expect(find(rows, 'Вакансия').holders).toEqual([]);
+      expect(find(rows, 'Зам').holder?.fullName).toBe('Зам');
+      expect(find(rows, 'Вакансия').holder).toBeNull();
     });
 
-    // Выключенный сотрудник остаётся на должности, но в дереве по умолчанию
-    // его нет: иначе структура показывала бы тех, кого в организации уже нет.
-    it('should_hide_inactive_holders_unless_asked', async () => {
-      const hidden = await nodes(false, false);
-      const shown = await nodes(false, true);
+    // Выключенный сотрудник место не освобождает, и в дереве он есть — с
+    // признаком, что выключен. Спрятать его значило бы показать место
+    // вакантным, каким оно не является: занять его никто не сможет.
+    it('should_show_an_inactive_holder_flagged_as_inactive', async () => {
+      const rows = await nodes(false);
 
-      expect(find(hidden, 'Сам по себе').holders).toHaveLength(1);
-      expect(find(shown, 'Сам по себе').holders).toHaveLength(2);
+      expect(find(rows, 'Сам по себе').holder).toMatchObject({
+        fullName: 'Сам по себе',
+        isActive: false,
+      });
     });
 
     it('should_hide_the_login_role_from_whoever_may_not_see_it', async () => {
-      const hidden = await nodes(false, false);
-      const shown = await nodes(true, false);
+      const hidden = await nodes(false);
+      const shown = await nodes(true);
 
-      expect(find(hidden, 'Зам').holders[0].roleName).toBeNull();
-      expect(find(shown, 'Зам').holders[0].roleName).toBe('Сотрудник');
+      expect(find(hidden, 'Зам').holder?.roleName).toBeNull();
+      expect(find(shown, 'Зам').holder?.roleName).toBe('Сотрудник');
     });
 
     it('should_return_the_roots_when_no_parent_is_given', async () => {
       const rows = await dataSource.query<NodeRow[]>(CHILDREN_SQL, [
         TODAY,
-        false,
         false,
         null,
       ]);
@@ -438,10 +429,72 @@ describe('SQL оргструктуры против настоящего Postgre
       const rows = await dataSource.query<NodeRow[]>(CHILDREN_SQL, [
         TODAY,
         false,
-        false,
         postOf.get('Директор'),
       ]);
       expect(rows.map((row) => Number(row.id))).toEqual([postOf.get('Зам')]);
     });
+  });
+
+  describe('свободное место', () => {
+    const vacant = (title: string): Promise<{ id: number }[]> =>
+      dataSource.query<{ id: number }[]>(VACANT_POSITION_SQL, [UNIT, title]);
+
+    it('should_find_the_position_nobody_holds', async () => {
+      const rows = await vacant('Вакансия');
+      expect(rows.map((row) => Number(row.id))).toEqual([
+        postOf.get('Вакансия'),
+      ]);
+    });
+
+    it('should_not_offer_a_position_held_by_somebody', async () => {
+      await expect(vacant('Зам')).resolves.toEqual([]);
+    });
+
+    // Выключенный с места не снят: отдать его место другому значило бы
+    // посадить двоих на одно.
+    it('should_not_offer_a_position_held_by_an_inactive_employee', async () => {
+      await expect(vacant('Сам по себе')).resolves.toEqual([]);
+    });
+
+    it('should_prefer_the_oldest_of_several_vacant_positions', async () => {
+      const positions = dataSource.getRepository(OrgPosition);
+      const later = await positions.save(
+        positions.create({ title: 'Вакансия', pssiName: UNIT }),
+      );
+      try {
+        const rows = await vacant('Вакансия');
+        expect(rows.map((row) => Number(row.id))).toEqual([
+          postOf.get('Вакансия'),
+        ]);
+      } finally {
+        await positions.delete({ id: later.id });
+      }
+    });
+  });
+
+  // Одно место — один человек: это правило базы, а не кода, и проверяется
+  // оно там, где живёт. Второй на занятое место — отказ индексом, и именно
+  // тем, по имени которого `AccountsService` отличает гонку за место от
+  // всех остальных нарушений уникальности.
+  it('should_refuse_a_second_holder_on_the_same_position', async () => {
+    const accounts = dataSource.getRepository(Account);
+    const intruder = accounts.create({
+      username: 'sqlspec-intruder',
+      fullName: 'Второй на месте зама',
+      phone: '+996777009999',
+      position: 'Зам',
+      pssiName: UNIT,
+      positionId: postOf.get('Зам'),
+    });
+    try {
+      await expect(accounts.save(intruder)).rejects.toMatchObject({
+        driverError: {
+          code: PG_UNIQUE_VIOLATION,
+          constraint: ONE_HOLDER_PER_POSITION,
+        },
+      });
+    } finally {
+      await accounts.delete({ username: 'sqlspec-intruder' });
+    }
   });
 });

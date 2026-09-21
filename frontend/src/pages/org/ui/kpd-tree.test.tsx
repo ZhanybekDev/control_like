@@ -22,13 +22,13 @@ const position = (
   parentId: number | null,
   title: string,
   childCount: number,
-  holders: OrgHolder[],
-): OrgNode => ({ id, parentId, title, pssiName: 'Бишкек', childCount, holders })
+  holder: OrgHolder | null,
+): OrgNode => ({ id, parentId, title, pssiName: 'Бишкек', childCount, holder })
 
 /** Директор → Зам → Специалист: три уровня, по одному узлу на каждом. */
-const DIRECTOR = position(1, null, 'Директор', 1, [holder(10, 'Директор Д.')])
-const DEPUTY = position(2, 1, 'Заместитель', 1, [holder(20, 'Зам З.')])
-const SPECIALIST = position(3, 2, 'Специалист', 0, [holder(30, 'Спец С.')])
+const DIRECTOR = position(1, null, 'Директор', 1, holder(10, 'Директор Д.'))
+const DEPUTY = position(2, 1, 'Заместитель', 1, holder(20, 'Зам З.'))
+const SPECIALIST = position(3, 2, 'Специалист', 0, holder(30, 'Спец С.'))
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -57,7 +57,7 @@ function stubApi(): void {
 const renderTree = () =>
   renderWithProviders(
     <ToastProvider>
-      <KpdTree />
+      <KpdTree month="2026-09" />
     </ToastProvider>,
   )
 

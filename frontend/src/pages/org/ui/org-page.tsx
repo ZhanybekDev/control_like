@@ -1,34 +1,46 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { useOrgTree } from '@/entities/org'
 import { useHasPermission } from '@/entities/session'
-import { PageContainer } from '@/shared/ui'
-import { HrTree } from './hr-tree'
+import { AddPositionDialog } from '@/features/manage-positions'
+import {
+  Button,
+  MonthPicker,
+  PageContainer,
+  currentMonthValue,
+} from '@/shared/ui'
 import { KpdTree } from './kpd-tree'
-import { OnboardingTree } from './onboarding-tree'
+import { StructureTree } from './structure-tree'
 import { OrgViewPicker, type OrgViewOption } from './view-picker'
 
 const DEFAULT_VIEW = 'structure'
 
-type OrgViewId = 'structure' | 'hr' | 'kpd'
+type OrgViewId = 'structure' | 'kpd'
 
 /**
- * Оргструктура — три взгляда на одно дерево.
+ * Оргструктура — два взгляда на одно дерево.
  *
- * «Структура» открыта всем: по ней в организации ориентируются. «Кадры» и
- * «КПД» показываются по правам — это удобство, а не защита: без права сервер
- * всё равно откажет, но вид, который заведомо ничего не покажет, только сбивает
- * с толку.
+ * «Структура» открыта всем: по ней в организации ориентируются, а править её
+ * может тот, у кого есть право `org.manage`, — прямо там же, отдельного вида
+ * «для кадров» нет. «КПД» показывается по праву `org.view` — это удобство, а
+ * не защита: без права сервер всё равно откажет, но вид, который заведомо
+ * ничего не покажет, только сбивает с толку.
  *
- * Дерево для первых двух видов грузится здесь одним запросом: людей десятки, и
+ * Дерево для структуры грузится здесь одним запросом: людей десятки, и
  * ленивая подгрузка добавила бы запросов, а не сняла их. КПД грузит уровни сам
  * — там к каждому узлу ещё и метрики, поэтому дерево целиком ему не нужно и не
  * запрашивается.
  *
- * Вид живёт в адресе, как на странице КПД: ссылкой на «Кадры» можно
+ * Вид живёт в адресе, как на странице КПД: ссылкой на «КПД» можно
  * поделиться, и она откроется тем, чем названа.
+ *
+ * Всё, что относится к странице, а не к узлу дерева, — в заголовке, одной
+ * строкой с выбором вида: месяц у КПД и «Добавить должность» у структуры.
+ * Отдельная строка над деревом под одну кнопку читалась как второй заголовок
+ * (замечание владельца). Поэтому месяц и открытие диалога живут здесь, а
+ * контейнеры получают их пропсами.
  */
 export function OrgPage() {
   const { t } = useTranslation()
@@ -36,6 +48,8 @@ export function OrgPage() {
 
   const canManage = useHasPermission('org.manage')
   const seesMetrics = useHasPermission('org.view')
+  const [month, setMonth] = useState(currentMonthValue())
+  const [adding, setAdding] = useState(false)
 
   const views = useMemo<OrgViewOption<OrgViewId>[]>(() => {
     const list: OrgViewOption<OrgViewId>[] = [
@@ -45,13 +59,6 @@ export function OrgPage() {
         hint: t('org.views.structureHint'),
       },
     ]
-    if (canManage) {
-      list.push({
-        id: 'hr',
-        label: t('org.views.hr'),
-        hint: t('org.views.hrHint'),
-      })
-    }
     if (seesMetrics) {
       list.push({
         id: 'kpd',
@@ -60,7 +67,7 @@ export function OrgPage() {
       })
     }
     return list
-  }, [canManage, seesMetrics, t])
+  }, [seesMetrics, t])
 
   /**
    * Что показываем. Незнакомое или недоступное значение в адресе — структура.
@@ -74,11 +81,7 @@ export function OrgPage() {
   const view: OrgViewId =
     views.find((option) => option.id === asked)?.id ?? DEFAULT_VIEW
 
-  const {
-    data: nodes,
-    isPending,
-    error,
-  } = useOrgTree(view === 'structure' || view === 'hr')
+  const { data: nodes, isPending, error } = useOrgTree(view === 'structure')
 
   const wholeTree = isPending ? (
     <div className="flex justify-center py-12">
@@ -86,33 +89,62 @@ export function OrgPage() {
     </div>
   ) : error ? (
     <p className="text-sm text-destructive">{error.message}</p>
-  ) : view === 'hr' ? (
-    <HrTree nodes={nodes ?? []} />
   ) : (
-    <OnboardingTree nodes={nodes ?? []} />
+    <StructureTree nodes={nodes ?? []} />
   )
+
+  // Вакантную должность заводят из структуры: КПД про людей и задачи, и
+  // кнопка там звала бы в другой вид.
+  const canAdd = view === 'structure' && canManage
+
+  const monthControl =
+    view === 'kpd' ? <MonthPicker value={month} onChange={setMonth} /> : null
+  const addControl = canAdd ? (
+    <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
+      <Plus />
+      {t('addPosition.action')}
+    </Button>
+  ) : null
+  // Выбирать не из чего, когда вид один: сотруднику без прав панель
+  // предложила бы ровно то, что он и так видит.
+  const viewControl =
+    views.length > 1 ? (
+      <OrgViewPicker
+        views={views}
+        value={view}
+        onChange={(next) =>
+          setParams(next === DEFAULT_VIEW ? {} : { view: next }, {
+            replace: true,
+          })
+        }
+      />
+    ) : null
+  const hasControls =
+    monthControl !== null || addControl !== null || viewControl !== null
 
   return (
     <PageContainer
       title={t('org.title')}
       description={t('org.subtitle')}
-      // Выбирать не из чего, когда вид один: сотруднику без прав панель
-      // предложила бы ровно то, что он и так видит.
       actions={
-        views.length > 1 ? (
-          <OrgViewPicker
-            views={views}
-            value={view}
-            onChange={(next) =>
-              setParams(next === DEFAULT_VIEW ? {} : { view: next }, {
-                replace: true,
-              })
-            }
-          />
+        hasControls ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {monthControl}
+            {addControl}
+            {viewControl}
+          </div>
         ) : null
       }
     >
-      {view === 'kpd' ? <KpdTree /> : wholeTree}
+      {view === 'kpd' ? <KpdTree month={month} /> : wholeTree}
+
+      {canAdd ? (
+        <AddPositionDialog
+          nodes={nodes ?? []}
+          open={adding}
+          onOpenChange={setAdding}
+        />
+      ) : null}
     </PageContainer>
   )
 }

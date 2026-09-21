@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { formatMonthValue } from '@/shared/lib'
 import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
-import { ToastProvider } from '@/shared/ui'
+import { ToastProvider, currentMonthValue } from '@/shared/ui'
 import type { OrgNode } from '@/entities/org'
 import { OrgPage } from './org-page'
 
@@ -12,18 +13,16 @@ const DIRECTOR: OrgNode = {
   title: 'Директор',
   pssiName: 'Бишкек',
   childCount: 0,
-  holders: [
-    {
-      id: 10,
-      fullName: 'Айгуль Курманалиева',
-      username: null,
-      pssiName: 'Бишкек',
-      isActive: true,
-      hasAvatar: false,
-      updatedAt: '2026-09-01T00:00:00.000Z',
-      roleName: null,
-    },
-  ],
+  holder: {
+    id: 10,
+    fullName: 'Айгуль Курманалиева',
+    username: null,
+    pssiName: 'Бишкек',
+    isActive: true,
+    hasAvatar: false,
+    updatedAt: '2026-09-01T00:00:00.000Z',
+    roleName: null,
+  },
 }
 
 function jsonResponse(body: unknown): Response {
@@ -129,19 +128,59 @@ describe('OrgPage', () => {
     ).not.toBeInTheDocument()
   })
 
-  // Кадры от структуры отличает не заголовок дерева, а действие на карточке:
-  // переподчинить должность можно только здесь.
-  it('should_give_the_hr_view_its_node_actions', async () => {
+  // Месяц — настройка страницы, а не дерева, и стоит он в заголовке одной
+  // строкой с выбором вида (замечание владельца: отдельная строка над деревом
+  // читалась как второй заголовок). У структуры месяца нет — нечего выбирать.
+  it('should_keep_the_month_next_to_the_view_picker_in_the_header', async () => {
     const user = userEvent.setup()
+    stubApi(['org.view'])
+    renderPage('/org?view=kpd')
+
+    const monthLabel = formatMonthValue(currentMonthValue(), 'ru')
+    const month = await picker(monthLabel)
+    const view = await picker('КПД')
+    expect(month.parentElement).toBe(view.parentElement)
+
+    await user.click(view)
+    const sheet = await screen.findByRole('dialog', { name: 'Что показать' })
+    await user.click(within(sheet).getByRole('button', { name: /^Структура/ }))
+
+    expect(
+      await screen.findByRole('tree', { name: 'Оргструктура' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: monthLabel }),
+    ).not.toBeInTheDocument()
+  })
+
+  // Отдельного вида «Кадры» нет: право на оргструктуру открывает правку в
+  // той же структуре — действия на карточке и кнопку «Добавить должность».
+  it('should_let_whoever_manages_the_org_edit_the_structure_in_place', async () => {
     stubApi(['org.manage'])
     renderPage('/org')
-
-    await user.click(await picker('Структура'))
-    const sheet = await screen.findByRole('dialog', { name: 'Что показать' })
-    await user.click(within(sheet).getByRole('button', { name: /^Кадры/ }))
 
     // Меню — на карточке человека, и названо оно его именем.
     expect(await picker('Действия: Айгуль Курманалиева')).toBeInTheDocument()
     expect(await picker('Добавить должность')).toBeInTheDocument()
+    // Вид по-прежнему один, и выбирать не из чего.
+    expect(
+      screen.queryByRole('button', { name: 'Структура' }),
+    ).not.toBeInTheDocument()
+  })
+
+  // Без права структура только смотрится: ни меню на карточке, ни кнопки.
+  it('should_leave_the_structure_read_only_without_the_permission', async () => {
+    stubApi()
+    renderPage('/org')
+
+    expect(
+      await screen.findByRole('tree', { name: 'Оргструктура' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Действия: Айгуль Курманалиева' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Добавить должность' }),
+    ).not.toBeInTheDocument()
   })
 })

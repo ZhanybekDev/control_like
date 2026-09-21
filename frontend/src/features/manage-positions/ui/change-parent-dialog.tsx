@@ -57,12 +57,9 @@ function ParentForm({
         .map((node) => ({
           value: String(node.id),
           label: node.title,
-          // Одинаковых должностей в разных подразделениях достаточно, чтобы
-          // различать их подразделением и тем, кто на них стоит.
-          hint: [
-            node.pssiName,
-            ...node.holders.map((holder) => holder.fullName ?? ''),
-          ]
+          // Одинаковых должностей и в одном подразделении бывает несколько —
+          // различает их тот, кто на них стоит.
+          hint: [node.pssiName, node.holder?.fullName ?? '']
             .filter(Boolean)
             .join(' · '),
         })),

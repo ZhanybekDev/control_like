@@ -25,7 +25,11 @@ import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
 import { OrgPosition } from '../org/entities/org-position.entity';
-import { resolvePositionId } from '../org/position-resolver';
+import {
+  isSeatTaken,
+  resolvePositionId,
+  type HeldPosition,
+} from '../org/position-resolver';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
@@ -308,14 +312,11 @@ export class AccountsService {
       await this.assertPinIsFree(dto.pin);
     }
 
-    const pssiName = dto.pssiName ?? DEFAULT_PSSI_NAME;
-    const position = dto.position ?? null;
     const account = this.accountsRepository.create({
       username,
       fullName: dto.fullName ?? null,
-      pssiName,
-      position,
-      positionId: await resolvePositionId(this.positions, pssiName, position),
+      pssiName: dto.pssiName ?? DEFAULT_PSSI_NAME,
+      position: dto.position ?? null,
       pin: dto.pin ?? null,
       birthDate: dto.birthDate ?? null,
       telegramUsername: dto.telegramUsername ?? null,
@@ -325,7 +326,8 @@ export class AccountsService {
     // Сотрудника заводят и уже откомандированным — принять поля и потерять их
     // молча значило бы ответить «создан» на запрос, который выполнен наполовину.
     this.applySecondment(account, dto);
-    const saved = await this.accountsRepository.save(account);
+    // Новая карточка места ещё не занимает.
+    const saved = await this.saveOnPosition(account, null);
     // Новый аккаунт — прежнего логина нет, переносить нечего.
     await this.ensureLogin(saved);
     return saved;
@@ -491,6 +493,8 @@ export class AccountsService {
     if (!account) {
       throw new NotFoundException('Профиль не привязан к аккаунту');
     }
+    const held: HeldPosition | null =
+      account.positionId === null ? null : { positionId: account.positionId };
     if (dto.fullName !== undefined) {
       account.fullName = dto.fullName;
     }
@@ -519,8 +523,7 @@ export class AccountsService {
       account.language = dto.language;
     }
     this.applySecondment(account, dto);
-    await this.placeInOrg(account);
-    return this.accountsRepository.save(account);
+    return this.saveOnPosition(account, held);
   }
 
   // Binds a Telegram chat id to the account with the given Instagram username
@@ -645,6 +648,10 @@ export class AccountsService {
     // Ключ логина считается ДО правок: и Telegram, и Instagram-логин входят в
     // него, поэтому смена любого из них должна переносить логин, а не плодить.
     const previousLogin = this.loginUsernameFor(account);
+    // Место в дереве — тоже ДО правок: это то, что карточка занимает в базе,
+    // и от него решается, остаётся ли она на нём.
+    const held: HeldPosition | null =
+      account.positionId === null ? null : { positionId: account.positionId };
 
     if (dto.username !== undefined) {
       const username = this.normalizeUsername(dto.username);
@@ -678,23 +685,48 @@ export class AccountsService {
       account.isActive = dto.isActive;
     }
     this.applySecondment(account, dto);
-    await this.placeInOrg(account);
 
-    const saved = await this.accountsRepository.save(account);
+    const saved = await this.saveOnPosition(account, held);
     await this.syncLogin(saved, previousLogin);
     return saved;
   }
 
   /**
-   * Место в оргструктуре следует из карточки: подразделение плюс должность.
+   * Запись карточки вместе с её местом в оргструктуре.
    *
-   * Зовётся перед каждой записью этих полей — так узел дерева появляется сам,
-   * а не заводится кадровиком отдельно, и текст должности в карточке не может
+   * Место следует из карточки: подразделение плюс должность. Оно подбирается
+   * перед каждой записью этих полей — так узел дерева появляется сам, а не
+   * заводится кадровиком отдельно, и текст должности в карточке не может
    * разойтись с названием узла. Пустая должность снимает человека с дерева.
+   *
+   * Между подбором свободного места и записью есть окно: две карточки с одной
+   * должностью, заведённые одновременно, находят одно и то же место, и вторая
+   * упирается в индекс «одно место — один человек». Тогда место подбирается
+   * заново — то уже занято, найдётся следующее свободное или заведётся новое.
+   * Одного повтора хватает: занять место может лишь тот, кто искал его в то же
+   * окно, а после повтора оно уже занято и в поиск не попадает.
    */
-  private async placeInOrg(account: Account): Promise<void> {
-    account.positionId = await resolvePositionId(
+  private async saveOnPosition(
+    account: Account,
+    held: HeldPosition | null,
+  ): Promise<Account> {
+    account.positionId = await this.placeInOrg(account, held);
+    try {
+      return await this.accountsRepository.save(account);
+    } catch (error) {
+      if (!isSeatTaken(error)) throw error;
+      account.positionId = await this.placeInOrg(account, held);
+      return this.accountsRepository.save(account);
+    }
+  }
+
+  private placeInOrg(
+    account: Account,
+    held: HeldPosition | null,
+  ): Promise<number | null> {
+    return resolvePositionId(
       this.positions,
+      held,
       account.pssiName,
       account.position,
     );

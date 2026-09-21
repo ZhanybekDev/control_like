@@ -74,7 +74,7 @@ describe('OrgNudgeService', () => {
     metrics.forNodes.mockResolvedValue([
       {
         positionId: RECIPIENT.positionId,
-        holders: [{ accountId: 3, done: 1, total: 2 }],
+        own: { done: 1, total: 2 },
         subtree: { done: 34, total: 40 },
       },
     ]);

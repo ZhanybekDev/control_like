@@ -38,9 +38,8 @@ describe('OrgMetricsService', () => {
         positionId: 1,
         subtreeTotal: 5,
         subtreeDone: 2,
-        // Как отдаёт драйвер: числа из JSON приходят числами, но Number()
-        // на них — страховка от строк из count()::int в других драйверах.
-        holders: [{ accountId: 10, done: 1, total: 2 }],
+        ownTotal: 2,
+        ownDone: 1,
       },
     ]);
 
@@ -49,12 +48,12 @@ describe('OrgMetricsService', () => {
     expect(rows).toEqual([
       {
         positionId: 1,
-        holders: [{ accountId: 10, done: 1, total: 2 }],
+        own: { done: 1, total: 2 },
         subtree: { done: 2, total: 5 },
       },
       {
         positionId: 7,
-        holders: [],
+        own: { done: 0, total: 0 },
         subtree: { done: 0, total: 0 },
       },
     ]);
@@ -66,13 +65,15 @@ describe('OrgMetricsService', () => {
         positionId: 3,
         subtreeTotal: 0,
         subtreeDone: 0,
-        holders: [],
+        ownTotal: 0,
+        ownDone: 0,
       },
       {
         positionId: 1,
         subtreeTotal: 0,
         subtreeDone: 0,
-        holders: [],
+        ownTotal: 0,
+        ownDone: 0,
       },
     ]);
 

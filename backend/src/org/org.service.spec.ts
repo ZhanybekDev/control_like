@@ -7,7 +7,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { PG_UNIQUE_VIOLATION } from '../common/db.constants';
 import { OrgPosition } from './entities/org-position.entity';
 import { OrgService, canSeeRole } from './org.service';
 
@@ -61,7 +60,7 @@ describe('OrgService', () => {
   /** Ответ на перечитывание узла после записи. */
   const nodeRow = (id: number): void => {
     positions.query.mockResolvedValueOnce([
-      { id, parentId: null, holders: [] },
+      { id, parentId: null, holder: null },
     ]);
   };
 
@@ -179,24 +178,30 @@ describe('OrgService', () => {
       expect(positions.save).not.toHaveBeenCalled();
     });
 
-    // Уникальность держит база: второй такой же INSERT — 409 словами, а не
-    // пятисотка с текстом ограничения.
-    it('should_answer_conflict_when_the_pair_already_exists', async () => {
-      positions.save.mockRejectedValueOnce({ code: PG_UNIQUE_VIOLATION });
+    // Место персональное: второй «Специалист» в том же ПССИ — это второе место
+    // для второго человека, а не повтор. Никакой проверки «уже есть» нет.
+    it('should_allow_a_second_position_with_the_same_title_in_the_same_unit', async () => {
+      positions.save.mockResolvedValueOnce({ id: 10 });
+      nodeRow(10);
 
-      await expect(
-        service.create(
-          { title: 'Специалист', pssiName: 'ПССИ Нарын' },
-          actor(),
-        ),
-      ).rejects.toBeInstanceOf(ConflictException);
+      await service.create(
+        { title: 'Специалист', pssiName: 'ПССИ Нарын' },
+        actor(),
+      );
+
+      expect(positions.findOne).not.toHaveBeenCalled();
+      expect(positions.save).toHaveBeenCalledWith({
+        title: 'Специалист',
+        pssiName: 'ПССИ Нарын',
+        parentId: null,
+      });
     });
   });
 
   describe('remove', () => {
     it('should_refuse_while_somebody_holds_the_position', async () => {
       positions.findOne.mockResolvedValueOnce(position(5));
-      accounts.count.mockResolvedValueOnce(2);
+      accounts.count.mockResolvedValueOnce(1);
 
       await expect(service.remove(5, actor())).rejects.toBeInstanceOf(
         ConflictException,
@@ -249,9 +254,9 @@ describe('OrgService', () => {
       await expect(service.isAncestor(1, 3)).resolves.toBe(false);
     });
 
-    // Коллеги на одной должности друг другу не начальники — иначе
-    // «оповестить» превратилось бы в «написать соседу по столу».
-    it('should_not_treat_a_peer_on_the_same_position_as_an_ancestor', async () => {
+    // Одна и та же должность у обоих — данные испорчены мимо индекса, но и
+    // тогда это не начальник: строго выше, а не «на том же месте».
+    it('should_not_treat_the_same_position_as_an_ancestor', async () => {
       holding(30, 30);
       await expect(service.isAncestor(1, 3)).resolves.toBe(false);
       expect(positions.query).not.toHaveBeenCalled();

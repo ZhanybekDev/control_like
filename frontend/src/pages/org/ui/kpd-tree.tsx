@@ -10,7 +10,6 @@ import {
   type OrgNode,
 } from '@/entities/org'
 import { formatWait, useNudge } from '@/features/notify-manager'
-import { MonthPicker, currentMonthValue } from '@/shared/ui'
 import {
   OrgTree,
   type OrgCardData,
@@ -39,13 +38,15 @@ function holderName(holder: OrgHolder, fallback: string): string {
  * синхронизировать вручную при каждой перестановке в структуре.
  *
  * Метрики считаются по должности — задачи её поддерева, — и отдельно по
- * каждому, кто на ней стоит. Оповещение уходит человеку: должности в
- * Telegram не напишешь, и пункт «Оповестить» лежит в меню его карточки.
+ * тому, кто на ней стоит. Оповещение уходит человеку: должности в Telegram
+ * не напишешь, а вакантной — некому, и пункта у неё нет.
+ *
+ * Месяц приходит от страницы: его выбирают в заголовке, рядом с выбором
+ * вида, а не над деревом — это настройка страницы, а не дерева.
  */
-export function KpdTree() {
+export function KpdTree({ month }: { month: string }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [month, setMonth] = useState(currentMonthValue())
   const nudge = useNudge()
 
   const roots = useQuery(orgChildrenQuery(null))
@@ -110,17 +111,10 @@ export function KpdTree() {
     return map
   }, [metrics])
 
-  // Задачи каждого человека — карточке в стопке и справке о нём.
-  const ownByAccount = useMemo(() => {
+  // Свои задачи человека на должности — справке о нём.
+  const ownById = useMemo(() => {
     const map = new Map<number, TaskCount>()
-    for (const row of metrics ?? []) {
-      for (const holder of row.holders) {
-        map.set(holder.accountId, {
-          done: holder.done,
-          total: holder.total,
-        })
-      }
-    }
+    for (const row of metrics ?? []) map.set(row.positionId, row.own)
     return map
   }, [metrics])
 
@@ -146,15 +140,18 @@ export function KpdTree() {
     for (const node of nodes) {
       map.set(node.id, {
         ...node,
-        holders: node.holders.map((holder) => ({
-          ...holder,
-          // `null` — цифры ещё не приехали: карточка остаётся серой.
-          metrics: ownByAccount.get(holder.id) ?? null,
-        })),
+        holder:
+          node.holder === null
+            ? null
+            : {
+                ...node.holder,
+                // `null` — цифры ещё не приехали: строки в справке пока нет.
+                metrics: ownById.get(node.id) ?? null,
+              },
       })
     }
     return map
-  }, [nodes, ownByAccount])
+  }, [nodes, ownById])
 
   // Нужен ради «Повторить»: сам первый запрос делает useQueries по раскрытию.
   const reload = useCallback(
@@ -165,16 +162,19 @@ export function KpdTree() {
 
   const actions = useCallback(
     (state: OrgNodeState<OrgNode>): OrgNodeAction<OrgNode>[] => {
-      // Оповещать не о чем, когда закрыто всё: кнопка, которая ничего не
-      // сообщает, только предлагает потревожить человека зря.
+      // Оповещать некого на вакантной должности и не о чем, когда закрыто всё:
+      // кнопка, которая ничего не сообщает, только предлагает потревожить
+      // человека зря.
+      const holder = state.data.holder
       const value = state.node.metrics
-      if (value == null || value.total <= value.done) return []
+      if (holder === null || value == null || value.total <= value.done) {
+        return []
+      }
 
-      return state.data.holders.map((holder) => {
-        const name = holderName(holder, t('org.noName'))
-        return {
-          id: `nudge-${holder.id}`,
-          holderId: holder.id,
+      const name = holderName(holder, t('org.noName'))
+      return [
+        {
+          id: 'nudge',
           icon: Send,
           label: () => {
             const left = nudge.secondsLeft(holder.id)
@@ -199,8 +199,8 @@ export function KpdTree() {
             confirmLabel: t('notifyManager.action'),
           }),
           run: () => nudge.send(holder.id, name),
-        }
-      })
+        },
+      ]
     },
     [nudge, t],
   )
@@ -213,26 +213,20 @@ export function KpdTree() {
   )
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <MonthPicker value={month} onChange={setMonth} />
-      </div>
-
-      <OrgTree<OrgNode>
-        nodes={treeNodes}
-        ariaLabel={t('org.kpdTitle')}
-        mode="readonly"
-        expandedIds={expanded}
-        onExpandedChange={setExpanded}
-        onLoadChildren={reload}
-        loadingIds={loadingIds}
-        errorIds={errorIds}
-        thresholds={KPD_THRESHOLDS}
-        labelOf={(node) => node.data.title}
-        cardOf={(node) => cards.get(node.id) ?? node.data}
-        actions={actions}
-        renderExtraDetails={contacts}
-      />
-    </div>
+    <OrgTree<OrgNode>
+      nodes={treeNodes}
+      ariaLabel={t('org.kpdTitle')}
+      mode="readonly"
+      expandedIds={expanded}
+      onExpandedChange={setExpanded}
+      onLoadChildren={reload}
+      loadingIds={loadingIds}
+      errorIds={errorIds}
+      thresholds={KPD_THRESHOLDS}
+      labelOf={(node) => node.data.title}
+      cardOf={(node) => cards.get(node.id) ?? node.data}
+      actions={actions}
+      renderExtraDetails={contacts}
+    />
   )
 }

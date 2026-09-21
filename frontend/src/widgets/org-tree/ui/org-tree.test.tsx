@@ -303,60 +303,65 @@ describe('OrgTree', () => {
       isActive: true,
     })
 
-    /** Одна должность на двоих: узел один, строк в нём две. */
-    const shared: OrgCardData = {
+    const taken: OrgCardData = {
       id: 1,
       title: 'Специалист',
       pssiName: 'Бишкек',
-      holders: [holder(10, 'Первый Человек'), holder(11, 'Второй Человек')],
+      holder: holder(10, 'Первый Человек'),
     }
 
-    // «Оповестить» пишут человеку, и пункт лежит в меню его строки; действие
-    // над должностью — в меню каждой строки.
-    it('should_give_each_person_their_own_menu', async () => {
+    // Карточка — человек на должности: подпись с должностью, имя, меню,
+    // названное его именем.
+    it('should_show_the_person_under_the_position_legend', async () => {
       const user = userEvent.setup()
       renderWithProviders(
         <OrgTree<Person>
           nodes={[node(1, null, 'Специалист')]}
           ariaLabel="Оргструктура"
           labelOf={(item) => item.data.name}
-          cardOf={() => shared}
+          cardOf={() => taken}
           actions={[
             {
-              id: 'nudge-10',
-              holderId: 10,
-              label: () => 'Оповестить первого',
-              run: () => Promise.resolve(),
-            },
-            {
-              id: 'nudge-11',
-              holderId: 11,
-              label: () => 'Оповестить второго',
-              run: () => Promise.resolve(),
-            },
-            {
-              id: 'reparent',
-              label: () => 'Сменить вышестоящую',
+              id: 'nudge',
+              label: () => 'Оповестить',
               run: () => Promise.resolve(),
             },
           ]}
         />,
       )
 
+      const card = item('Специалист')
+      expect(within(card).getByText('Специалист')).toBeInTheDocument()
+      expect(within(card).getByText('Бишкек')).toBeInTheDocument()
+      expect(within(card).getByText('Первый Человек')).toBeInTheDocument()
+
       await user.click(
         screen.getByRole('button', { name: 'Действия: Первый Человек' }),
       )
-
       const menu = await screen.findByRole('menu')
       expect(
-        within(menu).getByRole('menuitem', { name: 'Оповестить первого' }),
+        within(menu).getByRole('menuitem', { name: 'Оповестить' }),
       ).toBeInTheDocument()
-      expect(
-        within(menu).getByRole('menuitem', { name: 'Сменить вышестоящую' }),
-      ).toBeInTheDocument()
-      expect(
-        within(menu).queryByRole('menuitem', { name: 'Оповестить второго' }),
-      ).not.toBeInTheDocument()
+    })
+
+    // Выключенный сотрудник место не освобождает — он на карточке, но
+    // приглушён, а не спрятан: иначе место читалось бы вакантным.
+    it('should_dim_an_inactive_holder_instead_of_hiding_them', () => {
+      renderWithProviders(
+        <OrgTree<Person>
+          nodes={[node(1, null, 'Специалист')]}
+          ariaLabel="Оргструктура"
+          labelOf={(item) => item.data.name}
+          cardOf={() => ({
+            ...taken,
+            holder: { ...holder(10, 'Первый Человек'), isActive: false },
+          })}
+        />,
+      )
+
+      const name = screen.getByText('Первый Человек')
+      expect(name.closest('[tabindex]')).toHaveClass('opacity-60')
+      expect(screen.queryByText('Вакантно')).not.toBeInTheDocument()
     })
 
     it('should_name_a_vacant_position_and_keep_its_menu', () => {
@@ -365,7 +370,7 @@ describe('OrgTree', () => {
           nodes={[node(1, null, 'Специалист')]}
           ariaLabel="Оргструктура"
           labelOf={(item) => item.data.name}
-          cardOf={() => ({ ...shared, holders: [] })}
+          cardOf={() => ({ ...taken, holder: null })}
           actions={[
             {
               id: 'delete',

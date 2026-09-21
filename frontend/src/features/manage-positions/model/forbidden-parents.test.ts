@@ -8,7 +8,7 @@ const position = (id: number, parentId: number | null): OrgNode => ({
   title: `Должность ${id}`,
   pssiName: 'Бишкек',
   childCount: 0,
-  holders: [],
+  holder: null,
 })
 
 describe('forbiddenParentsFor', () => {

@@ -2,11 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { ConfigOptionSelect } from '@/entities/config-option'
-import {
-  hierarchyConflict,
-  useCreatePosition,
-  type OrgNode,
-} from '@/entities/org'
+import { useCreatePosition, type OrgNode } from '@/entities/org'
 import {
   Button,
   Dialog,
@@ -46,10 +42,7 @@ function PositionForm({
       ...nodes.map((node) => ({
         value: String(node.id),
         label: node.title,
-        hint: [
-          node.pssiName,
-          ...node.holders.map((holder) => holder.fullName ?? ''),
-        ]
+        hint: [node.pssiName, node.holder?.fullName ?? '']
           .filter(Boolean)
           .join(' · '),
       })),
@@ -70,14 +63,8 @@ function PositionForm({
       toast({ title: t('addPosition.saved', { name: positionLabel(created) }) })
       onDone()
     } catch (error) {
-      // Такая должность уже есть — это не сбой, а ответ: заводить второй раз
-      // нечего, её надо найти в дереве.
       setProblem(
-        hierarchyConflict(error)
-          ? t('addPosition.exists')
-          : error instanceof Error
-            ? error.message
-            : t('addPosition.failed'),
+        error instanceof Error ? error.message : t('addPosition.failed'),
       )
     }
   }
@@ -151,7 +138,9 @@ function PositionForm({
  *
  * Занятые должности заводить не нужно: они появляются сами, как только
  * кому-то проставили должность в карточке. Диалог — для мест, на которых пока
- * никого: «Начальник ПССИ», под которого уже надо подвесить специалистов.
+ * никого: «Начальник ПССИ», под которого уже надо подвесить специалистов, или
+ * второе место специалиста рядом с занятым — место персональное, и
+ * одинаковых названий в подразделении столько, сколько людей планируется.
  */
 export function AddPositionDialog({
   nodes,

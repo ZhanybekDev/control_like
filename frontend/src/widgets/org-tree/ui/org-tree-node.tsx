@@ -82,7 +82,6 @@ function OrgTreeNodeViewInner<T>({
       toggle,
       retry,
       focusSubtree,
-      rate: api.rate,
     }
   }, [
     node,
@@ -146,7 +145,9 @@ function OrgTreeNodeViewInner<T>({
       // Курсор берёт на себя CSS: на полотне у окна своя «рука», и класс
       // Tailwind ей проигрывает по весу селектора (`ui/org-tree.css`).
       data-clickable={onActivate !== undefined || state.hasChildren ? '' : undefined}
-      className="org-tree-node rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      // `group/card` — для кнопки действий: она проявляется, когда узел под
+      // курсором или в фокусе, а фокус со стрелок приходит именно сюда.
+      className="group/card org-tree-node rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {renderNode ? (
         renderNode(context)

@@ -19,15 +19,15 @@
 
 ## Оргструктура (2026-09-14)
 
-Дерево должностей, метрики задач по поддереву и оповещение человека в Telegram. Иерархии в системе до этого не было. Узел дерева — должность в подразделении (`org_position`: `title` + `pssiName`, уникальная пара; `parentId` — self-FK `ON DELETE SET NULL`), люди её занимают через `account.positionId` (FK `ON DELETE SET NULL`). Подчинение связывает должность с должностью: сменился начальник — подчинённые остались на своих местах.
+Дерево должностей, метрики задач по поддереву и оповещение человека в Telegram. Иерархии в системе до этого не было. Узел дерева — должность в подразделении (`org_position`: `title` + `pssiName`, одинаковых пар сколько угодно; `parentId` — self-FK `ON DELETE SET NULL`), человек её занимает через `account.positionId` (FK `ON DELETE SET NULL`, уникальный частичный индекс `UQ_account_position_holder` — одно место, один человек). Подчинение связывает должность с должностью: сменился начальник — подчинённые остались на своих местах, преемник занял место.
 
 **Бэкенд** — один новый модуль `backend/src/org/`:
 
-- `entities/org-position.entity.ts` — должность; `position-resolver.ts` — найти-или-создать узел по паре «подразделение + название» (им пользуется `AccountsService` на каждой записи карточки: занятые должности появляются в дереве сами)
+- `entities/org-position.entity.ts` — должность; `position-resolver.ts` — место по паре «подразделение + название»: своё, если пара не менялась, иначе самое давнее свободное, иначе новое корнем (им пользуется `AccountsService` на каждой записи карточки; гонку за одно свободное место ловит индекс, `isSeatTaken` → повторный подбор)
 - `org.service.ts` — дерево, дети, смена вышестоящей должности с проверкой круга, вакантные должности (создать / удалить пустую), сотрудники без должности, `isAncestor` по должностям; `org-metrics.service.ts` — агрегаты задач по должности; `org-nudge.service.ts` — оповещение, права и пауза
-- `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), люди на должности — `LATERAL json_agg`, метрики — по поддереву и по каждому человеку (`holders[]`); проверяются `org.sql.spec.ts` на настоящем PostgreSQL
+- `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), человек на должности — `LATERAL json_build_object` (`holder`, `NULL` у вакансии), свободное место — `VACANT_POSITION_SQL`, метрики — по поддереву (`subtree`) и свои (`own`); проверяются `org.sql.spec.ts` на настоящем PostgreSQL
 - `entities/org-nudge.entity.ts` — журнал оповещений, он же основание паузы
-- Миграции `1787200000000-CreateOrgPositions.ts` (таблица, `account.positionId`, бэкфилл из `account.position`/`pssiName`), `1787300000000-CreateOrgNudge.ts`
+- Миграции `1787200000000-CreateOrgPositions.ts` (таблица, `account.positionId`, бэкфилл — по одному месту на каждого сотрудника с должностью, индекс «одно место — один человек»), `1787300000000-CreateOrgNudge.ts`
 - Права: раздел `org` в `backend/src/auth/permissions.ts` (`org.view`, `org.manage`, `org.notify`)
 
 **Фронтенд:**
@@ -35,7 +35,7 @@
 - `frontend/src/entities/org/` — типы, запросы, мутации, разбор отказов
 - `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, раскладка `layout.ts` + `use-tree-layout.ts`, полотно `use-tree-zoom.ts`, высота окна), `ui/` (дерево, узел, карточка, действия, крошки, кнопки масштаба, `org-tree.css`), `README.md`
 - `frontend/src/features/manage-positions/` (сменить вышестоящую, добавить вакантную; `model/forbidden-parents.ts` — кого нельзя выбрать в вышестоящие), `frontend/src/features/notify-manager/`
-- `frontend/src/pages/org/` — три контейнера над одним ядром: онбординг (`onboarding-tree.tsx`), кадры (`hr-tree.tsx`), КПД (`kpd-tree.tsx`); что показать, выбирают списком в выезжающей панели (`view-picker.tsx`), а не вкладками
+- `frontend/src/pages/org/` — два контейнера над одним ядром: структура (`structure-tree.tsx`; правка по праву `org.manage` там же) и КПД (`kpd-tree.tsx`); что показать, выбирают списком в выезжающей панели (`view-picker.tsx`), а не вкладками
 - `frontend/src/shared/ui/` — новые примитивы `popover`, `hover-card`, `alert-dialog`, `progress`, `sheet`, `toast` (+ `toast-context`), `return-focus` (возврат фокуса из наложений без триггера) и `handle-links` (ссылки на профиль в Instagram и на переписку в Telegram)
 - `frontend/src/shared/lib/use-media-query.ts` — подписка на медиазапрос: по ней дерево выбирает полотно или список
 
