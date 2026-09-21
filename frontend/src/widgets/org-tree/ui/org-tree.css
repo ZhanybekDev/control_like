@@ -248,8 +248,12 @@
  */
 .org-tree-viewport[data-layout='list'] .org-tree-root {
   --org-gap: 1.25rem;
-  --org-row-gap: 0.5rem;
+  /* Просвет вмещает подпись карточки: она выступает над рамкой на полстроки. */
+  --org-row-gap: 1rem;
   --org-elbow: 0.625rem;
+
+  /* Подписи первых карточек выступают вверх — им нужно место над списком. */
+  padding-top: 0.5rem;
 }
 
 .org-tree-viewport[data-layout='list'] .org-tree-branch {

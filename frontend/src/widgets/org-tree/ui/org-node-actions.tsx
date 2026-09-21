@@ -57,7 +57,17 @@ export function OrgNodeActions({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="shrink-0 text-muted-foreground"
+            // Кнопка проявляется, когда карточка под курсором или в фокусе, и
+            // остаётся, пока меню открыто или действие идёт: сорок многоточий
+            // на дереве — шум, а нужное всегда под рукой, которая уже на
+            // карточке. Где наведения нет — на телефоне, — кнопка видна всегда.
+            className={cn(
+              'shrink-0 text-muted-foreground transition-opacity',
+              'opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100',
+              'focus-visible:opacity-100 data-[state=open]:opacity-100',
+              '[@media(hover:none)]:opacity-100',
+              busy && 'opacity-100',
+            )}
             aria-label={t('org.actionsFor', { name: label })}
             // Меню не участвует в обходе дерева стрелками: Tab внутри
             // виджета — это вход и выход, а не путешествие по кнопкам.
