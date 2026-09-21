@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { ZoomTransform } from 'd3-zoom'
 import type { TreeShape } from './build-tree'
 import { layoutTree, SPACING, type Box, type Size } from './layout'
-import { VIEW_MARGIN_PX, type TreeZoom } from './use-tree-zoom'
+import { shiftToReveal, VIEW_MARGIN_PX, type TreeZoom } from './use-tree-zoom'
 
 /**
  * Сколько после раскрытия узел ещё держится на месте при перестроениях без
@@ -51,6 +51,12 @@ export interface TreeLayoutOptions {
  * кадре. Держится только узел, нажатый человеком: подгрузка корней и
  * раскрытие по умолчанию никого не держат — там дерево ещё только
  * появляется.
+ *
+ * Второе правило — раскрытое должно быть видно. Дети появляются справа и
+ * расходятся от узла вверх и вниз, и у края окна они оказываются за ним:
+ * нажатие выглядит так, будто ничего не произошло. Поэтому вслед за
+ * удержанием полотно доводится (`revealBranch`) — ровно настолько, чтобы
+ * узел вместе с детьми оказался в окне, и ни на пиксель дальше.
  *
  * Перестроения приходят чаще, чем длится переезд: раскрыл ветку — поехали
  * карточки, через сотню миллисекунд приехали метрики детей — и высоты
@@ -197,11 +203,14 @@ export function useTreeLayout({
             -(centerOf(to).x - centerOf(from).x),
             -(centerOf(to).y - centerOf(from).y),
           )
-          const revealed = appeared
-            .filter((id) => parents.get(id) === held)
+          // Дети якоря, какие есть сейчас, а не только что пришедшие: пока
+          // якорь держится, дети ещё растут — приезжают метрики, — и
+          // доводка повторяется, чтобы подросший столбец не ушёл за край.
+          // У свёрнутого узла детей нет, и доводить нечего.
+          const revealed = childrenOf(held)
             .map((id) => next.get(id))
             .filter((box): box is Box => box !== undefined)
-          view = revealColumn(view, revealed, to, zoom.viewport().width)
+          view = revealBranch(view, to, revealed, zoom.viewport())
         }
         zoom.set(view, true)
       }
@@ -313,24 +322,39 @@ function firstView(treeHeight: number, viewportHeight: number): ZoomTransform {
 }
 
 /**
- * Доводка до раскрытой колонки: вбок дерево растёт быстрее ширины экрана, и
- * на четвёртом уровне новая колонка появляется за краем — нажатие выглядит
- * так, будто ничего не произошло. Полотно сдвигается влево ровно настолько,
- * чтобы колонка показалась, но не дальше, чем позволяет сам раскрытый узел:
- * он обязан остаться на экране. Ничего, если колонка и так видна.
+ * Доводка до раскрытой ветки: узел и его дети — в окне.
+ *
+ * Полотно сдвигается ровно настолько, чтобы прямоугольник вокруг узла и
+ * пришедших детей встал в окно с отступом, и не двигается вовсе, если он и
+ * так виден: отбирать у человека то, на что он смотрит, хуже, чем не делать
+ * ничего. Вбок прямоугольник шире окна показывается с узла — он обязан
+ * остаться на экране, а колонка детей пусть уходит за край. Ввысь столбец
+ * детей выше окна ставится серединой узла в середину окна: родитель стоит
+ * посередине между первым и последним ребёнком, и так видно больше всего
+ * детей — поровну сверху и снизу.
+ *
+ * Границы панорамы (`keepInView`) применит `set`: доводка их не знает.
  */
-function revealColumn(
+export function revealBranch(
   view: ZoomTransform,
-  column: readonly Box[],
   anchor: Box,
-  viewportWidth: number,
+  children: readonly Box[],
+  viewport: Size,
 ): ZoomTransform {
-  if (column.length === 0) return view
-  const right = Math.max(...column.map((box) => box.x + box.width))
-  const overflow = view.applyX(right) - (viewportWidth - VIEW_MARGIN_PX)
-  if (overflow <= 0) return view
-  const room = Math.max(0, view.applyX(anchor.x) - VIEW_MARGIN_PX)
-  return view.translate(-Math.min(overflow, room) / view.k, 0)
+  if (children.length === 0) return view
+  const boxes = [anchor, ...children]
+  const rect = {
+    left: view.applyX(Math.min(...boxes.map((box) => box.x))),
+    top: view.applyY(Math.min(...boxes.map((box) => box.y))),
+    right: view.applyX(Math.max(...boxes.map((box) => box.x + box.width))),
+    bottom: view.applyY(Math.max(...boxes.map((box) => box.y + box.height))),
+  }
+  const shift = shiftToReveal(rect, viewport)
+  if (rect.bottom - rect.top > viewport.height - VIEW_MARGIN_PX * 2) {
+    shift.y = viewport.height / 2 - view.applyY(centerOf(anchor).y)
+  }
+  if (shift.x === 0 && shift.y === 0) return view
+  return view.translate(shift.x / view.k, shift.y / view.k)
 }
 
 /**
