@@ -56,17 +56,11 @@ export function KpdTree() {
    * Раскрытие здесь управляемое, поэтому `defaultExpanded` дереву не передаётся
    * — оно бы всё равно ничего не решало. Уровни подгружаются по мере
    * раскрытия: пустое множество значит и пустой список запросов, то есть при
-   * открытии страницы сервер спрашивают ровно про корни.
+   * открытии страницы сервер спрашивают ровно про корни. Свёрнутая ветка
+   * раскрытия внуков не теряет: раскрыл директора обратно — и всё, что было
+   * открыто под ним, открыто по-прежнему, как в остальных видах.
    */
-  const [overrides, setOverrides] = useState<ReadonlyMap<number, boolean>>(
-    new Map(),
-  )
-
-  const expanded = useMemo(() => {
-    const open = new Set<number>()
-    for (const [id, isOpen] of overrides) if (isOpen) open.add(id)
-    return open
-  }, [overrides])
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set())
 
   const expandedIds = useMemo(() => [...expanded], [expanded])
 
@@ -74,14 +68,24 @@ export function KpdTree() {
     queries: expandedIds.map((id) => orgChildrenQuery(id)),
   })
 
+  // Узлы — только достижимые от корней через раскрытые. Свёрнутый директор
+  // уносит с собой всю ветку, хотя его внуки по-прежнему числятся раскрытыми
+  // и их запросы живы: положи их в список без родителей — дерево сочло бы
+  // их корнями и выстроило в один плоский столбец.
   const nodes = useMemo(() => {
-    const byId = new Map<number, OrgNode>()
-    for (const node of roots.data ?? []) byId.set(node.id, node)
-    for (const query of childQueries) {
-      for (const node of query.data ?? []) byId.set(node.id, node)
+    const loaded = new Map<number, readonly OrgNode[]>()
+    expandedIds.forEach((id, index) => {
+      const children = childQueries[index]?.data
+      if (children !== undefined) loaded.set(id, children)
+    })
+    const reachable: OrgNode[] = []
+    const queue = [...(roots.data ?? [])]
+    for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
+      reachable.push(node)
+      queue.push(...(loaded.get(node.id) ?? []))
     }
-    return [...byId.values()]
-  }, [roots.data, childQueries])
+    return reachable
+  }, [roots.data, expandedIds, childQueries])
 
   const loadingIds = useMemo(
     () =>
@@ -152,17 +156,6 @@ export function KpdTree() {
     return map
   }, [nodes, ownByAccount])
 
-  const onExpandedChange = useCallback(
-    (next: ReadonlySet<number>) => {
-      setOverrides(() => {
-        const map = new Map<number, boolean>()
-        for (const node of nodes) map.set(node.id, next.has(node.id))
-        return map
-      })
-    },
-    [nodes],
-  )
-
   // Нужен ради «Повторить»: сам первый запрос делает useQueries по раскрытию.
   const reload = useCallback(
     (id: number) =>
@@ -230,7 +223,7 @@ export function KpdTree() {
         ariaLabel={t('org.kpdTitle')}
         mode="readonly"
         expandedIds={expanded}
-        onExpandedChange={onExpandedChange}
+        onExpandedChange={setExpanded}
         onLoadChildren={reload}
         loadingIds={loadingIds}
         errorIds={errorIds}
