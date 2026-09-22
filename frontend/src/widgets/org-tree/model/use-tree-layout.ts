@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { ZoomTransform } from 'd3-zoom'
 import type { TreeShape } from './build-tree'
 import { layoutTree, SPACING, type Box, type Size } from './layout'
-import { shiftToReveal, VIEW_MARGIN_PX, type TreeZoom } from './use-tree-zoom'
+import { VIEW_MARGIN_PX, type TreeZoom } from './use-tree-zoom'
 
 /**
  * Сколько после раскрытия узел ещё держится на месте при перестроениях без
@@ -43,20 +43,25 @@ export interface TreeLayoutOptions {
  * едут в том же ритме. Считается это в `useLayoutEffect`, то есть после
  * перестроения DOM, но до кадра: промежуточного состояния человек не видит.
  *
- * Главное правило движения: узел, который человек раскрыл или свернул, с
- * места экрана не сходит. Родитель стоит по центру детей, поэтому раскрытие
- * двигает в раскладке и его самого, и всё вокруг; человек же нажал на
- * карточку и смотрит на неё. Поэтому полотно сдвигается ровно на сдвиг этой
- * карточки — тем же переходом, что и карточки, и в сумме она стоит в каждом
- * кадре. Держится только узел, нажатый человеком: подгрузка корней и
- * раскрытие по умолчанию никого не держат — там дерево ещё только
- * появляется.
+ * Главное правило движения: раскрыл узел — его дети встают в середину окна
+ * (`centerBranch`). Человек раскрывает ветку, чтобы смотреть на детей, а не
+ * на родителя: дети появляются справа и расходятся от узла вверх и вниз, и у
+ * края окна они оказывались за ним — нажатие выглядело так, будто ничего не
+ * произошло (замечание владельца).
  *
- * Второе правило — раскрытое должно быть видно. Дети появляются справа и
- * расходятся от узла вверх и вниз, и у края окна они оказываются за ним:
- * нажатие выглядит так, будто ничего не произошло. Поэтому вслед за
- * удержанием полотно доводится (`revealBranch`) — ровно настолько, чтобы
- * узел вместе с детьми оказался в окне, и ни на пиксель дальше.
+ * Второе правило: узел, который человек свернул, с места экрана не сходит.
+ * Родитель стоит по центру детей, поэтому сворачивание двигает в раскладке
+ * и его самого, и всё вокруг; человек же нажал на карточку и смотрит на неё.
+ * Полотно сдвигается ровно на сдвиг этой карточки — тем же переходом, что и
+ * карточки, и в сумме она стоит в каждом кадре. То же удержание работает и
+ * при раскрытии на первом кадре, когда детей ещё нет, а в карточке уже
+ * появился скелетон, и в первые секунды после: метрики детей приезжают и
+ * меняют высоты, но заново в середину ничего не ставится — человек мог уже
+ * потянуть полотно, и дёргать его обратно было бы самоуправством. Столбец
+ * растёт от родителя в обе стороны, так что удержание родителя держит и
+ * середину детей. Держится только узел, нажатый человеком: подгрузка корней
+ * и раскрытие по умолчанию никого не держат — там дерево ещё только
+ * появляется.
  *
  * Перестроения приходят чаще, чем длится переезд: раскрыл ветку — поехали
  * карточки, через сотню миллисекунд приехали метрики детей — и высоты
@@ -169,14 +174,18 @@ export function useTreeLayout({
         const vanished = [...before.keys()].filter((id) => !next.has(id))
         const toggled = lastToggled.current
         const now = performance.now()
+        // Пришли дети нажатого узла — это раскрытие; ушли — сворачивание.
+        // Подгрузка корней по умолчанию тоже меняет состав, но не его.
+        const opened =
+          toggled !== null &&
+          appeared.some((id) => parents.get(id) === toggled)
+        const closed =
+          toggled !== null &&
+          vanished.some((id) => parentsBefore.get(id) === toggled)
         if (appeared.length > 0 || vanished.length > 0) {
-          // Раскрыли или свернули. Якорь — раскрытый узел, но только если это
-          // его дети пришли или ушли: подгрузка корней по умолчанию тоже
-          // меняет состав, а держать при ней некого.
-          const own =
-            toggled !== null &&
-            (appeared.some((id) => parents.get(id) === toggled) ||
-              vanished.some((id) => parentsBefore.get(id) === toggled))
+          // Якорь — нажатый узел, но только если это его дети пришли или
+          // ушли: при чужом перестроении держать некого.
+          const own = opened || closed
           anchor.current = own ? toggled : null
           holdUntil.current = own ? now + HOLD_WINDOW_MS : 0
         } else if (
@@ -203,14 +212,12 @@ export function useTreeLayout({
             -(centerOf(to).x - centerOf(from).x),
             -(centerOf(to).y - centerOf(from).y),
           )
-          // Дети якоря, какие есть сейчас, а не только что пришедшие: пока
-          // якорь держится, дети ещё растут — приезжают метрики, — и
-          // доводка повторяется, чтобы подросший столбец не ушёл за край.
-          // У свёрнутого узла детей нет, и доводить нечего.
-          const revealed = childrenOf(held)
-            .map((id) => next.get(id))
-            .filter((box): box is Box => box !== undefined)
-          view = revealBranch(view, to, revealed, zoom.viewport())
+          if (opened) {
+            const children = childrenOf(held)
+              .map((id) => next.get(id))
+              .filter((box): box is Box => box !== undefined)
+            view = centerBranch(view, children, zoom.viewport())
+          }
         }
         zoom.set(view, true)
       }
@@ -322,36 +329,38 @@ function firstView(treeHeight: number, viewportHeight: number): ZoomTransform {
 }
 
 /**
- * Доводка до раскрытой ветки: узел и его дети — в окне.
+ * Раскрытые дети — в середину окна.
  *
- * Полотно сдвигается ровно настолько, чтобы прямоугольник вокруг узла и
- * пришедших детей встал в окно с отступом, и не двигается вовсе, если он и
- * так виден: отбирать у человека то, на что он смотрит, хуже, чем не делать
- * ничего. Вбок прямоугольник шире окна показывается с узла — он обязан
- * остаться на экране, а колонка детей пусть уходит за край. Ввысь столбец
- * детей выше окна ставится серединой узла в середину окна: родитель стоит
- * посередине между первым и последним ребёнком, и так видно больше всего
- * детей — поровну сверху и снизу.
+ * Середина столбца детей — от верха первого до низа последнего — встаёт в
+ * середину окна по обеим осям. Столбец выше окна тоже: так видно больше
+ * всего детей, поровну сверху и снизу. Полотно едет всегда, даже если дети
+ * и так были видны: человек раскрыл ветку, чтобы смотреть на неё, и ждёт,
+ * что она окажется перед глазами, а не где-то на экране.
  *
- * Границы панорамы (`keepInView`) применит `set`: доводка их не знает.
+ * Родителя это может увести за левый край — на полотне уже, чем родитель с
+ * коридором и половиной ребёнка, то есть на ноутбуке. Нарочно: середина
+ * окна отдана детям, как и просили, а родитель угадывается по линиям, что
+ * ведут к нему, и возвращается одним движением. Держать его в окне значило
+ * бы ставить детей правее середины и резать их краем — ровно то, на что
+ * жаловались.
+ *
+ * Границы панорамы (`keepInView`) применит `set`: здесь они не нужны.
  */
-export function revealBranch(
+export function centerBranch(
   view: ZoomTransform,
-  anchor: Box,
   children: readonly Box[],
   viewport: Size,
 ): ZoomTransform {
   if (children.length === 0) return view
-  const boxes = [anchor, ...children]
-  const rect = {
-    left: view.applyX(Math.min(...boxes.map((box) => box.x))),
-    top: view.applyY(Math.min(...boxes.map((box) => box.y))),
-    right: view.applyX(Math.max(...boxes.map((box) => box.x + box.width))),
-    bottom: view.applyY(Math.max(...boxes.map((box) => box.y + box.height))),
+  const column = {
+    left: Math.min(...children.map((box) => box.x)),
+    top: Math.min(...children.map((box) => box.y)),
+    right: Math.max(...children.map((box) => box.x + box.width)),
+    bottom: Math.max(...children.map((box) => box.y + box.height)),
   }
-  const shift = shiftToReveal(rect, viewport)
-  if (rect.bottom - rect.top > viewport.height - VIEW_MARGIN_PX * 2) {
-    shift.y = viewport.height / 2 - view.applyY(centerOf(anchor).y)
+  const shift = {
+    x: viewport.width / 2 - view.applyX((column.left + column.right) / 2),
+    y: viewport.height / 2 - view.applyY((column.top + column.bottom) / 2),
   }
   if (shift.x === 0 && shift.y === 0) return view
   return view.translate(shift.x / view.k, shift.y / view.k)
