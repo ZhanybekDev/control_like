@@ -19,49 +19,13 @@ declare global {
   }
 }
 
+/**
+ * SDK подключает `kpd.html` синхронным скриптом до приложения, поэтому к первому
+ * рендеру он либо уже есть, либо не загрузился вовсе — тогда подписи нет, и
+ * страница честно просит открыть её из бота.
+ */
 export function telegramWebApp(): TelegramWebApp | null {
   return window.Telegram?.WebApp ?? null
-}
-
-const SDK_URL = 'https://telegram.org/js/telegram-web-app.js'
-const SDK_TIMEOUT_MS = 8000
-
-/**
- * Подключить SDK Telegram.
- *
- * `window.Telegram.WebApp` не появляется сам — страницу обязан снабдить им этот скрипт.
- * Загружается он только здесь, а не в `index.html`, чтобы остальное приложение (админка,
- * задачи, заявки) не тянуло сторонний скрипт с telegram.org на каждой загрузке.
- *
- * Возвращает `false`, если SDK не поднялся: без него подтвердить личность нечем, и
- * честнее сказать об этом, чем показывать пустой экран.
- */
-export function ensureTelegramSdk(): Promise<boolean> {
-  if (telegramWebApp()) return Promise.resolve(true)
-
-  return new Promise<boolean>((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${SDK_URL}"]`,
-    )
-    const script = existing ?? document.createElement('script')
-    const finish = (ok: boolean) => resolve(ok && telegramWebApp() !== null)
-
-    const timer = setTimeout(() => finish(false), SDK_TIMEOUT_MS)
-    script.addEventListener('load', () => {
-      clearTimeout(timer)
-      finish(true)
-    })
-    script.addEventListener('error', () => {
-      clearTimeout(timer)
-      finish(false)
-    })
-
-    if (!existing) {
-      script.src = SDK_URL
-      script.async = true
-      document.head.appendChild(script)
-    }
-  })
 }
 
 export function initData(): string {
