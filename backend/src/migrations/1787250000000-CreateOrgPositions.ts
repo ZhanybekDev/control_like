@@ -37,8 +37,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * в каждом рекурсивном запросе, чтобы уже испорченные данные (прямой UPDATE
  * мимо приложения) не подвесили сервер.
  */
-export class CreateOrgPositions1787200000000 implements MigrationInterface {
-  name = 'CreateOrgPositions1787200000000';
+export class CreateOrgPositions1787250000000 implements MigrationInterface {
+  name = 'CreateOrgPositions1787250000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`

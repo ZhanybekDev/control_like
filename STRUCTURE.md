@@ -27,7 +27,7 @@
 - `org.service.ts` — дерево, дети, смена вышестоящей должности с проверкой круга, вакантные должности (создать / удалить пустую), сотрудники без должности, `isAncestor` по должностям; `org-metrics.service.ts` — агрегаты задач по должности; `org-nudge.service.ts` — оповещение, права и пауза
 - `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), человек на должности — `LATERAL json_build_object` (`holder`, `NULL` у вакансии), свободное место — `VACANT_POSITION_SQL`, метрики — по поддереву (`subtree`) и свои (`own`); проверяются `org.sql.spec.ts` на настоящем PostgreSQL
 - `entities/org-nudge.entity.ts` — журнал оповещений, он же основание паузы
-- Миграции `1787200000000-CreateOrgPositions.ts` (таблица, `account.positionId`, бэкфилл — по одному месту на каждого сотрудника с должностью, индекс «одно место — один человек»), `1787300000000-CreateOrgNudge.ts`
+- Миграции `1787250000000-CreateOrgPositions.ts` (таблица, `account.positionId`, бэкфилл — по одному месту на каждого сотрудника с должностью, индекс «одно место — один человек»), `1787300000000-CreateOrgNudge.ts`
 - Права: раздел `org` в `backend/src/auth/permissions.ts` (`org.view`, `org.manage`, `org.notify`)
 
 **Фронтенд:**
