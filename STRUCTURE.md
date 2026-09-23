@@ -92,6 +92,13 @@
 ```
 control_like/
 ├── docker-compose.yml          # 3 сервиса: postgres:17 + backend + frontend(nginx). Читает корневой .env
+├── deploy.sh                   # ручная выкатка с мака (rsync по SSH + compose up) — запасной путь
+├── .github/
+│   ├── workflows/deploy.yml    # CI (backend: lint/миграции/test/build на postgres-сервисе; frontend: lint/test/build) → deploy на self-hosted раннере [self-hosted, control-like], только main
+│   └── actionlint.yaml         # объявляет метку раннера control-like для actionlint
+├── scripts/
+│   ├── ci-deploy.sh            # выкатка на самом сервере: rsync checkout → ~/control_like, compose up --build, ждёт healthy postgres+backend 120 с; --dry-run
+│   └── deploy.rsync-filter     # общий список исключений rsync для deploy.sh и ci-deploy.sh (.env*, тома, артефакты)
 ├── .env.example                # деплойный шаблон (все переменные бэка + DB). Копировать в .env (gitignored)
 ├── backend/
 │   ├── Dockerfile              # multi-stage: deps(+python3/make/g++ для bcrypt/baileys) → builder(nest build) → runtime(node:24-slim)
@@ -102,6 +109,8 @@ control_like/
     ├── nginx.conf              # SPA-fallback + proxy /api/ → backend:3000; /kpd → kpd.html (Mini App); HTML — Cache-Control no-cache, /assets/ — immutable на год, отсутствующий ассет — 404 (не index.html)
     └── .dockerignore
 ```
+
+**Выкатка:** push в `main` → GitHub Actions → раннер на сервере запускает `scripts/ci-deploy.sh`. Ручной запасной путь — `./deploy.sh` с мака.
 
 **Запуск на сервере:** `cp .env.example .env` → заполнить секреты → `docker compose up -d --build`. Веб на `:80`, миграции применяются автоматически при старте backend. Бот Telegram и Instagram — исходящие соединения, портов не требуют.
 

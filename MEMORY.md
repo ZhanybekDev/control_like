@@ -6,6 +6,31 @@
 
 ---
 
+## CI/CD через GitHub Actions: подготовлено, раннер ещё не поставлен (2026-09-23, НЕ ВКЛЮЧЕНО)
+
+Ветка `feature/ci-cd`. Push в `main` должен выкатываться сам: `.github/workflows/deploy.yml` → CI на
+`ubuntu-latest` → job `deploy` на self-hosted раннере с меткой `control-like` на домашнем сервере →
+`scripts/ci-deploy.sh` (rsync checkout в `~/control_like`, `docker compose up -d --build`, ждёт healthy
+postgres+backend до 120 с, при провале — `logs --tail 100 backend`) → smoke `curl` на `https://ssi-dev.com`
+и `/api/health`. SSH/Tailscale-ключей в Secrets нет: раннер сам ходит к GitHub изнутри сервера.
+
+- **Исключения rsync — один файл** `scripts/deploy.rsync-filter`, им пользуются и `deploy.sh`, и CI.
+  Раньше список жил только в `deploy.sh`; два списка разошлись бы, и `--delete` снёс бы на сервере то,
+  что один из путей не исключил.
+- **SQL-спеки в CI** идут против service-контейнера `postgres:17-alpine` (база `control_like_test`),
+  миграции применяются отдельным шагом до `npm test` — иначе две спеки гоняются за `runMigrations()`
+  (см. запись про гонку ниже). Локально без `.env` эти две сьюты падают на `DB_HOST` — это ожидаемо.
+- **Deploy только из `main`**: ручной `workflow_dispatch` с другой ветки проходит CI, но не выкатывает.
+- **Блокеры включения:** (1) у `Bvivg` роль `WRITE` в `ZhanybekDev/control_like`, регистрация раннера
+  требует Admin (API `actions/runners` → 404) — нужен Admin или registration token от владельца;
+  (2) SSH на сервер с мака: Tailscale на маке выключен/другой аккаунт, по LAN `mak@10.80.10.128` ключ
+  мака не принят — нужно `ssh-copy-id` с паролем `mak`. Пока раннера нет, merge в `main` оставит job
+  `deploy` висеть в очереди — **не мёржить до установки раннера**.
+- **Первый rsync на сервере — только `scripts/ci-deploy.sh --dry-run`** и показать вывод владельцу:
+  на сервере в `~/control_like` могут лежать файлы вне репо (бэкапы, qr), `--delete` их снесёт.
+
+---
+
 ## Отправил КПД — и не понял, сохранилось ли: экран подтверждения и расписка в чат (2026-09-23)
 
 **Симптом (словами владельца).** «При нажатии на отправить КПД там просто выходит

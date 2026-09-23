@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Деплой Control Like на прод-сервер.
+# Ручной деплой Control Like на прод-сервер — запасной путь. Обычно выкатывает
+# GitHub Actions при push в main (.github/workflows/deploy.yml).
 #
 #   ./deploy.sh                          # деплой через Tailscale (откуда угодно)
 #   SERVER=mak@10.80.10.128 ./deploy.sh  # деплой по локальной сети
@@ -38,19 +39,10 @@ echo "→ [1/3] Заливаю код на сервер..."
 # --delete: файлы, удалённые/переименованные локально, удаляются и на сервере.
 # Без него старые файлы копятся на сервере и ломают чистую Docker-сборку
 # (tsc в контейнере видит битые импорты в осиротевших модулях).
-# Excluded-пути (.env, node_modules, dist, .whatsapp-auth) --delete НЕ трогает.
+# Исключённые пути (.env, node_modules, dist, .whatsapp-auth…) --delete НЕ трогает.
+# Список общий с CI-выкаткой: scripts/deploy.rsync-filter.
 rsync -az --delete \
-  --exclude 'node_modules' \
-  --exclude 'dist' \
-  --exclude '.git' \
-  --exclude 'coverage' \
-  --exclude '.whatsapp-auth' \
-  --exclude 'playwright-report' \
-  --exclude 'test-results' \
-  --exclude '.DS_Store' \
-  --exclude '.idea' \
-  --exclude '.vscode' \
-  --exclude '.env' \
+  --filter="merge $PROJECT_DIR/scripts/deploy.rsync-filter" \
   "$PROJECT_DIR/" "$SERVER:$REMOTE_DIR/"
 
 echo "→ [2/3] Пересобираю и перезапускаю контейнеры (может занять 1-3 мин)..."

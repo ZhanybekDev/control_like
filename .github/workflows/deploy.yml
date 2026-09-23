@@ -1,0 +1,103 @@
+name: CI / Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: CI · backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # SQL-спеки (org.sql.spec.ts, secondment.sql.spec.ts) проверяют поведение
+    # самой базы, поэтому им нужен настоящий PostgreSQL той же версии, что на проде.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: control_like_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d control_like_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USERNAME: ci
+      DB_PASSWORD: ci
+      DB_DATABASE: control_like_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # `npm run lint` чинит автоисправимое (--fix); непочиненное в коммите ловит git diff.
+      - name: Lint
+        run: |
+          npm run lint
+          git diff --exit-code -- .
+      # Обе SQL-спеки зовут runMigrations() в beforeAll и делят одну базу —
+      # параллельные сьюты гоняются за миграциями. Применяем их заранее.
+      - name: Migrations on test DB
+        run: npm run migration:run
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  frontend:
+    name: CI · frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+
+  deploy:
+    name: Deploy · ssi-dev.com
+    needs: [backend, frontend]
+    # Выкатывается только main: ручной запуск с другой ветки проходит CI, но не деплоит.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, control-like]
+    # Две выкатки подряд не должны пересобирать стек одновременно; вторая ждёт первую.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sync & rebuild
+        run: scripts/ci-deploy.sh
+      - name: Smoke check
+        run: |
+          curl -fsS -o /dev/null https://ssi-dev.com
+          curl -fsS -o /dev/null https://ssi-dev.com/api/health
+          echo "✅ https://ssi-dev.com отвечает"

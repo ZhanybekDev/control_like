@@ -1,0 +1,4 @@
+self-hosted-runner:
+  # Метка раннера на домашнем сервере (см. .github/workflows/deploy.yml).
+  labels:
+    - control-like
