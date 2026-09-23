@@ -11,6 +11,7 @@ import {
 import { Public } from '../auth/decorators/public.decorator';
 import { KpdService } from './kpd.service';
 import { KpdActivityService, type MyDay } from './kpd-activity.service';
+import { KpdReceiptService } from './kpd-receipt.service';
 import { SaveReportDto } from './dto/save-report.dto';
 import { InitDataGuard, type RequestWithTelegramUser } from './init-data.guard';
 import { workDateOf } from './work-date';
@@ -32,6 +33,7 @@ export class KpdController {
   constructor(
     private readonly kpd: KpdService,
     private readonly activity: KpdActivityService,
+    private readonly receipt: KpdReceiptService,
   ) {}
 
   @Get('state')
@@ -56,12 +58,24 @@ export class KpdController {
     @Body() dto: SaveReportDto,
   ): Promise<MyDay> {
     const account = await this.resolve(request);
+    // «Записал» и «Обновил» — разные расписки, а различить их можно только до
+    // записи: `INSERT ... ON CONFLICT DO UPDATE` стирает разницу.
+    const had = await this.activity.ownDay(
+      account.id,
+      dto.day ?? workDateOf(new Date()),
+    );
     const saved = await this.kpd.saveReport({
       account,
       day: dto.day,
       report: dto.report,
       doc: dto.doc,
     });
+
+    // Без `await`: отправка идёт к Telegram и упирается в его задержки, а на
+    // экране в это время висело бы «Отправляю…» над уже сохранённым КПД. Служба
+    // ошибок не бросает — ждать её, чтобы поймать нечего, незачем.
+    void this.receipt.confirm(account, { updated: had.report !== null });
+
     return this.activity.ownDay(account.id, saved.workDate);
   }
 

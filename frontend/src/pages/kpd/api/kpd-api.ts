@@ -13,17 +13,37 @@ export interface StateView {
   today: MyDay
 }
 
+/** Ответа не было вовсе: обрыв связи или таймаут, а не отказ сервера. */
+export const NO_ANSWER = 0
+
 export class KpdError extends Error {
   readonly status: number
 
-  constructor(message: string, status: number) {
+  /**
+   * Текст прислал сервер — его и показываем: он объясняет отказ по делу
+   * («опишите день хотя бы в 30 символах»). Всё остальное описывает страница
+   * своими словами: сервер отвечает по-русски, а Mini App двуязычный, и
+   * технические `message` человеку показывать нельзя.
+   */
+  readonly fromServer: boolean
+
+  constructor(message: string, status: number, fromServer: boolean) {
     super(message)
     this.name = 'KpdError'
     this.status = status
+    this.fromServer = fromServer
   }
 }
 
 const INIT_DATA_HEADER = 'X-Init-Data'
+
+/**
+ * Сколько ждём ответа.
+ *
+ * Оборвавшаяся мобильная связь не даёт ни ответа, ни ошибки: `fetch` ждёт
+ * молча, а человек смотрит на «Отправляю…» и не знает, дошёл КПД или нет.
+ */
+const TIMEOUT_MS = 15_000
 
 /**
  * Отдельный клиент, а не общий `shared/api`: тот шлёт cookie-сессию Control Like, а
@@ -33,12 +53,30 @@ function url(path: string): string {
   return `${ENV.apiBaseUrl}/kpd${path}`
 }
 
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(url(path), {
+      ...init,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch (cause) {
+    // Таймаут и потерянная сеть для человека одно и то же: ответа нет, и что
+    // стало с КПД — неизвестно. Причина остаётся в `message` для отладки.
+    throw new KpdError(String(cause), NO_ANSWER, false)
+  }
+  return parse<T>(response)
+}
+
 async function parse<T>(response: Response): Promise<T> {
   const text = await response.text()
   const body: unknown = text === '' ? null : safeJson(text)
 
   if (!response.ok) {
-    throw new KpdError(messageOf(body, response.status), response.status)
+    const explained = serverMessageOf(body)
+    throw explained === null
+      ? new KpdError(`HTTP ${response.status}`, response.status, false)
+      : new KpdError(explained, response.status, true)
   }
   return body as T
 }
@@ -51,23 +89,22 @@ function safeJson(text: string): unknown {
   }
 }
 
-function messageOf(body: unknown, status: number): string {
-  if (body && typeof body === 'object' && 'message' in body) {
-    const message = (body as { message: unknown }).message
-    if (typeof message === 'string') return message
-    if (Array.isArray(message) && message.every((item) => typeof item === 'string')) {
-      return message.join('; ')
-    }
+function serverMessageOf(body: unknown): string | null {
+  if (body === null || typeof body !== 'object' || !('message' in body)) {
+    return null
   }
-  if (status === 401) return 'Откройте приложение из бота заново — подпись устарела.'
-  if (status >= 500) return 'Сервер не ответил. Попробуйте через минуту.'
-  return `Запрос не прошёл (код ${status}).`
+  const message = (body as { message: unknown }).message
+  if (typeof message === 'string') return message
+  if (Array.isArray(message) && message.every((item) => typeof item === 'string')) {
+    return message.join('; ')
+  }
+  return null
 }
 
 export async function fetchState(initData: string): Promise<StateView> {
-  return parse<StateView>(
-    await fetch(url('/state'), { headers: { [INIT_DATA_HEADER]: initData } }),
-  )
+  return request<StateView>('/state', {
+    headers: { [INIT_DATA_HEADER]: initData },
+  })
 }
 
 /**
@@ -80,11 +117,12 @@ export async function sendReport(
   initData: string,
   report: string,
 ): Promise<MyDay> {
-  return parse<MyDay>(
-    await fetch(url('/report'), {
-      method: 'PUT',
-      headers: { [INIT_DATA_HEADER]: initData, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ report }),
-    }),
-  )
+  return request<MyDay>('/report', {
+    method: 'PUT',
+    headers: {
+      [INIT_DATA_HEADER]: initData,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ report }),
+  })
 }

@@ -36,5 +36,7 @@ export const BOT_REMINDER_KPD =
 
 export const BOT_REPORT_SAVED = 'Бүгүнкү күнгө жаздым. Рахмат.';
 
+export const BOT_REPORT_UPDATED = 'Бүгүнкү ЭАКты жаңырттым. Рахмат.';
+
 export const BOT_ALREADY_REPORTED =
   'Бүгүнкү күнгө ЭАК буга чейин жазылган. Аны өзгөртүү үчүн тиркемени ачыңыз.';
