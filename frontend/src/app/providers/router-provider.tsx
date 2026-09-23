@@ -33,6 +33,7 @@ import { ApplyPage } from '@/pages/apply'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import type { Permission } from '@/shared/model'
 import { MailingsPage } from '@/pages/mailings'
+import { OrgPage } from '@/pages/org'
 import { RolesPage } from '@/pages/roles'
 
 function FullScreenLoader() {
@@ -168,6 +169,10 @@ export function RouterProvider() {
             }
           />
           <Route path="/tasks" element={<TasksPage />} />
+          {/* Оргструктура открыта любому авторизованному: вкладки кадров и
+              мониторинга внутри страницы прячутся по правам, а само дерево —
+              справочник, по которому в организации ориентируются. */}
+          <Route path="/org" element={<OrgPage />} />
           <Route path="/tasks/:id" element={<TaskPage />} />
           {/* Дни рождения видит любой авторизованный — не admin-only. */}
           <Route path="/calendar" element={<CalendarPage />} />

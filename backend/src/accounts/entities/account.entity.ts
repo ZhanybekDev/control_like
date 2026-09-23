@@ -2,9 +2,13 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { OrgPosition } from '../../org/entities/org-position.entity';
 
 // Default unit ("Название ПССИ") applied to accounts created without one —
 // existing rows are backfilled to this in the migration, and the bot's /add
@@ -110,6 +114,30 @@ export class Account {
 
   @Column({ type: 'varchar', nullable: true })
   secondedUntil: string | null;
+
+  // Должность в оргструктуре — узел дерева `org_position`, к которому человек
+  // прикреплён. Подчинение идёт между должностями, а не между людьми: уйдёт
+  // руководитель — его место с подчинёнными останется, и преемник его займёт.
+  //
+  // Место персональное — один человек, не больше: это держит уникальный
+  // частичный индекс, а не код. Он же служит поиском держателя по должности.
+  //
+  // Не редактируется руками: выводится из пары (`pssiName`, `position`) при
+  // каждой записи этих полей (`org/position-resolver.ts`). `null` — должность
+  // не проставлена, и в дереве такого человека нет; кадровику он показан
+  // отдельным списком.
+  //
+  // `ON DELETE SET NULL`: удаление должности не уносит карточку сотрудника.
+  @Index('UQ_account_position_holder', {
+    unique: true,
+    where: '"positionId" IS NOT NULL',
+  })
+  @Column({ type: 'int', nullable: true })
+  positionId: number | null;
+
+  @ManyToOne(() => OrgPosition, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'positionId' })
+  orgPosition: OrgPosition | null;
 
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })

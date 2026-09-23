@@ -1,0 +1,310 @@
+/*
+ * Дерево растёт слева направо: карточка, за ней столбец подчинённых.
+ *
+ * Горизонталь выбрана не из вкуса. В пирамиде сверху вниз каждый новый уровень
+ * умножает ширину на число детей, и уже на третьем уровне строка не помещается
+ * ни в один экран. Вбок дерево растёт линейно: уровень добавляет одну колонку
+ * постоянной ширины, а высоту набирает столбец.
+ *
+ * Места карточек считает `model/layout.ts` («аккуратное дерево»): родитель
+ * стоит ровно посередине между карточками первого и последнего ребёнка, при
+ * трёх — вровень со средним, а ветки не наезжают друг на друга. Вёрстка
+ * получает готовые координаты переменными `--org-x` / `--org-y` — на каждой
+ * ветке относительно ветки родителя, чтобы вложенный DOM с ролями дерева
+ * остался как есть. Переезд на новое место — переход на `translate`.
+ *
+ * Дерево лежит на полотне: окно обрезает, холст внутри него двигается и
+ * масштабируется трансформацией (`model/use-tree-zoom.ts`). Раскрытый узел с
+ * места экрана не сходит — холст сдвигается на его сдвиг тем же переходом,
+ * что едут карточки (`model/use-tree-layout.ts`).
+ *
+ * Линии связей — рамки псевдоэлементов. Отрезок от родителя и вертикаль
+ * рисует уровень: он стоит у правого края карточки родителя на её середине,
+ * а размах вертикали (`--org-fan`) и расстояние до неё (`--org-reach`)
+ * получает от раскладки. Отрезок к ребёнку рисует сама карточка ребёнка: он
+ * всегда одной длины. Цвет — из токена темы, иначе линии не менялись бы
+ * вместе с тёмной темой.
+ *
+ * Расстояния (`--org-gap`, `--org-elbow`) приходят из `model/layout.ts`
+ * инлайном на корень: они нужны и расчёту, и линиям, а два экземпляра одной
+ * константы разошлись бы.
+ */
+
+.org-tree-viewport {
+  --org-panel: calc(100dvh - var(--org-panel-top, 0px) - 1.5rem);
+
+  position: relative;
+}
+
+/*
+ * Полотно: окно до низа экрана. Отступ сверху страницы измеряет
+ * `model/use-panel-height.ts`: в CSS его взять неоткуда.
+ *
+ * `overflow: clip`, а не `hidden`: обрезанное окно — не контейнер прокрутки,
+ * и `focus()` на карточке за краем не сдвинет его содержимое поверх
+ * трансформации холста. Показ карточки — забота полотна.
+ */
+.org-tree-viewport[data-layout='canvas'] {
+  height: var(--org-panel);
+  min-height: 20rem;
+  overflow: clip;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  /* Точечная сетка — знак, что это полотно: его тянут и масштабируют. */
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--border) 70%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 1.5rem 1.5rem;
+  /* Жесты пальцами разбирает полотно, а не браузер. */
+  touch-action: none;
+  cursor: grab;
+}
+
+.org-tree-viewport[data-dragging] {
+  cursor: grabbing;
+}
+
+.org-tree-viewport[data-layout='canvas'] .org-tree-node {
+  cursor: default;
+}
+
+/* Карточку нажимают целиком: раскрыть узел или открыть действие страницы.
+   Лист без действия не нажимается — и «руку» полотна на нём не перебивает. */
+.org-tree-viewport .org-tree-node[data-clickable] {
+  cursor: pointer;
+}
+
+/* Холст вынут из потока только на полотне: там места карточкам считает
+   раскладка. В списке он остаётся обычным блоком — иначе на телефоне дерево
+   вылезает за правый край экрана и не даёт окну никакой высоты. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/* Переход — только когда его просит полотно: удержание узла и доводка.
+   Жест человека идёт за рукой, без перехода. */
+.org-tree-canvas[data-smooth] {
+  transition: transform 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.org-tree-root {
+  --org-line: 1px solid var(--border);
+
+  position: relative;
+}
+
+.org-tree-viewport[data-layout='canvas'] .org-tree-root {
+  width: 0;
+  height: 0;
+}
+
+/* Ветка: карточка и уровень её подчинённых. На полотне стоит по координатам
+   от раскладки, относительно уровня родителя. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-branch {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Своя ширина, а не ширина уровня: у уровня её нет. */
+  width: max-content;
+  translate: var(--org-x) var(--org-y);
+  transition: translate 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* Уровень: точка отсчёта для детей и начало линии — правый край карточки
+   родителя, её середина. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-level {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 0;
+  height: 0;
+}
+
+/* Отрезок от карточки родителя до вертикали уровня. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-level::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--org-reach);
+  border-top: var(--org-line);
+  transition: width 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* Вертикаль уровня: от середины первого ребёнка до середины последнего, без
+   уголков на концах — их рисуют сами крайние дети. Единственному ребёнку
+   вертикаль не нужна: размах ноль, и высота не уходит в минус. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-level::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--org-elbow) - var(--org-fan));
+  left: var(--org-reach);
+  height: max(0px, calc(var(--org-fan) * 2 - var(--org-elbow) * 2));
+  border-left: var(--org-line);
+  transition:
+    top 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    left 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* Первый кадр на новом месте — без перехода: иначе новая ветка приехала бы
+   из угла, а новая вертикаль выросла бы из точки. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-branch[data-fresh],
+.org-tree-viewport[data-layout='canvas'] .org-tree-level[data-fresh]::before,
+.org-tree-viewport[data-layout='canvas'] .org-tree-level[data-fresh]::after {
+  transition: none;
+}
+
+/* Отрезок от вертикали к карточке ребёнка — на самой карточке, в её середину.
+   На карточке, а не на ветке, ради списка: там карточка стоит сверху своей
+   ветки, и середина ветки с её серединой уже не совпадает. */
+.org-tree-node {
+  position: relative;
+}
+
+.org-tree-level > .org-tree-branch > .org-tree-node::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--org-gap) / -2);
+  width: calc(var(--org-gap) / 2);
+  border-top: var(--org-line);
+}
+
+/*
+ * У крайних детей отрезок и поворот вертикали — это один уголок, а не стык
+ * тавром: прямой угол в развилке читается как ошибка отрисовки, скруглённый —
+ * как линия.
+ */
+.org-tree-level
+  > .org-tree-branch:first-child:not(:only-child)
+  > .org-tree-node::before {
+  height: var(--org-elbow);
+  border-left: var(--org-line);
+  border-top-left-radius: var(--org-elbow);
+}
+
+.org-tree-level
+  > .org-tree-branch:last-child:not(:only-child)
+  > .org-tree-node::before {
+  top: auto;
+  bottom: 50%;
+  height: var(--org-elbow);
+  border-top: none;
+  border-bottom: var(--org-line);
+  border-left: var(--org-line);
+  border-bottom-left-radius: var(--org-elbow);
+}
+
+/*
+ * Появление ветки. Переезд уже стоящих карточек — переход на `translate`,
+ * здесь — только вход новых: без него раскрытие выглядит как подмена кадра.
+ * На уровне, а не на ветках: ветки заняты своим `translate`.
+ */
+@keyframes org-branch-in {
+  from {
+    opacity: 0;
+    translate: -0.75rem 0;
+  }
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}
+
+/*
+ * Без `fill-mode`: с ним анимация остаётся «действующей» навсегда, а
+ * действующая анимация — это контекст наложения и слой композитора на каждую
+ * ветку дерева. Конечный кадр и так совпадает с обычным состоянием элемента.
+ */
+.org-tree-level {
+  animation: org-branch-in 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-tree-level {
+    animation: none;
+  }
+
+  .org-tree-canvas[data-smooth],
+  .org-tree-viewport[data-layout='canvas'] .org-tree-branch,
+  .org-tree-viewport[data-layout='canvas'] .org-tree-level::before,
+  .org-tree-viewport[data-layout='canvas'] .org-tree-level::after {
+    transition: none;
+  }
+}
+
+/*
+ * Узкий экран: коридор в 44 пикселя на каждом уровне съедает телефон за три
+ * шага, а полотно с панорамой пальцем воюет с прокруткой страницы. Дерево
+ * разворачивается в список с отступом — та же связь «родитель → дети», только
+ * уголками «вниз и вправо». Список живёт на странице, раскрытие никого не
+ * двигает, и держать нечего. Порог — в `ui/org-tree.tsx`, он же `md`.
+ */
+.org-tree-viewport[data-layout='list'] .org-tree-root {
+  --org-gap: 1.25rem;
+  /* Просвет вмещает подпись карточки: она выступает над рамкой на полстроки. */
+  --org-row-gap: 1rem;
+  --org-elbow: 0.625rem;
+
+  /* Подписи первых карточек выступают вверх — им нужно место над списком. */
+  padding-top: 0.5rem;
+}
+
+.org-tree-viewport[data-layout='list'] .org-tree-branch {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.org-tree-viewport[data-layout='list'] .org-tree-level {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--org-row-gap);
+  padding-top: var(--org-row-gap);
+  padding-left: var(--org-gap);
+}
+
+/* Вертикаль уходит к левому краю отступа и тянется вдоль всего списка: каждый
+   ребёнок рисует отрезок вдоль собственной высоты и просвета под собой. */
+.org-tree-viewport[data-layout='list'] .org-tree-level > .org-tree-branch::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--org-row-gap) * -1);
+  bottom: calc(var(--org-row-gap) * -1);
+  left: calc(var(--org-gap) * -1);
+  border-left: var(--org-line);
+}
+
+/* За последним ребёнком линии нет, а до него её рисует сам уголок. */
+.org-tree-viewport[data-layout='list'] .org-tree-level > .org-tree-branch:last-child::after {
+  display: none;
+}
+
+/* Уголок «сверху вниз и направо» — одинаковый у всех, крайние не особые.
+   Начинается в просвете над карточкой и дотягивается до её середины. */
+.org-tree-viewport[data-layout='list'] .org-tree-level > .org-tree-branch > .org-tree-node::before,
+.org-tree-viewport[data-layout='list']
+  .org-tree-level
+  > .org-tree-branch:first-child:not(:only-child)
+  > .org-tree-node::before,
+.org-tree-viewport[data-layout='list']
+  .org-tree-level
+  > .org-tree-branch:last-child:not(:only-child)
+  > .org-tree-node::before {
+  top: calc(var(--org-row-gap) * -1);
+  bottom: auto;
+  left: calc(var(--org-gap) * -1);
+  width: var(--org-gap);
+  height: calc(50% + var(--org-row-gap));
+  border-top: none;
+  border-bottom: var(--org-line);
+  border-left: var(--org-line);
+  border-radius: 0 0 0 var(--org-elbow);
+}

@@ -16,3 +16,14 @@ export function isValidInstagramUsername(value: string): boolean {
 export function filterInstagramInput(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._]/g, '').slice(0, 30)
 }
+
+// Public profile URL. A stored handle may carry a leading "@" — Instagram would
+// treat it as part of the name and answer 404, so it is stripped here rather
+// than at every call site. Case is left alone: instagram.com ignores it, and
+// lowercasing would change what the link shows.
+export function instagramProfileUrl(
+  username: string | null | undefined,
+): string | null {
+  const handle = (username ?? '').trim().replace(/^@+/, '')
+  return handle.length === 0 ? null : `https://www.instagram.com/${handle}/`
+}

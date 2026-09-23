@@ -2,7 +2,7 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-08-26
+**Последнее обновление:** 2026-09-14
 
 ---
 
@@ -14,6 +14,30 @@
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 19 модулей бэкенда, схема данных, аутентификация, известные несоответствия | Всем |
 | [`docs/ROLES.md`](docs/ROLES.md) | Права и роли, роль против должности, как добавить новое право | Всем, кто трогает доступ |
 | [`docs/GITHUB-ACCESS.md`](docs/GITHUB-ACCESS.md) | Выдача и отзыв доступа к репозиторию | Владельцу |
+
+---
+
+## Оргструктура (2026-09-14)
+
+Дерево должностей, метрики задач по поддереву и оповещение человека в Telegram. Иерархии в системе до этого не было. Узел дерева — должность в подразделении (`org_position`: `title` + `pssiName`, одинаковых пар сколько угодно; `parentId` — self-FK `ON DELETE SET NULL`), человек её занимает через `account.positionId` (FK `ON DELETE SET NULL`, уникальный частичный индекс `UQ_account_position_holder` — одно место, один человек). Подчинение связывает должность с должностью: сменился начальник — подчинённые остались на своих местах, преемник занял место.
+
+**Бэкенд** — один новый модуль `backend/src/org/`:
+
+- `entities/org-position.entity.ts` — должность; `position-resolver.ts` — место по паре «подразделение + название»: своё, если пара не менялась, иначе самое давнее свободное, иначе новое корнем (им пользуется `AccountsService` на каждой записи карточки; гонку за одно свободное место ловит индекс, `isSeatTaken` → повторный подбор)
+- `org.service.ts` — дерево, дети, смена вышестоящей должности с проверкой круга, вакантные должности (создать / удалить пустую), сотрудники без должности, `isAncestor` по должностям; `org-metrics.service.ts` — агрегаты задач по должности; `org-nudge.service.ts` — оповещение, права и пауза
+- `org.sql.ts` — все рекурсивные CTE одним местом (`WITH RECURSIVE ... CYCLE`), человек на должности — `LATERAL json_build_object` (`holder`, `NULL` у вакансии), свободное место — `VACANT_POSITION_SQL`, метрики — по поддереву (`subtree`, по различным задачам) и свои (`own`), плюс замки, которыми держится то, чего база сама не держит (`LOCK_ORG_TREE_SQL`, `LOCK_POSITION_SQL`, `LOCK_NUDGE_PAIR_SQL`); проверяются `org.sql.spec.ts` на настоящем PostgreSQL
+- `entities/org-nudge.entity.ts` — журнал оповещений, он же основание паузы
+- Миграции `1787250000000-CreateOrgPositions.ts` (таблица, `account.positionId`, бэкфилл — по одному месту на каждого сотрудника с должностью, индекс «одно место — один человек»), `1787300000000-CreateOrgNudge.ts`
+- Права: раздел `org` в `backend/src/auth/permissions.ts` (`org.view`, `org.manage`, `org.notify`)
+
+**Фронтенд:**
+
+- `frontend/src/entities/org/` — типы, запросы, мутации, разбор отказов
+- `frontend/src/widgets/org-tree/` — ядро дерева: `model/` (построение, статусы, хук, клавиатура, реестр узлов, раскладка `layout.ts` + `use-tree-layout.ts`, полотно `use-tree-zoom.ts`, высота окна), `ui/` (дерево, узел, карточка, действия, крошки, кнопки масштаба, `org-tree.css`), `README.md`
+- `frontend/src/features/manage-positions/` (сменить вышестоящую, добавить вакантную; `model/forbidden-parents.ts` — кого нельзя выбрать в вышестоящие), `frontend/src/features/notify-manager/`
+- `frontend/src/pages/org/` — два контейнера над одним ядром: структура (`structure-tree.tsx`; правка по праву `org.manage` там же) и КПД (`kpd-tree.tsx`); что показать, выбирают списком в выезжающей панели (`view-picker.tsx`), а не вкладками
+- `frontend/src/shared/ui/` — новые примитивы `popover`, `hover-card`, `alert-dialog`, `progress`, `sheet`, `toast` (+ `toast-context`), `return-focus` (возврат фокуса из наложений без триггера) и `handle-links` (ссылки на профиль в Instagram и на переписку в Telegram)
+- `frontend/src/shared/lib/use-media-query.ts` — подписка на медиазапрос: по ней дерево выбирает полотно или список
 
 ---
 

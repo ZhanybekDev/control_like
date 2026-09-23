@@ -1,0 +1,220 @@
+import { memo, useCallback, useMemo, type MouseEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { OrgTreeApi } from '../model/use-org-tree'
+import type {
+  OrgCardData,
+  OrgCardHolder,
+  OrgNodeContext,
+  OrgNodeState,
+  OrgTreeNode as TreeNode,
+} from '../model/types'
+import { OrgNodeCard } from './org-node-card'
+
+export interface OrgTreeNodeViewProps<T> {
+  id: number
+  depth: number
+  /** Какой по счёту среди братьев и сколько их всего — для `aria-posinset`. */
+  position: number
+  setSize: number
+  api: OrgTreeApi<T>
+  labelOf: (node: TreeNode<T>) => string | null
+  cardOf?: (node: TreeNode<T>) => OrgCardData
+  renderNode?: (context: OrgNodeContext<T>) => ReactNode
+  renderActions?: (
+    context: OrgNodeContext<T>,
+    holder: OrgCardHolder | null,
+  ) => ReactNode
+  renderExtraDetails?: (
+    context: OrgNodeContext<T>,
+    holder: OrgCardHolder,
+  ) => ReactNode
+  onActivate?: (context: OrgNodeContext<T>) => void
+  register: (id: number, element: HTMLElement | null) => void
+}
+
+function OrgTreeNodeViewInner<T>({
+  id,
+  depth,
+  position,
+  setSize,
+  api,
+  labelOf,
+  cardOf,
+  renderNode,
+  renderActions,
+  renderExtraDetails,
+  onActivate,
+  register,
+}: OrgTreeNodeViewProps<T>) {
+  const { t } = useTranslation()
+  const node = api.shape.byId.get(id)
+  const expanded = api.isExpanded(id)
+  const loading = api.isLoading(id)
+  const loadError = api.hasLoadError(id)
+  const children = api.childrenOf(id)
+  const active = api.activeId === id
+
+  const bindRef = useCallback(
+    (element: HTMLElement | null) => register(id, element),
+    [register, id],
+  )
+  const toggle = useCallback(() => api.toggle(id), [api, id])
+  const retry = useCallback(() => api.retry(id), [api, id])
+  const focusSubtree = useCallback(() => api.focusSubtree(id), [api, id])
+
+  const state = useMemo<OrgNodeState<T> | null>(() => {
+    if (node === undefined) return null
+    const known = node.childCount
+    return {
+      node,
+      data: node.data,
+      depth,
+      status: api.statusOfNode(node),
+      mode: api.mode,
+      expanded,
+      loading,
+      loadError,
+      // Кнопка раскрытия нужна и до первой загрузки: сервер сообщает число
+      // подчинённых заранее, иначе узел с детьми выглядел бы листом.
+      hasChildren: (known ?? 0) > 0 || children.length > 0,
+      childCount: known ?? (children.length > 0 ? children.length : null),
+      children,
+      toggle,
+      retry,
+      focusSubtree,
+    }
+  }, [
+    node,
+    depth,
+    api,
+    expanded,
+    loading,
+    loadError,
+    children,
+    toggle,
+    retry,
+    focusSubtree,
+  ])
+
+  const context = useMemo<OrgNodeContext<T> | null>(
+    () => (state === null ? null : { ...state, actions: api.resolveActions(state) }),
+    [state, api],
+  )
+
+  if (node === undefined || state === null || context === null) return null
+
+  const name = labelOf(node) ?? t('org.noName')
+  const card = cardOf?.(node)
+
+  /**
+   * Нажатие по карточке целиком — то же, что Enter на ней: действие страницы,
+   * а без него раскрытие. В стрелку размером с ноготь целиться незачем, когда
+   * рядом лежит карточка в четверть тысячи пикселей шириной.
+   *
+   * Кнопки и ссылки внутри карточки делают своё дело сами — стрелка раскрытия,
+   * меню действий, «Повторить», ссылки в справке, — поэтому их нажатия сюда не
+   * доходят: иначе стрелка раскрывала бы ветку дважды и тем закрывала обратно.
+   *
+   * То же с порталами: меню действий, диалог подтверждения и справка о человеке
+   * в DOM лежат в `<body>`, но в дереве React остаются детьми карточки, и их
+   * нажатия всплывают сюда. Пункт меню — не кнопка, и без проверки «внутри ли
+   * карточки» выбор действия заодно переключал бы ветку.
+   */
+  const handleClick = (event: MouseEvent<HTMLDivElement>): void => {
+    if (!(event.target instanceof Element)) return
+    if (!event.currentTarget.contains(event.target)) return
+    if (event.target.closest('button, a, input, select, textarea') !== null) {
+      return
+    }
+    if (onActivate !== undefined) {
+      onActivate(context)
+      return
+    }
+    if (state.hasChildren) toggle()
+  }
+
+  const body = (
+    <div
+      ref={bindRef}
+      // Блуждающий tabindex: в обходе Tab ровно один узел на всё дерево,
+      // остальные достаются стрелками. Иначе, чтобы выйти из дерева, пришлось
+      // бы нажать Tab столько раз, сколько в нём людей.
+      tabIndex={active ? 0 : -1}
+      onFocus={() => api.setActiveId(id)}
+      onClick={handleClick}
+      // Курсор берёт на себя CSS: на полотне у окна своя «рука», и класс
+      // Tailwind ей проигрывает по весу селектора (`ui/org-tree.css`).
+      data-clickable={onActivate !== undefined || state.hasChildren ? '' : undefined}
+      // `group/card` — для кнопки действий: она проявляется, когда узел под
+      // курсором или в фокусе, а фокус со стрелок приходит именно сюда.
+      className="group/card org-tree-node rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {renderNode ? (
+        renderNode(context)
+      ) : card ? (
+        <OrgNodeCard
+          context={context}
+          position={card}
+          renderActions={renderActions}
+          renderExtraDetails={renderExtraDetails}
+        />
+      ) : (
+        // Ни своей разметки, ни адаптера карточки — показываем то немногое,
+        // что ядро знает наверняка. Пустой узел был бы хуже: дерево
+        // выглядело бы загруженным и при этом пустым.
+        <div className="w-48 rounded-xl bg-card p-3 text-sm ring-1 ring-border">
+          {name}
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <li
+      className="org-tree-branch"
+      role="treeitem"
+      aria-expanded={state.hasChildren ? expanded : undefined}
+      aria-level={depth + 1}
+      aria-posinset={position}
+      aria-setsize={setSize}
+      aria-busy={loading || undefined}
+      aria-label={name}
+    >
+      {body}
+
+      {expanded && children.length > 0 ? (
+        <ul className="org-tree-level" role="group">
+          {children.map((child, index) => (
+            <OrgTreeNodeView
+              key={child.id}
+              id={child.id}
+              depth={depth + 1}
+              position={index + 1}
+              setSize={children.length}
+              api={api}
+              labelOf={labelOf}
+              cardOf={cardOf}
+              renderNode={renderNode}
+              renderActions={renderActions}
+              renderExtraDetails={renderExtraDetails}
+              onActivate={onActivate}
+              register={register}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  )
+}
+
+/**
+ * Узел под `memo`, а его тяжёлые части — под `useMemo`.
+ *
+ * Честно про границы: раскрытие ветки меняет состояние дерева, а вместе с ним и
+ * `api`, поэтому сравнение пропсов перерисовку узлов не остановит. Что `memo` и
+ * мемоизация действительно дают — так это дешёвые перерисовки, не
+ * зависящие от дерева (смена языка, ресайз родителя), и неизменные ссылки на
+ * список детей: без них `AccountAvatar` внутри карточки перезапрашивал бы фото
+ * на каждое нажатие, потому что его эффект смотрит на identity зависимостей.
+ */
+export const OrgTreeNodeView = memo(OrgTreeNodeViewInner) as typeof OrgTreeNodeViewInner

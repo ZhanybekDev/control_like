@@ -1,0 +1,36 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "start:dev"],
+      "cwd": "backend",
+      "port": 8010,
+      "env": {
+        "PORT": "8010",
+        "FRONTEND_ORIGIN": "http://localhost:5175",
+        "NODE_ENV": "development",
+        "JWT_SECRET": "dev-only-secret-for-local-stand",
+        "JWT_EXPIRES_IN": "86400",
+        "DB_HOST": "localhost",
+        "DB_PORT": "55432",
+        "DB_USERNAME": "postgres",
+        "DB_PASSWORD": "test",
+        "DB_DATABASE": "control_like",
+        "WHATSAPP_ENABLED": "false",
+        "KPD_MINIAPP_URL": "https://example.com/kpd"
+      }
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "cwd": "frontend",
+      "port": 5175,
+      "env": {
+        "VITE_API_PROXY_TARGET": "http://localhost:8010"
+      }
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 export { cn } from './utils'
+export { useMediaQuery } from './use-media-query'
 export { APP_TIME_ZONE } from './datetime'
 export {
   KG_PHONE_REGEX,
@@ -12,12 +13,14 @@ export {
   normalizeInstagramUsername,
   isValidInstagramUsername,
   filterInstagramInput,
+  instagramProfileUrl,
 } from './instagram'
 export {
   TELEGRAM_USERNAME_REGEX,
   normalizeTelegramUsername,
   isValidTelegramUsername,
   filterTelegramInput,
+  telegramChatUrl,
 } from './telegram'
 export {
   PIN_DIGITS,
