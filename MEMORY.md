@@ -9,7 +9,7 @@
 ## CI/CD через GitHub Actions: подготовлено, раннер ещё не поставлен (2026-09-23, НЕ ВКЛЮЧЕНО)
 
 Ветка `feature/ci-cd`. Push в `main` должен выкатываться сам: `.github/workflows/deploy.yml` → CI на
-`ubuntu-latest` → job `deploy` на self-hosted раннере с меткой `control-like` на домашнем сервере →
+`ubuntu-24.04` (закреплено: `ubuntu-latest` с 19.10.2026 уезжает на Ubuntu 26) → job `deploy` на self-hosted раннере с меткой `control-like` на домашнем сервере →
 `scripts/ci-deploy.sh` (rsync checkout в `~/control_like`, `docker compose up -d --build`, ждёт healthy
 postgres+backend до 120 с, при провале — `logs --tail 100 backend`) → smoke `curl` на `https://ssi-dev.com`
 и `/api/health`. SSH/Tailscale-ключей в Secrets нет: раннер сам ходит к GitHub изнутри сервера.
