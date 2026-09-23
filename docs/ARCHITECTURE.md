@@ -94,7 +94,7 @@ JwtStrategy: перечитывает user из БД, проверяет disable
 
 | Слой | Что внутри |
 |---|---|
-| `app/` | Провайдеры, роутер, глобальные стили |
+| `app/` | Провайдеры, роутер, глобальные стили; `kpd-app` — корень Telegram Mini App |
 | `pages/` | Страницы: `home`, `accounts`, `monitoring`, `activity`, `tasks`, `calendar`, `contracts`, `cv`, `configuration`, `roles`, `about`, `about-me`, `login`, `register`, `apply`, `kpd` |
 | `widgets/` | Крупные самостоятельные блоки: сайдбар, шапка, таблица сотрудников, обзор заявок |
 | `features/` | Действия пользователя: создать задание, подключить Telegram, управлять ролями |
@@ -102,6 +102,8 @@ JwtStrategy: перечитывает user из БД, проверяет disable
 | `shared/` | Клиент API, UI-кит, утилиты, конфиг |
 
 Внутри слайса — `api/`, `model/`, `ui/`, наружу торчит только `index.ts`.
+
+**Две точки входа.** `index.html` → `main.tsx` — всё приложение. `kpd.html` → `kpd-main.tsx` — Telegram Mini App: только поле КПД, без роутера и сессии. Mini App не маршрут приложения намеренно: иначе телефон ради одного поля качал и исполнял всю админку, и в Telegram это были секунды пустого экрана. nginx отдаёт `/kpd` → `kpd.html`, Vite в разработке делает то же сам. HTML отдаётся с `Cache-Control: no-cache`, хэшированные `/assets/` — `immutable` на год, отсутствующий ассет — 404.
 
 **Данные.** Серверное состояние — TanStack Query (`useX` в `entities/*/model/queries.ts`, мутации рядом). Клиентское — Zustand, точечно. Кука ставится сервером, фронт токен не видит и не хранит.
 

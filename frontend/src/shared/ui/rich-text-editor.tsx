@@ -47,15 +47,25 @@ export function RichTextEditor({
   value,
   onChange,
   ariaLabel,
+  autoFocus = false,
 }: {
   /** Документ редактора; пустая строка — начать с чистого листа. */
   value: string
   onChange: (doc: string) => void
   ariaLabel: string
+  /**
+   * Поставить курсор в конец текста сразу после появления редактора.
+   *
+   * Нужно там, где редактор и есть цель открытия — в диалоге «Написать КПД»:
+   * человек нажал кнопку, чтобы писать, и лишний клик по полю тут ничего не
+   * решает. На странице, где редактор лишь часть экрана, фокус не отбирают.
+   */
+  autoFocus?: boolean
 }) {
   const editor = useEditor({
     extensions: REPORT_EXTENSIONS,
     content: parseDoc(value),
+    autofocus: autoFocus ? 'end' : false,
     editorProps: {
       attributes: {
         'aria-label': ariaLabel,

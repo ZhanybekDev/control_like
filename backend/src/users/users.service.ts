@@ -348,6 +348,35 @@ export class UsersService {
   }
 
   /**
+   * Пароль, выбранный человеком при подаче заявки, — на его логин.
+   *
+   * Хэш приходит готовым: пароль назвали задолго до одобрения, и держать его до
+   * этого момента в открытом виде было бы нечем оправдать. Поэтому здесь не
+   * `hash`, а перенос — bcrypt-строка самодостаточна и проверяется как своя.
+   *
+   * `mustChangePassword` снимается: менять пароль, который человек только что
+   * придумал сам, не за чем — мастер первого входа для него открываться не
+   * должен вовсе.
+   */
+  async applyChosenPassword(
+    loginUsername: string,
+    passwordHash: string,
+  ): Promise<void> {
+    const username = loginUsername.trim().toLowerCase();
+    const user = await this.users.findOne({ where: { username } });
+    if (!user) {
+      // Логин заводит `ensureLoginUser` прямо перед этим вызовом. Нет его —
+      // значит порядок в одобрении сломан, и молча оставить человека с общим
+      // временным паролем хуже, чем сказать об этом вслух.
+      throw new NotFoundException(`Логин "${username}" не найден`);
+    }
+    await this.users.update(user.id, {
+      passwordHash,
+      mustChangePassword: false,
+    });
+  }
+
+  /**
    * Смена пароля из личного чата с ботом.
    *
    * Старый пароль не спрашивается, и это осознанно: команда существует ровно для

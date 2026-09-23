@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   CheckCircle2,
@@ -10,14 +9,18 @@ import {
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/shared/ui'
 import { ReportBody } from '@/shared/ui'
 import { useMyKpdToday } from '@/entities/kpd'
+import { WriteKpdDialog } from '@/features/write-kpd'
 
 /**
  * Свой КПД за сегодня на Главной.
  *
- * Карточка показывает состояние и ведёт туда, где пишут: сам редактор живёт в
- * разделе «КПД», где рядом лежат прошлые дни и видно, какие из них пустые.
- * Держать полноценный редактор на посадочной странице незачем — отчёт пишут раз
- * в день, а Главную открывают постоянно.
+ * Пишут прямо отсюда, в диалоге: раньше кнопка вела в раздел, и до поля человек
+ * добирался переходом, загрузкой списка дней и выбором сегодняшнего — четыре
+ * шага ради одного абзаца. Сам редактор в карточку не встроен: он приезжает
+ * отдельным куском кода и только когда диалог открыли, а Главную открывают
+ * постоянно.
+ *
+ * Прошлые дни остались в разделе «КПД» — здесь только сегодняшний.
  */
 export function KpdCard() {
   const { t } = useTranslation()
@@ -53,7 +56,15 @@ export function KpdCard() {
         {today.data && written === null ? (
           <>
             <p className="text-sm text-muted-foreground">{t('kpdCard.hint')}</p>
-            <WriteKpdLink label={t('kpdCard.write')} />
+            <WriteKpdDialog
+              today={today.data}
+              trigger={
+                <Button className="w-full">
+                  <PenLine className="size-4" />
+                  {t('kpdCard.write')}
+                </Button>
+              }
+            />
           </>
         ) : null}
 
@@ -72,28 +83,18 @@ export function KpdCard() {
                 className="line-clamp-4 text-sm break-words"
               />
             </div>
-            <WriteKpdLink label={t('kpdCard.edit')} />
+            <WriteKpdDialog
+              today={today.data}
+              trigger={
+                <Button className="w-full">
+                  <PenLine className="size-4" />
+                  {t('kpdCard.edit')}
+                </Button>
+              }
+            />
           </>
         ) : null}
       </CardContent>
     </Card>
-  )
-}
-
-/**
- * Написание КПД живёт в разделе — карточка только ведёт туда.
- *
- * Вкладка указана явно: у того, кто видит чужие отчёты, раздел открывается на
- * общей ленте, и без `?tab=mine` кнопка приводила бы его туда, где своего
- * отчёта написать нельзя.
- */
-function WriteKpdLink({ label }: { label: string }) {
-  return (
-    <Button asChild className="w-full">
-      <Link to="/activity?tab=mine">
-        <PenLine className="size-4" />
-        {label}
-      </Link>
-    </Button>
   )
 }

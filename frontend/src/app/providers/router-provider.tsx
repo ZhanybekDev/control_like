@@ -30,7 +30,6 @@ import { CvPrintPage } from '@/pages/cv-print'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { ApplyPage } from '@/pages/apply'
-import { KpdPage } from '@/pages/kpd'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import type { Permission } from '@/shared/model'
 import { MailingsPage } from '@/pages/mailings'
@@ -119,10 +118,8 @@ export function RouterProvider() {
         <Route path="/register" element={<RegisterPage />} />
         {/* Public candidate questionnaire — open to anyone with the link. */}
         <Route path="/apply" element={<ApplyPage />} />
-        {/* Telegram Mini App: отметка рабочего дня. Вне RequireAuth намеренно —
-            сотрудник открывает её из бота и в веб-интерфейс не залогинен, личность
-            подтверждает подпись initData на сервере. */}
-        <Route path="/kpd" element={<KpdPage />} />
+        {/* /kpd здесь нет намеренно: у Telegram Mini App своя точка входа
+            (kpd.html → app/kpd-app), чтобы телефон не грузил ради неё админку. */}
         {/* Printable CV, outside the app shell so the sidebar never prints. */}
         <Route
           path="/cv/:id/print"

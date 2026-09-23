@@ -2,12 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { fetchState, KpdError, sendReport, type MyDay } from '../api/kpd-api'
-import {
-  ensureTelegramSdk,
-  hapticSuccess,
-  initData,
-  telegramWebApp,
-} from './telegram'
+import { hapticSuccess, initData, telegramWebApp } from './telegram'
 
 const DRAFT_KEY = 'kpd:report-draft'
 const MIN_REPORT = 30
@@ -16,8 +11,8 @@ const MIN_REPORT = 30
  * Mini App: КПД за сегодня.
  *
  * Открывается из меню бота, поэтому личность подтверждает подпись Telegram, а не
- * cookie-сессия Control Like: сотрудник в веб-интерфейс не залогинен. Маршрут
- * `/kpd` живёт вне `RequireAuth` именно поэтому.
+ * cookie-сессия Control Like: сотрудник в веб-интерфейс не залогинен. Поэтому
+ * `/kpd` — не маршрут приложения под `RequireAuth`, а своя точка входа `kpd.html`.
  *
  * Поле здесь простое, без редактора разметки: набирать форматирование с
  * телефона неудобно, а серверу текст подходит так же, как документ из веба.
@@ -38,7 +33,6 @@ export function KpdPage() {
   })
 
   useEffect(() => {
-    void ensureTelegramSdk()
     telegramWebApp()?.ready()
     telegramWebApp()?.expand()
   }, [])

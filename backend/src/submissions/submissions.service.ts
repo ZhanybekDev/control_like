@@ -12,6 +12,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { In, Repository } from 'typeorm';
 import { randomBytes, randomInt } from 'node:crypto';
+import * as bcrypt from 'bcrypt';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
@@ -20,6 +21,8 @@ import {
   type TelegramSender,
 } from '../telegram/telegram-sender';
 import { birthDateFromPin } from '../common/pin.constants';
+import { loginUsernameOf } from '../common/login-username';
+import { UsersService } from '../users/users.service';
 import { normalizeTelegramPhone } from '../common/phone.constants';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
@@ -79,22 +82,34 @@ const conflict = (code: string, message: string): ConflictException =>
   });
 
 // Public app URL and the shared starting password new logins get (see
-// UsersService.DEFAULT_PASSWORD) — included in the approval DM so the applicant
-// can log in and is prompted to change it.
+// UsersService.DEFAULT_PASSWORD). Временный пароль уходит в письмо об одобрении
+// только тем, кто подал заявку до того, как пароль стали спрашивать в форме.
 const APP_LOGIN_URL = 'https://ssi-dev.com';
+
+// Та же стоимость, что у остальных паролей в системе (UsersService).
+const BCRYPT_ROUNDS = 10;
 const DEFAULT_LOGIN_PASSWORD = '123456';
 
-// DM sent to the applicant when an admin approves their request: the login link,
-// their PIN and the temporary password.
-function buildApprovedMessage(pin: string | null): string {
+// Сообщение об одобрении: ссылка и ПИН. Пароль в переписку не попадает, если
+// человек назвал его сам в заявке — он его знает, а сообщение в Telegram живёт
+// в истории чата вечно. Старым заявкам (поданным до выбора пароля) по-прежнему
+// нужен временный: без него человеку нечем войти.
+function buildApprovedMessage(
+  pin: string | null,
+  passwordChosen: boolean,
+): string {
   return [
     '✅ Ваша заявка одобрена! Аккаунт добавлен.',
     '',
     `Вход: ${APP_LOGIN_URL}`,
     ...(pin ? [`ПИН: ${pin}`] : []),
-    `Пароль: ${DEFAULT_LOGIN_PASSWORD}`,
-    '',
-    'При первом входе система попросит задать новый пароль.',
+    ...(passwordChosen
+      ? ['Пароль: тот, что вы задали при подаче заявки.']
+      : [
+          `Пароль: ${DEFAULT_LOGIN_PASSWORD}`,
+          '',
+          'При первом входе система попросит задать новый пароль.',
+        ]),
   ].join('\n');
 }
 
@@ -116,6 +131,7 @@ export class SubmissionsService {
     private readonly config: ConfigService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
+    private readonly users: UsersService,
   ) {}
 
   // Step 1: issue a code the applicant must place in their Instagram bio, and
@@ -159,6 +175,7 @@ export class SubmissionsService {
     submission.codeExpiresAt = new Date(now.getTime() + CODE_TTL_MS);
     submission.codeAttempts = 0;
     submission.codeSentAt = now;
+    submission.passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     await this.repo.save(submission);
 
     return { code, instagramUsername: dto.instagramUsername };
@@ -188,6 +205,9 @@ export class SubmissionsService {
     submission.instagramUsername = dto.instagramUsername;
     submission.status = 'awaiting_telegram';
     submission.telegramDeepLinkToken = token;
+    // Хэш считается здесь, а не при одобрении: открытый пароль не должен
+    // пережить даже возврат этого метода.
+    submission.passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
     await this.repo.save(submission);
 
     return { token, telegramLink: this.buildTelegramLink(token) };
@@ -323,16 +343,29 @@ export class SubmissionsService {
       );
     }
 
+    // Пароль, выбранный при подаче, — на свежезаведённый логин. Читается
+    // отдельным запросом: колонка `select: false`, и `getOrThrow` её не отдаёт.
+    // Ключ логина берётся у созданного аккаунта, а не у заявки: `create` уже
+    // мог перенести человека на Telegram-хэндл, и заявочный Instagram-логин
+    // указывал бы на несуществующего пользователя.
+    const passwordHash = await this.chosenPasswordHash(submission.id);
+    if (passwordHash) {
+      await this.users.applyChosenPassword(
+        loginUsernameOf(account),
+        passwordHash,
+      );
+    }
+
     submission.status = 'approved';
     await this.repo.save(submission);
 
-    // Notify the applicant on Telegram with their PIN + temporary password. Best
-    // effort: a send failure (or no bot token) never blocks the approval.
+    // Notify the applicant on Telegram with their PIN. Best effort: a send
+    // failure (or no bot token) never blocks the approval.
     if (submission.telegramChatId && this.telegram.isConfigured()) {
       await this.telegram.sendReminders([
         {
           chatId: submission.telegramChatId,
-          text: buildApprovedMessage(submission.pin),
+          text: buildApprovedMessage(submission.pin, passwordHash !== null),
         },
       ]);
     }
@@ -343,6 +376,9 @@ export class SubmissionsService {
   async reject(id: number): Promise<AccountSubmission> {
     const submission = await this.getOrThrow(id);
     submission.status = 'rejected';
+    // Отклонённой заявке пароль больше не пригодится: одобрить её нельзя, а
+    // хэш чужого действующего пароля незачем хранить годами в отказном ряду.
+    submission.passwordHash = null;
     return this.repo.save(submission);
   }
 
@@ -369,6 +405,22 @@ export class SubmissionsService {
   private withinCooldown(submission: AccountSubmission): boolean {
     if (!submission.codeSentAt) return false;
     return Date.now() - submission.codeSentAt.getTime() < REISSUE_COOLDOWN_MS;
+  }
+
+  /**
+   * Хэш пароля, выбранного при подаче заявки, — или null, если его нет.
+   *
+   * Отдельным запросом, потому что колонка помечена `select: false`: обычные
+   * чтения заявки (список, карточка админа, ответ API) её не тянут, и это
+   * умышленно — хэш нужен ровно в одном месте, при одобрении.
+   */
+  private async chosenPasswordHash(id: number): Promise<string | null> {
+    const row = await this.repo
+      .createQueryBuilder('submission')
+      .addSelect('submission.passwordHash')
+      .where('submission.id = :id', { id })
+      .getOne();
+    return row?.passwordHash ?? null;
   }
 
   private async getOrThrow(id: number): Promise<AccountSubmission> {

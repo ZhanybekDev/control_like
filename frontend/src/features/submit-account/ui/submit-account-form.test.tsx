@@ -60,10 +60,28 @@ async function fillValidForm() {
   await user.selectOptions(screen.getByLabelText("Должность"), "IT специалист");
   await user.type(screen.getByLabelText("ПИН"), "20910200300383");
   await user.type(screen.getByLabelText("Instagram"), "zhkanybekuulu");
+  await user.type(screen.getByLabelText("Пароль для входа"), "ivanpass1");
+}
+
+// Вкладка бота открывается прямо в обработчике клика (иначе её съедает
+// блокировщик), поэтому window.open в тестах подменяется — jsdom его не умеет.
+function stubWindowOpen(result: Window | null = fakeTab()) {
+  const open = vi.fn(() => result);
+  vi.stubGlobal("open", open);
+  return { open, tab: result };
+}
+
+function fakeTab() {
+  return {
+    closed: false,
+    close: vi.fn(),
+    location: { replace: vi.fn() },
+  } as unknown as Window;
 }
 
 describe("SubmitAccountForm", () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     createMutate.mockReset();
     createReset.mockReset();
     statusData = undefined;
@@ -109,6 +127,7 @@ describe("SubmitAccountForm", () => {
   });
 
   it("should_send_the_pin_without_a_separate_birth_date", async () => {
+    stubWindowOpen();
     createMutate.mockImplementation((_payload, opts) => {
       opts.onSuccess({ token: "tok123", telegramLink: "https://t.me/bot" });
     });
@@ -122,9 +141,11 @@ describe("SubmitAccountForm", () => {
     expect(payload.pin).toBe("20910200300383");
   });
 
-  it("should_hand_off_to_the_telegram_step_and_confirm_on_pending", async () => {
+  // Отправка формы сама уводит человека в бота: отдельного шага «нажми, чтобы
+  // перейти» больше нет.
+  it("should_open_the_bot_itself_and_confirm_on_pending", async () => {
     const onSuccess = vi.fn();
-    // The submit mutation resolves with a deep link (as the backend would).
+    const { open, tab } = stubWindowOpen();
     createMutate.mockImplementation((_payload, opts) => {
       opts.onSuccess({
         token: "tok123",
@@ -138,11 +159,111 @@ describe("SubmitAccountForm", () => {
     await fillValidForm();
     await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
 
-    // The Telegram-confirm step renders the deep link…
-    const link = await screen.findByRole("link", { name: /Открыть Telegram/ });
-    expect(link).toHaveAttribute("href", "https://t.me/control_like_bot?start=tok123");
-    // …and advances to the success screen once the status is `pending`.
+    // Вкладка открыта пустой — адрес известен только из ответа сервера.
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    expect(tab!.location.replace).toHaveBeenCalledWith(
+      "https://t.me/control_like_bot?start=tok123",
+    );
+    // Экран ожидания без кнопки: переходить уже некуда, бот открыт.
+    expect(await screen.findByText(/Ожидаем подтверждения/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Открыть Telegram/ })).toBeNull();
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+  });
+
+  // Единственный случай, когда кнопка нужна: браузер не дал открыть вкладку, и
+  // без неё человек остался бы перед вечным ожиданием.
+  it("should_fall_back_to_a_button_when_the_browser_blocks_the_tab", async () => {
+    stubWindowOpen(null);
+    createMutate.mockImplementation((_payload, opts) => {
+      opts.onSuccess({
+        token: "tok123",
+        telegramLink: "https://t.me/control_like_bot?start=tok123",
+      });
+    });
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    await fillValidForm();
+    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
+
+    const link = await screen.findByRole("link", { name: /Открыть Telegram/ });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://t.me/control_like_bot?start=tok123",
+    );
+  });
+
+  // Вкладку могли закрыть, пока шёл запрос: переходить тогда нечем, и кнопка
+  // должна вернуться — иначе человек застрял бы перед вечным ожиданием.
+  it("should_show_the_button_when_the_tab_was_closed_before_the_answer", async () => {
+    const tab = fakeTab();
+    (tab as unknown as { closed: boolean }).closed = true;
+    stubWindowOpen(tab);
+    createMutate.mockImplementation((_payload, opts) => {
+      opts.onSuccess({
+        token: "tok123",
+        telegramLink: "https://t.me/control_like_bot?start=tok123",
+      });
+    });
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    await fillValidForm();
+    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
+
+    expect(tab.location.replace).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("link", { name: /Открыть Telegram/ }),
+    ).toBeInTheDocument();
+  });
+
+  // Заявка не ушла — пустая вкладка на экране только собьёт с толку.
+  it("should_close_the_opened_tab_when_the_request_fails", async () => {
+    const { tab } = stubWindowOpen();
+    createMutate.mockImplementation((_payload, opts) => {
+      opts.onError(new Error("network"));
+    });
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    await fillValidForm();
+    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
+
+    expect(tab!.close).toHaveBeenCalled();
+  });
+
+  // Пароль задаётся здесь, чтобы регистрация заканчивалась в одну сессию — без
+  // временного пароля в переписке и мастера при первом входе.
+  it("should_send_the_chosen_password_with_the_request", async () => {
+    stubWindowOpen();
+    createMutate.mockImplementation((_payload, opts) => {
+      opts.onSuccess({ token: "tok123", telegramLink: "https://t.me/bot" });
+    });
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    await fillValidForm();
+    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
+
+    const [payload] = createMutate.mock.calls[0] as [Record<string, unknown>];
+    expect(payload.password).toBe("ivanpass1");
+  });
+
+  it("should_refuse_a_password_shorter_than_six_characters", async () => {
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    await fillValidForm();
+
+    await userEvent.clear(screen.getByLabelText("Пароль для входа"));
+    await userEvent.type(screen.getByLabelText("Пароль для входа"), "12345");
+
+    expect(screen.getByText("Пароль короче 6 символов.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Отправить заявку/ })).toBeDisabled();
+  });
+
+  // Черновик лежит в localStorage до отправки: пароль там ни к чему.
+  it("should_keep_the_password_out_of_the_saved_draft", async () => {
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    await fillValidForm();
+
+    const draft = localStorage.getItem("control-like:submit-account-draft-v4");
+    expect(draft).not.toBeNull();
+    expect(draft).not.toContain("ivanpass1");
   });
 
   it("should_reassure_instead_of_erroring_when_the_person_already_applied", () => {

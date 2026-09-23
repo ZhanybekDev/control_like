@@ -19,6 +19,17 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+    build: {
+      rolldownOptions: {
+        // Telegram Mini App собирается отдельной страницей: её бандл — только
+        // поле КПД, а не вся админка. `/kpd` → `kpd.html` отдают nginx на проде
+        // и сам Vite в разработке (для пути без расширения он ищет `.html`).
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          kpd: path.resolve(__dirname, 'kpd.html'),
+        },
+      },
+    },
     server: {
       // Off Vite's default 5173 on purpose: another local project publishes
       // 5173 from Docker on 0.0.0.0/[::], and since macOS resolves `localhost`

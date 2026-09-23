@@ -246,6 +246,35 @@ describe('UsersService', () => {
     });
   });
 
+  // Пароль человек выбирает при подаче заявки; при одобрении готовый хэш
+  // переносится на логин, и мастер первого входа ему уже не показывается.
+  describe('applyChosenPassword', () => {
+    it('should_set_the_hash_and_stop_demanding_a_change', async () => {
+      repo.findOne.mockResolvedValue({ id: 7, username: 'ivan_tg' });
+
+      await service.applyChosenPassword('  Ivan_TG  ', '$2b$10$hash');
+
+      expect(repo.findOne).toHaveBeenCalledWith({
+        where: { username: 'ivan_tg' },
+      });
+      expect(repo.update).toHaveBeenCalledWith(7, {
+        passwordHash: '$2b$10$hash',
+        mustChangePassword: false,
+      });
+    });
+
+    // Логин заводится прямо перед этим вызовом. Нет его — порядок в одобрении
+    // сломан, и молча оставить человека с общим временным паролем хуже.
+    it('should_refuse_when_the_login_does_not_exist', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.applyChosenPassword('ivan_tg', '$2b$10$hash'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('disableLogin', () => {
     it('should_stamp_the_login_as_disabled', async () => {
       await service.disableLogin('  Ivan_TG  ');
