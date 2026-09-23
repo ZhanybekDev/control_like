@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { KpdPage } from './kpd-page'
@@ -38,7 +38,10 @@ function stubApi(
 }
 
 describe('KpdPage', () => {
+  const close = vi.fn()
+
   beforeEach(() => {
+    close.mockClear()
     // Подпись Telegram: без неё страница показывает «откройте из бота», и до
     // формы дело не доходит.
     window.Telegram = {
@@ -46,12 +49,13 @@ describe('KpdPage', () => {
         initData: 'query_id=1&hash=abc',
         ready: () => undefined,
         expand: () => undefined,
-        close: () => undefined,
+        close,
       },
     }
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     delete window.Telegram
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -125,6 +129,88 @@ describe('KpdPage', () => {
     expect(
       await screen.findByText(/хотя бы в 30 символах/),
     ).toBeInTheDocument()
+  })
+
+  // Погасшая кнопка — не подтверждение: по ней не отличить «записано» от «не
+  // нажалось». После отправки человек обязан увидеть, что КПД сохранён.
+  it('should_confirm_the_report_is_saved_and_close_the_app', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    stubApi(day(null))
+    renderWithProviders(<KpdPage />)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    await user.type(await screen.findByRole('textbox'), REPORT)
+    await user.click(screen.getByRole('button', { name: /Отправить/ }))
+
+    expect(await screen.findByText('КПД сохранён')).toBeInTheDocument()
+    expect(screen.getByText(/сегодня в \d{2}:\d{2}/)).toBeInTheDocument()
+    // Приложение закрывается не мгновенно: подтверждение надо успеть прочитать.
+    expect(close).not.toHaveBeenCalled()
+
+    await act(async () => {
+      vi.advanceTimersByTime(1500)
+    })
+
+    expect(close).toHaveBeenCalled()
+  })
+
+  // Открытая в браузере страница и старый клиент `close()` не исполнят. Обещание
+  // «закрываю приложение» тогда становится ложью, и экран от него отказывается.
+  it('should_stop_promising_to_close_when_the_client_ignores_it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    stubApi(day(null))
+    renderWithProviders(<KpdPage />)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    await user.type(await screen.findByRole('textbox'), REPORT)
+    await user.click(screen.getByRole('button', { name: /Отправить/ }))
+    await screen.findByText('КПД сохранён')
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000)
+    })
+
+    expect(screen.getByText(/Можно закрыть приложение/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Дополнить КПД/ }))
+    expect(screen.getByRole('textbox')).toHaveValue(REPORT)
+  })
+
+  // КПД уже написан, текст не тронут — кнопке нечего сохранять, и она обязана
+  // сказать об этом, а не просто погаснуть.
+  it('should_say_why_the_button_is_off_when_nothing_changed', async () => {
+    stubApi(day(REPORT))
+    renderWithProviders(<KpdPage />)
+
+    expect(await screen.findByRole('textbox')).toHaveValue(REPORT)
+    expect(screen.getByText(/сохранять пока нечего/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Сохранить изменения/ })).toBeDisabled()
+  })
+
+  // Оборвавшаяся связь не даёт ни ответа, ни ошибки: без таймаута человек до
+  // вечера смотрел бы на «Отправляю…», не зная, дошёл КПД или нет.
+  it('should_explain_a_lost_connection_and_offer_another_try', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, options?: RequestInit) => {
+        if ((options?.method ?? 'GET') !== 'GET') {
+          throw new DOMException('timed out', 'TimeoutError')
+        }
+        return jsonResponse({
+          employee: { fullName: 'Иван Иванов' },
+          today: day(null),
+        })
+      }),
+    )
+    renderWithProviders(<KpdPage />)
+    const user = userEvent.setup()
+
+    await user.type(await screen.findByRole('textbox'), REPORT)
+    await user.click(screen.getByRole('button', { name: /Отправить/ }))
+
+    expect(await screen.findByText(/Связь прервалась/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /Попробовать снова/ }),
+    ).toBeEnabled()
   })
 
   // Без подписи подтвердить личность нечем, и честнее сказать об этом, чем

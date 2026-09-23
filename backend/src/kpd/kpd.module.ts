@@ -14,6 +14,7 @@ import { KpdConfig } from './kpd.config';
 import { KpdController } from './kpd.controller';
 import { MyKpdController } from './my-kpd.controller';
 import { KpdFollowupService } from './kpd-followup.service';
+import { KpdReceiptService } from './kpd-receipt.service';
 import { KpdScheduleService } from './kpd-schedule.service';
 import { KpdService } from './kpd.service';
 import { InitDataGuard } from './init-data.guard';
@@ -41,6 +42,7 @@ import { InitDataGuard } from './init-data.guard';
     KpdActivityService,
     KpdConfig,
     KpdFollowupService,
+    KpdReceiptService,
     KpdScheduleService,
     InitDataGuard,
   ],

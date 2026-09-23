@@ -26,6 +26,7 @@ export interface KpdTexts {
   readonly BOT_DAY_PROMPT: string;
   readonly BOT_REMINDER_KPD: string;
   readonly BOT_REPORT_SAVED: string;
+  readonly BOT_REPORT_UPDATED: string;
   readonly BOT_ALREADY_REPORTED: string;
 }
 
