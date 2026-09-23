@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { todayIsoInAppZone } from '../common/time.constants';
@@ -17,6 +17,8 @@ import {
   ALL_NODES_SQL,
   ANCESTORS_SQL,
   CHILDREN_SQL,
+  LOCK_ORG_TREE_SQL,
+  LOCK_POSITION_SQL,
   NODE_BY_ID_SQL,
   UNPLACED_SQL,
 } from './org.sql';
@@ -112,19 +114,30 @@ export class OrgService {
     parentId: number | null,
     actor: AuthenticatedUser,
   ): Promise<OrgNode> {
-    const position = await this.positions.findOne({
-      where: { id: positionId },
-      select: { id: true, title: true, pssiName: true, parentId: true },
-    });
-    if (!position) {
-      throw new NotFoundException('Должность не найдена');
-    }
+    // Проверка круга и запись — в одной транзакции под общим замком дерева
+    // (`LOCK_ORG_TREE_SQL`). Порознь они ацикличности не держат: два
+    // переподчинения, проверенные каждое по своей половине дерева, вместе
+    // замыкают кольцо, и обе ветки пропадают с экрана — рекурсивные запросы
+    // отбрасывают кольцевые строки по `NOT isCycle`.
+    const position = await this.positions.manager.transaction(
+      async (manager) => {
+        await manager.query(LOCK_ORG_TREE_SQL);
+        const current = await manager.findOne(OrgPosition, {
+          where: { id: positionId },
+          select: { id: true, title: true, pssiName: true, parentId: true },
+        });
+        if (!current) {
+          throw new NotFoundException('Должность не найдена');
+        }
 
-    if (parentId !== null) {
-      await this.assertCanHang(positionId, parentId);
-    }
+        if (parentId !== null) {
+          await this.assertCanHang(manager, positionId, parentId);
+        }
 
-    await this.positions.update({ id: positionId }, { parentId });
+        await manager.update(OrgPosition, { id: positionId }, { parentId });
+        return current;
+      },
+    );
     // Кто кому переподчинил должность — вопрос, который задают спустя недели.
     this.logger.log(
       `Вышестоящая должность для «${position.title}» (${position.pssiName}, #${positionId}): ` +
@@ -181,31 +194,39 @@ export class OrgService {
    * это не ошибка запроса, а состояние, которое сначала надо разобрать.
    */
   async remove(positionId: number, actor: AuthenticatedUser): Promise<void> {
-    const position = await this.positions.findOne({
-      where: { id: positionId },
-      select: { id: true, title: true, pssiName: true },
-    });
-    if (!position) {
-      throw new NotFoundException('Должность не найдена');
-    }
-    // Включая выключенного: его карточка всё ещё ссылается на должность, и
-    // после возвращения на работу человек должен оказаться на своём месте.
-    const holders = await this.accounts.count({ where: { positionId } });
-    if (holders > 0) {
-      throw new ConflictException(
-        'На должности стоит сотрудник — сначала переведите его',
-      );
-    }
-    const children = await this.positions.count({
-      where: { parentId: positionId },
-    });
-    if (children > 0) {
-      throw new ConflictException(
-        'У должности есть подчинённые должности — сначала переподчините их',
-      );
-    }
+    // Проверки и удаление — в одной транзакции, должность на время взята под
+    // замок (`LOCK_POSITION_SQL`). Порознь они пропускают ровно тот случай,
+    // ради которого написаны: сотрудник, севший на место между проверкой и
+    // удалением, молча слетел бы с него по `ON DELETE SET NULL`.
+    const position = await this.positions.manager.transaction(
+      async (manager) => {
+        const [locked] = await manager.query<
+          { id: number; title: string; pssiName: string }[]
+        >(LOCK_POSITION_SQL, [positionId]);
+        if (locked === undefined) {
+          throw new NotFoundException('Должность не найдена');
+        }
+        // Включая выключенного: его карточка всё ещё ссылается на должность, и
+        // после возвращения на работу человек должен оказаться на своём месте.
+        const holders = await manager.count(Account, { where: { positionId } });
+        if (holders > 0) {
+          throw new ConflictException(
+            'На должности стоит сотрудник — сначала переведите его',
+          );
+        }
+        const children = await manager.count(OrgPosition, {
+          where: { parentId: positionId },
+        });
+        if (children > 0) {
+          throw new ConflictException(
+            'У должности есть подчинённые должности — сначала переподчините их',
+          );
+        }
 
-    await this.positions.delete({ id: positionId });
+        await manager.delete(OrgPosition, { id: positionId });
+        return locked;
+      },
+    );
     this.logger.log(
       `Должность «${position.title}» (${position.pssiName}, #${positionId}) удалена; ` +
         `удалил ${actor.username} (#${actor.id})`,
@@ -263,21 +284,26 @@ export class OrgService {
    * интерфейсе: тот же маршрут дёргают из скриптов.
    */
   private async assertCanHang(
+    manager: EntityManager,
     positionId: number,
     parentId: number,
   ): Promise<void> {
     if (parentId === positionId) {
       throw new BadRequestException('Должность не может подчиняться сама себе');
     }
-    const parent = await this.positions.findOne({
+    const parent = await manager.findOne(OrgPosition, {
       where: { id: parentId },
       select: { id: true },
     });
     if (!parent) {
       throw new NotFoundException('Вышестоящая должность не найдена');
     }
-    const ancestors = await this.ancestorsOf(parentId);
-    if (ancestors.includes(positionId)) {
+    // Тем же соединением, что и замок: цепочка, прочитанная мимо транзакции,
+    // о взятом замке ничего не знает.
+    const rows = await manager.query<{ id: number }[]>(ANCESTORS_SQL, [
+      parentId,
+    ]);
+    if (rows.map((row) => Number(row.id)).includes(positionId)) {
       throw new ConflictException(
         'Нельзя подчинить должность её же подчинённой — получился бы круг',
       );

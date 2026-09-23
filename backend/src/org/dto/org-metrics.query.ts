@@ -1,5 +1,21 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, IsInt, Matches } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsInt,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
+
+/**
+ * Предел `integer` в PostgreSQL.
+ *
+ * `@IsInt` его не знает: `Number.isInteger(1e20)` истинно, и такое число
+ * доезжает до `::int` в запросе, где падает уже драйвер — клиент получает 500
+ * вместо отказа. Границу поэтому держит валидатор, на входе.
+ */
+export const MAX_DB_INT = 2_147_483_647;
 
 /** Тот же формат периода, что у взносов и у сводки КПД: 'ГГГГ-ММ'. */
 export const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -29,6 +45,8 @@ export class OrgMetricsQuery {
   @ArrayNotEmpty({ message: 'nodeIds не может быть пустым' })
   @ArrayMaxSize(MAX_METRIC_NODES)
   @IsInt({ each: true, message: 'nodeIds — это числа через запятую' })
+  @Min(1, { each: true })
+  @Max(MAX_DB_INT, { each: true })
   nodeIds: number[];
 
   /**

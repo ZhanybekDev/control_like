@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { OrgTree } from './org-tree'
@@ -362,6 +362,50 @@ describe('OrgTree', () => {
       const name = screen.getByText('Первый Человек')
       expect(name.closest('[tabindex]')).toHaveClass('opacity-60')
       expect(screen.queryByText('Вакантно')).not.toBeInTheDocument()
+    })
+
+    // Действие, упустившее свою ошибку, не должно ни утонуть в отказе
+    // промиса, ни оставить пункт меню с крутилкой навсегда.
+    it('should_report_a_failed_action_and_free_its_menu_item', async () => {
+      const user = userEvent.setup()
+      const failure = new Error('Telegram не принял сообщение')
+      const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+      renderWithProviders(
+        <OrgTree<Person>
+          nodes={[node(1, null, 'Специалист')]}
+          ariaLabel="Оргструктура"
+          labelOf={(item) => item.data.name}
+          cardOf={() => taken}
+          actions={[
+            {
+              id: 'nudge',
+              label: () => 'Оповестить',
+              run: () => Promise.reject(failure),
+            },
+          ]}
+        />,
+      )
+
+      await user.click(
+        screen.getByRole('button', { name: 'Действия: Первый Человек' }),
+      )
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Оповестить' }),
+      )
+
+      await waitFor(() => {
+        expect(reported).toHaveBeenCalledWith(
+          expect.stringContaining('nudge'),
+          failure,
+        )
+      })
+      await user.click(
+        screen.getByRole('button', { name: 'Действия: Первый Человек' }),
+      )
+      expect(
+        await screen.findByRole('menuitem', { name: 'Оповестить' }),
+      ).toBeEnabled()
+      reported.mockRestore()
     })
 
     it('should_name_a_vacant_position_and_keep_its_menu', () => {

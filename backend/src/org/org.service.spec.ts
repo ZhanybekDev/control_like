@@ -32,6 +32,7 @@ describe('OrgService', () => {
     create: jest.fn((row: object) => row),
     save: jest.fn(),
     delete: jest.fn(),
+    manager: { transaction: jest.fn() },
   };
   const accounts = {
     findOne: jest.fn(),
@@ -39,9 +40,40 @@ describe('OrgService', () => {
     query: jest.fn(),
   };
 
+  /**
+   * Менеджер транзакции поверх тех же моков: правка иерархии идёт под замком
+   * и одной транзакцией, но проверять в ней надо ровно те же вызовы. Замки —
+   * не запросы к данным, и мокам их отдавать незачем.
+   */
+  const manager = {
+    query: (sql: string, parameters?: unknown[]): Promise<unknown[]> =>
+      sql.includes('pg_advisory_xact_lock')
+        ? Promise.resolve([])
+        : (positions.query(sql, parameters) as Promise<unknown[]>),
+    findOne: (entity: unknown, options: unknown): Promise<unknown> =>
+      (entity === Account
+        ? accounts.findOne(options)
+        : positions.findOne(options)) as Promise<unknown>,
+    count: (entity: unknown, options: unknown): Promise<number> =>
+      (entity === Account
+        ? accounts.count(options)
+        : positions.count(options)) as Promise<number>,
+    update: (
+      _entity: unknown,
+      criteria: unknown,
+      patch: unknown,
+    ): Promise<unknown> =>
+      positions.update(criteria, patch) as Promise<unknown>,
+    delete: (_entity: unknown, criteria: unknown): Promise<unknown> =>
+      positions.delete(criteria) as Promise<unknown>,
+  };
+
   beforeEach(async () => {
     jest.resetAllMocks();
     positions.create.mockImplementation((row: object) => row);
+    positions.manager.transaction.mockImplementation(
+      (run: (manager: unknown) => unknown) => run(manager),
+    );
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrgService,
@@ -199,8 +231,10 @@ describe('OrgService', () => {
   });
 
   describe('remove', () => {
+    // Должность берётся под замок и приходит строкой запроса, а не `findOne`:
+    // проверки и удаление обязаны быть одной транзакцией.
     it('should_refuse_while_somebody_holds_the_position', async () => {
-      positions.findOne.mockResolvedValueOnce(position(5));
+      positions.query.mockResolvedValueOnce([position(5)]);
       accounts.count.mockResolvedValueOnce(1);
 
       await expect(service.remove(5, actor())).rejects.toBeInstanceOf(
@@ -210,7 +244,7 @@ describe('OrgService', () => {
     });
 
     it('should_refuse_while_the_position_has_subordinates', async () => {
-      positions.findOne.mockResolvedValueOnce(position(5));
+      positions.query.mockResolvedValueOnce([position(5)]);
       accounts.count.mockResolvedValueOnce(0);
       positions.count.mockResolvedValueOnce(1);
 
@@ -221,7 +255,7 @@ describe('OrgService', () => {
     });
 
     it('should_delete_a_vacant_leaf', async () => {
-      positions.findOne.mockResolvedValueOnce(position(5));
+      positions.query.mockResolvedValueOnce([position(5)]);
       accounts.count.mockResolvedValueOnce(0);
       positions.count.mockResolvedValueOnce(0);
 

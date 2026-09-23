@@ -50,6 +50,23 @@ describe('OrgNudgeService', () => {
     // иначе `save` получил бы undefined и тест проверял бы заглушку.
     create: jest.fn((row: Partial<OrgNudge>): Partial<OrgNudge> => row),
     query: jest.fn(),
+    delete: jest.fn(),
+    manager: { transaction: jest.fn() },
+  };
+
+  /**
+   * Менеджер транзакции поверх тех же моков: место в журнале занимается под
+   * замком на пару и одной транзакцией, но проверять надо те же вызовы.
+   * Замок данных не читает, и мокам его отдавать незачем.
+   */
+  const manager = {
+    query: (sql: string, parameters?: unknown[]): Promise<unknown[]> =>
+      sql.includes('pg_advisory_xact_lock')
+        ? Promise.resolve([])
+        : (nudges.query(sql, parameters) as Promise<unknown[]>),
+    create: (_entity: unknown, row: Partial<OrgNudge>) => nudges.create(row),
+    save: (_entity: unknown, row: unknown) =>
+      nudges.save(row) as Promise<OrgNudge>,
   };
   const accounts = { findOne: jest.fn() };
   const telegram = {
@@ -67,6 +84,9 @@ describe('OrgNudgeService', () => {
     jest.resetAllMocks();
     nudges.create.mockImplementation(
       (row: Partial<OrgNudge>): Partial<OrgNudge> => row,
+    );
+    nudges.manager.transaction.mockImplementation(
+      (run: (manager: unknown) => unknown) => run(manager),
     );
     telegram.isConfigured.mockReturnValue(true);
     telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
@@ -237,13 +257,15 @@ describe('OrgNudgeService', () => {
   });
 
   // Молчащий бот не должен заодно запрещать повторить попытку.
+  // Место в журнале занимается до отправки — иначе два нажатия подряд прошли
+  // бы паузу оба. Неудачная отправка его освобождает, и пауза не начинается.
   it('should_not_start_a_cooldown_when_the_message_was_not_delivered', async () => {
     telegram.sendReminders.mockResolvedValue({ sent: 0, failed: 1 });
 
     await expect(
       service.nudge(RECIPIENT.id, actor(), NOW),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(nudges.save).not.toHaveBeenCalled();
+    expect(nudges.delete).toHaveBeenCalledWith({ id: 1 });
   });
 
   describe('длительность паузы из конфига', () => {

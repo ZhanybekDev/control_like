@@ -36,6 +36,7 @@ type MockRepository = {
   find: jest.Mock;
   findOne: jest.Mock;
   remove: jest.Mock;
+  manager: { transaction: jest.Mock };
 };
 
 const buildAccount = (overrides: Partial<Account> = {}): Account => ({
@@ -82,6 +83,18 @@ describe('AccountsService', () => {
       find: jest.fn(),
       findOne: jest.fn(),
       remove: jest.fn(),
+      // Подбор места и запись карточки идут одной транзакцией. Менеджер здесь
+      // — те же моки: проверки на `repository.save` и `positions` остаются в
+      // силе, а транзакция лишь оборачивает их.
+      manager: {
+        transaction: jest.fn((run: (manager: unknown) => unknown) =>
+          run({
+            getRepository: () => positions,
+            save: (_entity: unknown, row: unknown) =>
+              repository.save(row) as Promise<Account>,
+          }),
+        ),
+      },
     };
     // Как настоящий подбор: без должности места нет, с должностью — есть.
     resolvePosition.mockImplementation(

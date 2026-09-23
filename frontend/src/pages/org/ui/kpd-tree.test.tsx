@@ -91,6 +91,38 @@ describe('KpdTree', () => {
     expect(screen.queryByText('Спец С.')).not.toBeInTheDocument()
   })
 
+  // Кольцо в данных (прямой UPDATE мимо приложения): обход от корней обязан
+  // остановиться сам. Без отметки посещённых очередь гоняет A, B, A, B… и
+  // вкладка виснет — защита дерева стоит дальше по конвейеру и не успевает.
+  it('should_survive_a_ring_in_the_data', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const path = String(url)
+        if (path.endsWith('/auth/me')) return jsonResponse(sessionFixture())
+        if (path.includes('/org/metrics')) return jsonResponse([])
+        if (path.endsWith('/org/children')) return jsonResponse([DIRECTOR])
+        if (path.includes('/org/children?parentId=1')) {
+          return jsonResponse([DEPUTY])
+        }
+        // Заместитель «подчиняет» себе директора — кольцо 1 → 2 → 1.
+        if (path.includes('/org/children?parentId=2')) {
+          return jsonResponse([position(1, 2, 'Директор', 1, holder(10, 'Директор Д.'))])
+        }
+        return jsonResponse([])
+      }),
+    )
+    renderTree()
+
+    await user.click(await screen.findByText('Директор Д.'))
+    await user.click(await screen.findByText('Зам З.'))
+
+    const tree = screen.getByRole('tree')
+    expect(within(tree).getAllByRole('treeitem')).toHaveLength(2)
+    expect(screen.getAllByText('Директор Д.')).toHaveLength(1)
+  })
+
   // Раскрытие внуков переживает сворачивание: раскрыл директора обратно —
   // и видно всё, что было открыто под ним, как в остальных видах.
   it('should_restore_the_open_grandchildren_when_the_root_is_reopened', async () => {

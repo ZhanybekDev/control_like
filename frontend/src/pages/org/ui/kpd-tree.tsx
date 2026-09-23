@@ -80,8 +80,14 @@ export function KpdTree({ month }: { month: string }) {
       if (children !== undefined) loaded.set(id, children)
     })
     const reachable: OrgNode[] = []
+    // Посещённые — по той же причине, что `breakCycles` в `build-tree.ts`:
+    // кольцо, заведённое мимо приложения, иначе гоняло бы очередь вечно, и
+    // защита дерева не успела бы сработать — она дальше по конвейеру.
+    const seen = new Set<number>()
     const queue = [...(roots.data ?? [])]
     for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
+      if (seen.has(node.id)) continue
+      seen.add(node.id)
       reachable.push(node)
       queue.push(...(loaded.get(node.id) ?? []))
     }

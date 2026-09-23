@@ -266,13 +266,25 @@ export function useOrgTree<T>(props: OrgTreeProps<T>): OrgTreeApi<T> {
     (state: OrgNodeState<T>, action: OrgNodeAction<T>) => {
       const key = runKey(state.node.id, action.id)
       setRunning((current) => new Set(current).add(key))
-      void action.run(state).finally(() => {
-        setRunning((current) => {
-          const next = new Set(current)
-          next.delete(key)
-          return next
+      // Через `Promise.resolve`, чтобы синхронный бросок из `run` тоже стал
+      // отказом: иначе `finally` не дошёл бы и пункт навсегда остался бы с
+      // крутилкой. Свои ошибки действие показывает само, сюда попадает лишь
+      // то, что оно упустило, — и молчать об этом нельзя.
+      void Promise.resolve()
+        .then(() => action.run(state))
+        .catch((error: unknown) => {
+          console.error(
+            `[OrgTree] Действие «${action.id}» на узле ${state.node.id} завершилось ошибкой`,
+            error,
+          )
         })
-      })
+        .finally(() => {
+          setRunning((current) => {
+            const next = new Set(current)
+            next.delete(key)
+            return next
+          })
+        })
     },
     [],
   )

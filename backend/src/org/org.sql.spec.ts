@@ -10,6 +10,9 @@ import {
   ALL_NODES_SQL,
   ANCESTORS_SQL,
   CHILDREN_SQL,
+  LOCK_NUDGE_PAIR_SQL,
+  LOCK_ORG_TREE_SQL,
+  LOCK_POSITION_SQL,
   SUBTREE_TASK_METRICS_SQL,
   TASK_STATUS_ACCEPTED,
   UNPLACED_SQL,
@@ -132,7 +135,7 @@ interface NodeRow {
  * удалять их до карточек незачем.
  */
 async function cleanup(dataSource: DataSource): Promise<void> {
-  const logins = PEOPLE.map((person) => person.login);
+  const logins = [...PEOPLE.map((person) => person.login), 'sqlspec-twin'];
   await dataSource.getRepository(User).delete({ username: In(logins) });
   await dataSource.getRepository(Account).delete({ username: In(logins) });
   await dataSource.getRepository(OrgPosition).delete({ pssiName: UNIT });
@@ -469,6 +472,62 @@ describe('SQL оргструктуры против настоящего Postgre
       } finally {
         await positions.delete({ id: later.id });
       }
+    });
+  });
+
+  // Две карточки на один логин — состояние, которое `AccountsService` умеет
+  // находить и откладывает на ручной разбор. Пока оно не разобрано, задачи
+  // этого логина видны с обеих должностей, и сумма по отделу обязана считать
+  // их один раз, а не по разу за карточку.
+  it('should_count_a_shared_login_once_in_the_subtree', async () => {
+    const accounts = dataSource.getRepository(Account);
+    const [before] = await metrics(['Зам']);
+    const twin = accounts.create({
+      // Логин у карточки свой, но в Telegram указан логин менеджера — а
+      // связывает карточку с задачами именно `COALESCE(telegramUsername,
+      // username)`. Так на один логин и смотрят две карточки.
+      username: 'sqlspec-twin',
+      telegramUsername: 'sqlspec-mgr',
+      fullName: 'Менеджер, вторая карточка',
+      phone: '+996777008888',
+      position: 'Вакансия',
+      pssiName: UNIT,
+      positionId: postOf.get('Вакансия'),
+    });
+    try {
+      await accounts.save(twin);
+      const [after] = await metrics(['Зам']);
+
+      expect(after.subtreeTotal).toBe(before.subtreeTotal);
+      expect(after.subtreeDone).toBe(before.subtreeDone);
+    } finally {
+      await accounts.delete({ id: twin.id });
+    }
+  });
+
+  // Замки держат то, чего база сама не держит: ацикличность дерева, паузу
+  // между оповещениями и место, пока его удаляют. Проверяются они здесь —
+  // мок о синтаксисе PostgreSQL ничего не знает.
+  describe('замки', () => {
+    it('should_take_the_tree_lock_and_the_nudge_pair_lock', async () => {
+      await dataSource.transaction(async (manager) => {
+        await expect(manager.query(LOCK_ORG_TREE_SQL)).resolves.toBeDefined();
+        await expect(
+          manager.query(LOCK_NUDGE_PAIR_SQL, [1, 2]),
+        ).resolves.toBeDefined();
+      });
+    });
+
+    it('should_return_the_locked_position_and_nothing_for_a_missing_one', async () => {
+      await dataSource.transaction(async (manager) => {
+        const rows = await manager.query<
+          { id: number; title: string; pssiName: string }[]
+        >(LOCK_POSITION_SQL, [postOf.get('Вакансия')]);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ title: 'Вакансия', pssiName: UNIT });
+
+        expect(await manager.query(LOCK_POSITION_SQL, [0])).toHaveLength(0);
+      });
     });
   });
 

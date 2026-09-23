@@ -705,31 +705,37 @@ export class AccountsService {
    * заново — то уже занято, найдётся следующее свободное или заведётся новое.
    * Одного повтора хватает: занять место может лишь тот, кто искал его в то же
    * окно, а после повтора оно уже занято и в поиск не попадает.
+   *
+   * Подбор и запись — в одной транзакции: подбор может ЗАВЕСТИ должность, и
+   * порознь неудачная запись карточки (занятый ПИН, занятый логин) оставила бы
+   * в дереве вакантную должность, которую никто не заводил и о которой никому
+   * не сообщили. Откат уносит её вместе с собой.
    */
   private async saveOnPosition(
     account: Account,
     held: HeldPosition | null,
   ): Promise<Account> {
-    account.positionId = await this.placeInOrg(account, held);
     try {
-      return await this.accountsRepository.save(account);
+      return await this.placeAndSave(account, held);
     } catch (error) {
       if (!isSeatTaken(error)) throw error;
-      account.positionId = await this.placeInOrg(account, held);
-      return this.accountsRepository.save(account);
+      return this.placeAndSave(account, held);
     }
   }
 
-  private placeInOrg(
+  private placeAndSave(
     account: Account,
     held: HeldPosition | null,
-  ): Promise<number | null> {
-    return resolvePositionId(
-      this.positions,
-      held,
-      account.pssiName,
-      account.position,
-    );
+  ): Promise<Account> {
+    return this.accountsRepository.manager.transaction(async (manager) => {
+      account.positionId = await resolvePositionId(
+        manager.getRepository(OrgPosition),
+        held,
+        account.pssiName,
+        account.position,
+      );
+      return manager.save(Account, account);
+    });
   }
 
   // Удаление сотрудника обязано отзывать доступ: открытая сессия должна умереть,

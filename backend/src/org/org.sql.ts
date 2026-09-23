@@ -208,11 +208,23 @@ export const SUBTREE_TASK_METRICS_SQL = `
     GROUP BY a."positionId"
   ),
   totals AS (
+    -- Считается по РАЗЛИЧНЫМ задачам, а не сложением собственных чисел
+    -- должностей: на один логин могут смотреть две карточки (состояние,
+    -- которое AccountsService умеет находить и откладывает на ручной
+    -- разбор), и тогда одна задача числилась бы за каждой из них, а сумма
+    -- по корню удвоила бы её. Собственных чисел должности это не касается:
+    -- там задачи одного держателя.
     SELECT s."rootId" AS "positionId",
-           COALESCE(sum(st."total"), 0)::int AS "subtreeTotal",
-           COALESCE(sum(st."done"), 0)::int AS "subtreeDone"
+           count(DISTINCT t."id")::int AS "subtreeTotal",
+           count(DISTINCT t."id") FILTER (WHERE t."status" = $4)::int
+             AS "subtreeDone"
     FROM sub s
-    LEFT JOIN stats st ON st."positionId" = s."nodeId"
+    LEFT JOIN "account" a ON a."positionId" = s."nodeId"
+    LEFT ${LOGIN_JOIN}
+    LEFT JOIN "task" t
+      ON t."assigneeId" = u."id"
+     AND t."createdAt" >= $2
+     AND t."createdAt" < $3
     WHERE NOT s."isCycle"
     GROUP BY s."rootId"
   )
@@ -225,6 +237,38 @@ export const SUBTREE_TASK_METRICS_SQL = `
   LEFT JOIN stats own ON own."positionId" = tt."positionId"
 `;
 
+/**
+ * Замок на всё дерево должностей до конца транзакции.
+ *
+ * Ацикличность ограничением базы не выражается, её держит приложение — а
+ * проверка и запись порознь ацикличности не держат: два переподчинения,
+ * проверенные каждое по своей половине дерева, вместе замыкают кольцо.
+ * Замок один на все правки иерархии, потому что круг может пройти через любые
+ * её узлы, а не только через те две должности, что правятся сейчас.
+ *
+ * Номер произвольный, но постоянный: смысл замка — в том, что его берут все
+ * правящие иерархию и никто больше. Записан без разделителей разрядов: их
+ * понимает только PostgreSQL 16 и новее, а от версии лексера здесь ничего
+ * зависеть не должно.
+ */
+export const LOCK_ORG_TREE_SQL = `SELECT pg_advisory_xact_lock(778120001)`;
+
+/**
+ * Должность под замком до конца транзакции — вместе с полями для журнала.
+ *
+ * `FOR UPDATE` конфликтует с разделяемым замком, который берёт на этой же
+ * строке проверка внешнего ключа при `UPDATE account SET "positionId"`.
+ * Поэтому, пока идёт удаление, сесть на место нельзя: иначе проверка
+ * «держателей нет» успела бы ответить до посадки, а `ON DELETE SET NULL`
+ * молча снял бы человека с должности.
+ */
+export const LOCK_POSITION_SQL = `
+  SELECT p."id", p."title", p."pssiName"
+  FROM "org_position" p
+  WHERE p."id" = $1::int
+  FOR UPDATE
+`;
+
 /** Сотрудники, которых в дереве нет: должность в карточке не проставлена. */
 export const UNPLACED_SQL = `
   SELECT a."id", a."fullName", a."pssiName"
@@ -232,6 +276,16 @@ export const UNPLACED_SQL = `
   WHERE a."positionId" IS NULL AND a."isActive"
   ORDER BY a."fullName" ASC NULLS LAST, a."id" ASC
 `;
+
+/**
+ * Замок на пару «кто дёргает — кого» до конца транзакции.
+ *
+ * Проверка паузы и запись в журнал порознь паузы не держат: два нажатия
+ * подряд читают журнал раньше, чем хоть одно в него записало, и человек
+ * получает два одинаковых сообщения — ровно то, ради чего пауза заведена.
+ * Замок на пару, а не на всю таблицу: разные пары друг другу не мешают.
+ */
+export const LOCK_NUDGE_PAIR_SQL = `SELECT pg_advisory_xact_lock($1::int, $2::int)`;
 
 /** Когда эта пара общалась в последний раз — основание для паузы. */
 export const LAST_NUDGE_SQL = `

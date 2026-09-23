@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { MAX_DB_INT } from './org-metrics.query';
 
 export class OrgChildrenQuery {
   /**
@@ -12,5 +13,6 @@ export class OrgChildrenQuery {
   @Transform(({ value }) => (value === undefined ? undefined : Number(value)))
   @IsInt({ message: 'parentId должен быть числом' })
   @Min(1)
+  @Max(MAX_DB_INT)
   parentId?: number;
 }

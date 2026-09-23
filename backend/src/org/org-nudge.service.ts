@@ -25,7 +25,7 @@ import { OrgNudge } from './entities/org-nudge.entity';
 import { nudgeText } from './nudge-texts';
 import { OrgMetricsService } from './org-metrics.service';
 import { OrgService } from './org.service';
-import { LAST_NUDGE_SQL } from './org.sql';
+import { LAST_NUDGE_SQL, LOCK_NUDGE_PAIR_SQL } from './org.sql';
 
 /**
  * Пауза между двумя оповещениями одной и той же пары.
@@ -142,17 +142,21 @@ export class OrgNudgeService {
       );
     }
 
-    const nextAllowedAt = await this.nextAllowedAt(sender.id, recipientId);
-    if (nextAllowedAt !== null && nextAllowedAt > now) {
+    // Место в журнале занимается ДО отправки и под замком на пару: иначе два
+    // нажатия подряд проходят паузу оба — каждое читает журнал раньше, чем
+    // другое успело в него записать, — и человек получает два одинаковых
+    // сообщения. Неудачная отправка занятое место освобождает (ниже).
+    const claimed = await this.claimSlot(sender.id, recipientId, now);
+    if (claimed instanceof Date) {
       const retryAfterSeconds = Math.ceil(
-        (nextAllowedAt.getTime() - now.getTime()) / 1000,
+        (claimed.getTime() - now.getTime()) / 1000,
       );
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
           message: 'Этому сотруднику уже отправлено оповещение — подождите',
           retryAfterSeconds,
-          nextAllowedAt,
+          nextAllowedAt: claimed,
         },
         HttpStatus.TOO_MANY_REQUESTS,
       );
@@ -176,39 +180,55 @@ export class OrgNudgeService {
     ]);
     if (result.sent === 0) {
       // Неудача паузы не создаёт: молчащий бот не должен заодно запрещать
-      // повторить попытку.
+      // повторить попытку. Занятое место поэтому освобождается.
+      await this.nudges.delete({ id: claimed.id });
       throw new ServiceUnavailableException(
         'Telegram не принял сообщение — попробуйте ещё раз',
       );
     }
 
-    const saved = await this.nudges.save(
-      this.nudges.create({
-        senderAccountId: sender.id,
-        recipientAccountId: recipientId,
-        sentAt: now,
-      }),
-    );
     this.logger.log(
       `Оповещение: #${sender.id} → #${recipientId}, принято ${metrics.subtree.done} из ${metrics.subtree.total}`,
     );
 
     return {
-      sentAt: saved.sentAt,
-      nextAllowedAt: new Date(saved.sentAt.getTime() + this.cooldownMs),
+      sentAt: claimed.sentAt,
+      nextAllowedAt: new Date(claimed.sentAt.getTime() + this.cooldownMs),
     };
   }
 
-  /** Когда этой паре можно снова; `null` — они ещё не общались. */
-  private async nextAllowedAt(
+  /**
+   * Занять место в журнале, если пауза прошла.
+   *
+   * Возвращает запись — место занято и можно отправлять, — либо дату, до
+   * которой этой паре нельзя. Проверка и запись в одной транзакции под замком
+   * на пару: порознь они пропускают два одновременных нажатия.
+   */
+  private async claimSlot(
     senderId: number,
     recipientId: number,
-  ): Promise<Date | null> {
-    const rows = await this.nudges.query<{ sentAt: Date }[]>(LAST_NUDGE_SQL, [
-      senderId,
-      recipientId,
-    ]);
-    if (rows.length === 0) return null;
-    return new Date(new Date(rows[0].sentAt).getTime() + this.cooldownMs);
+    now: Date,
+  ): Promise<OrgNudge | Date> {
+    return this.nudges.manager.transaction(async (manager) => {
+      await manager.query(LOCK_NUDGE_PAIR_SQL, [senderId, recipientId]);
+      const rows = await manager.query<{ sentAt: Date }[]>(LAST_NUDGE_SQL, [
+        senderId,
+        recipientId,
+      ]);
+      if (rows.length > 0) {
+        const nextAllowedAt = new Date(
+          new Date(rows[0].sentAt).getTime() + this.cooldownMs,
+        );
+        if (nextAllowedAt > now) return nextAllowedAt;
+      }
+      return manager.save(
+        OrgNudge,
+        manager.create(OrgNudge, {
+          senderAccountId: senderId,
+          recipientAccountId: recipientId,
+          sentAt: now,
+        }),
+      );
+    });
   }
 }

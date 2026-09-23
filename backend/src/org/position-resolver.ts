@@ -6,13 +6,20 @@ import { VACANT_POSITION_SQL } from './org.sql';
 /** Уникальный индекс «одно место — один человек» (миграция `CreateOrgPositions`). */
 export const ONE_HOLDER_PER_POSITION = 'UQ_account_position_holder';
 
-/** Ключ должности — как он хранится: без полей по краям и без пустых строк. */
+/**
+ * Ключ должности — как он хранится: без полей по краям и без пустых строк.
+ *
+ * Тримятся ОБА поля, и подразделение тоже: `CreatePositionDto` срезает у него
+ * пробелы, а поле в карточке сотрудника свободное. Оставь `pssiName` как есть
+ * — и «ПССИ Ош » из карточки не нашло бы вакантное «ПССИ Ош», заведённое
+ * кадровиком, а завело бы рядом второй, неразличимый на глаз узел.
+ */
 export function positionKey(
   pssiName: string,
   title: string | null,
 ): { pssiName: string; title: string } | null {
   const trimmed = title?.trim() ?? '';
-  return trimmed === '' ? null : { pssiName, title: trimmed };
+  return trimmed === '' ? null : { pssiName: pssiName.trim(), title: trimmed };
 }
 
 /** Место, которое карточка занимает в базе сейчас; `null` — не занимает. */
