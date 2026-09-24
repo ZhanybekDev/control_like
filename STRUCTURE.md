@@ -92,6 +92,7 @@
 ```
 control_like/
 ├── docker-compose.yml          # 3 сервиса: postgres:17 + backend + frontend(nginx). Читает корневой .env
+├── docker-compose.local.yml    # локальный стенд как прод: проект/сеть `nod`, postgres(:55432) + backend(dist) + frontend(nginx, :8088), только loopback
 ├── deploy.sh                   # ручная выкатка с мака (rsync по SSH + compose up) — запасной путь
 ├── .github/
 │   ├── workflows/deploy.yml    # CI (backend: lint/миграции/test/build на postgres-сервисе; frontend: lint/test/build) → deploy на self-hosted раннере [self-hosted, control-like], только main

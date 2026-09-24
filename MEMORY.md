@@ -26,6 +26,12 @@ postgres+backend до 120 с, при провале — `logs --tail 100 backend
   (2) SSH на сервер с мака: Tailscale на маке выключен/другой аккаунт, по LAN `mak@10.80.10.128` ключ
   мака не принят — нужно `ssh-copy-id` с паролем `mak`. Пока раннера нет, merge в `main` оставит job
   `deploy` висеть в очереди — **не мёржить до установки раннера**.
+- **Локальный стенд в Docker (2026-09-24)** — `docker-compose.local.yml`, сеть `nod`: те же Dockerfile, что на
+  проде, backend из `dist`. Заменил контейнер `nod-pg-test`: `pg_dumpall` → восстановлено в `nod-postgres-1`
+  (обе БД, 64 миграции, 24 аккаунта сошлись), `nod-pg-test` **остановлен, не удалён**. Порт и логин
+  Postgres прежние (:55432, `postgres`/`test`), поэтому `launch.json` и SQL-спеки не менялись. Сайт на :8088.
+  Проверено: health 200, `/api/accounts` 401 без куки и 200 с dev-JWT, Главная в браузере под
+  `demo.director`, `start:dev` на той же базе стартует.
 - **Первый rsync на сервере — только `scripts/ci-deploy.sh --dry-run`** и показать вывод владельцу:
   на сервере в `~/control_like` могут лежать файлы вне репо (бэкапы, qr), `--delete` их снесёт.
 

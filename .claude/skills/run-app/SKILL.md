@@ -7,6 +7,32 @@ description: Use when running, starting, or driving the Control Like app locally
 
 Проверено вживую 2026-08-05. Node v22.19.0.
 
+## 0. Стенд в Docker, собранный как прод (сеть `nod`, с 2026-09-24)
+
+`docker-compose.local.yml` в корне: проект `nod`, изолированная сеть `nod`, три контейнера —
+`nod-postgres-1`, `nod-backend-1` (образ из `backend/Dockerfile`, стартует `node dist/main` после
+миграций, `NODE_ENV=production`), `nod-frontend-1` (nginx со статикой, прокси `/api` → backend:3000).
+Redis в проекте нет. Контейнер `nod-pg-test` заменён этим стендом: данные перенесены дампом, сам
+контейнер остановлен.
+
+```bash
+docker compose -f docker-compose.local.yml up -d --build --wait   # ~2 мин на первой сборке
+docker compose -f docker-compose.local.yml logs -f backend
+docker compose -f docker-compose.local.yml stop                   # данные остаются в томе nod_pgdata
+```
+
+- Сайт — **http://localhost:8088**. Postgres — **localhost:55432**, `postgres`/`test`, БД `control_like`
+  и `control_like_test`; оба порта слушают только loopback, backend наружу не опубликован.
+- Обычный dev-запуск не меняется: конфиг `backend` в `.claude/launch.json` (`start:dev`, :8010) и SQL-спеки
+  ходят в тот же Postgres на :55432. Для dev нужен поднятый хотя бы `postgres`:
+  `docker compose -f docker-compose.local.yml up -d postgres`.
+- JWT-секрет стенда тот же, что в `launch.json` (`dev-only-secret-for-local-stand`) — подписанная им кука
+  `access_token` работает и на :8088, и на dev.
+- Telegram-бот в стенде выключен. Включить — `TELEGRAM_BOT_TOKEN` **тестового** бота в `.env.docker` в корне
+  (gitignored) и пересоздать backend. Один токен — один поллер: dev-бэкенд с тем же токеном одновременно
+  уронит один из процессов с 409.
+- Пересобрать после правок кода: та же команда `up -d --build --wait`.
+
 ## 1. Постгрес
 
 Локальный Postgres — brew-сервис `postgresql@18`, слушает `localhost:5432`, обычно уже поднят.
