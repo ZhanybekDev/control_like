@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { InstagramService } from '../instagram/instagram.service';
@@ -25,6 +26,11 @@ import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
 import { OrgPosition } from '../org/entities/org-position.entity';
+import { Cabinet } from '../cabinets/cabinet.entity';
+import {
+  CHAT_MEMBER_CHANGED,
+  type ChatMemberChangedEvent,
+} from '../common/domain-events';
 import {
   isSeatTaken,
   resolvePositionId,
@@ -97,11 +103,32 @@ export class AccountsService {
     private readonly accountsRepository: Repository<Account>,
     @InjectRepository(OrgPosition)
     private readonly positions: Repository<OrgPosition>,
+    @InjectRepository(Cabinet)
+    private readonly cabinets: Repository<Cabinet>,
     private readonly instagram: InstagramService,
     private readonly settings: SettingsService,
     private readonly users: UsersService,
     private readonly roles: RolesService,
+    private readonly events: EventEmitter2,
   ) {}
+
+  // Кабинет проверяется до записи: несуществующий id иначе упал бы нарушением
+  // внешнего ключа — пятисоткой без объяснения.
+  private async assertCabinetExists(cabinetId: number): Promise<void> {
+    const exists = await this.cabinets.exists({ where: { id: cabinetId } });
+    if (!exists) {
+      throw new BadRequestException(`Кабинет #${cabinetId} не найден`);
+    }
+  }
+
+  // Доступ к чату зависит от кабинета: открытые вкладки человека должны
+  // переключиться на новый кабинет сразу, а не после перезагрузки.
+  private announceChatMember(...loginUsernames: string[]): void {
+    const event: ChatMemberChangedEvent = {
+      loginUsernames: [...new Set(loginUsernames.filter(Boolean))],
+    };
+    this.events.emit(CHAT_MEMBER_CHANGED, event);
+  }
 
   private normalizeUsername(username: string): string {
     return username.trim().toLowerCase();
@@ -311,6 +338,9 @@ export class AccountsService {
     if (dto.pin) {
       await this.assertPinIsFree(dto.pin);
     }
+    if (dto.cabinetId !== undefined && dto.cabinetId !== null) {
+      await this.assertCabinetExists(dto.cabinetId);
+    }
 
     const account = this.accountsRepository.create({
       username,
@@ -322,6 +352,7 @@ export class AccountsService {
       telegramUsername: dto.telegramUsername ?? null,
       phone: dto.phone,
       isActive: dto.isActive ?? true,
+      cabinetId: dto.cabinetId ?? null,
     });
     // Сотрудника заводят и уже откомандированным — принять поля и потерять их
     // молча значило бы ответить «создан» на запрос, который выполнен наполовину.
@@ -330,6 +361,9 @@ export class AccountsService {
     const saved = await this.saveOnPosition(account, null);
     // Новый аккаунт — прежнего логина нет, переносить нечего.
     await this.ensureLogin(saved);
+    if (saved.cabinetId !== null) {
+      this.announceChatMember(this.loginUsernameFor(saved));
+    }
     return saved;
   }
 
@@ -684,10 +718,20 @@ export class AccountsService {
     if (dto.isActive !== undefined) {
       account.isActive = dto.isActive;
     }
+    const previousCabinet = account.cabinetId;
+    if (dto.cabinetId !== undefined) {
+      if (dto.cabinetId !== null) {
+        await this.assertCabinetExists(dto.cabinetId);
+      }
+      account.cabinetId = dto.cabinetId;
+    }
     this.applySecondment(account, dto);
 
     const saved = await this.saveOnPosition(account, held);
     await this.syncLogin(saved, previousLogin);
+    if (saved.cabinetId !== previousCabinet) {
+      this.announceChatMember(this.loginUsernameFor(saved));
+    }
     return saved;
   }
 
@@ -758,6 +802,7 @@ export class AccountsService {
     if (!stillInUse) {
       await this.users.disableLogin(login);
     }
+    this.announceChatMember(login);
   }
 
   // Re-checks whether this one account follows the subscription target and

@@ -1,5 +1,6 @@
 export { cn } from './utils'
 export { useMediaQuery } from './use-media-query'
+export { usePageVisible } from './use-page-visible'
 export { APP_TIME_ZONE } from './datetime'
 export {
   KG_PHONE_REGEX,
@@ -50,6 +51,7 @@ export {
   MAX_IMAGE_INPUT_BYTES,
   isHeic,
   prepareImageForUpload,
+  convertHeicToJpeg,
 } from './image'
 export { pluralDays } from './plural'
 export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'

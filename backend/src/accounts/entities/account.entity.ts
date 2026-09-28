@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Cabinet } from '../../cabinets/cabinet.entity';
 import { OrgPosition } from '../../org/entities/org-position.entity';
 
 // Default unit ("Название ПССИ") applied to accounts created without one —
@@ -138,6 +139,17 @@ export class Account {
   @ManyToOne(() => OrgPosition, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'positionId' })
   orgPosition: OrgPosition | null;
+
+  // Кабинет, в котором человек сидит, — от него зависит, чью переписку он
+  // видит. Ровно один или ни одного: без кабинета чата у человека нет.
+  // Проставляет кадровик в карточке; пересадка действует сразу — открытые
+  // соединения чата переподключаются к новому кабинету.
+  @Column({ type: 'int', nullable: true })
+  cabinetId: number | null;
+
+  @ManyToOne(() => Cabinet, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'cabinetId' })
+  cabinet: Cabinet | null;
 
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })

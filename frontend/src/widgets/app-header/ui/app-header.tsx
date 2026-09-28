@@ -14,6 +14,7 @@ import { AccountAvatar, useMyAccount } from '@/entities/account'
 import { useCurrentUser, useLogout } from '@/entities/session'
 import { LeaveProposalButton } from '@/features/leave-proposal'
 import { LanguageSwitcher } from '@/features/switch-language'
+import { NotificationBell } from '@/widgets/notification-bell'
 
 /**
  * Общая шапка приложения — закреплена сверху на всех страницах.
@@ -66,6 +67,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
       <div className="ml-auto flex items-center gap-2">
         <LanguageSwitcher />
         <LeaveProposalButton />
+        <NotificationBell />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

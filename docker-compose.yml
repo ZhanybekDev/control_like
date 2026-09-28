@@ -21,6 +21,25 @@ services:
       timeout: 5s
       retries: 5
 
+  # Файлы чата. Наружу не публикуется: скачивание идёт через бэкенд, который
+  # проверяет, что читатель сидит в кабинете треда. Официальные образы MinIO
+  # сняты с Docker Hub (2026-09-11) — community-форк pgsty/minio с тем же
+  # сервером, переменными и форматом /data.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build: ./backend
     restart: unless-stopped
@@ -30,8 +49,11 @@ services:
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
+      S3_ENDPOINT: http://minio:9000
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     volumes:
       # Persist Baileys/WhatsApp session so re-linking isn't needed on restart.
@@ -59,3 +81,4 @@ services:
 volumes:
   pgdata:
   wa_auth:
+  miniodata:

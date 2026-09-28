@@ -41,6 +41,8 @@ export default defineConfig(({ mode }) => {
       ...(allowedHosts?.length ? { allowedHosts } : {}),
       proxy: {
         '/api': { target: proxyTarget, changeOrigin: true },
+        // Сокет чата — тот же origin, что и сайт, как за nginx на проде.
+        '/socket.io': { target: proxyTarget, changeOrigin: true, ws: true },
       },
     },
   }

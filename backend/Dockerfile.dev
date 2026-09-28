@@ -1,0 +1,11 @@
+# Образ для разработки: исходники монтируются томом, Nest работает в watch-режиме.
+# ffmpeg — для перекодирования видео и голосовых в чате, toolchain — для
+# нативных модулей (bcrypt), если под платформу не найдётся готовой сборки.
+# procps (`ps`) нужен `nest start --watch`: старый процесс он убивает через
+# tree-kill, а тот без `ps` молча не срабатывает — и новый упирается в занятый
+# порт, продолжая отдавать старый код.
+FROM node:24-bookworm-slim
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ffmpeg procps python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app

@@ -11,6 +11,7 @@ import {
   PrefixedInput,
   UserAvatar,
 } from '@/shared/ui'
+import { CabinetSelect, cabinetIdOf, cabinetValueOf } from '@/entities/cabinet'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
@@ -137,6 +138,7 @@ export function EditAccountRow({
   const [secondedTo, setSecondedTo] = useState(account.secondedTo ?? '')
   const [secondedFrom, setSecondedFrom] = useState(account.secondedFrom ?? '')
   const [secondedUntil, setSecondedUntil] = useState(account.secondedUntil ?? '')
+  const [cabinet, setCabinet] = useState(() => cabinetValueOf(account.cabinetId))
 
   // Правило одно на обе формы и зеркалит серверное: показать отказ до отправки
   // честнее, чем после.
@@ -196,6 +198,7 @@ export function EditAccountRow({
           secondedTo: secondedTo.trim() || null,
           secondedFrom: secondedTo.trim() ? secondedFrom || null : null,
           secondedUntil: secondedTo.trim() ? secondedUntil || null : null,
+          cabinetId: cabinetIdOf(cabinet),
         },
       },
       { onSuccess: onDone },
@@ -315,6 +318,16 @@ export function EditAccountRow({
           onChange={setPosition}
           ariaLabel={t('fields.position')}
         />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor={`cabinet-${account.id}`}>{t('cabinets.field')}</Label>
+        <CabinetSelect
+          id={`cabinet-${account.id}`}
+          value={cabinet}
+          onChange={setCabinet}
+        />
+        <p className="text-xs text-muted-foreground">{t('cabinets.fieldHint')}</p>
       </div>
 
       {/* Командировка. Родное подразделение выше остаётся нетронутым: человек в

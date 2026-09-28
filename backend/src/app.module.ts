@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -10,6 +11,8 @@ import { AccountsModule } from './accounts/accounts.module';
 import { KpdModule } from './kpd/kpd.module';
 import { AuthModule } from './auth/auth.module';
 import { BirthdaysModule } from './birthdays/birthdays.module';
+import { CabinetsModule } from './cabinets/cabinets.module';
+import { ChatModule } from './chat/chat.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { ConfigOptionsModule } from './config-options/config-options.module';
@@ -18,6 +21,7 @@ import { CvApplicationsModule } from './cv-applications/cv-applications.module';
 import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
 import { MailingsModule } from './mailings/mailings.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { RolesModule } from './roles/roles.module';
 import { LikesModule } from './likes/likes.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
@@ -45,11 +49,16 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     // Нужен для рассылки поздравлений (BirthdaysModule) и для вечернего
     // напоминания про КПД (KpdModule).
     ScheduleModule.forRoot(),
+    // События домена между модулями, которые не должны импортировать друг
+    // друга: карточка сотрудника и задачи сообщают о переменах, чат слушает.
+    EventEmitterModule.forRoot(),
     UsersModule,
     AuthModule,
     AccountsModule,
     KpdModule,
     BirthdaysModule,
+    CabinetsModule,
+    ChatModule,
     ConfigOptionsModule,
     ContractsModule,
     CvApplicationsModule,
@@ -59,6 +68,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     // листом со службой получателей. Теперь у него свой контроллер и свой крон,
     // и место ему рядом с остальными прикладными модулями.
     MailingsModule,
+    NotificationsModule,
     RolesModule,
     LikesModule,
     MonitoringModule,

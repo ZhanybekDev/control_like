@@ -11,6 +11,11 @@ export interface ToastInput {
    * больше, её читают, а не замечают.
    */
   duration?: number
+  /**
+   * Кнопка в тосте — например, «Открыть» у уведомления о сообщении. Нажатие
+   * закрывает тост.
+   */
+  action?: { label: string; onSelect: () => void }
 }
 
 export interface ToastApi {

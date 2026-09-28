@@ -35,6 +35,8 @@ import type { Permission } from '@/shared/model'
 import { MailingsPage } from '@/pages/mailings'
 import { OrgPage } from '@/pages/org'
 import { RolesPage } from '@/pages/roles'
+import { ChatsPage } from '@/pages/chats'
+import { RealtimeBridge } from './realtime-bridge'
 
 function FullScreenLoader() {
   return (
@@ -105,6 +107,7 @@ function AppLayout() {
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
       <AccountSetupDialog />
+      <RealtimeBridge />
     </div>
   )
 }
@@ -174,6 +177,8 @@ export function RouterProvider() {
               справочник, по которому в организации ориентируются. */}
           <Route path="/org" element={<OrgPage />} />
           <Route path="/tasks/:id" element={<TaskPage />} />
+          <Route path="/chats" element={<ChatsPage />} />
+          <Route path="/chats/:cabinet" element={<ChatsPage />} />
           {/* Дни рождения видит любой авторизованный — не admin-only. */}
           <Route path="/calendar" element={<CalendarPage />} />
           <Route

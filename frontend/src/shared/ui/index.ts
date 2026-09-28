@@ -93,3 +93,4 @@ export {
 export { ToastProvider } from './toast'
 export { useToast, type ToastInput, type ToastVariant } from './toast-context'
 export { useReturnFocus } from './return-focus'
+export { ConfirmDialog } from './confirm-dialog'

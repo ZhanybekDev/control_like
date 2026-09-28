@@ -90,6 +90,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     {item.description}
                   </ToastPrimitive.Description>
                 ) : null}
+                {item.action ? (
+                  <ToastPrimitive.Action
+                    altText={item.action.label}
+                    onClick={item.action.onSelect}
+                    className="mt-1 justify-self-start rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    {item.action.label}
+                  </ToastPrimitive.Action>
+                ) : null}
               </div>
               <ToastPrimitive.Close
                 className="rounded-md text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

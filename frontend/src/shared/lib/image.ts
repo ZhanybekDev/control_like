@@ -68,3 +68,19 @@ export async function prepareImageForUpload(
   const baseName = file.name.replace(/\.[^.]+$/, '') || fallbackName
   return new File([jpeg], `${baseName}.jpg`, { type: 'image/jpeg' })
 }
+
+// Полный размер HEIC → JPEG: для чата, где фото должно остаться фото, а не
+// превью. Браузер HEIC не рисует, а сервер (sharp из npm) его не читает.
+const HEIC_TO_JPEG_QUALITY = 0.9
+
+export async function convertHeicToJpeg(file: File): Promise<File> {
+  const { default: heic2any } = await import('heic2any')
+  const converted = await heic2any({
+    blob: file,
+    toType: 'image/jpeg',
+    quality: HEIC_TO_JPEG_QUALITY,
+  })
+  const blob = Array.isArray(converted) ? converted[0] : converted
+  const base = file.name.replace(/\.(heic|heif)$/i, '') || 'photo'
+  return new File([blob], `${base}.jpg`, { type: 'image/jpeg' })
+}

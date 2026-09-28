@@ -25,6 +25,11 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
+/** Полный адрес API — для `<img src>`, `<video src>` и XHR загрузки частей. */
+export function apiUrl(path: string): string {
+  return buildUrl(path)
+}
+
 function hasCode(body: unknown): boolean {
   return typeof body === 'object' && body !== null && 'code' in body
 }
