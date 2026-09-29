@@ -115,6 +115,9 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Токену job нечего делать на диске прод-сервера после чекаута.
+          persist-credentials: false
 
       - name: sync code to ~/control_like
         run: rsync -a --delete --exclude-from=scripts/rsync-excludes.txt ./ "$HOME/control_like/"

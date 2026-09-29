@@ -58,14 +58,23 @@ gh api repos/ZhanybekDev/control_like/actions/runners --jq '.runners[] | .name +
 Переустановка (раннер удалён в настройках репо или сломался):
 
 ```bash
-# с мака; токен регистрации живёт час и идёт через stdin, а не в аргументах
+# 1. На сервере: снять службу и стереть локальную регистрацию — иначе config.sh
+#    откажется («already configured»), --replace меняет только запись на GitHub.
+ssh mak@10.80.10.128 'cd ~/actions-runner && sudo ./svc.sh stop && sudo ./svc.sh uninstall && rm -f .runner .credentials .credentials_rsaparams'
+
+# 2. С мака: зарегистрировать заново. Токен живёт час и идёт через stdin, а не
+#    в аргументах командной строки.
 gh api -X POST repos/ZhanybekDev/control_like/actions/runners/registration-token --jq .token \
-  | ssh mak@10.80.10.128 'read -r T; cd ~/actions-runner \
-      && sudo ./svc.sh stop; sudo ./svc.sh uninstall; \
+  | ssh mak@10.80.10.128 'set -e; read -r T; cd ~/actions-runner
       ./config.sh --unattended --url https://github.com/ZhanybekDev/control_like \
-        --token "$T" --name control-like-prod --labels control-like-prod --work _work --replace \
-      && sudo ./svc.sh install mak && sudo ./svc.sh start'
+        --token "$T" --name control-like-prod --labels control-like-prod --work _work --replace
+      sudo ./svc.sh install mak
+      sudo ./svc.sh start'
 ```
+
+Если каталога `~/actions-runner` нет вовсе — сначала скачать архив раннера со
+страницы релизов https://github.com/actions/runner/releases (linux-x64), сверить
+его SHA-256 с указанным в релизе и распаковать в `~/actions-runner`.
 
 **Безопасность.** Раннер работает от пользователя с доступом к Docker, то есть
 фактически с правами root на сервере. Это принято осознанно: репозиторий
