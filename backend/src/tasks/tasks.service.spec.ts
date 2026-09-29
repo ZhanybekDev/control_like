@@ -3,9 +3,15 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import {
+  TASK_REMOVED,
+  TASK_STATUS_CHANGED,
+  TASK_UPDATED,
+} from '../common/domain-events';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
 import { toTaskResponse } from './dto/task-response.dto';
@@ -42,7 +48,14 @@ describe('TasksService', () => {
     create: jest.fn((data: Partial<Task>) => data as Task),
     save: jest.fn((task: Task) => Promise.resolve({ ...task, id: 10 })),
     delete: jest.fn(() => Promise.resolve({ affected: 1 })),
+    // New tasks are written through the manager so the chat can create one
+    // inside its own transaction.
+    manager: {
+      create: jest.fn((_entity: unknown, data: Partial<Task>) => data as Task),
+      save: jest.fn((task: Task) => Promise.resolve({ ...task, id: 10 })),
+    },
   };
+  const events = { emit: jest.fn() };
   const comments = {
     find: jest.fn(() => Promise.resolve([])),
     findOne: jest.fn(),
@@ -66,6 +79,7 @@ describe('TasksService', () => {
         { provide: getRepositoryToken(Task), useValue: repo },
         { provide: getRepositoryToken(TaskComment), useValue: comments },
         { provide: UsersService, useValue: users },
+        { provide: EventEmitter2, useValue: events },
       ],
     }).compile();
     service = module.get(TasksService);
@@ -116,7 +130,8 @@ describe('TasksService', () => {
   describe('create', () => {
     it('should_make_the_creator_the_giver_when_assigning_to_someone_else', async () => {
       await service.create(ANNA, { assigneeId: IVAN_ID, title: 'Отчёт' });
-      expect(repo.create).toHaveBeenCalledWith(
+      expect(repo.manager.create).toHaveBeenCalledWith(
+        Task,
         expect.objectContaining({
           assigneeId: IVAN_ID,
           createdById: ANNA.id,
@@ -131,7 +146,8 @@ describe('TasksService', () => {
         assignedById: IVAN_ID,
         title: 'Позвонить клиенту',
       });
-      expect(repo.create).toHaveBeenCalledWith(
+      expect(repo.manager.create).toHaveBeenCalledWith(
+        Task,
         expect.objectContaining({
           assigneeId: ANNA.id,
           createdById: ANNA.id,
@@ -148,14 +164,14 @@ describe('TasksService', () => {
           title: 'Чужое задание',
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(repo.save).not.toHaveBeenCalled();
+      expect(repo.manager.save).not.toHaveBeenCalled();
     });
 
     it('should_404_when_the_assignee_does_not_exist', async () => {
       await expect(
         service.create(ANNA, { assigneeId: 999, title: 'В никуда' }),
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(repo.save).not.toHaveBeenCalled();
+      expect(repo.manager.save).not.toHaveBeenCalled();
     });
 
     it('should_404_when_the_named_giver_does_not_exist', async () => {
@@ -166,12 +182,13 @@ describe('TasksService', () => {
           title: 'От призрака',
         }),
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(repo.save).not.toHaveBeenCalled();
+      expect(repo.manager.save).not.toHaveBeenCalled();
     });
 
     it('should_default_description_to_empty_and_deadline_to_null', async () => {
       await service.create(ANNA, { assigneeId: IVAN_ID, title: 'Без деталей' });
-      expect(repo.create).toHaveBeenCalledWith(
+      expect(repo.manager.create).toHaveBeenCalledWith(
+        Task,
         expect.objectContaining({ description: '', deadline: null }),
       );
     });
@@ -277,6 +294,27 @@ describe('TasksService', () => {
       );
     });
 
+    it('should_announce_a_status_change_to_the_chat', async () => {
+      load(givenByAnna({ status: 'Новое' }));
+      await service.update(IVAN, 10, { status: 'В работе' });
+      expect(events.emit).toHaveBeenCalledWith(TASK_STATUS_CHANGED, {
+        taskId: 10,
+        actorId: IVAN_ID,
+        previousStatus: 'Новое',
+        status: 'В работе',
+      });
+      expect(events.emit).not.toHaveBeenCalledWith(
+        TASK_UPDATED,
+        expect.anything(),
+      );
+    });
+
+    it('should_stay_silent_when_the_status_is_set_to_what_it_already_is', async () => {
+      load(givenByAnna({ status: 'В работе' }));
+      await service.update(IVAN, 10, { status: 'В работе' });
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
     it('should_403_the_giver_moving_an_open_status', async () => {
       load(givenByAnna({ status: 'Новое' }));
       await expect(
@@ -336,6 +374,16 @@ describe('TasksService', () => {
       );
     });
 
+    it('should_announce_a_content_edit_so_chat_cards_redraw', async () => {
+      load(givenByAnna());
+      await service.update(ANNA, 10, { title: 'Новый заголовок' });
+      expect(events.emit).toHaveBeenCalledWith(TASK_UPDATED, { taskId: 10 });
+      expect(events.emit).not.toHaveBeenCalledWith(
+        TASK_STATUS_CHANGED,
+        expect.anything(),
+      );
+    });
+
     it('should_let_the_creator_of_a_received_task_edit_and_delete_it', async () => {
       load(receivedByAnna());
       await service.update(ANNA, 10, { title: 'Уточнил формулировку' });
@@ -344,6 +392,7 @@ describe('TasksService', () => {
       load(receivedByAnna());
       await service.remove(ANNA, 10);
       expect(repo.delete).toHaveBeenCalledWith(10);
+      expect(events.emit).toHaveBeenCalledWith(TASK_REMOVED, { taskId: 10 });
     });
 
     it('should_403_an_assignee_who_is_not_an_owner', async () => {

@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query'
 import { chatApi } from '../api/chat-api'
 import type {
+  CabinetRef,
   ChatMe,
   HistoryPage,
   MediaPage,
@@ -13,6 +14,7 @@ import type {
   RoomDetail,
   RoomMembers,
   RoomSummary,
+  RoomTasksPage,
 } from './types'
 
 export const chatKeys = {
@@ -27,8 +29,10 @@ export const chatKeys = {
     section === undefined
       ? (['chat', 'media', peer] as const)
       : (['chat', 'media', peer, section] as const),
+  tasks: (peer: number) => ['chat', 'tasks', peer] as const,
   search: (peer: number, q: string) => ['chat', 'search', peer, q] as const,
   readers: (messageId: number) => ['chat', 'readers', messageId] as const,
+  taskCardTargets: (taskId: number) => ['chat', 'task-card-targets', taskId] as const,
 }
 
 export type HistoryData = InfiniteData<HistoryPage>
@@ -114,5 +118,29 @@ export function useRoomMedia(peer: number, section: MediaSection) {
       page.hasMore && page.items.length > 0
         ? page.items[page.items.length - 1].seq
         : undefined,
+  })
+}
+
+/** Вкладка «Задачи»: каждая задача треда один раз, свежие сверху. */
+export function useRoomTasks(peer: number, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: chatKeys.tasks(peer),
+    queryFn: ({ pageParam, signal }): Promise<RoomTasksPage> =>
+      chatApi.tasks(peer, pageParam ?? undefined, signal),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) =>
+      page.hasMore && page.items.length > 0
+        ? page.items[page.items.length - 1].seq
+        : undefined,
+    enabled,
+  })
+}
+
+/** Кабинеты, куда можно отправить карточку этой задачи (её стороны, кроме моего). */
+export function useTaskCardTargets(taskId: number, enabled: boolean) {
+  return useQuery<CabinetRef[]>({
+    queryKey: chatKeys.taskCardTargets(taskId),
+    queryFn: ({ signal }) => chatApi.taskCardTargets(taskId, signal),
+    enabled,
   })
 }

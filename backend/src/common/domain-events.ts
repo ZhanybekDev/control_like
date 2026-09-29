@@ -30,3 +30,13 @@ export interface TaskStatusChangedEvent {
   previousStatus: string;
   status: string;
 }
+
+/** Название, описание или срок задачи изменились — карточки перерисовать. */
+export const TASK_UPDATED = 'task.updated';
+
+/** Задача удалена — карточки в тредах показывают «задача удалена». */
+export const TASK_REMOVED = 'task.removed';
+
+export interface TaskChangedEvent {
+  taskId: number;
+}

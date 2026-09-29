@@ -37,6 +37,8 @@ export interface ReplyPreview {
   seq: number
   kind: MessageKind
   body: string
+  /** Автор цитаты — ради цвета имени; null, если логина больше нет. */
+  authorId: number | null
   authorName: string | null
   authorCabinetId: number | null
   deleted: boolean
@@ -76,7 +78,11 @@ export interface ChatMessage {
   authorCabinetId: number | null
   attachments: AttachmentView[]
   replyTo: ReplyPreview | null
-  forwardedFrom: { authorName: string | null; cabinetId: number | null } | null
+  forwardedFrom: {
+    authorId: number | null
+    authorName: string | null
+    cabinetId: number | null
+  } | null
   task: TaskCardView | null
   taskRemoved: boolean
   editedAt: string | null
@@ -145,11 +151,55 @@ export interface MediaPage {
   hasMore: boolean
 }
 
+/** Задача во вкладке «Задачи» — по её последней карточке в треде. */
+export interface RoomTaskItem {
+  task: TaskCardView
+  messageId: number
+  seq: number
+  author: PersonRef | null
+  authorCabinetId: number | null
+  createdAt: string
+}
+
+export interface RoomTasksPage {
+  items: RoomTaskItem[]
+  hasMore: boolean
+}
+
+/** Из сообщения — только эти вложения: фото из альбома, файл из пачки. */
+export interface ForwardPart {
+  messageId: number
+  attachmentIds: string[]
+}
+
+/** Что переслать: сообщения треда, из некоторых — только часть вложений. */
+export interface ForwardSource {
+  messageIds: number[]
+  parts?: ForwardPart[]
+}
+
+export interface ForwardPayload extends ForwardSource {
+  peerCabinetIds: number[]
+  /** Своё слово — отдельным сообщением сразу под пересланным. */
+  comment?: string
+}
+
 export interface SendPayload {
   clientId: string
   body?: string
   attachmentIds?: string[]
   replyToId?: number
+}
+
+/** Новая задача сотруднику кабинета-собеседника — уходит в тред карточкой. */
+export interface SendTaskPayload {
+  clientId: string
+  assigneeId: number
+  title: string
+  description?: string
+  /** Конец выбранного дня, ISO. */
+  deadline?: string
+  attachmentIds?: string[]
 }
 
 /** Как отправляется файл: картинкой в треде или файлом. */

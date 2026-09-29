@@ -6,7 +6,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { RolesService } from '../../roles/roles.service';
 import { UsersService } from '../../users/users.service';
 import { ACCESS_TOKEN_COOKIE } from '../auth.constants';
-import { AuthenticatedUser, JwtPayload } from '../auth.types';
+import { AuthenticatedUser, CHAT_TOKEN_SCOPE, JwtPayload } from '../auth.types';
 
 // Reads the JWT from the httpOnly cookie set on login.
 const cookieExtractor = (req: Request): string | null => {
@@ -50,6 +50,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       permissions: [...access.permissions],
       isSuperuser: access.isSuperuser,
       mustChangePassword: user.mustChangePassword,
+      ...(payload.scope === CHAT_TOKEN_SCOPE
+        ? { scope: CHAT_TOKEN_SCOPE }
+        : {}),
     };
   }
 }

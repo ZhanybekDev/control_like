@@ -85,6 +85,11 @@ services:
       CHAT_MAX_FILE_MB: "200"
       CHAT_UPLOAD_PART_MB: "10"
       CHAT_TG_DIGEST_DELAY_MIN: "5"
+      # VAPID-пара только для этого стенда (сгенерирована локально, пуши —
+      # только в браузеры, подписанные на localhost). На проде — своя, в .env.
+      VAPID_PUBLIC_KEY: BNbhFiSPrTDdGA1523cgf61cRlSL5dPBcNTq1kSOw9RUud6jpl88fHT1jX3cxnY3yOVxpLK-5u8US-lpMJWta_4
+      VAPID_PRIVATE_KEY: Pw2h4HDNO_1pZzvBR4iils7EMeJ-PtQ7D8OAVKmv3Uo
+      VAPID_SUBJECT: mailto:dev@nod.localhost
     ports:
       - "127.0.0.1:8010:3000"
     volumes:

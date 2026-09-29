@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { SearchableSelect } from '@/shared/ui'
+import { cabinetLabel } from '../lib/label'
 import { useCabinets } from '../model/queries'
 
 // Значение «без кабинета» — отдельный пункт, а не пустое поле: снять человека
@@ -40,7 +41,7 @@ export function CabinetSelect({
         { value: NO_CABINET, label: t('cabinets.none') },
         ...(cabinets.data ?? []).map((cabinet) => ({
           value: String(cabinet.id),
-          label: t('cabinets.label', { number: cabinet.number, name: cabinet.name }),
+          label: cabinetLabel(t, cabinet),
         })),
       ]}
     />

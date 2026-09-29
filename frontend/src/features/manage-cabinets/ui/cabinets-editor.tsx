@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { Loader2, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { Button, ConfirmDialog, Input } from '@/shared/ui'
 import {
+  cabinetLabel,
+  type Cabinet,
   useCabinets,
   useCreateCabinet,
   useDeleteCabinet,
   useUpdateCabinet,
-  type Cabinet,
 } from '@/entities/cabinet'
 
 const MAX_NUMBER = 20
@@ -73,7 +74,7 @@ export function CabinetsEditor() {
               <li key={cabinet.id}>
                 <form onSubmit={onSave} className="flex items-center gap-2 py-1.5">
                   <Input
-                    className="w-20"
+                    className="w-24 shrink-0"
                     value={editing.number}
                     maxLength={MAX_NUMBER}
                     aria-label={t('cabinets.number')}
@@ -107,7 +108,7 @@ export function CabinetsEditor() {
               >
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">
-                    {t('cabinets.label', { number: cabinet.number, name: cabinet.name })}
+                    {cabinetLabel(t, cabinet)}
                   </span>
                   <span className="block text-xs text-muted-foreground">
                     {t('cabinets.members', { count: cabinet.memberCount })}
@@ -148,7 +149,7 @@ export function CabinetsEditor() {
 
       <form onSubmit={onAdd} className="flex items-center gap-2 border-t border-border/60 pt-3">
         <Input
-          className="w-20"
+          className="w-24 shrink-0"
           value={number}
           maxLength={MAX_NUMBER}
           placeholder={t('cabinets.number')}

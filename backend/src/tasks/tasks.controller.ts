@@ -11,6 +11,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ChatScope } from '../auth/decorators/chat-scope.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CommentResponse, toCommentResponse } from './dto/comment-response.dto';
@@ -49,6 +50,8 @@ export class TasksController {
     return toTaskResponse(task);
   }
 
+  // Статус задачи меняют и кнопками карточки в Mini App чата.
+  @ChatScope()
   @Patch(':id')
   async update(
     @CurrentUser() actor: AuthenticatedUser,

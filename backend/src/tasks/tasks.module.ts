@@ -10,5 +10,6 @@ import { TasksService } from './tasks.service';
   imports: [TypeOrmModule.forFeature([Task, TaskComment]), UsersModule],
   controllers: [TasksController],
   providers: [TasksService],
+  exports: [TasksService],
 })
 export class TasksModule {}

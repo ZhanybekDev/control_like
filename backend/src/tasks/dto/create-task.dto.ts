@@ -7,8 +7,8 @@ import {
 } from 'class-validator';
 import { TrimmedString, WhenPresent } from '../../common/validation';
 
-const MAX_TITLE = 200;
-const MAX_DESCRIPTION = 5000;
+export const MAX_TASK_TITLE = 200;
+export const MAX_TASK_DESCRIPTION = 5000;
 
 export class CreateTaskDto {
   @IsInt()
@@ -17,12 +17,12 @@ export class CreateTaskDto {
   @TrimmedString()
   @IsString()
   @IsNotEmpty()
-  @MaxLength(MAX_TITLE)
+  @MaxLength(MAX_TASK_TITLE)
   title: string;
 
   @WhenPresent()
   @IsString()
-  @MaxLength(MAX_DESCRIPTION)
+  @MaxLength(MAX_TASK_DESCRIPTION)
   description?: string;
 
   @WhenPresent()

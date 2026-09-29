@@ -34,6 +34,12 @@ export const taskDeadline = (date: string): string => `Срок: ${date}`;
 export const TASK_NO_DEADLINE = 'Без срока';
 export const taskStatusTitle = (actorName: string): string =>
   `${actorName}: новый статус задачи`;
+// Статусы хранятся русскими словами — по-русски подпись совпадает с ними.
+export const taskStatusLabel = (status: string): string => status;
 
-export const digestTitle = (count: number): string =>
-  `Непрочитанные сообщения: ${count}`;
+export const digestTitle = (count: number): string => `Непрочитанное: ${count}`;
+
+export const CHAT_APP_PROMPT = 'Чат кабинетов — откройте его кнопкой ниже.';
+export const CHAT_APP_BUTTON = 'Открыть чат';
+export const CHAT_APP_UNAVAILABLE =
+  'Чат в Telegram пока не подключён — он открыт на сайте, в разделе «Чаты».';

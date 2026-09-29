@@ -1,11 +1,14 @@
 import { useEffect } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { realtimeSocket, ServerEvent } from '@/shared/api'
+import { focusedRoomId, realtimeSocket, ServerEvent } from '@/shared/api'
+import { isAttentive } from '@/shared/lib'
 import { chatApi } from '../api/chat-api'
 import {
   applyRead,
+  applyReadToRooms,
   patchAttachment,
   peerOfRoom,
+  showInRoomList,
   upsertMessage,
 } from './cache'
 import { usePresenceStore, useTypingStore } from './live-stores'
@@ -17,6 +20,10 @@ import type {
   ReadEvent,
   TypingEvent,
 } from './types'
+
+// Столько тред успевает отметить пришедшее прочитанным (пауза отметки
+// 250 мс плюс запрос), прежде чем список сверяется с сервером.
+const ROOMS_SETTLE_MS = 1500
 
 /**
  * Догон после обрыва связи: всё, что пришло в открытые треды, пока сокет
@@ -55,20 +62,42 @@ export function useChatRealtime(): void {
     let connectedBefore = false
     const typing = useTypingStore.getState()
 
-    const onMessage = (event: MessageEvent) => {
+    const apply = (event: MessageEvent): number | null => {
       const peer = peerOfRoom(qc, event.room)
-      if (peer === null) return
+      if (peer === null) return null
       upsertMessage(qc, peer, event.message)
-      if (event.message.author) typing.stop(event.room.id, event.message.author.userId)
       if (event.message.attachments.length > 0) {
         void qc.invalidateQueries({ queryKey: chatKeys.media(peer) })
       }
-      void qc.invalidateQueries({ queryKey: chatKeys.rooms })
+      // Новая карточка, смена статуса, удаление — вкладка «Задачи» сверяется.
+      if (event.message.kind === 'task') {
+        void qc.invalidateQueries({ queryKey: chatKeys.tasks(peer) })
+      }
+      return peer
+    }
+    const onNewMessage = (event: MessageEvent) => {
+      const peer = apply(event)
+      if (peer === null) return
+      if (event.message.author) typing.stop(event.room.id, event.message.author.userId)
+      if (focusedRoomId() === event.room.id && isAttentive()) {
+        showInRoomList(qc, peer, event.message)
+        // Сверка с сервером — когда тред успеет отметить прочтение. Если
+        // сообщение не на экране (лента прокручена вверх), бейдж появится.
+        setTimeout(() => void qc.invalidateQueries({ queryKey: chatKeys.rooms }), ROOMS_SETTLE_MS)
+      } else {
+        void qc.invalidateQueries({ queryKey: chatKeys.rooms })
+      }
+    }
+    const onUpdatedMessage = (event: MessageEvent) => {
+      if (apply(event) !== null) void qc.invalidateQueries({ queryKey: chatKeys.rooms })
     }
     const onRead = (event: ReadEvent) => {
       const peer = peerOfRoom(qc, event.room)
-      if (peer !== null) applyRead(qc, peer, event)
-      void qc.invalidateQueries({ queryKey: chatKeys.rooms })
+      if (peer === null) return
+      applyRead(qc, peer, event)
+      if (applyReadToRooms(qc, peer, event) === 'mine') {
+        void qc.invalidateQueries({ queryKey: chatKeys.rooms })
+      }
     }
     const onTyping = (event: TypingEvent) =>
       typing.start(event.roomId, event.userId, event.name)
@@ -94,8 +123,8 @@ export function useChatRealtime(): void {
     }
 
     socket.on('connect', onConnect)
-    socket.on(ServerEvent.MessageNew, onMessage)
-    socket.on(ServerEvent.MessageUpdated, onMessage)
+    socket.on(ServerEvent.MessageNew, onNewMessage)
+    socket.on(ServerEvent.MessageUpdated, onUpdatedMessage)
     socket.on(ServerEvent.ReadUpdated, onRead)
     socket.on(ServerEvent.Typing, onTyping)
     socket.on(ServerEvent.AttachmentUpdated, onAttachment)
@@ -104,8 +133,8 @@ export function useChatRealtime(): void {
     socket.on(ServerEvent.AccessChanged, onAccess)
     return () => {
       socket.off('connect', onConnect)
-      socket.off(ServerEvent.MessageNew, onMessage)
-      socket.off(ServerEvent.MessageUpdated, onMessage)
+      socket.off(ServerEvent.MessageNew, onNewMessage)
+      socket.off(ServerEvent.MessageUpdated, onUpdatedMessage)
       socket.off(ServerEvent.ReadUpdated, onRead)
       socket.off(ServerEvent.Typing, onTyping)
       socket.off(ServerEvent.AttachmentUpdated, onAttachment)

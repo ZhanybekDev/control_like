@@ -15,7 +15,18 @@ export {
   realtimeSocket,
   reportVisibility,
   reportFocus,
+  focusedRoomId,
   connectRealtime,
   disconnectRealtime,
   useRealtimeConnected,
 } from './realtime'
+export {
+  PushPermissionDenied,
+  currentPushSubscription,
+  dropBrowserPushSubscription,
+  fetchPushKey,
+  isWebPushSupported,
+  sendSubscription,
+  subscribeToPush,
+  unsubscribeFromPush,
+} from './web-push'

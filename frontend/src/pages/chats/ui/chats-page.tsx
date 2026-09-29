@@ -2,7 +2,8 @@ import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
 import { DoorClosed, Loader2, MessagesSquare } from 'lucide-react'
 import { cn } from '@/shared/lib'
-import { useChatMe, useRooms, type ChatMe } from '@/entities/chat'
+import { cabinetLabel } from '@/entities/cabinet'
+import { useChatMe, useChatSurface, useRooms, type ChatMe } from '@/entities/chat'
 import { NewChatButton, RoomList } from '@/widgets/chat-room-list'
 import { ChatThread } from '@/widgets/chat-thread'
 
@@ -17,9 +18,13 @@ export function ChatsPage() {
   const { cabinet: cabinetNumber = null } = useParams<{ cabinet: string }>()
   const me = useChatMe()
 
-  // Страница занимает всю высоту под шапкой: отступы общего контейнера
-  // здесь отменяются, у чата свои.
-  const frame = '-mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] sm:-mx-6'
+  const surface = useChatSurface()
+  // На сайте страница занимает всю высоту под шапкой: отступы общего
+  // контейнера здесь отменяются, у чата свои. В Telegram шапки нет — весь экран.
+  const frame =
+    surface === 'telegram'
+      ? 'flex h-dvh'
+      : '-mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] sm:-mx-6'
 
   if (me.isLoading) {
     return (
@@ -53,12 +58,7 @@ export function ChatsPage() {
           <div className="min-w-0 flex-1">
             <h1 className="text-base font-semibold">{t('nav.chats')}</h1>
             <p className="truncate text-xs text-muted-foreground">
-              {t('chat.myCabinet', {
-                label: t('cabinets.label', {
-                  number: me.data.cabinet.number,
-                  name: me.data.cabinet.name,
-                }),
-              })}
+              {cabinetLabel(t, me.data.cabinet)}
             </p>
           </div>
           <NewChatButton />

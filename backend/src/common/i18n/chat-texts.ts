@@ -21,7 +21,11 @@ export interface ChatTexts {
   readonly taskDeadline: (date: string) => string;
   readonly TASK_NO_DEADLINE: string;
   readonly taskStatusTitle: (actorName: string) => string;
+  readonly taskStatusLabel: (status: string) => string;
   readonly digestTitle: (count: number) => string;
+  readonly CHAT_APP_PROMPT: string;
+  readonly CHAT_APP_BUTTON: string;
+  readonly CHAT_APP_UNAVAILABLE: string;
 }
 
 const CATALOGS: Record<Language, ChatTexts> = { ru, ky };

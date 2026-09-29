@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThan, Repository } from 'typeorm';
 import { RealtimeService } from '../realtime/realtime.service';
@@ -8,8 +8,23 @@ import {
   type NotificationPage,
 } from './dto/notification.view';
 import { Notification, type NotificationKind } from './notification.entity';
+import { NotificationsConfig } from './notifications.config';
+import { WebPushService } from './web-push.service';
 
 const PAGE_SIZE = 30;
+
+// Назначенную задачу исполнитель получает в Telegram сразу (ChatTasksService),
+// и дайджест продублировал бы её.
+const DIGEST_KINDS: ReadonlySet<NotificationKind> = new Set([
+  'chat_message',
+  'task_status',
+]);
+
+/** Строка колокольчика, ушедшая в Telegram-дайджест. */
+export type DigestRow = Pick<
+  Notification,
+  'id' | 'userId' | 'kind' | 'title' | 'body' | 'link' | 'count'
+>;
 
 export interface NotificationInput {
   userId: number;
@@ -32,15 +47,23 @@ export interface NotificationInput {
  *
  * Общий вход для всех контуров — чат и задачи сейчас, договоры и КПД потом.
  * Контур решает, О ЧЁМ сказать; куда именно — решается здесь, по присутствию:
- * смотрит в тред — никуда; вкладка на экране — событие в сокет (там его
- * покажут тостом).
+ * - смотрит в тред — никуда;
+ * - вкладка на экране — событие в сокет, там его покажут тостом;
+ * - ни одной вкладки на экране — ещё и Web Push (тост и уведомление браузера
+ *   одновременно не приходят никогда);
+ * - не на связи вовсе — ещё и Telegram-дайджест через
+ *   `CHAT_TG_DIGEST_DELAY_MIN`, если к тому времени не прочитает.
  */
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     @InjectRepository(Notification)
     private readonly notifications: Repository<Notification>,
     private readonly realtime: RealtimeService,
+    private readonly webPush: WebPushService,
+    private readonly config: NotificationsConfig,
   ) {}
 
   async push(input: NotificationInput): Promise<void> {
@@ -57,6 +80,59 @@ export class NotificationsService {
       notification: toNotificationView(row),
       unreadCount: await this.unreadCount(input.userId),
     });
+
+    if (!presence.hasVisible(input.userId)) {
+      void this.webPush
+        .send(input.userId, {
+          title: row.title,
+          body: row.body,
+          link: row.link,
+          tag: row.groupKey ?? `notification-${row.id}`,
+        })
+        .catch((error: unknown) =>
+          this.logger.error(
+            `Web Push уведомления #${row.id} сорвался`,
+            error instanceof Error ? error.stack : String(error),
+          ),
+        );
+    }
+    if (!presence.isOnline(input.userId) && DIGEST_KINDS.has(row.kind)) {
+      await this.scheduleDigest(row.id);
+    }
+  }
+
+  /**
+   * Непрочитанное, которому пора в Telegram, — у тех, кого по-прежнему нет в
+   * сети. Строки помечаются отправленными тем же UPDATE, что их выбирает:
+   * дайджест уходит не больше одного раза, даже если сбой случится после.
+   * У тех, кто за это время появился, дайджест отменяется — они увидят
+   * колокольчик.
+   */
+  async takeDueDigests(onlineUserIds: number[]): Promise<DigestRow[]> {
+    if (onlineUserIds.length > 0) {
+      await this.notifications
+        .createQueryBuilder()
+        .update(Notification)
+        .set({ tgDigestDueAt: null, updatedAt: () => '"updatedAt"' })
+        .where('"tgDigestDueAt" <= now()')
+        .andWhere('"tgDigestSentAt" IS NULL')
+        .andWhere('"userId" IN (:...onlineUserIds)', { onlineUserIds })
+        .execute();
+    }
+    const qb = this.notifications
+      .createQueryBuilder()
+      .update(Notification)
+      .set({ tgDigestSentAt: () => 'now()', updatedAt: () => '"updatedAt"' })
+      .where('"tgDigestDueAt" <= now()')
+      .andWhere('"tgDigestSentAt" IS NULL')
+      .andWhere('"readAt" IS NULL');
+    if (onlineUserIds.length > 0) {
+      qb.andWhere('"userId" NOT IN (:...onlineUserIds)', { onlineUserIds });
+    }
+    const result = await qb
+      .returning(['id', 'userId', 'kind', 'title', 'body', 'link', 'count'])
+      .execute();
+    return result.raw as DigestRow[];
   }
 
   async list(userId: number, beforeId?: number): Promise<NotificationPage> {
@@ -167,12 +243,37 @@ export class NotificationsService {
    * колокольчик. Прочтение событием не является, поэтому колонка сохраняется
    * явно: `@UpdateDateColumn` иначе переписал бы её временем прочтения.
    */
-  private async setRead(target: { userId: number; ids: number[] }): Promise<void> {
+  private async setRead(target: {
+    userId: number;
+    ids: number[];
+  }): Promise<void> {
     await this.notifications
       .createQueryBuilder()
       .update(Notification)
       .set({ readAt: () => 'now()', updatedAt: () => '"updatedAt"' })
-      .where('"userId" = :userId AND id IN (:...ids) AND "readAt" IS NULL', target)
+      .where(
+        '"userId" = :userId AND id IN (:...ids) AND "readAt" IS NULL',
+        target,
+      )
+      .execute();
+  }
+
+  /**
+   * Один дайджест на непрочитанную строку: следующие сообщения того же треда
+   * лягут в неё же и уйдут тем же дайджестом, а не будильником каждые пять
+   * минут.
+   */
+  private async scheduleDigest(id: number): Promise<void> {
+    await this.notifications
+      .createQueryBuilder()
+      .update(Notification)
+      .set({
+        tgDigestDueAt: new Date(Date.now() + this.config.telegramDigestDelayMs),
+        updatedAt: () => '"updatedAt"',
+      })
+      .where('id = :id', { id })
+      .andWhere('"tgDigestDueAt" IS NULL')
+      .andWhere('"readAt" IS NULL')
       .execute();
   }
 

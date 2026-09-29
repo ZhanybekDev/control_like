@@ -102,6 +102,22 @@ export class ChatDirectoryService {
     return rows.length === 0 ? null : toPerson(rows[0]);
   }
 
+  /**
+   * Кто открыл Mini App: чат с ботом — это и есть Telegram-id человека.
+   * Только действующая карточка и действующий логин.
+   */
+  async personByTelegram(telegramUserId: number): Promise<ChatPerson | null> {
+    const rows = await this.db.query<{ id: number }[]>(
+      `SELECT u.id FROM "account" a
+         JOIN "user" u ON ${ACCOUNT_OF_USER}
+        WHERE a."telegramChatId" = $1 AND a."isActive" AND u."disabledAt" IS NULL
+        ORDER BY a.id
+        LIMIT 1`,
+      [String(telegramUserId)],
+    );
+    return rows.length === 0 ? null : this.person(rows[0].id);
+  }
+
   /** id логина по ключу — в том числе отключённого (чтобы закрыть его сокеты). */
   async userIdByUsername(username: string): Promise<number | null> {
     const rows = await this.db.query<{ id: number }[]>(

@@ -45,6 +45,20 @@ export function sessionFixture(
   }
 }
 
+/** `fetch` на любой запрос отвечает этим JSON — для компонентов, которым нужен один список с сервера. */
+export function stubFetchJson(body: unknown): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    ),
+  )
+}
+
 /**
  * Камера в jsdom: `getUserMedia`, перечисление устройств и снимок кадра.
  *

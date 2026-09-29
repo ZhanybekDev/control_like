@@ -8,4 +8,5 @@ export {
 } from './model/queries'
 export { cabinetApi } from './api/cabinet-api'
 export { cabinetLabel } from './lib/label'
+export { byCabinetNumber, searchCabinets } from './lib/search'
 export { CabinetSelect, cabinetIdOf, cabinetValueOf } from './ui/cabinet-select'

@@ -16,7 +16,7 @@ import {
   formatBirthDate,
   formatPinForDisplay,
 } from '@/shared/lib'
-import { useCabinets } from '@/entities/cabinet'
+import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import { useHasPermission } from '@/entities/session'
 import {
   AccountAvatar,
@@ -182,7 +182,7 @@ export function AccountDetailsDialog({
             <Row label={t('fields.position')}>{full.position || '—'}</Row>
             <Row label={t('cabinets.field')}>
               {cabinet
-                ? t('cabinets.label', { number: cabinet.number, name: cabinet.name })
+                ? cabinetLabel(t, cabinet)
                 : t('cabinets.none')}
             </Row>
             {canManage ? (

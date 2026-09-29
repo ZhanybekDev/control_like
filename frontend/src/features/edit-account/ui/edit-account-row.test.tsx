@@ -29,6 +29,30 @@ vi.mock("@/entities/config-option", () => ({
   ),
 }));
 
+// Выбор кабинета ходит за своим справочником — тоже простой select, чтобы
+// лишний запрос не путал подсчёт запросов сохранения.
+vi.mock("@/entities/cabinet", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/entities/cabinet")>()),
+  CabinetSelect: ({
+    id,
+    value,
+    onChange,
+  }: {
+    id?: string;
+    value: string;
+    onChange: (value: string) => void;
+  }) => (
+    <select
+      id={id}
+      aria-label="Кабинет"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value={value}>{value}</option>
+    </select>
+  ),
+}));
+
 import { EditAccountRow } from "./edit-account-row";
 
 const account: Account = {

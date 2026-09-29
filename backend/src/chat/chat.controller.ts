@@ -12,19 +12,25 @@ import {
   Query,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
+import { ChatScope } from '../auth/decorators/chat-scope.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { ChatTasksService } from './chat-tasks.service';
 import { ChatService } from './chat.service';
 import {
   EditMessageDto,
-  ForwardMessageDto,
+  ForwardMessagesDto,
   HistoryQuery,
   MarkReadDto,
   MediaQuery,
+  RoomTasksQuery,
   SearchQuery,
   SendMessageDto,
+  SendTaskCardDto,
+  SendTaskDto,
 } from './dto/chat.inputs';
 import type {
+  CabinetRef,
   ChatMe,
   HistoryPage,
   MediaPage,
@@ -33,6 +39,7 @@ import type {
   RoomDetail,
   RoomMembers,
   RoomSummary,
+  RoomTasksPage,
 } from './dto/chat.views';
 
 // Права роли на чат нет: доступ решает кабинет в карточке сотрудника, и
@@ -43,10 +50,15 @@ import type {
 // Лимит частоты снят: тред из полусотни сообщений — это десятки запросов
 // превью и истории разом, а весь офис выходит в интернет с одного адреса.
 // Маршруты закрыты сессией, анонимно их не нагрузить.
+// Весь чат открыт и токену Mini App (вход из Telegram).
+@ChatScope()
 @SkipThrottle()
 @Controller('chat')
 export class ChatController {
-  constructor(private readonly chat: ChatService) {}
+  constructor(
+    private readonly chat: ChatService,
+    private readonly chatTasks: ChatTasksService,
+  ) {}
 
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser): Promise<ChatMe> {
@@ -84,6 +96,35 @@ export class ChatController {
     return this.chat.send(user.id, peer, dto);
   }
 
+  /** Новая задача сотруднику кабинета-собеседника — вместе с карточкой. */
+  @Post('rooms/:peer/tasks')
+  sendTask(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('peer', ParseIntPipe) peer: number,
+    @Body() dto: SendTaskDto,
+  ): Promise<MessageView> {
+    return this.chatTasks.create(user.id, peer, dto);
+  }
+
+  /** Карточка существующей задачи — со страницы задачи. */
+  @Post('rooms/:peer/task-cards')
+  sendTaskCard(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('peer', ParseIntPipe) peer: number,
+    @Body() dto: SendTaskCardDto,
+  ): Promise<MessageView> {
+    return this.chatTasks.sendCard(user.id, peer, dto);
+  }
+
+  /** Кабинеты, куда можно отправить карточку этой задачи. */
+  @Get('tasks/:taskId/cabinets')
+  taskCardTargets(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('taskId', ParseIntPipe) taskId: number,
+  ): Promise<CabinetRef[]> {
+    return this.chatTasks.cardTargets(user.id, taskId);
+  }
+
   @Post('rooms/:peer/read')
   @HttpCode(HttpStatus.OK)
   read(
@@ -112,6 +153,15 @@ export class ChatController {
     return this.chat.media(user.id, peer, query);
   }
 
+  @Get('rooms/:peer/tasks')
+  tasks(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('peer', ParseIntPipe) peer: number,
+    @Query() query: RoomTasksQuery,
+  ): Promise<RoomTasksPage> {
+    return this.chat.tasks(user.id, peer, query);
+  }
+
   @Get('rooms/:peer/members')
   members(
     @CurrentUser() user: AuthenticatedUser,
@@ -138,14 +188,13 @@ export class ChatController {
     return this.chat.remove(user.id, id);
   }
 
-  @Post('messages/:id/forward')
+  @Post('messages/forward')
   @HttpCode(HttpStatus.OK)
   forward(
     @CurrentUser() user: AuthenticatedUser,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: ForwardMessageDto,
+    @Body() dto: ForwardMessagesDto,
   ): Promise<{ forwarded: number }> {
-    return this.chat.forward(user.id, id, dto);
+    return this.chat.forward(user.id, dto);
   }
 
   @Get('messages/:id/readers')

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -7,41 +8,71 @@ import {
 } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 import { ChevronLeft, Info, Loader2, Search, TriangleAlert, Upload, X } from 'lucide-react'
 import { reportFocus, useRealtimeConnected } from '@/shared/api'
-import { cn, usePageVisible } from '@/shared/lib'
-import { Button, ConfirmDialog, Input, buttonVariants } from '@/shared/ui'
+import { cn, shortPersonName, useAttention } from '@/shared/lib'
+import { useIntlLocale } from '@/shared/i18n'
+import { Button, ConfirmDialog, Input, useCopyText, useToast } from '@/shared/ui'
+import { cabinetLabel } from '@/entities/cabinet'
 import {
+  attachmentUrl,
+  copyImageToClipboard,
   flattenHistory,
   MediaViewer,
   previewOf,
+  selectionText,
   useChatMe,
   useDeleteMessage,
   useHistory,
   useMarkRead,
   usePendingUploads,
-  usePresenceStore,
   useRoom,
   useRoomMembers,
+  useBackToChatList,
   useTypists,
   type AttachmentView,
   type CabinetRef,
   type ChatMessage,
+  type ForwardSource,
+  type TaskCardView,
 } from '@/entities/chat'
 import { ForwardDialog } from '@/features/forward-message'
-import { ReadersDialog } from '@/features/message-readers'
 import { MessageComposer, type ComposerContext } from '@/features/send-message'
+import { SendTaskDialog } from '@/features/send-task-to-cabinet'
 import { RoomInfoSheet } from '@/widgets/chat-room-info'
+import {
+  canSelect,
+  forwardSource,
+  selectedCount,
+  selectedParts,
+  toggleAttachment,
+  toggleMessage,
+  type MessageSelection,
+} from '../lib/selection'
 import type { BubbleContext, MessageActions } from './message-bubble'
 import { SearchPanel } from './search-panel'
+import { SelectionBar } from './selection-bar'
+import { TaskCard } from './task-card'
 import { Transcript, type TranscriptHandle } from './transcript'
 
-// Прочитанным сообщение считается, когда оно полторы секунды на экране:
-// пролистанное мимо — не прочитано.
-const MARK_READ_DELAY_MS = 1500
+// Прочитано то, что на экране, пока человек смотрит в окно (useAttention), —
+// сразу, без выдержки. Пауза лишь склеивает серию отметок при прокрутке.
+const MARK_READ_DEBOUNCE_MS = 250
+// В шапке — кто сидит в кабинете собеседника, а не «сколько»: трое по имени,
+// остальные числом, чтобы строка не уходила за край.
+const HEADER_NAMES = 3
 // Прыжок к цитате из далёкого прошлого догружает историю, но не бесконечно.
 const MAX_PAGES_TO_REVEAL = 20
+
+/** Куда вставка файла не уходит: в другое поле ввода вставляется его текст. */
+function isEditable(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement)
+  )
+}
 
 function describeTypists(names: string[], t: TFunction): string {
   if (names.length === 0) return ''
@@ -53,12 +84,17 @@ function describeTypists(names: string[], t: TFunction): string {
 /** Тред пары кабинетов: шапка, лента, composer и все диалоги вокруг них. */
 export function ChatThread({ peer }: { peer: number }) {
   const { t } = useTranslation()
+  const locale = useIntlLocale()
+  const { toast } = useToast()
+  const copyText = useCopyText()
   const me = useChatMe()
   const room = useRoom(peer)
   const history = useHistory(peer)
+  // Кто сидит в кабинете собеседника — под его названием в шапке.
   const members = useRoomMembers(peer, true)
+  const backToList = useBackToChatList()
   const connected = useRealtimeConnected()
-  const pageVisible = usePageVisible()
+  const attentive = useAttention()
   const markRead = useMarkRead(peer)
   const remove = useDeleteMessage(peer)
   const uploads = usePendingUploads()
@@ -68,15 +104,16 @@ export function ChatThread({ peer }: { peer: number }) {
   const selfId = me.data?.userId
   const messages = useMemo(() => flattenHistory(history.data), [history.data])
   const typists = useTypists(roomId, selfId)
-  const online = usePresenceStore((state) => state.online)
-  const seed = usePresenceStore((state) => state.seed)
 
   const [context, setContext] = useState<ComposerContext | null>(null)
-  const [forwarding, setForwarding] = useState<number | null>(null)
+  const [forwarding, setForwarding] = useState<ForwardSource | null>(null)
+  // Выбранные сообщения и вложения из альбомов; null — выбор выключен.
+  const [selection, setSelection] = useState<MessageSelection | null>(null)
   const [deleting, setDeleting] = useState<ChatMessage | null>(null)
   const [readersOf, setReadersOf] = useState<number | null>(null)
   const [viewer, setViewer] = useState<{ items: AttachmentView[]; index: number; caption: string } | null>(null)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [taskOpen, setTaskOpen] = useState(false)
   const [searching, setSearching] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -96,20 +133,13 @@ export function ChatThread({ peer }: { peer: number }) {
     setFirstUnreadSeq(first?.seq ?? null)
   }
 
+  // «Смотрю в этот тред» сервер слышит, только пока человек у окна: в фоне
+  // или после 15 секунд простоя о новых сообщениях снова нужно уведомлять.
   useEffect(() => {
-    if (roomId === null) return
+    if (roomId === null || !attentive) return
     reportFocus(roomId)
     return () => reportFocus(null)
-  }, [roomId])
-
-  useEffect(() => {
-    if (!members.data) return
-    seed(
-      [...members.data.me.members, ...members.data.peer.members].flatMap((member) =>
-        member.userId === null ? [] : [{ userId: member.userId, online: member.online }],
-      ),
-    )
-  }, [members.data, seed])
+  }, [roomId, attentive])
 
   const [visibleSeq, setVisibleSeq] = useState(0)
   const myReadSeq = room.data?.myReadSeq ?? 0
@@ -118,10 +148,10 @@ export function ChatThread({ peer }: { peer: number }) {
     markReadRef.current = markRead.mutate
   })
   useEffect(() => {
-    if (!pageVisible || visibleSeq <= myReadSeq) return
-    const timer = setTimeout(() => markReadRef.current(visibleSeq), MARK_READ_DELAY_MS)
+    if (!attentive || visibleSeq <= myReadSeq) return
+    const timer = setTimeout(() => markReadRef.current(visibleSeq), MARK_READ_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [visibleSeq, myReadSeq, pageVisible])
+  }, [visibleSeq, myReadSeq, attentive])
 
   const cabinets = useMemo(() => {
     const map = new Map<number, CabinetRef>()
@@ -170,7 +200,30 @@ export function ChatThread({ peer }: { peer: number }) {
           title: t('chat.replyTo', { name: message.author?.name ?? t('chat.formerEmployee') }),
           preview: previewOf(message, t),
         }),
-      onForward: (message) => setForwarding(message.id),
+      onForward: (message) => setForwarding({ messageIds: [message.id] }),
+      onForwardAttachment: (message, attachment) =>
+        setForwarding({
+          messageIds: [message.id],
+          parts: [{ messageId: message.id, attachmentIds: [attachment.id] }],
+        }),
+      onCopyImage: (attachment) => {
+        copyImageToClipboard(attachmentUrl(attachment.id, 'original')).then(
+          () => toast({ title: t('chat.photoCopied') }),
+          (error: unknown) =>
+            toast({
+              variant: 'destructive',
+              title: t('chat.photoCopyFailed'),
+              description: error instanceof Error ? error.message : undefined,
+            }),
+        )
+      },
+      onStartSelection: (message) => setSelection(new Map([[message.id, null]])),
+      onSelectMessages: setSelection,
+      onToggleAttachment: (message, attachment) =>
+        setSelection((current) => toggleAttachment(current, message, attachment.id)),
+      // Сняли последнее — выбор закончился, как в мессенджерах.
+      onToggleSelected: (message) =>
+        setSelection((current) => (current === null ? current : toggleMessage(current, message))),
       onEdit: (message) =>
         setContext({
           mode: 'edit',
@@ -184,7 +237,7 @@ export function ChatThread({ peer }: { peer: number }) {
         remove.reset()
         setDeleting(message)
       },
-      onReaders: (message) => setReadersOf(message.id),
+      onReaders: setReadersOf,
       onOpenMedia: (message, index) => {
         const visual = message.attachments.filter(
           (attachment) => attachment.kind === 'image' || attachment.kind === 'video',
@@ -193,8 +246,54 @@ export function ChatThread({ peer }: { peer: number }) {
       },
       onJumpTo: (seq) => setJumpTo({ seq }),
     }),
-    [t, remove],
+    [t, remove, toast],
   )
+
+  // Выбранное — по порядку в треде; удалённое за время выбора выпадает.
+  const selectedMessages = useMemo(
+    () =>
+      selection
+        ? messages.filter((message) => selection.has(message.id) && canSelect(message))
+        : [],
+    [messages, selection],
+  )
+
+  // Esc снимает выбор, но не тот, которым закрыли окно поверх него («Переслать
+  // в…»): слой Radix, закрываясь, помечает нажатие `preventDefault`.
+  const selecting = selection !== null
+  useEffect(() => {
+    if (!selecting) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) setSelection(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selecting])
+
+  // Файл из буфера — в черновик, куда бы ни был фокус в треде: поле ввода
+  // ловит вставку само, остальное (лента, шапка) — здесь.
+  const addUploads = uploads.add
+  const editing = context?.mode === 'edit'
+  useEffect(() => {
+    if (editing || selection !== null) return
+    const onPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || isEditable(event.target)) return
+      const files = [...(event.clipboardData?.files ?? [])]
+      if (files.length === 0) return
+      event.preventDefault()
+      addUploads(files)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [addUploads, editing, selection])
+
+  const copySelection = () => {
+    copyText(
+      selectionText(selectedParts(selection, selectedMessages), t, locale, cabinets),
+      t('chat.selection.copied', { count: selectedMessages.length }),
+    )
+    setSelection(null)
+  }
 
   const bubbleContext = useMemo<BubbleContext | null>(
     () =>
@@ -204,10 +303,20 @@ export function ChatThread({ peer }: { peer: number }) {
             myCabinetId: room.data.me.id,
             peerReadSeq: room.data.peerReadSeq,
             cabinets,
+            readersOf,
+            selection,
             actions,
           }
         : null,
-    [room.data, selfId, cabinets, actions],
+    [room.data, selfId, cabinets, readersOf, selection, actions],
+  )
+
+  const renderInfoTask = useCallback(
+    (card: TaskCardView) =>
+      selfId === undefined ? null : (
+        <TaskCard card={card} viewerId={selfId} mine={false} className="w-full" />
+      ),
+    [selfId],
   )
 
   const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
@@ -238,21 +347,18 @@ export function ChatThread({ peer }: { peer: number }) {
 
   const peerCabinet = room.data?.peer
   const peerLabel = peerCabinet
-    ? t('cabinets.label', { number: peerCabinet.number, name: peerCabinet.name })
+    ? cabinetLabel(t, peerCabinet)
     : undefined
-  const peerMembers = members.data?.peer.members ?? []
-  const peerOnline = peerMembers.filter(
-    (member) => member.userId !== null && online[member.userId] === true,
-  ).length
   const typingLine = describeTypists(typists, t)
-  const subtitle = !connected
-    ? t('chat.connecting')
-    : typingLine ||
-      (!members.data
-        ? ''
-        : peerMembers.length === 0
-          ? t('chat.cabinetEmpty')
-          : t('chat.onlineOf', { online: peerOnline, total: peerMembers.length }))
+  const peerNames = members.data?.peer.members.map((member) => shortPersonName(member.name))
+  const peopleLine =
+    peerNames === undefined
+      ? ''
+      : peerNames.length === 0
+        ? t('chat.cabinetEmpty')
+        : peerNames.slice(0, HEADER_NAMES).join(', ') +
+          (peerNames.length > HEADER_NAMES ? ` +${peerNames.length - HEADER_NAMES}` : '')
+  const subtitle = !connected ? t('chat.connecting') : typingLine || peopleLine
 
   const error = room.error ?? history.error
 
@@ -273,13 +379,15 @@ export function ChatThread({ peer }: { peer: number }) {
       ) : null}
 
       <header className="flex shrink-0 items-center gap-2 border-b border-border/70 px-3 py-2">
-        <Link
-          to="/chats"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label={t('chat.backToList')}
-          className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'shrink-0 md:hidden')}
+          className="shrink-0 md:hidden"
+          onClick={backToList}
         >
           <ChevronLeft className="size-5" />
-        </Link>
+        </Button>
         {searching ? (
           <Input
             autoFocus
@@ -298,9 +406,11 @@ export function ChatThread({ peer }: { peer: number }) {
             <h2 className="truncate text-base font-semibold">
               {peerLabel ?? '…'}
             </h2>
-            <p className={cn('truncate text-xs', typingLine ? 'text-primary' : 'text-muted-foreground')}>
-              {subtitle}
-            </p>
+            {subtitle ? (
+              <p className={cn('truncate text-xs', typingLine ? 'text-primary' : 'text-muted-foreground')}>
+                {subtitle}
+              </p>
+            ) : null}
           </button>
         )}
         <Button
@@ -357,18 +467,44 @@ export function ChatThread({ peer }: { peer: number }) {
       )}
 
       {roomId !== null ? (
-        <MessageComposer
-          peer={peer}
-          roomId={roomId}
-          uploads={uploads}
-          context={context}
-          onCancelContext={() => setContext(null)}
+        // Выбор ложится поверх поля ввода, а не вместо него: блок не меняет
+        // высоту, и набранный черновик не теряется.
+        <div className="relative shrink-0">
+          <div inert={selection !== null} className={cn(selection !== null && 'invisible')}>
+            <MessageComposer
+              peer={peer}
+              roomId={roomId}
+              uploads={uploads}
+              context={context}
+              onCancelContext={() => setContext(null)}
+              onSent={() => transcript.current?.scrollToEnd()}
+              onCreateTask={() => setTaskOpen(true)}
+            />
+          </div>
+          {selection !== null ? (
+            <SelectionBar
+              count={selectedCount(selection, selectedMessages)}
+              onCopy={copySelection}
+              onForward={() => setForwarding(forwardSource(selection, selectedMessages))}
+              onCancel={() => setSelection(null)}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      {room.data ? (
+        <SendTaskDialog
+          open={taskOpen}
+          onOpenChange={setTaskOpen}
+          peer={room.data.peer}
           onSent={() => transcript.current?.scrollToEnd()}
         />
       ) : null}
 
-      <ForwardDialog messageId={forwarding} onClose={() => setForwarding(null)} />
-      <ReadersDialog messageId={readersOf} cabinets={cabinets} onClose={() => setReadersOf(null)} />
+      <ForwardDialog
+        source={forwarding}
+        onClose={() => setForwarding(null)}
+        onForwarded={() => setSelection(null)}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -394,7 +530,12 @@ export function ChatThread({ peer }: { peer: number }) {
         onIndexChange={(index) => setViewer((current) => (current ? { ...current, index } : current))}
         onClose={() => setViewer(null)}
       />
-      <RoomInfoSheet peer={peer} open={infoOpen} onOpenChange={setInfoOpen} />
+      <RoomInfoSheet
+        peer={peer}
+        open={infoOpen}
+        onOpenChange={setInfoOpen}
+        renderTask={renderInfoTask}
+      />
     </section>
   )
 }

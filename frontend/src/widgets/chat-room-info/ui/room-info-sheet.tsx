@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, ImageIcon, Loader2 } from 'lucide-react'
-import { APP_TIME_ZONE, cn } from '@/shared/lib'
+import { ClipboardList, FileText, ImageIcon, Loader2 } from 'lucide-react'
+import { APP_TIME_ZONE, cn, nameColor } from '@/shared/lib'
 import { useIntlLocale } from '@/shared/i18n'
 import {
   Button,
@@ -15,49 +15,65 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/shared/ui'
+import { cabinetLabel } from '@/entities/cabinet'
 import {
   FileCard,
   MediaTile,
   MediaViewer,
   PersonAvatar,
-  usePresenceStore,
   useRoomMedia,
   useRoomMembers,
+  useRoomTasks,
+  whenLabel,
   type CabinetRef,
   type MediaSection,
   type MemberView,
+  type TaskCardView,
 } from '@/entities/chat'
 
 /**
- * Сведения о треде: кто сидит в обоих кабинетах (и кто сейчас в сети) и всё,
- * что в треде пересылали, — фото и видео, файлы.
+ * Сведения о треде: кто сидит в обоих кабинетах (и кто сейчас в сети), задачи
+ * треда и всё, что в нём пересылали, — фото и видео, файлы.
  */
 export function RoomInfoSheet({
   peer,
   open,
   onOpenChange,
+  renderTask,
 }: {
   peer: number
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Живая карточка задачи с кнопками статусов — её рисует тред, у него она своя. */
+  renderTask: (card: TaskCardView) => ReactNode
 }) {
   const { t } = useTranslation()
-  // Тот же запрос, что у шапки треда: «кто в сети» он же и засевает.
   const members = useRoomMembers(peer, open)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+      {/* Ширину шторки задают правила стороны (`data-[side=right]:…`) — их и перекрываем. */}
+      <SheetContent className="flex flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b border-border px-4 py-3">
           <SheetTitle>{t('chat.info.title')}</SheetTitle>
           <SheetDescription>{t('chat.info.hint')}</SheetDescription>
         </SheetHeader>
         {open ? (
           <Tabs defaultValue="members" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3">
-            <TabsList className="self-start">
-              <TabsTrigger value="members">{t('chat.info.members')}</TabsTrigger>
-              <TabsTrigger value="media">{t('chat.info.media')}</TabsTrigger>
-              <TabsTrigger value="files">{t('chat.info.files')}</TabsTrigger>
+            {/* Длинные названия (по-кыргызски) на телефоне листаются, а не ломают строку. */}
+            <TabsList className="w-full shrink-0 overflow-x-auto [scrollbar-width:none]">
+              <TabsTrigger value="members" className="flex-1 justify-center px-2">
+                {t('chat.info.members')}
+              </TabsTrigger>
+              <TabsTrigger value="tasks" className="flex-1 justify-center px-2">
+                {t('chat.info.tasks')}
+              </TabsTrigger>
+              <TabsTrigger value="media" className="flex-1 justify-center px-2">
+                {t('chat.info.media')}
+              </TabsTrigger>
+              <TabsTrigger value="files" className="flex-1 justify-center px-2">
+                {t('chat.info.files')}
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="members" className="min-h-0 flex-1 overflow-y-auto pb-4">
               {members.isLoading ? (
@@ -71,6 +87,9 @@ export function RoomInfoSheet({
                 </div>
               ) : null}
             </TabsContent>
+            <TabsContent value="tasks" className="min-h-0 flex-1 overflow-y-auto pb-4">
+              <RoomTaskList peer={peer} renderTask={renderTask} />
+            </TabsContent>
             {(['media', 'files'] as const).map((section) => (
               <TabsContent key={section} value={section} className="min-h-0 flex-1 overflow-y-auto pb-4">
                 <MediaSectionList peer={peer} section={section} />
@@ -80,6 +99,65 @@ export function RoomInfoSheet({
         ) : null}
       </SheetContent>
     </Sheet>
+  )
+}
+
+function Empty({ icon: Icon, text }: { icon: typeof ImageIcon; text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
+      <Icon aria-hidden className="size-7" strokeWidth={1.5} />
+      <p className="text-sm">{text}</p>
+    </div>
+  )
+}
+
+function LoadMore({ onClick, busy }: { onClick: () => void; busy: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex justify-center pt-3">
+      <Button variant="outline" size="sm" onClick={onClick} disabled={busy}>
+        {t('chat.info.loadMore')}
+      </Button>
+    </div>
+  )
+}
+
+/** Задачи треда: кто и когда отправил карточку, сама карточка — живая. */
+function RoomTaskList({
+  peer,
+  renderTask,
+}: {
+  peer: number
+  renderTask: (card: TaskCardView) => ReactNode
+}) {
+  const { t } = useTranslation()
+  const locale = useIntlLocale()
+  const query = useRoomTasks(peer, true)
+  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data])
+
+  if (query.isLoading) return <Loading />
+  if (query.isError) return <p className="text-sm text-destructive">{query.error.message}</p>
+  if (items.length === 0) return <Empty icon={ClipboardList} text={t('chat.info.noTasks')} />
+
+  return (
+    <>
+      <ul className="space-y-4">
+        {items.map((item) => (
+          <li key={item.task.id} className="space-y-1.5">
+            <p className="text-xs text-muted-foreground">
+              {t('chat.info.taskSentBy', {
+                name: item.author?.name ?? t('chat.formerEmployee'),
+                when: whenLabel(item.createdAt, t, locale),
+              })}
+            </p>
+            {renderTask(item.task)}
+          </li>
+        ))}
+      </ul>
+      {query.hasNextPage ? (
+        <LoadMore onClick={() => void query.fetchNextPage()} busy={query.isFetchingNextPage} />
+      ) : null}
+    </>
   )
 }
 
@@ -93,41 +171,36 @@ function Loading() {
 
 function CabinetMembers({ cabinet, members }: { cabinet: CabinetRef; members: MemberView[] }) {
   const { t } = useTranslation()
-  const online = usePresenceStore((state) => state.online)
   return (
     <section>
       <h3 className="mb-1 text-xs font-medium text-muted-foreground">
-        {t('cabinets.label', { number: cabinet.number, name: cabinet.name })} ·{' '}
-        {t('cabinets.members', { count: members.length })}
+        <span className={nameColor(cabinet.id).text}>
+          {cabinetLabel(t, cabinet)}
+        </span>{' '}
+        · {t('cabinets.members', { count: members.length })}
       </h3>
       {members.length === 0 ? (
         <p className="py-2 text-sm text-muted-foreground">{t('chat.info.nobodySeated')}</p>
       ) : (
         <ul className="divide-y divide-border">
-          {members.map((member) => {
-            const isOnline = member.userId !== null && online[member.userId] === true
-            return (
-              <li key={member.accountId} className="flex items-center gap-3 py-2">
-                <span className="relative shrink-0">
-                  <PersonAvatar person={member} className="size-9 text-xs" />
-                  {isOnline ? (
-                    <span
-                      aria-label={t('chat.online')}
-                      className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-background bg-emerald-500"
-                    />
-                  ) : null}
+          {members.map((member) => (
+            <li key={member.accountId} className="flex items-center gap-3 py-2">
+              <PersonAvatar person={member} className="size-9 shrink-0 text-xs" />
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    'block truncate text-sm font-medium',
+                    member.userId === null ? undefined : nameColor(member.userId).text,
+                  )}
+                >
+                  {member.name}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{member.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {member.userId === null
-                      ? t('chat.info.noLogin')
-                      : member.position || (isOnline ? t('chat.online') : '')}
-                  </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {member.userId === null ? t('chat.info.noLogin') : member.position}
                 </span>
-              </li>
-            )
-          })}
+              </span>
+            </li>
+          ))}
         </ul>
       )}
     </section>
@@ -149,26 +222,11 @@ function MediaSectionList({ peer, section }: { peer: number; section: MediaSecti
   if (query.isLoading) return <Loading />
   if (query.isError) return <p className="text-sm text-destructive">{query.error.message}</p>
   if (items.length === 0) {
-    const Empty = EMPTY[section].icon
-    return (
-      <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground">
-        <Empty aria-hidden className="size-7" strokeWidth={1.5} />
-        <p className="text-sm">{t(EMPTY[section].key)}</p>
-      </div>
-    )
+    return <Empty icon={EMPTY[section].icon} text={t(EMPTY[section].key)} />
   }
 
   const more = query.hasNextPage ? (
-    <div className="flex justify-center pt-3">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => void query.fetchNextPage()}
-        disabled={query.isFetchingNextPage}
-      >
-        {t('chat.info.loadMore')}
-      </Button>
-    </div>
+    <LoadMore onClick={() => void query.fetchNextPage()} busy={query.isFetchingNextPage} />
   ) : null
 
   if (section === 'media') {

@@ -1,6 +1,6 @@
 export { cn } from './utils'
 export { useMediaQuery } from './use-media-query'
-export { usePageVisible } from './use-page-visible'
+export { IDLE_AFTER_MS, isAttentive, useAttention } from './attention'
 export { APP_TIME_ZONE } from './datetime'
 export {
   KG_PHONE_REGEX,
@@ -52,6 +52,7 @@ export {
   isHeic,
   prepareImageForUpload,
   convertHeicToJpeg,
+  compressImageForChat,
 } from './image'
 export { pluralDays } from './plural'
 export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'
@@ -72,3 +73,5 @@ export {
   todayValue,
   nowTimeValue,
 } from './dates'
+export { nameColor, type NameColor } from './name-color'
+export { shortPersonName } from './person-name'

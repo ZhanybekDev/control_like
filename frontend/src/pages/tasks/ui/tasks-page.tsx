@@ -18,6 +18,7 @@ import {
   type TaskStatus,
 } from '@/entities/task'
 import { CreateTaskDialog } from '@/features/create-task'
+import { SendTaskButton } from '@/features/send-task-to-cabinet'
 
 const ALL = 'Все'
 type Filter = typeof ALL | TaskStatus
@@ -135,6 +136,7 @@ export function TasksPage() {
         <div className="flex flex-wrap gap-2">
           <CreateTaskDialog mode="given" />
           <CreateTaskDialog mode="received" />
+          <SendTaskButton />
         </div>
 
         <Tabs defaultValue="inbox">

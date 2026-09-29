@@ -1,35 +1,9 @@
-// Минимальный доступ к Telegram WebApp. Типы объявлены локально: подключать пакет
-// ради четырёх полей незачем, а `any` в проекте запрещён.
+import { telegramInitData, telegramWebApp } from '@/shared/lib/telegram-web-app'
 
-interface TelegramHapticFeedback {
-  notificationOccurred(type: 'error' | 'success' | 'warning'): void
-}
-
-interface TelegramWebApp {
-  initData: string
-  ready(): void
-  expand(): void
-  close(): void
-  HapticFeedback?: TelegramHapticFeedback
-}
-
-declare global {
-  interface Window {
-    Telegram?: { WebApp?: TelegramWebApp }
-  }
-}
-
-/**
- * SDK подключает `kpd.html` синхронным скриптом до приложения, поэтому к первому
- * рендеру он либо уже есть, либо не загрузился вовсе — тогда подписи нет, и
- * страница честно просит открыть её из бота.
- */
-export function telegramWebApp(): TelegramWebApp | null {
-  return window.Telegram?.WebApp ?? null
-}
+export { telegramWebApp }
 
 export function initData(): string {
-  return telegramWebApp()?.initData ?? ''
+  return telegramInitData()
 }
 
 export function hapticSuccess(): void {
@@ -40,4 +14,3 @@ export function hapticSuccess(): void {
     /* пусто */
   }
 }
-

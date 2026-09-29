@@ -6,11 +6,12 @@ import {
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { StorageService } from '../storage/storage.service';
-import { ChatAccessService, isMember } from './chat-access.service';
+import { AttachmentProcessingService } from './attachment-processing.service';
+import { ChatAccessService } from './chat-access.service';
 import { ChatConfig } from './chat.config';
 import { toAttachmentView } from './chat-views.service';
 import type { AttachmentView } from './dto/chat.views';
@@ -21,11 +22,9 @@ import type {
 } from './dto/upload.inputs';
 import {
   ChatAttachment,
+  uploadKeyOf,
   type AttachmentKind,
 } from './entities/chat-attachment.entity';
-import { ChatMessage } from './entities/chat-message.entity';
-import { ChatRoom } from './entities/chat-room.entity';
-import { MediaProcessingService } from './media-processing.service';
 
 const BYTES_IN_MB = 1024 * 1024;
 
@@ -49,10 +48,11 @@ export function attachmentKindFor(as: UploadAs, mime: string): AttachmentKind {
 /**
  * Загрузка файлов частями.
  *
- * Cloudflare режет тело запроса на ~100 МБ, а файл бывает до 200: поэтому
+ * Cloudflare режет тело запроса на ~100 МБ, а файл бывает до 200. Поэтому
  * клиент шлёт его кусками по `CHAT_UPLOAD_PART_MB`, бэкенд перекладывает
- * каждый кусок в S3 multipart, а в конце S3 склеивает их сам. Файл не
- * проходит через диск и память сервера целиком.
+ * каждый кусок в S3 multipart, а в конце S3 склеивает их в черновой объект
+ * сам — файл не проходит через память сервера целиком. Из черновика
+ * обработка делает хранимый файл (`AttachmentProcessingService`).
  */
 @Injectable()
 export class ChatUploadService {
@@ -60,13 +60,10 @@ export class ChatUploadService {
     private readonly access: ChatAccessService,
     private readonly config: ChatConfig,
     private readonly storage: StorageService,
-    private readonly processing: MediaProcessingService,
+    private readonly processing: AttachmentProcessingService,
+    @InjectDataSource() private readonly db: DataSource,
     @InjectRepository(ChatAttachment)
     private readonly attachments: Repository<ChatAttachment>,
-    @InjectRepository(ChatMessage)
-    private readonly messages: Repository<ChatMessage>,
-    @InjectRepository(ChatRoom)
-    private readonly rooms: Repository<ChatRoom>,
   ) {}
 
   async start(userId: number, dto: StartUploadDto): Promise<UploadTicket> {
@@ -81,17 +78,15 @@ export class ChatUploadService {
     const partCount = Math.max(1, Math.ceil(dto.size / partSize));
 
     const id = randomUUID();
-    const now = new Date();
-    const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-    const objectKey = `chat/${now.getUTCFullYear()}/${month}/${id}/original`;
-    const s3UploadId = await this.storage.createMultipart(objectKey, dto.mime);
-
+    const s3UploadId = await this.storage.createMultipart(
+      uploadKeyOf(id),
+      dto.mime,
+    );
     await this.attachments.insert({
       id,
       uploaderId: actor.userId,
       kind,
       status: 'uploading',
-      objectKey,
       s3UploadId,
       mime: dto.mime,
       size: dto.size,
@@ -124,7 +119,7 @@ export class ChatUploadService {
       );
     }
     await this.storage.uploadPart(
-      attachment.objectKey,
+      uploadKeyOf(attachment.id),
       attachment.s3UploadId as string,
       partNumber,
       body,
@@ -134,11 +129,14 @@ export class ChatUploadService {
   /**
    * Сверка по S3, а не по памяти процесса: части могли прийти параллельно,
    * в разном порядке и даже в разные процессы. Что S3 принял — то и склеится.
+   * Дальше файл любого вида идёт в обработку: фото и видео пережимаются,
+   * документ сжимается, и одинаковое сводится к одному хранимому файлу.
    */
   async complete(userId: number, id: string): Promise<AttachmentView> {
     const attachment = await this.ownUploading(userId, id);
+    const key = uploadKeyOf(attachment.id);
     const uploadId = attachment.s3UploadId as string;
-    const parts = await this.storage.listParts(attachment.objectKey, uploadId);
+    const parts = await this.storage.listParts(key, uploadId);
     const received = parts.reduce((sum, part) => sum + (part.Size ?? 0), 0);
     if (parts.length !== attachment.partCount || received !== attachment.size) {
       throw new BadRequestException(
@@ -146,17 +144,21 @@ export class ChatUploadService {
       );
     }
     await this.storage.completeMultipart(
-      attachment.objectKey,
+      key,
       uploadId,
       [...parts].sort((a, b) => (a.PartNumber ?? 0) - (b.PartNumber ?? 0)),
     );
 
-    attachment.s3UploadId = null;
-    attachment.status = attachment.kind === 'file' ? 'ready' : 'processing';
-    await this.attachments.save(attachment);
-    if (attachment.status === 'processing') {
-      this.processing.enqueue(attachment);
+    const result = await this.attachments.update(
+      { id: attachment.id, status: 'uploading' },
+      { s3UploadId: null, status: 'processing' },
+    );
+    if (result.affected !== 1) {
+      throw new ConflictException('Загрузка уже завершена');
     }
+    attachment.s3UploadId = null;
+    attachment.status = 'processing';
+    void this.processing.enqueue(attachment);
     return toAttachmentView(attachment);
   }
 
@@ -166,58 +168,74 @@ export class ChatUploadService {
       where: { id, uploaderId: userId },
     });
     if (!attachment) throw new NotFoundException('Загрузка не найдена');
-    if (attachment.messageId !== null) {
+    if (attachment.boundAt !== null) {
       throw new ConflictException('Файл уже отправлен — удалите сообщение');
     }
     await this.discard(attachment);
   }
 
-  /** Вложение и все его объекты — для отмены и для уборки брошенных. */
+  /**
+   * Неотправленная загрузка вместе с черновым объектом — для отмены и для
+   * уборки брошенных. Готовый файл, на который она ссылалась, остаётся:
+   * на него могут ссылаться другие, а без ссылок его уберёт уборка файлов.
+   */
   async discard(attachment: ChatAttachment): Promise<void> {
+    const key = uploadKeyOf(attachment.id);
     if (attachment.s3UploadId) {
-      await this.storage.abortMultipart(
-        attachment.objectKey,
-        attachment.s3UploadId,
-      );
+      await this.storage.abortMultipart(key, attachment.s3UploadId);
     }
-    await this.storage.deleteMany(
-      [attachment.objectKey, attachment.thumbKey, attachment.posterKey].filter(
-        (key): key is string => key !== null,
-      ),
-    );
+    await this.storage.deleteMany([key]);
     await this.attachments.delete({ id: attachment.id });
   }
 
   /**
-   * Файл для скачивания. Отправленный — любому, кто сидит в кабинетах его
-   * треда; ещё не отправленный — только загрузившему (превью в черновике).
-   * Для постороннего вложение неотличимо от несуществующего.
+   * Загрузки, которых не осталось ни в одном сообщении: все сообщения с ними
+   * удалены. Их файлы после этого подберёт уборка файлов.
+   */
+  async dropOrphans(): Promise<number> {
+    const result = await this.attachments
+      .createQueryBuilder()
+      .delete()
+      .where('"boundAt" IS NOT NULL')
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM "chat_message_attachment" l WHERE l."attachmentId" = "chat_attachment"."id")',
+      )
+      .execute();
+    return result.affected ?? 0;
+  }
+
+  /**
+   * Вложение для скачивания, вместе с файлом. Отправленное доступно любому,
+   * кто сидит в кабинете треда хотя бы одного живого сообщения с ним, в том
+   * числе пересланного. Неотправленное — только загрузившему (превью в
+   * черновике). Для постороннего вложение неотличимо от несуществующего.
    */
   async readable(userId: number, id: string): Promise<ChatAttachment> {
     const actor = await this.access.seated(userId);
-    const attachment = await this.attachments.findOne({ where: { id } });
+    const attachment = await this.attachments.findOne({
+      where: { id },
+      relations: { file: true },
+    });
     if (!attachment) throw new NotFoundException('Файл не найден');
 
-    if (attachment.messageId === null) {
+    if (attachment.boundAt === null) {
       if (attachment.uploaderId !== actor.userId) {
         throw new NotFoundException('Файл не найден');
       }
       return attachment;
     }
-    const message = await this.messages.findOne({
-      where: { id: attachment.messageId },
-    });
-    const room = message
-      ? await this.rooms.findOne({ where: { id: message.roomId } })
-      : null;
-    if (
-      !message ||
-      message.deletedAt !== null ||
-      !room ||
-      !isMember(room, actor.cabinetId)
-    ) {
-      throw new NotFoundException('Файл не найден');
-    }
+    const [row] = await this.db.query<{ visible: boolean }[]>(
+      `SELECT EXISTS (
+         SELECT 1 FROM "chat_message_attachment" l
+           JOIN "chat_message" m ON m.id = l."messageId"
+           JOIN "chat_room" r ON r.id = m."roomId"
+          WHERE l."attachmentId" = $1
+            AND m."deletedAt" IS NULL
+            AND $2 IN (r."cabinetLowId", r."cabinetHighId")
+       ) AS visible`,
+      [id, actor.cabinetId],
+    );
+    if (!row.visible) throw new NotFoundException('Файл не найден');
     return attachment;
   }
 

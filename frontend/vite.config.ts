@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
         input: {
           main: path.resolve(__dirname, 'index.html'),
           kpd: path.resolve(__dirname, 'kpd.html'),
+          // Mini App чата — так же: `/chat-app` → `chat-app.html`.
+          'chat-app': path.resolve(__dirname, 'chat-app.html'),
         },
       },
     },

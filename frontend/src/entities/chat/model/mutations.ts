@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { chatApi } from '../api/chat-api'
 import { markDeleted, upsertMessage } from './cache'
 import { chatKeys } from './queries'
-import type { ChatMessage, SendPayload } from './types'
+import type { ChatMessage, ForwardPayload, SendPayload, SendTaskPayload } from './types'
 
 export function useSendMessage(peer: number) {
   const qc = useQueryClient()
@@ -36,12 +36,8 @@ export function useDeleteMessage(peer: number) {
 
 export function useForwardMessage() {
   const qc = useQueryClient()
-  return useMutation<
-    { forwarded: number },
-    Error,
-    { id: number; peerCabinetIds: number[] }
-  >({
-    mutationFn: ({ id, peerCabinetIds }) => chatApi.forward(id, peerCabinetIds),
+  return useMutation<{ forwarded: number }, Error, ForwardPayload>({
+    mutationFn: (payload) => chatApi.forward(payload),
     onSuccess: () => void qc.invalidateQueries({ queryKey: chatKeys.rooms }),
   })
 }
@@ -51,5 +47,36 @@ export function useMarkRead(peer: number) {
   return useMutation<{ lastReadSeq: number }, Error, number>({
     mutationFn: (seq) => chatApi.markRead(peer, seq),
     onSuccess: () => void qc.invalidateQueries({ queryKey: chatKeys.rooms }),
+  })
+}
+
+/**
+ * Задача в тред. Кабинет — в переменных, а не в хуке: диалог задачи выбирает
+ * кабинет сам, и хук не должен пересоздаваться на каждый выбор.
+ */
+export function useSendTask() {
+  const qc = useQueryClient()
+  return useMutation<ChatMessage, Error, { peer: number; payload: SendTaskPayload }>({
+    mutationFn: ({ peer, payload }) => chatApi.sendTask(peer, payload),
+    onSuccess: (message, { peer }) => {
+      upsertMessage(qc, peer, message)
+      void qc.invalidateQueries({ queryKey: chatKeys.rooms })
+    },
+  })
+}
+
+export function useSendTaskCard() {
+  const qc = useQueryClient()
+  return useMutation<
+    ChatMessage,
+    Error,
+    { peer: number; taskId: number; clientId: string }
+  >({
+    mutationFn: ({ peer, taskId, clientId }) =>
+      chatApi.sendTaskCard(peer, { clientId, taskId }),
+    onSuccess: (message, { peer }) => {
+      upsertMessage(qc, peer, message)
+      void qc.invalidateQueries({ queryKey: chatKeys.rooms })
+    },
   })
 }

@@ -12,6 +12,7 @@ import {
 } from '@/shared/ui'
 import { AccountAvatar, useMyAccount } from '@/entities/account'
 import { useCurrentUser, useLogout } from '@/entities/session'
+import { WebPushToggle } from '@/features/enable-web-push'
 import { LeaveProposalButton } from '@/features/leave-proposal'
 import { LanguageSwitcher } from '@/features/switch-language'
 import { NotificationBell } from '@/widgets/notification-bell'
@@ -67,7 +68,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
       <div className="ml-auto flex items-center gap-2">
         <LanguageSwitcher />
         <LeaveProposalButton />
-        <NotificationBell />
+        <NotificationBell footer={<WebPushToggle />} />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

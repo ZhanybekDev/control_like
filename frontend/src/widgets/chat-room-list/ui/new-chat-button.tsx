@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { DoorOpen, Loader2, SquarePen } from 'lucide-react'
+import { cn, nameColor } from '@/shared/lib'
 import {
   Button,
   Input,
@@ -9,7 +10,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/shared/ui'
-import { chatPath, useRooms } from '@/entities/chat'
+import { cabinetLabel, searchCabinets } from '@/entities/cabinet'
+import { chatPath, threadEntryState, useRooms } from '@/entities/chat'
 
 /**
  * «Новый чат»: выбор кабинета из всех, а не только из тех, с кем уже есть
@@ -19,25 +21,19 @@ import { chatPath, useRooms } from '@/entities/chat'
 export function NewChatButton() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const rooms = useRooms(open)
 
-  const needle = query.trim().toLowerCase()
-  const cabinets = (rooms.data ?? [])
-    .map((room) => room.peer)
-    .filter(
-      (peer) =>
-        !needle ||
-        peer.number.toLowerCase().includes(needle) ||
-        peer.name.toLowerCase().includes(needle),
-    )
-    // По номеру, как на табличках: «3», «7а», «10» — а не по активности тредов.
-    .sort((a, b) => a.number.localeCompare(b.number, 'ru', { numeric: true }))
+  const cabinets = searchCabinets(
+    (rooms.data ?? []).map((room) => room.peer),
+    query,
+  )
 
   const pick = (number: string) => {
     setOpen(false)
-    navigate(chatPath(number))
+    navigate(chatPath(number), { state: threadEntryState(location.pathname) })
   }
 
   return (
@@ -77,7 +73,7 @@ export function NewChatButton() {
           <p className="p-3 text-sm text-destructive">{rooms.error.message}</p>
         ) : cabinets.length === 0 ? (
           <p className="p-3 text-sm text-muted-foreground">
-            {needle ? t('cabinets.nothingFound') : t('chat.noCabinets')}
+            {query.trim() ? t('cabinets.nothingFound') : t('chat.noCabinets')}
           </p>
         ) : (
           <ul aria-label={t('chat.newChat')} className="max-h-72 overflow-y-auto p-1">
@@ -88,9 +84,12 @@ export function NewChatButton() {
                   onClick={() => pick(peer.number)}
                   className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
                 >
-                  <DoorOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                  <DoorOpen
+                    aria-hidden
+                    className={cn('size-4 shrink-0', nameColor(peer.id).text)}
+                  />
                   <span className="truncate">
-                    {t('cabinets.label', { number: peer.number, name: peer.name })}
+                    {cabinetLabel(t, peer)}
                   </span>
                 </button>
               </li>

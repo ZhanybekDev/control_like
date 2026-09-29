@@ -34,5 +34,25 @@ export const TASK_NO_DEADLINE = 'Мөөнөтсүз';
 export const taskStatusTitle = (actorName: string): string =>
   `${actorName}: тапшырманын жаңы статусу`;
 
-export const digestTitle = (count: number): string =>
-  `Окула элек билдирүүлөр: ${count}`;
+// Те же слова, что у фронтенда в `tasks.status` кыргызского каталога.
+const TASK_STATUS_LABELS: Record<string, string> = {
+  Новое: 'Жаңы',
+  'В работе': 'Иште',
+  Выполнено: 'Аткарылды',
+  Принято: 'Кабыл алынды',
+};
+export const taskStatusLabel = (status: string): string => {
+  const label = TASK_STATUS_LABELS[status];
+  if (label === undefined) {
+    throw new Error(`Нет кыргызской подписи для статуса задачи «${status}»`);
+  }
+  return label;
+};
+
+export const digestTitle = (count: number): string => `Окула элек: ${count}`;
+
+export const CHAT_APP_PROMPT =
+  'Кабинеттердин чаты — аны төмөнкү баскыч менен ачыңыз.';
+export const CHAT_APP_BUTTON = 'Чатты ачуу';
+export const CHAT_APP_UNAVAILABLE =
+  'Telegram’дагы чат азырынча туташтырыла элек — ал сайттын «Чаттар» бөлүмүндө ачык.';

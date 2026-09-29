@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Telegram Mini App чата кабинетов — отдельная точка входа: в Telegram нет
+     шапки, меню и остальных разделов сайта, и телефону незачем их качать. -->
+<html lang="ru" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SSI · Чаты</title>
+    <!-- SDK Telegram синхронно и до приложения: подпись initData страница читает
+         на первом рендере, и к этому моменту window.Telegram.WebApp уже обязан
+         быть. Так же велит документация Telegram. -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/chat-app-main.tsx"></script>
+  </body>
+</html>

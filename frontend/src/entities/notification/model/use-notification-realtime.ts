@@ -50,4 +50,25 @@ export function useNotificationRealtime(): void {
       socket.off(ServerEvent.NotificationRead, onRead)
     }
   }, [qc])
+
+  // Нажатие на уведомление браузера: service worker выводит открытую вкладку
+  // вперёд и просит перейти к событию — роутером, без перезагрузки страницы.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = (event: MessageEvent<unknown>) => {
+      const data = event.data
+      if (
+        typeof data === 'object' &&
+        data !== null &&
+        'type' in data &&
+        data.type === 'open-link' &&
+        'link' in data &&
+        typeof data.link === 'string'
+      ) {
+        latest.current.navigate(data.link)
+      }
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [])
 }

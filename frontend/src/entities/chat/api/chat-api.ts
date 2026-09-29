@@ -10,7 +10,11 @@ import type {
   RoomDetail,
   RoomMembers,
   RoomSummary,
+  RoomTasksPage,
+  CabinetRef,
+  ForwardPayload,
   SendPayload,
+  SendTaskPayload,
   UploadAs,
   UploadTicket,
 } from '../model/types'
@@ -29,6 +33,12 @@ export function attachmentUrl(
 }
 
 export const chatApi = {
+  /**
+   * Mini App: подпись Telegram → кука сессии «только чат». Отвечает языком
+   * карточки сотрудника — на нём и говорит приложение.
+   */
+  openTelegramSession: (initData: string) =>
+    apiPost<{ language: string }>('/chat-app/session', { initData }),
   me: (signal?: AbortSignal) => apiGet<ChatMe>('/chat/me', { signal }),
   rooms: (signal?: AbortSignal) =>
     apiGet<RoomSummary[]>('/chat/rooms', { signal }),
@@ -50,6 +60,12 @@ export const chatApi = {
   },
   send: (peer: number, payload: SendPayload) =>
     apiPost<ChatMessage>(`/chat/rooms/${peer}/messages`, payload),
+  sendTask: (peer: number, payload: SendTaskPayload) =>
+    apiPost<ChatMessage>(`/chat/rooms/${peer}/tasks`, payload),
+  sendTaskCard: (peer: number, payload: { clientId: string; taskId: number }) =>
+    apiPost<ChatMessage>(`/chat/rooms/${peer}/task-cards`, payload),
+  taskCardTargets: (taskId: number, signal?: AbortSignal) =>
+    apiGet<CabinetRef[]>(`/chat/tasks/${taskId}/cabinets`, { signal }),
   markRead: (peer: number, seq: number) =>
     apiPost<{ lastReadSeq: number }>(`/chat/rooms/${peer}/read`, { seq }),
   search: (peer: number, q: string, signal?: AbortSignal) =>
@@ -67,15 +83,18 @@ export const chatApi = {
       `/chat/rooms/${peer}/media?section=${section}${beforeSeq ? `&beforeSeq=${beforeSeq}` : ''}`,
       { signal },
     ),
+  tasks: (peer: number, beforeSeq: number | undefined, signal?: AbortSignal) =>
+    apiGet<RoomTasksPage>(
+      `/chat/rooms/${peer}/tasks${beforeSeq ? `?beforeSeq=${beforeSeq}` : ''}`,
+      { signal },
+    ),
   members: (peer: number, signal?: AbortSignal) =>
     apiGet<RoomMembers>(`/chat/rooms/${peer}/members`, { signal }),
   edit: (id: number, body: string) =>
     apiPatch<ChatMessage>(`/chat/messages/${id}`, { body }),
   remove: (id: number) => apiDelete(`/chat/messages/${id}`),
-  forward: (id: number, peerCabinetIds: number[]) =>
-    apiPost<{ forwarded: number }>(`/chat/messages/${id}/forward`, {
-      peerCabinetIds,
-    }),
+  forward: (request: ForwardPayload) =>
+    apiPost<{ forwarded: number }>('/chat/messages/forward', request),
   readers: (id: number, signal?: AbortSignal) =>
     apiGet<ReaderView[]>(`/chat/messages/${id}/readers`, { signal }),
 

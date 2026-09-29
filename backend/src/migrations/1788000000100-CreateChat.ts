@@ -16,9 +16,14 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * `authorCabinetId` — снимок кабинета автора на момент отправки: человек может
  * пересесть, а сообщение должно остаться на той стороне треда, откуда ушло.
  *
- * `chat_attachment` — файл в MinIO. Строка заводится до отправки сообщения
- * (загрузка идёт частями), без `messageId` она «висит» и через сутки
- * вычищается. Пересланное сообщение получает свои строки на те же объекты.
+ * Файлы — три слоя, чтобы одно и то же не хранилось дважды:
+ * - `chat_file` — готовый файл в MinIO, один на содержимое (SHA-256 итоговых
+ *   байтов после пережатия);
+ * - `chat_attachment` — загрузка: кто прислал и под каким именем. Заводится до
+ *   отправки сообщения (загрузка идёт частями), без `boundAt` это черновик,
+ *   через сутки его вычищают;
+ * - `chat_message_attachment` — вложение в сообщении. Пересылка добавляет
+ *   сюда строки и не копирует ни загрузку, ни файл.
  *
  * Прочтение — два слоя. `chat_read_cursor` — докуда человек дочитал тред (из
  * него непрочитанные и вторая галочка). `chat_read_mark` — журнал продвижений
@@ -26,7 +31,9 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * когда» для любого сообщения, без строки на каждое сообщение и читателя.
  *
  * Удаление кабинета с перепиской запрещено сервисом, поэтому связи комнаты с
- * кабинетом — `RESTRICT`: база страхует от удаления в обход приложения.
+ * кабинетом — `RESTRICT`: база страхует от удаления в обход приложения. Так же
+ * `RESTRICT` у ссылок на загрузку и на файл: их убирает уборка, когда ссылок
+ * не осталось, и база не даст убрать то, что ещё видно в треде.
  */
 export class CreateChat1788000000100 implements MigrationInterface {
   name = 'CreateChat1788000000100';
@@ -108,43 +115,89 @@ export class CreateChat1788000000100 implements MigrationInterface {
     );
 
     await queryRunner.query(`
-      CREATE TABLE "chat_attachment" (
+      CREATE TABLE "chat_file" (
         "id" uuid NOT NULL,
-        "messageId" integer,
-        "position" smallint NOT NULL DEFAULT 0,
-        "uploaderId" integer NOT NULL,
         "kind" character varying(8) NOT NULL,
-        "status" character varying(12) NOT NULL,
+        "sha256" character(64) NOT NULL,
         "objectKey" character varying NOT NULL,
         "thumbKey" character varying,
         "posterKey" character varying,
+        "mime" character varying(200) NOT NULL,
+        "size" bigint NOT NULL,
+        "storedSize" bigint NOT NULL,
+        "encoding" character varying(8),
+        "width" integer,
+        "height" integer,
+        "durationMs" integer,
+        "linkedAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+        "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+        CONSTRAINT "PK_chat_file" PRIMARY KEY ("id"),
+        CONSTRAINT "CHK_chat_file_kind"
+          CHECK ("kind" IN ('image', 'video', 'file')),
+        CONSTRAINT "CHK_chat_file_encoding" CHECK ("encoding" IN ('br')),
+        CONSTRAINT "UQ_chat_file_content" UNIQUE ("kind", "sha256")
+      )
+    `);
+    // Уборка ищет давно не привязанные файлы, остальные ей не нужны.
+    await queryRunner.query(
+      `CREATE INDEX "IDX_chat_file_linked" ON "chat_file" ("linkedAt")`,
+    );
+
+    await queryRunner.query(`
+      CREATE TABLE "chat_attachment" (
+        "id" uuid NOT NULL,
+        "uploaderId" integer NOT NULL,
+        "kind" character varying(8) NOT NULL,
+        "status" character varying(12) NOT NULL,
+        "fileId" uuid,
+        "sourceSha256" character(64),
         "s3UploadId" character varying,
         "mime" character varying(200) NOT NULL,
         "size" bigint NOT NULL,
         "originalName" character varying(255) NOT NULL,
         "partSize" integer NOT NULL,
         "partCount" integer NOT NULL,
-        "width" integer,
-        "height" integer,
-        "durationMs" integer,
         "failureReason" character varying(300),
+        "boundAt" TIMESTAMP WITH TIME ZONE,
         "createdAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
         CONSTRAINT "PK_chat_attachment" PRIMARY KEY ("id"),
         CONSTRAINT "CHK_chat_attachment_kind"
           CHECK ("kind" IN ('image', 'video', 'file')),
         CONSTRAINT "CHK_chat_attachment_status"
           CHECK ("status" IN ('uploading', 'processing', 'ready', 'failed')),
-        CONSTRAINT "FK_chat_attachment_message" FOREIGN KEY ("messageId")
-          REFERENCES "chat_message"("id") ON DELETE CASCADE,
+        CONSTRAINT "CHK_chat_attachment_ready_file"
+          CHECK (("status" = 'ready') = ("fileId" IS NOT NULL)),
+        CONSTRAINT "FK_chat_attachment_file" FOREIGN KEY ("fileId")
+          REFERENCES "chat_file"("id") ON DELETE RESTRICT,
         CONSTRAINT "FK_chat_attachment_uploader" FOREIGN KEY ("uploaderId")
           REFERENCES "user"("id") ON DELETE CASCADE
       )
     `);
     await queryRunner.query(
-      `CREATE INDEX "IDX_chat_attachment_message" ON "chat_attachment" ("messageId")`,
+      `CREATE INDEX "IDX_chat_attachment_file" ON "chat_attachment" ("fileId")`,
+    );
+    // Тот же исходник второй раз: готовый файл ищется по хэшу присланного.
+    await queryRunner.query(
+      `CREATE INDEX "IDX_chat_attachment_source" ON "chat_attachment" ("kind", "sourceSha256") WHERE "fileId" IS NOT NULL`,
     );
     await queryRunner.query(
-      `CREATE INDEX "IDX_chat_attachment_unbound" ON "chat_attachment" ("createdAt") WHERE "messageId" IS NULL`,
+      `CREATE INDEX "IDX_chat_attachment_unbound" ON "chat_attachment" ("createdAt") WHERE "boundAt" IS NULL`,
+    );
+
+    await queryRunner.query(`
+      CREATE TABLE "chat_message_attachment" (
+        "messageId" integer NOT NULL,
+        "attachmentId" uuid NOT NULL,
+        "position" smallint NOT NULL,
+        CONSTRAINT "PK_chat_message_attachment" PRIMARY KEY ("messageId", "attachmentId"),
+        CONSTRAINT "FK_chat_message_attachment_message" FOREIGN KEY ("messageId")
+          REFERENCES "chat_message"("id") ON DELETE CASCADE,
+        CONSTRAINT "FK_chat_message_attachment_attachment" FOREIGN KEY ("attachmentId")
+          REFERENCES "chat_attachment"("id") ON DELETE RESTRICT
+      )
+    `);
+    await queryRunner.query(
+      `CREATE INDEX "IDX_chat_message_attachment_attachment" ON "chat_message_attachment" ("attachmentId")`,
     );
 
     await queryRunner.query(`
@@ -185,7 +238,9 @@ export class CreateChat1788000000100 implements MigrationInterface {
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP TABLE "chat_read_mark"`);
     await queryRunner.query(`DROP TABLE "chat_read_cursor"`);
+    await queryRunner.query(`DROP TABLE "chat_message_attachment"`);
     await queryRunner.query(`DROP TABLE "chat_attachment"`);
+    await queryRunner.query(`DROP TABLE "chat_file"`);
     await queryRunner.query(`DROP TABLE "chat_message"`);
     await queryRunner.query(`DROP TABLE "chat_room"`);
   }

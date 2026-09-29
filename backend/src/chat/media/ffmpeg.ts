@@ -1,7 +1,5 @@
 import { spawn } from 'node:child_process';
-
-/** Ошибка обработки, которую можно показать человеку как причину. */
-export class MediaError extends Error {}
+import { MediaError } from './media-error';
 
 // Хвоста stderr хватает, чтобы понять причину в логе, и не больше: ffmpeg
 // печатает прогресс строкой на каждый кадр.
@@ -50,18 +48,29 @@ export function run(
 
 export interface ProbeResult {
   durationMs: number | null;
-  video: { codec: string; width: number; height: number } | null;
-  audioCodec: string | null;
+  /** Общий битрейт файла, бит/с. */
+  bitRate: number | null;
+  video: {
+    codec: string;
+    width: number;
+    height: number;
+    pixelFormat: string | null;
+    frameRate: number | null;
+  } | null;
+  audio: { codec: string; channels: number | null } | null;
   formatName: string;
 }
 
 interface FfprobeJson {
-  format?: { duration?: string; format_name?: string };
+  format?: { duration?: string; format_name?: string; bit_rate?: string };
   streams?: {
     codec_type?: string;
     codec_name?: string;
     width?: number;
     height?: number;
+    pix_fmt?: string;
+    avg_frame_rate?: string;
+    channels?: number;
     side_data_list?: { rotation?: number }[];
     tags?: { rotate?: string };
   }[];
@@ -88,6 +97,7 @@ export async function probe(path: string): Promise<ProbeResult> {
   const video = streams.find((stream) => stream.codec_type === 'video');
   const audio = streams.find((stream) => stream.codec_type === 'audio');
   const seconds = Number(json.format?.duration);
+  const bitRate = Number(json.format?.bit_rate);
 
   let size: { width: number; height: number } | null = null;
   if (video?.width && video.height) {
@@ -105,8 +115,27 @@ export async function probe(path: string): Promise<ProbeResult> {
 
   return {
     durationMs: Number.isFinite(seconds) ? Math.round(seconds * 1000) : null,
-    video: video && size ? { codec: video.codec_name ?? '', ...size } : null,
-    audioCodec: audio?.codec_name ?? null,
+    bitRate: Number.isFinite(bitRate) && bitRate > 0 ? bitRate : null,
+    video:
+      video && size
+        ? {
+            codec: video.codec_name ?? '',
+            ...size,
+            pixelFormat: video.pix_fmt ?? null,
+            frameRate: parseFrameRate(video.avg_frame_rate),
+          }
+        : null,
+    audio: audio
+      ? { codec: audio.codec_name ?? '', channels: audio.channels ?? null }
+      : null,
     formatName: json.format?.format_name ?? '',
   };
+}
+
+/** «30000/1001» → 29.97; «0/0» у потоков без частоты → null. */
+export function parseFrameRate(value: string | undefined): number | null {
+  if (!value) return null;
+  const [numerator, denominator] = value.split('/').map(Number);
+  if (!numerator || !denominator) return null;
+  return numerator / denominator;
 }

@@ -215,6 +215,7 @@ control_like/
 │   │   │   └── scraper.module.ts                  # imports TypeOrmModule([ScrapeTask,ScrapedVideo]) + InstagramModule
 │   │   │   # instagram.service.ts +searchHashtagReels (POST tags/<tag>/sections/, webXhrHeaders+mobile fallback, reuse cookies/wwwClaim)
 │   │   ├── telegram/         # Telegram-бот (grammY, long-polling)
+│   │   │   ├── bot-commands.ts               # команды сотрудника в меню бота (/chat, /day, /newpassword, /link; ru + ky) — setMyCommands на старте
 │   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start: с payload-токеном → deep-link handshake заявки, иначе регистрация сотрудников, runNotify (/notify в ЛС), syncKpdMenuButtons (кнопка меню живёт на стороне Telegram и кнопка чата перекрывает дефолтную — при старте раскатывается по всем привязанным чатам, иначе смена адреса Mini App доходит только до тех, кто напишет /start; пустой KPD_MINIAPP_URL ставит commands, а не оставляет прошлый адрес)
 │   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments + completeRegistration/completeTelegramHandshake(deep-link заявки, reuse SubmissionsService)/buildPostNotification (/notify) (reuse Accounts/Likes/Monitoring/Submissions)
 │   │   │   ├── password-command.ts           # `/newpassword` (+ кириллический алиас `/новый-пароль` через bot.hears — Telegram считает командой только латиницу): разбор пароля, тексты ответов, PasswordAttemptLimiter (5 за 10 мин на чат — против прогона bcrypt). Сам хендлер — handlePasswordCommand в telegram-bot.service: только личка (в группе пароль увидели все, бот там удалить его не может), сообщение с паролем удаляется ДО обращения к базе; не удалилось — пароль всё равно меняется, но ответ просит удалить вручную
@@ -503,3 +504,85 @@ jsdom его не реализует.
 
 **Видимость пунктов меню** в `sidebar-content.tsx` описывается полем `roles?: readonly UserRole[]`
 (раньше был булев `adminOnly`): пункт «виден администратору И кадровику» в булев флаг не ложится.
+
+## Чат кабинетов (cabinets, chat, notifications, realtime, storage)
+
+Переписка идёт между парами кабинетов: у пары один тред (`chat_room`, low/high по id кабинета).
+Человек садится в кабинет в карточке сотрудника (`account.cabinetId`); без кабинета чата нет.
+Голосовых в этой ветке нет — они в `feature/cabinet-chat-voice` (миграция `AllowChatVoice`).
+
+```
+backend/src/cabinets/
+├── cabinet.entity.ts / cabinets.service.ts   справочник; удаление только пустого кабинета без переписки (под замками)
+├── cabinets.controller.ts                    /api/cabinets (вкладка «Кабинеты» в конфигурации)
+└── chat-link.ts                              chatLink(номер) → /chats/<номер>; при смене номера ссылки уведомлений переписываются
+backend/src/chat/
+├── chat-access.service.ts     seated() — кабинет человека на каждый запрос; roomWith() — тред (SELECT, потом INSERT orIgnore)
+├── chat-directory.service.ts  логин ↔ карточка (ACCOUNT_OF_USER), люди кабинетов
+├── chat.service.ts            отправка/правка/удаление/пересылка/прочтение/поиск/медиа; post() — общий конвейер записи
+├── chat-tasks.service.ts      задача в тред (задача + карточка одной транзакцией), карточка существующей задачи,
+│                              слушатели task.status_changed / task.updated / task.removed; исполнителю — колокольчик + Telegram
+├── chat-views.service.ts      сборка MessageView (авторы, вложения, цитаты, живые карточки задач) пачкой
+├── chat-notify.service.ts     уведомления о сообщении всем в обоих кабинетах, кроме автора
+├── chat-upload.*              загрузка частями в S3 (MinIO на стенде) в chat/uploads/<id>; отдача с Range, документ — с Content-Encoding: br
+├── chat-upload-sweeper.service.ts  почасовая уборка: брошенные черновики → загрузки без сообщений → черновые объекты → файлы без ссылок
+├── chat-files.service.ts      хранилище готовых файлов, один на содержимое (kind + sha256): linkExisting/linkSameSource/linkNew, collectGarbage
+├── attachment-processing.service.ts  черновик → хранимый файл, очередь на вид; одинаковое сводится к одному chat_file
+├── media/                     image.ts (WebP ≤ 2560, без EXIF), video.ts (H.264 ≤ 1080p30, fitsAsIs), pack.ts (Brotli),
+│                              hash.ts (sha256 потоком), ffmpeg.ts (run/probe), formats.ts, work-queue.ts
+├── entities/                  chat-file (готовый файл), chat-attachment (загрузка), chat-message-attachment (вложение в сообщении)
+├── chat-digest.service.ts     Telegram-дайджест непрочитанного раз в минуту (одно сообщение на человека)
+├── chat-app.*                 вход Mini App: initData → кука «только чат» (POST /api/chat-app/session)
+├── chat.gateway.ts            socket.io: «печатает», фокус треда, видимость вкладки
+└── chat.config.ts             лимиты из env, siteUrl (кнопка «Открыть» в Telegram — только для https)
+backend/src/notifications/     колокольчик: одна таблица на все контуры, groupKey склеивает непрочитанное;
+                               правило доставки (тост / Web Push / Telegram-дайджест) — NotificationsService.push;
+                               web-push.service.ts + push.controller.ts (/api/push/*), notifications.config.ts (VAPID, задержка)
+backend/src/realtime/          socket.io-адаптер, присутствие (кто в сети, кто смотрит тред)
+backend/src/storage/           S3-клиент
+backend/src/auth/guards/token-scope.guard.ts  токен Mini App — только на @ChatScope() (decorators/chat-scope.decorator.ts)
+backend/src/auth/session-cookie.ts            опции куки сессии (сайт — Lax; Mini App на https — SameSite=None; Partitioned)
+
+frontend/src/
+├── entities/cabinet/          справочник кабинетов, CabinetSelect (карточка сотрудника, форма добавления);
+│                              lib/label.ts — cabinetLabel «Каб. N · Название» (одна подпись на весь интерфейс);
+│                              lib/search.ts — byCabinetNumber (по номеру: 3, 7а, 7б, 10) и searchCabinets (запрос + порядок)
+├── entities/chat/             api, кэш истории, realtime-сторы, content.ts (превью, chatPath, whenLabel), PendingChip, медиа;
+│                              lib/navigation.ts — «назад» из треда шагом по истории (useBackToChatList, threadEntryState);
+│                              lib/copy-image.ts — фото в буфер обмена (PNG); selectionText — копия выбранных сообщений;
+│                              VideoPlayer (Media Chrome в теме Minimal — @player.style/minimal, подписи — lib/player-i18n.ts), MediaViewer (yet-another-react-lightbox),
+│                              MessageText + lib/split-links.ts (ссылки на linkifyjs)
+├── entities/notification/     колокольчик; переход по нажатию на уведомление браузера (сообщение от service worker)
+├── features/enable-web-push/  WebPushToggle в подвале колокольчика, useWebPush
+├── shared/api/web-push.ts     подписка браузера: разрешение, sw.js, pushManager, отписка при выходе
+├── features/send-message/     composer (текст, ответ, правка, фото/файлы, пункт «Задача»)
+├── features/send-task-to-cabinet/  SendTaskDialog (из треда и с доски задач), SendTaskCardButton (страница задачи)
+├── features/forward-message/, manage-cabinets/
+├── features/message-readers/  ReadersList (общий список) + ReadersPopover у галочек; подменю «Кто прочитал» в меню сообщения
+├── widgets/chat-room-list/    RoomList (треды с перепиской + открытый; поиск — по всем), NewChatButton
+├── widgets/chat-thread/       тред, пузыри, TaskCard, поиск, переход к сообщению; message-actions-menu.tsx — меню «⋯» и правой кнопки
+│                              (подменю «Кто прочитал», «Выбрать», «Копировать фото», «Переслать это фото»); selection-bar.tsx — выбор;
+│                              transcript.tsx — лента на virtua (shift при подгрузке прошлого, низ держит ResizeObserver);
+│                              строка — серия одного автора (lib/series.ts), аватар серии липнет к низу ленты;
+│                              lib/drag-select.ts — протяжка мышью через сообщения включает выбор;
+│                              lib/selection.ts — выбор: сообщение целиком или отдельные фото альбома
+├── widgets/chat-room-info/    «Сведения»: участники, задачи (карточку рисует тред через renderTask), медиа, файлы
+├── widgets/notification-bell/
+├── pages/chats/               /chats и /chats/:cabinet — в адресе НОМЕР кабинета, не id
+├── app/chat-app.tsx + chat-app.html  Mini App чата: вход по initData, MemoryRouter, ?peer=, кнопка «Назад» Telegram
+├── entities/chat/model/surface.ts   ChatSurfaceContext: сайт или Telegram (весь экран, без страниц задач)
+├── shared/lib/telegram-web-app.ts   типы и доступ к Telegram WebApp (КПД и чат)
+├── shared/ui/context-menu.tsx Radix ContextMenu в стиле dropdown-menu
+├── shared/ui/check-mark.tsx   CheckMark (кружок/квадрат; отмечено, нет, частично; onMedia — поверх фото) и
+│                              CheckOverlay (кнопка-отметка на всю карточку) — выбор сообщений, фото альбома, пересылка
+├── shared/ui/use-copy-text.ts копирование текста в буфер: ошибка — тостом, успех — тостом по желанию
+├── entities/chat/lib/test-fixtures.ts  chatMessage / chatAttachment — сообщение и вложение для тестов
+├── shared/ui/input-group.tsx  shadcn InputGroup — поле ввода чата
+├── shared/lib/attention.ts    useAttention/isAttentive: видна + фокус + активность за 15 с — условие прочтения
+├── shared/lib/person-name.ts  shortPersonName: «Осмонова Айгуль Мелисовна» → «А. М. Осмонова» (шапка треда)
+├── public/sw.js               service worker: только push → уведомление и нажатие → вкладка сайта
+└── shared/lib/name-color.ts   nameColor(id): цвет имени/кабинета из палитры --name-1…8 (+inverse для своего пузыря)
+```
+
+Локальный стенд — `docker-compose.dev.yml` (проект `nod`: postgres, minio, backend watch, frontend vite).
+Демо-вход и рассадка — `scripts/dev-seed-cabinets.sql`.

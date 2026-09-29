@@ -5,9 +5,10 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Bot, type Context, Keyboard } from 'grammy';
+import { Bot, type Context, InlineKeyboard, Keyboard } from 'grammy';
 import type { MenuButton } from 'grammy/types';
 import { TelegramCommandsService } from './telegram-commands.service';
+import { COMMAND_LANGUAGE_CODES, EMPLOYEE_COMMANDS } from './bot-commands';
 import { KpdConfig } from '../kpd/kpd.config';
 import { KpdFollowupService } from '../kpd/kpd-followup.service';
 import * as ruKpdTexts from '../kpd/kpd.texts';
@@ -17,6 +18,8 @@ import {
   type ReceiptOutcome,
 } from '../fund/fund-receipts.service';
 import { UsersService } from '../users/users.service';
+import { AccountsService } from '../accounts/accounts.service';
+import { chatTexts } from '../common/i18n/chat-texts';
 import {
   CYRILLIC_PASSWORD_COMMAND,
   PASSWORD_CHANGED,
@@ -64,6 +67,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly kpdConfig: KpdConfig,
     private readonly kpdFollowup: KpdFollowupService,
     private readonly users: UsersService,
+    private readonly accounts: AccountsService,
   ) {}
 
   // Живёт в сервисе, а не в модуле: счётчик нужен на весь процесс, и переживать
@@ -114,6 +118,30 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // раскатка по чатам; дальше кнопку освежают /start и /day.
     void this.setKpdMenuButton(bot);
     void this.syncKpdMenuButtons(bot);
+    void this.setEmployeeCommands(bot);
+  }
+
+  /**
+   * Команды сотрудника в меню бота: КПД — кнопка Mini App, чат — `/chat`.
+   * Список живёт на стороне Telegram, как и кнопка, поэтому ставится при
+   * каждом старте — любой бот (боевой, тестовый) получает его из кода.
+   */
+  private async setEmployeeCommands(bot: Bot): Promise<void> {
+    for (const [language, commands] of Object.entries(EMPLOYEE_COMMANDS)) {
+      const languageCode =
+        COMMAND_LANGUAGE_CODES[language as keyof typeof COMMAND_LANGUAGE_CODES];
+      try {
+        await bot.api.setMyCommands([...commands], {
+          scope: { type: 'all_private_chats' },
+          ...(languageCode ? { language_code: languageCode } : {}),
+        });
+      } catch (cause) {
+        // Меню — удобство: старт бота из-за него не валят, но и не молчат.
+        this.logger.warn(
+          `Команды бота (${language}) не зарегистрированы: ${String(cause)}`,
+        );
+      }
+    }
   }
 
   /**
@@ -491,6 +519,24 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         .resized();
       await ctx.reply(texts.BOT_DAY_PROMPT, {
         reply_markup: keyboard,
+      });
+    });
+
+    // Mini App чата. Кнопка меню бота занята КПД, поэтому чат открывается
+    // этой командой и кнопками «Открыть» под уведомлениями.
+    bot.command('chat', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      const account = await this.accounts.findByTelegramChatId(
+        String(ctx.chat.id),
+      );
+      const texts = chatTexts(account?.language);
+      const url = this.config.get<string>('CHAT_MINIAPP_URL');
+      if (!url) {
+        await ctx.reply(texts.CHAT_APP_UNAVAILABLE);
+        return;
+      }
+      await ctx.reply(texts.CHAT_APP_PROMPT, {
+        reply_markup: new InlineKeyboard().webApp(texts.CHAT_APP_BUTTON, url),
       });
     });
 

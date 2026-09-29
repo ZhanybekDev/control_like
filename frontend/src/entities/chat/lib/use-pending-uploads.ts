@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { convertHeicToJpeg, isHeic } from '@/shared/lib'
+import { compressImageForChat, convertHeicToJpeg, isHeic } from '@/shared/lib'
 import type { AttachmentView, UploadAs } from '../model/types'
 import { UploadCancelled, UploadFailed, uploadFile } from './upload'
 
@@ -70,9 +70,17 @@ export function usePendingUploads() {
   const upload = useCallback(
     async (key: string, original: File, as: UploadAs, signal: AbortSignal) => {
       try {
-        const file = as === 'media' && isHeic(original)
+        const decoded = as === 'media' && isHeic(original)
           ? await convertHeicToJpeg(original)
           : original
+        const file = as === 'media' && shapeOf(decoded, as) === 'image'
+          ? await compressImageForChat(decoded).catch((error: unknown) => {
+              // Браузер картинку не прочитал — её проверит сервер и скажет,
+              // что с файлом не так, а не «нет связи».
+              if (error instanceof DOMException) return decoded
+              throw error
+            })
+          : decoded
         const attachment = await uploadFile(file, file.name || 'file', as, {
           signal,
           onProgress: (fraction) => patch(key, { progress: fraction }),

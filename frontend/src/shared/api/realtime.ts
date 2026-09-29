@@ -67,6 +67,11 @@ export function reportFocus(roomId: number | null): void {
   if (socket?.connected) socket.emit(ClientEvent.Focus, { roomId })
 }
 
+/** Тред, который человек сейчас читает; null — ни в какой не смотрит. */
+export function focusedRoomId(): number | null {
+  return presence.roomId
+}
+
 export function connectRealtime(): void {
   const current = realtimeSocket()
   if (!current.connected && !current.active) current.connect()

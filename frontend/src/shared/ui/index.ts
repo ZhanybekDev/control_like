@@ -18,6 +18,14 @@ export {
   DialogDescription,
 } from './dialog'
 export { Input } from './input'
+export {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+  InputGroupTextarea,
+} from './input-group'
 export { PasswordInput } from './password-input'
 export { DashboardTile, TileMetric } from './dashboard-tile'
 export { PrefixedInput } from './prefixed-input'
@@ -57,7 +65,20 @@ export {
   DropdownMenuCheckboxItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from './dropdown-menu'
+export {
+  ContextMenu,
+  ContextMenuTrigger,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubTrigger,
+  ContextMenuSubContent,
+} from './context-menu'
 export { MonthPicker, currentMonthValue } from './month-picker'
 export { TimePicker } from './time-picker'
 export { DatePicker } from './date-picker'
@@ -94,3 +115,5 @@ export { ToastProvider } from './toast'
 export { useToast, type ToastInput, type ToastVariant } from './toast-context'
 export { useReturnFocus } from './return-focus'
 export { ConfirmDialog } from './confirm-dialog'
+export { CheckMark, CheckOverlay, type CheckState } from './check-mark'
+export { useCopyText } from './use-copy-text'

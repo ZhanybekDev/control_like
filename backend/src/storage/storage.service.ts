@@ -6,6 +6,7 @@ import {
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  ListObjectsV2Command,
   ListPartsCommand,
   NoSuchKey,
   NotFound,
@@ -28,11 +29,19 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+// Предел S3 на одно DeleteObjects.
+const DELETE_BATCH = 1000;
+
 export interface StoredObject {
   body: Readable;
   contentLength: number;
   contentRange: string | null;
   etag: string | null;
+}
+
+export interface ListedObject {
+  key: string;
+  lastModified: Date;
 }
 
 /**
@@ -161,28 +170,22 @@ export class StorageService implements OnModuleInit {
     }
   }
 
-  async putFile(key: string, path: string, contentType: string): Promise<void> {
+  /** `contentEncoding` — если байты сжаты для отдачи с `Content-Encoding`. */
+  async putFile(
+    key: string,
+    path: string,
+    contentType: string,
+    options: { contentEncoding?: string } = {},
+  ): Promise<void> {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         Body: createReadStream(path),
         ContentType: contentType,
-      }),
-    );
-  }
-
-  async putBuffer(
-    key: string,
-    body: Buffer,
-    contentType: string,
-  ): Promise<void> {
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: body,
-        ContentType: contentType,
+        ...(options.contentEncoding
+          ? { ContentEncoding: options.contentEncoding }
+          : {}),
       }),
     );
   }
@@ -194,8 +197,8 @@ export class StorageService implements OnModuleInit {
   }
 
   /**
-   * Поток объекта целиком или диапазоном (`bytes=0-1023`) — видео и голос
-   * браузер тянет кусками, перематывая.
+   * Поток объекта целиком или диапазоном (`bytes=0-1023`) — видео браузер
+   * тянет кусками, перематывая.
    */
   async get(key: string, range: string | null): Promise<StoredObject> {
     try {
@@ -229,14 +232,46 @@ export class StorageService implements OnModuleInit {
     }
   }
 
+  /** Все объекты под префиксом — постранично, сколько бы их ни было. */
+  async *list(prefix: string): AsyncGenerator<ListedObject> {
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          ContinuationToken: token,
+        }),
+      );
+      for (const object of page.Contents ?? []) {
+        if (object.Key && object.LastModified) {
+          yield { key: object.Key, lastModified: object.LastModified };
+        }
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token !== undefined);
+  }
+
   async deleteMany(keys: string[]): Promise<void> {
-    if (keys.length === 0) return;
-    await this.client.send(
-      new DeleteObjectsCommand({
-        Bucket: this.bucket,
-        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-      }),
-    );
+    for (let start = 0; start < keys.length; start += DELETE_BATCH) {
+      const batch = keys.slice(start, start + DELETE_BATCH);
+      const result = await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+        }),
+      );
+      // S3 отвечает 200, даже если часть объектов не удалилась: отказы — в
+      // теле ответа, и молча оставить их на диске нельзя.
+      const failed = result.Errors ?? [];
+      if (failed.length > 0) {
+        throw new Error(
+          `S3 не удалил ${failed.length} объект(ов): ${failed
+            .map((error) => `${error.Key} — ${error.Code}`)
+            .join(', ')}`,
+        );
+      }
+    }
   }
 }
 

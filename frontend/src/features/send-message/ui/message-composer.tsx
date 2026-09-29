@@ -10,7 +10,6 @@ import { useTranslation } from 'react-i18next'
 import {
   ClipboardList,
   FileText,
-  Film,
   ImageIcon,
   Paperclip,
   Pencil,
@@ -20,16 +19,19 @@ import {
   X,
 } from 'lucide-react'
 import { ClientEvent, realtimeSocket } from '@/shared/api'
-import { cn } from '@/shared/lib'
 import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Textarea,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
 } from '@/shared/ui'
 import {
+  PendingChip,
   useEditMessage,
   useSendMessage,
   type PendingUpload,
@@ -266,51 +268,54 @@ export function MessageComposer({
         </p>
       ) : null}
 
-      <form className="flex items-end gap-1.5" onSubmit={onSubmit}>
+      <input
+        ref={mediaInput}
+        type="file"
+        accept="image/*,video/*,.heic,.heif"
+        multiple
+        hidden
+        aria-label={t('chat.composer.photoOrVideo')}
+        onChange={(event) => pick(event.currentTarget, 'media')}
+      />
+      <input
+        ref={fileInput}
+        type="file"
+        multiple
+        hidden
+        aria-label={t('chat.composer.file')}
+        onChange={(event) => pick(event.currentTarget, 'file')}
+      />
+      <form onSubmit={onSubmit}>
+        <InputGroup className="items-end bg-background">
           {editing ? null : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label={t('chat.composer.attach')}>
-                  <Paperclip />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-52">
-                <DropdownMenuItem onSelect={() => mediaInput.current?.click()}>
-                  <ImageIcon />
-                  {t('chat.composer.photoOrVideo')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
-                  <FileText />
-                  {t('chat.composer.file')}
-                </DropdownMenuItem>
-                {onCreateTask ? (
-                  <DropdownMenuItem onSelect={onCreateTask}>
-                    <ClipboardList />
-                    {t('chat.composer.task')}
+            <InputGroupAddon align="inline-start">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <InputGroupButton size="icon-sm" aria-label={t('chat.composer.attach')}>
+                    <Paperclip />
+                  </InputGroupButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start" className="w-52">
+                  <DropdownMenuItem onSelect={() => mediaInput.current?.click()}>
+                    <ImageIcon />
+                    {t('chat.composer.photoOrVideo')}
                   </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  <DropdownMenuItem onSelect={() => fileInput.current?.click()}>
+                    <FileText />
+                    {t('chat.composer.file')}
+                  </DropdownMenuItem>
+                  {onCreateTask ? (
+                    <DropdownMenuItem onSelect={onCreateTask}>
+                      <ClipboardList />
+                      {t('chat.composer.task')}
+                    </DropdownMenuItem>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </InputGroupAddon>
           )}
-          <input
-            ref={mediaInput}
-            type="file"
-            accept="image/*,video/*,.heic,.heif"
-            multiple
-            hidden
-            aria-label={t('chat.composer.photoOrVideo')}
-            onChange={(event) => pick(event.currentTarget, 'media')}
-          />
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            hidden
-            aria-label={t('chat.composer.file')}
-            onChange={(event) => pick(event.currentTarget, 'file')}
-          />
 
-          <Textarea
+          <InputGroupTextarea
             ref={input}
             aria-label={t('chat.composer.message')}
             value={draft}
@@ -328,76 +333,23 @@ export function MessageComposer({
                   ? t('chat.composer.captionPlaceholder')
                   : t('chat.composer.placeholder')
             }
-            className="max-h-40 min-h-9 resize-none py-2"
+            className="field-sizing-content max-h-40 min-h-9"
           />
 
-          <Button
-            type="submit"
-            size="icon"
-            disabled={!canSend}
-            aria-busy={pending || uploads.busy}
-            aria-label={editing ? t('common.save') : t('chat.composer.send')}
-          >
-            <SendHorizontal />
-          </Button>
-        </form>
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              type="submit"
+              variant="default"
+              size="icon-sm"
+              disabled={!canSend}
+              aria-busy={pending || uploads.busy}
+              aria-label={editing ? t('common.save') : t('chat.composer.send')}
+            >
+              <SendHorizontal />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
     </div>
-  )
-}
-
-function PendingChip({ item, onRemove }: { item: PendingUpload; onRemove: () => void }) {
-  const { t } = useTranslation()
-  const failed = item.status === 'failed'
-  const uploading = item.status === 'uploading'
-  return (
-    <li
-      aria-label={item.name}
-      className={cn(
-        'relative flex h-14 max-w-56 shrink-0 items-center gap-2 rounded-lg border bg-card pr-8 pl-1.5',
-        failed ? 'border-destructive' : 'border-border',
-      )}
-    >
-      <span className="relative flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-        {item.shape === 'image' && item.previewUrl ? (
-          <img src={item.previewUrl} alt="" className="size-full object-cover" />
-        ) : item.shape === 'video' ? (
-          <Film aria-hidden className="size-5" strokeWidth={1.5} />
-        ) : item.shape === 'image' ? (
-          <ImageIcon aria-hidden className="size-5" strokeWidth={1.5} />
-        ) : (
-          <FileText aria-hidden className="size-5" strokeWidth={1.5} />
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-xs font-medium">{item.name}</span>
-        {uploading ? (
-          <span
-            role="progressbar"
-            aria-label={t('chat.composer.uploadingFile', { name: item.name })}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(item.progress * 100)}
-            className="mt-1.5 block h-1 w-24 overflow-hidden rounded-full bg-muted"
-          >
-            <span
-              className="block h-full rounded-full bg-primary transition-[width] duration-200"
-              style={{ width: `${Math.max(4, item.progress * 100)}%` }}
-            />
-          </span>
-        ) : (
-          <span className={cn('block text-[10px]', failed ? 'text-destructive' : 'text-muted-foreground')}>
-            {failed ? t('chat.composer.uploadFailed') : t('chat.composer.uploadReady')}
-          </span>
-        )}
-      </span>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={t('chat.composer.removeFile', { name: item.name })}
-        className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <X aria-hidden className="size-3.5" />
-      </button>
-    </li>
   )
 }

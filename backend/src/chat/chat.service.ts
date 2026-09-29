@@ -28,9 +28,10 @@ import {
 import {
   DEFAULT_HISTORY_PAGE,
   type EditMessageDto,
-  type ForwardMessageDto,
+  type ForwardMessagesDto,
   type HistoryQuery,
   type MediaQuery,
+  type RoomTasksQuery,
   type SendMessageDto,
 } from './dto/chat.inputs';
 import type {
@@ -45,11 +46,13 @@ import type {
   RoomDetail,
   RoomMembers,
   RoomSummary,
+  RoomTasksPage,
 } from './dto/chat.views';
 import {
   ChatAttachment,
   type AttachmentKind,
 } from './entities/chat-attachment.entity';
+import { ChatMessageAttachment } from './entities/chat-message-attachment.entity';
 import {
   ChatMessage,
   type MessageKind,
@@ -60,6 +63,7 @@ import { ChatRoom } from './entities/chat-room.entity';
 
 const SEARCH_LIMIT = 50;
 const MEDIA_PAGE_MESSAGES = 40;
+const TASKS_PAGE = 30;
 
 const EDITABLE_KINDS: readonly MessageKind[] = ['text', 'media', 'file'];
 
@@ -128,6 +132,8 @@ export class ChatService {
     private readonly messages: Repository<ChatMessage>,
     @InjectRepository(ChatAttachment)
     private readonly attachments: Repository<ChatAttachment>,
+    @InjectRepository(ChatMessageAttachment)
+    private readonly links: Repository<ChatMessageAttachment>,
     @InjectRepository(Cabinet)
     private readonly cabinets: Repository<Cabinet>,
   ) {}
@@ -375,13 +381,21 @@ export class ChatService {
     return this.updated(room, message);
   }
 
+  /**
+   * Удалённое сообщение теряет и текст, и вложения. Сами загрузки остаются,
+   * пока их показывает другое сообщение (пересланное). Без ссылок их вместе
+   * с файлами уберёт почасовая уборка, и место на диске освободится.
+   */
   async remove(userId: number, messageId: number): Promise<void> {
     const actor = await this.access.seated(userId);
     const { room, message } = await this.access.message(actor, messageId);
     this.assertOwnLive(actor, message, 'Удалить можно только свои сообщения');
     message.deletedAt = new Date();
     message.body = '';
-    await this.messages.save(message);
+    await this.db.transaction(async (manager) => {
+      await manager.save(message);
+      await manager.delete(ChatMessageAttachment, { messageId: message.id });
+    });
     await this.updated(room, message);
   }
 
@@ -389,62 +403,148 @@ export class ChatService {
    * Пересылка в треды своего кабинета с другими. Подпись «переслано от»
    * указывает на первоисточник, а не на промежуточного пересыльщика: цепочка
    * пересылок не должна стирать, кто это сказал.
+   *
+   * Вложения не копируются: новое сообщение ссылается на те же загрузки, и
+   * файл в хранилище остаётся одним.
+   */
+  /**
+   * Пересылка одного или нескольких сообщений треда в треды других кабинетов.
+   * Копии встают в порядке оригиналов, и в каждый тред — одной транзакцией:
+   * пачка не рвётся посередине, если источник удалят во время пересылки.
+   * Комментарий — обычное сообщение сразу под пересланными, в той же
+   * транзакции: между ними ничего не вклинится.
    */
   async forward(
     userId: number,
-    messageId: number,
-    dto: ForwardMessageDto,
+    dto: ForwardMessagesDto,
   ): Promise<{ forwarded: number }> {
     const actor = await this.access.seated(userId);
-    const { message } = await this.access.message(actor, messageId);
-    if (message.deletedAt !== null || message.kind === 'system') {
+    const ids = [...new Set(dto.messageIds)];
+    const found = await Promise.all(
+      ids.map((id) => this.access.message(actor, id)),
+    );
+    if (new Set(found.map(({ room }) => room.id)).size > 1) {
+      throw new BadRequestException(
+        'Переслать разом можно сообщения одного чата',
+      );
+    }
+    const sources = found
+      .map(({ message }) => message)
+      .sort((a, b) => a.seq - b.seq);
+    if (sources.some((m) => m.deletedAt !== null || m.kind === 'system')) {
       throw new BadRequestException('Это сообщение не переслать');
     }
-    const sourceAttachments = await this.attachments.find({
-      where: { messageId: message.id },
+    const allLinks = await this.links.find({
+      where: { messageId: In(ids) },
+      relations: { attachment: true },
       order: { position: 'ASC' },
     });
-    if (sourceAttachments.some((attachment) => attachment.status !== 'ready')) {
+    // Вложение сверяется по связи с конкретным сообщением, а не по одному id:
+    // пересылка без копий кладёт ту же загрузку в несколько сообщений.
+    const parts = new Map<number, Set<string>>();
+    for (const part of dto.parts ?? []) {
+      if (!ids.includes(part.messageId) || parts.has(part.messageId)) {
+        throw new BadRequestException(
+          'Часть вложений — из пересылаемого сообщения, одна на сообщение',
+        );
+      }
+      const own = allLinks.filter((link) => link.messageId === part.messageId);
+      if (
+        part.attachmentIds.some(
+          (id) => !own.some((link) => link.attachmentId === id),
+        )
+      ) {
+        throw new BadRequestException('Такого вложения в сообщении нет');
+      }
+      parts.set(part.messageId, new Set(part.attachmentIds));
+    }
+    const linksOf = (messageId: number) => {
+      const own = allLinks.filter((link) => link.messageId === messageId);
+      const picked = parts.get(messageId);
+      return picked ? own.filter((link) => picked.has(link.attachmentId)) : own;
+    };
+    const sourceLinks = sources.flatMap((message) => linksOf(message.id));
+    if (sourceLinks.some((link) => link.attachment?.status !== 'ready')) {
       throw new ConflictException(
         'Файл ещё обрабатывается — перешлите, когда он будет готов',
       );
     }
 
+    const comment = (dto.comment ?? '').trim();
     const targets = [...new Set(dto.peerCabinetIds)];
     const rooms = await Promise.all(
       targets.map((peer) => this.access.roomWith(actor, peer)),
     );
     for (const room of rooms) {
-      const copy = await this.db.transaction(async (manager) => {
-        const saved = await this.insertMessage(manager, room, {
-          authorId: actor.userId,
-          authorCabinetId: actor.cabinetId,
-          clientId: randomUUID(),
-          kind: message.kind,
-          body: message.body,
-          taskId: message.taskId,
-          forwardedFromId: message.id,
-          forwardOriginAuthorId:
-            message.forwardOriginAuthorId ?? message.authorId,
-          forwardOriginCabinetId:
-            message.forwardOriginCabinetId ?? message.authorCabinetId,
+      const copies = await this.db.transaction(async (manager) => {
+        // Источники держатся до конца транзакции: удали их автор сейчас, их
+        // загрузки остались бы без ссылок раньше, чем на них сошлются копии.
+        const locked = await manager.find(ChatMessage, {
+          where: { id: In(ids) },
+          lock: { mode: 'pessimistic_read' },
         });
-        await manager.insert(
-          ChatAttachment,
-          sourceAttachments.map((attachment) => ({
-            ...attachment,
-            id: randomUUID(),
-            messageId: saved.id,
-            uploaderId: actor.userId,
-            s3UploadId: null,
-            createdAt: undefined,
-          })),
-        );
-        await this.advanceCursor(manager, room.id, actor.userId, saved.seq);
-        return saved;
+        if (
+          locked.length !== ids.length ||
+          locked.some((source) => source.deletedAt !== null)
+        ) {
+          throw new ConflictException('Сообщение удалено — переслать нечего');
+        }
+        const written: ChatMessage[] = [];
+        for (const message of sources) {
+          const links = linksOf(message.id);
+          // Часть альбома — новое сообщение из этих вложений: без подписи
+          // альбома и без карточки задачи, вид — по самим вложениям.
+          const partial = parts.has(message.id);
+          const copy = await this.insertMessage(manager, room, {
+            authorId: actor.userId,
+            authorCabinetId: actor.cabinetId,
+            clientId: randomUUID(),
+            kind: partial
+              ? messageKindFor(
+                  links.flatMap((link) =>
+                    link.attachment ? [link.attachment] : [],
+                  ),
+                )
+              : message.kind,
+            body: partial ? '' : message.body,
+            taskId: partial ? null : message.taskId,
+            forwardedFromId: message.id,
+            forwardOriginAuthorId:
+              message.forwardOriginAuthorId ?? message.authorId,
+            forwardOriginCabinetId:
+              message.forwardOriginCabinetId ?? message.authorCabinetId,
+          });
+          if (links.length > 0) {
+            await manager.insert(
+              ChatMessageAttachment,
+              links.map((link, index) => ({
+                messageId: copy.id,
+                attachmentId: link.attachmentId,
+                position: partial ? index : link.position,
+              })),
+            );
+          }
+          written.push(copy);
+        }
+        if (comment) {
+          written.push(
+            await this.insertMessage(manager, room, {
+              authorId: actor.userId,
+              authorCabinetId: actor.cabinetId,
+              clientId: randomUUID(),
+              kind: 'text',
+              body: comment,
+            }),
+          );
+        }
+        const last = written[written.length - 1];
+        await this.advanceCursor(manager, room.id, actor.userId, last.seq);
+        return written;
       });
-      await this.published(room, copy);
-      this.announceRead(room, actor, copy.seq);
+      for (const copy of copies) {
+        await this.published(room, copy);
+      }
+      this.announceRead(room, actor, copies[copies.length - 1].seq);
     }
     return { forwarded: rooms.length };
   }
@@ -540,7 +640,9 @@ export class ChatService {
       .where('m.roomId = :roomId', { roomId: room.id })
       .andWhere('m.deletedAt IS NULL')
       .andWhere(
-        `EXISTS (SELECT 1 FROM "chat_attachment" a WHERE a."messageId" = m.id AND a.kind IN (:...kinds))`,
+        `EXISTS (SELECT 1 FROM "chat_message_attachment" l
+                   JOIN "chat_attachment" a ON a.id = l."attachmentId"
+                  WHERE l."messageId" = m.id AND a.kind IN (:...kinds))`,
         { kinds },
       )
       .orderBy('m.seq', 'DESC')
@@ -566,6 +668,61 @@ export class ChatService {
           })),
       ),
       hasMore: rows.length > MEDIA_PAGE_MESSAGES,
+    };
+  }
+
+  /**
+   * Вкладка «Задачи»: каждая задача треда один раз — по последней карточке,
+   * свежие сверху. Задачу можно отправить в тот же тред повторно, а удалённая
+   * оставляет в треде карточку «задача удалена» — во вкладке ей не место.
+   */
+  async tasks(
+    userId: number,
+    peerCabinetId: number,
+    query: RoomTasksQuery,
+  ): Promise<RoomTasksPage> {
+    const actor = await this.access.seated(userId);
+    const room = await this.access.roomWith(actor, peerCabinetId);
+    const kind: MessageKind = 'task';
+
+    const qb = this.messages
+      .createQueryBuilder('m')
+      .where('m.roomId = :roomId', { roomId: room.id })
+      .andWhere('m.kind = :kind', { kind })
+      .andWhere('m.deletedAt IS NULL')
+      .andWhere(`EXISTS (SELECT 1 FROM "task" t WHERE t.id = m."taskId")`)
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM "chat_message" later
+                      WHERE later."roomId" = m."roomId"
+                        AND later."taskId" = m."taskId"
+                        AND later.kind = :kind
+                        AND later."deletedAt" IS NULL
+                        AND later.seq > m.seq)`,
+      )
+      .orderBy('m.seq', 'DESC')
+      .take(TASKS_PAGE + 1);
+    if (query.beforeSeq !== undefined) {
+      qb.andWhere('m.seq < :beforeSeq', { beforeSeq: query.beforeSeq });
+    }
+    const rows = await qb.getMany();
+    const views = await this.views.many(rows.slice(0, TASKS_PAGE));
+
+    return {
+      items: views.flatMap((view) =>
+        view.task === null
+          ? []
+          : [
+              {
+                task: view.task,
+                messageId: view.id,
+                seq: view.seq,
+                author: view.author,
+                authorCabinetId: view.authorCabinetId,
+                createdAt: view.createdAt,
+              },
+            ],
+      ),
+      hasMore: rows.length > TASKS_PAGE,
     };
   }
 
@@ -700,7 +857,7 @@ export class ChatService {
     );
   }
 
-  /** Вложения, загруженные этим человеком и ещё ни к чему не привязанные. */
+  /** Вложения, загруженные этим человеком и ещё ни разу не отправленные. */
   async ownUnsentAttachments(
     actor: SeatedPerson,
     ids: string[],
@@ -710,7 +867,7 @@ export class ChatService {
     }
     if (ids.length === 0) return [];
     const found = await this.attachments.find({
-      where: { id: In(ids), uploaderId: actor.userId, messageId: IsNull() },
+      where: { id: In(ids), uploaderId: actor.userId, boundAt: IsNull() },
     });
     if (found.length !== ids.length) {
       throw new BadRequestException(
@@ -736,8 +893,9 @@ export class ChatService {
   }
 
   /**
-   * Привязка условная (`messageId IS NULL`): два сообщения, отправленные
-   * одновременно с одним вложением, не заберут его оба — второе откатится.
+   * Отметка «отправлено» ставится условно (`boundAt IS NULL`): два сообщения,
+   * отправленные одновременно с одним вложением, не заберут его оба — второе
+   * откатится.
    */
   private async bindAttachments(
     manager: EntityManager,
@@ -745,11 +903,12 @@ export class ChatService {
     uploaderId: number,
     ids: string[],
   ): Promise<void> {
-    for (const [position, id] of ids.entries()) {
+    const boundAt = new Date();
+    for (const id of ids) {
       const result = await manager.update(
         ChatAttachment,
-        { id, uploaderId, messageId: IsNull() },
-        { messageId, position },
+        { id, uploaderId, boundAt: IsNull() },
+        { boundAt },
       );
       if (result.affected !== 1) {
         throw new ConflictException(
@@ -757,6 +916,15 @@ export class ChatService {
         );
       }
     }
+    if (ids.length === 0) return;
+    await manager.insert(
+      ChatMessageAttachment,
+      ids.map((attachmentId, position) => ({
+        messageId,
+        attachmentId,
+        position,
+      })),
+    );
   }
 
   /**

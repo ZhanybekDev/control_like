@@ -16,26 +16,37 @@ import type {
   ReplyPreview,
   TaskCardView,
 } from './dto/chat.views';
-import { ChatAttachment } from './entities/chat-attachment.entity';
+import type { ChatAttachment } from './entities/chat-attachment.entity';
+import { ChatMessageAttachment } from './entities/chat-message-attachment.entity';
 import { ChatMessage } from './entities/chat-message.entity';
 
 // Цитата в ответе — начало сообщения, а не всё оно: полный текст есть по
 // клику, а длинная простыня в пузыре ответа съедала бы экран.
 const REPLY_PREVIEW_CHARS = 140;
 
+/**
+ * Вложение для клиента. Размеры, тип и превью берутся у готового файла, а
+ * пока его нет — у загрузки: столько прислали, и столько ещё обрабатывается.
+ * Файл загружается вместе с вложением (`relations: { file: true }`), и
+ * забытая связь — ошибка, а не «файла нет».
+ */
 export function toAttachmentView(attachment: ChatAttachment): AttachmentView {
+  const file = attachment.file;
+  if (attachment.fileId !== null && !file) {
+    throw new Error(`Вложение ${attachment.id} прочитано без своего файла`);
+  }
   return {
     id: attachment.id,
     kind: attachment.kind,
     status: attachment.status,
-    mime: attachment.mime,
-    size: attachment.size,
+    mime: file ? file.mime : attachment.mime,
+    size: file ? file.size : attachment.size,
     name: attachment.originalName,
-    width: attachment.width,
-    height: attachment.height,
-    durationMs: attachment.durationMs,
-    hasThumb: attachment.thumbKey !== null,
-    hasPoster: attachment.posterKey !== null,
+    width: file ? file.width : null,
+    height: file ? file.height : null,
+    durationMs: file ? file.durationMs : null,
+    hasThumb: file ? file.thumbKey !== null : false,
+    hasPoster: file ? file.posterKey !== null : false,
     failureReason: attachment.failureReason,
   };
 }
@@ -63,8 +74,8 @@ export class ChatViewsService {
     private readonly directory: ChatDirectoryService,
     @InjectRepository(ChatMessage)
     private readonly messages: Repository<ChatMessage>,
-    @InjectRepository(ChatAttachment)
-    private readonly attachments: Repository<ChatAttachment>,
+    @InjectRepository(ChatMessageAttachment)
+    private readonly links: Repository<ChatMessageAttachment>,
     @InjectRepository(Task)
     private readonly tasks: Repository<Task>,
   ) {}
@@ -81,24 +92,17 @@ export class ChatViewsService {
     const replyIds = unique(messages.map((message) => message.replyToId));
     const taskIds = unique(messages.map((message) => message.taskId));
 
-    const [attachments, replies, tasks] = await Promise.all([
-      this.attachments.find({
-        where: { messageId: In(ids) },
-        order: { position: 'ASC' },
-      }),
-      replyIds.length
-        ? this.messages.find({ where: { id: In(replyIds) } })
-        : Promise.resolve([]),
-      taskIds.length
-        ? this.tasks.find({ where: { id: In(taskIds) } })
-        : Promise.resolve([]),
-    ]);
-    const replyAttachments = replyIds.length
-      ? await this.attachments.find({
-          where: { messageId: In(replyIds) },
-          order: { position: 'ASC' },
-        })
-      : [];
+    const [attachmentsByMessage, replyAttachments, replies, tasks] =
+      await Promise.all([
+        this.attachmentsOf(ids),
+        this.attachmentsOf(replyIds),
+        replyIds.length
+          ? this.messages.find({ where: { id: In(replyIds) } })
+          : Promise.resolve([]),
+        taskIds.length
+          ? this.tasks.find({ where: { id: In(taskIds) } })
+          : Promise.resolve([]),
+      ]);
 
     const people = await this.directory.people(
       [
@@ -115,16 +119,6 @@ export class ChatViewsService {
       ].filter((id): id is number => id !== null),
     );
 
-    const attachmentsByMessage = groupBy(attachments, (a) => a.messageId);
-    const firstReplyAttachment = new Map<number, ChatAttachment>();
-    for (const attachment of replyAttachments) {
-      if (
-        attachment.messageId !== null &&
-        !firstReplyAttachment.has(attachment.messageId)
-      ) {
-        firstReplyAttachment.set(attachment.messageId, attachment);
-      }
-    }
     const repliesById = new Map(replies.map((reply) => [reply.id, reply]));
     const tasksById = new Map(tasks.map((task) => [task.id, task]));
 
@@ -163,17 +157,16 @@ export class ChatViewsService {
             : this.replyPreview(
                 reply,
                 people,
-                firstReplyAttachment.get(reply.id),
+                replyAttachments.get(reply.id)?.[0],
               ),
         forwardedFrom:
           message.forwardedFromId === null &&
           message.forwardOriginCabinetId === null
             ? null
-            : {
-                authorName:
-                  personRef(message.forwardOriginAuthorId)?.name ?? null,
-                cabinetId: message.forwardOriginCabinetId,
-              },
+            : forwardOrigin(
+                personRef(message.forwardOriginAuthorId),
+                message.forwardOriginCabinetId,
+              ),
         task: deleted || !task ? null : this.taskCard(task, people),
         taskRemoved: message.kind === 'task' && !deleted && !task,
         editedAt: iso(message.editedAt),
@@ -181,6 +174,30 @@ export class ChatViewsService {
         createdAt: message.createdAt.toISOString(),
       };
     });
+  }
+
+  /** Вложения сообщений в порядке альбома, вместе с их файлами. */
+  private async attachmentsOf(
+    messageIds: number[],
+  ): Promise<Map<number, ChatAttachment[]>> {
+    const byMessage = new Map<number, ChatAttachment[]>();
+    if (messageIds.length === 0) return byMessage;
+    const links = await this.links.find({
+      where: { messageId: In(messageIds) },
+      relations: { attachment: { file: true } },
+      order: { messageId: 'ASC', position: 'ASC' },
+    });
+    for (const link of links) {
+      if (!link.attachment) {
+        throw new Error(
+          `Вложение ${link.attachmentId} сообщения #${link.messageId} не прочитано`,
+        );
+      }
+      const list = byMessage.get(link.messageId) ?? [];
+      list.push(link.attachment);
+      byMessage.set(link.messageId, list);
+    }
+    return byMessage;
   }
 
   private replyPreview(
@@ -198,6 +215,7 @@ export class ChatViewsService {
       body: deleted
         ? ''
         : [...reply.body].slice(0, REPLY_PREVIEW_CHARS).join(''),
+      authorId: author ? author.userId : null,
       authorName: author ? displayNameOf(author) : null,
       authorCabinetId: reply.authorCabinetId,
       deleted,
@@ -239,17 +257,14 @@ function unique(values: (number | null)[]): number[] {
   ];
 }
 
-function groupBy<T>(
-  items: T[],
-  key: (item: T) => number | null,
-): Map<number, T[]> {
-  const groups = new Map<number, T[]>();
-  for (const item of items) {
-    const id = key(item);
-    if (id === null) continue;
-    const list = groups.get(id) ?? [];
-    list.push(item);
-    groups.set(id, list);
-  }
-  return groups;
+/** «Переслано от»: первоисточник и его кабинет; логина может уже не быть. */
+function forwardOrigin(
+  author: PersonRef | null,
+  cabinetId: number | null,
+): NonNullable<MessageView['forwardedFrom']> {
+  return {
+    authorId: author?.userId ?? null,
+    authorName: author?.name ?? null,
+    cabinetId,
+  };
 }

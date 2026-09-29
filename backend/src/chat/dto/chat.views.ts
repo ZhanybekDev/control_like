@@ -64,6 +64,8 @@ export interface ReplyPreview {
   seq: number;
   kind: MessageKind;
   body: string;
+  /** Автор цитаты — ради цвета его имени; null, если логина больше нет. */
+  authorId: number | null;
   authorName: string | null;
   authorCabinetId: number | null;
   deleted: boolean;
@@ -96,7 +98,11 @@ export interface MessageView {
   authorCabinetId: number | null;
   attachments: AttachmentView[];
   replyTo: ReplyPreview | null;
-  forwardedFrom: { authorName: string | null; cabinetId: number | null } | null;
+  forwardedFrom: {
+    authorId: number | null;
+    authorName: string | null;
+    cabinetId: number | null;
+  } | null;
   /** null у удалённой задачи и у сообщений без задачи. */
   task: TaskCardView | null;
   /** Сообщение было карточкой задачи, но задачу с тех пор удалили. */
@@ -167,5 +173,20 @@ export interface MediaItem {
 
 export interface MediaPage {
   items: MediaItem[];
+  hasMore: boolean;
+}
+
+/** Задача во вкладке «Задачи» — по её последней карточке в треде. */
+export interface RoomTaskItem {
+  task: TaskCardView;
+  messageId: number;
+  seq: number;
+  author: PersonRef | null;
+  authorCabinetId: number | null;
+  createdAt: string;
+}
+
+export interface RoomTasksPage {
+  items: RoomTaskItem[];
   hasMore: boolean;
 }

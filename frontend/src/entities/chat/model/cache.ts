@@ -7,6 +7,7 @@ import type {
   ReplyPreview,
   RoomDetail,
   RoomRef,
+  RoomSummary,
 } from './types'
 
 // Та же длина цитаты, что режет сервер: иначе пересобранная на клиенте цитата
@@ -29,6 +30,7 @@ function replyPreviewOf(message: ChatMessage): ReplyPreview {
     seq: message.seq,
     kind: message.kind,
     body: deleted ? '' : [...message.body].slice(0, REPLY_PREVIEW_CHARS).join(''),
+    authorId: message.author?.userId ?? null,
     authorName: message.author?.name ?? null,
     authorCabinetId: message.authorCabinetId,
     deleted,
@@ -58,7 +60,21 @@ export function upsertMessage(
   peer: number,
   message: ChatMessage,
 ): void {
-  qc.setQueryData<HistoryData>(chatKeys.history(peer), (data) => {
+  const key = chatKeys.history(peer)
+  const cache = qc.getQueryCache()
+  const loading = cache.find({ queryKey: key, exact: true })
+  // Первая страница ещё в пути и могла быть снята с базы раньше, чем пришло
+  // сообщение: дописать его пока не во что, а ответ придёт без него. Дописать,
+  // как только страница ляжет в кэш.
+  if (loading && loading.state.data === undefined && loading.state.fetchStatus === 'fetching') {
+    const unsubscribe = cache.subscribe((event) => {
+      if (event.query !== loading || event.query.state.fetchStatus !== 'idle') return
+      unsubscribe()
+      upsertMessage(qc, peer, message)
+    })
+    return
+  }
+  qc.setQueryData<HistoryData>(key, (data) => {
     if (!data || data.pages.length === 0) return data
     const known = data.pages.some((page) =>
       page.messages.some((item) => item.id === message.id),
@@ -80,6 +96,22 @@ export function upsertMessage(
       ...data,
       pages: [{ ...newest, messages: [...newest.messages, message] }, ...older],
     }
+  })
+}
+
+/**
+ * Новое сообщение в треде, который человек читает прямо сейчас: только превью
+ * и место в списке, без пересчёта непрочитанных. Через мгновение тред отметит
+ * его прочитанным — а перезапрос списка до этой отметки мигнул бы красной
+ * единицей на бейдже.
+ */
+export function showInRoomList(qc: QueryClient, peer: number, message: ChatMessage): void {
+  qc.setQueryData<RoomSummary[]>(chatKeys.rooms, (rooms) => {
+    if (!rooms) return rooms
+    const index = rooms.findIndex((room) => room.peer.id === peer)
+    if (index < 0) return rooms
+    const updated = { ...rooms[index], roomId: message.roomId, lastMessage: message }
+    return [updated, ...rooms.slice(0, index), ...rooms.slice(index + 1)]
   })
 }
 
@@ -144,6 +176,30 @@ export function applyRead(
         read.userId === me?.userId ? Math.max(room.myReadSeq, read.seq) : room.myReadSeq,
     }
   })
+}
+
+/**
+ * Отметка прочтения — в список тредов. Свою отметку список берёт с сервера
+ * заново (от неё зависят непрочитанные), а чужая меняет только вторую галочку
+ * — её незачем перезапрашивать: запрос, ушедший до моей собственной отметки,
+ * вернул бы пришедшее сообщение непрочитанным и мигнул бы бейджем.
+ */
+export function applyReadToRooms(
+  qc: QueryClient,
+  peer: number,
+  read: { userId: number; cabinetId: number; seq: number },
+): 'mine' | 'applied' {
+  const me = qc.getQueryData<ChatMe>(chatKeys.me)
+  if (read.userId === me?.userId) return 'mine'
+  if (read.cabinetId !== peer) return 'applied'
+  qc.setQueryData<RoomSummary[]>(chatKeys.rooms, (rooms) =>
+    rooms?.map((room) =>
+      room.peer.id === peer
+        ? { ...room, peerReadSeq: Math.max(room.peerReadSeq, read.seq) }
+        : room,
+    ),
+  )
+  return 'applied'
 }
 
 /** Сообщения загруженной истории по возрастанию `seq`. */
