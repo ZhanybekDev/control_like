@@ -13,6 +13,16 @@ export interface MyDay {
   editedByAdmin: boolean
 }
 
+/** Состояние своего дня: КПД написан или нет. */
+export type MyDayState = 'reported' | 'missing'
+
+/** День месяца в списке своих дней. Зеркало серверного `MyDaySlot`. */
+export interface MyDaySlot {
+  date: string
+  state: MyDayState
+  isWeekend: boolean
+}
+
 /** Что уходит на сервер при сохранении. День не задан — сегодняшний. */
 export interface SaveKpdInput {
   day?: string

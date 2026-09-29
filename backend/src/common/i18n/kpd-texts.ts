@@ -14,15 +14,14 @@ import * as ky from './kpd.ky';
  * кыргызский набор «несовместимым» с самим собой.
  */
 export interface KpdTexts {
-  readonly NOT_LINKED: string;
   readonly NOT_AN_EMPLOYEE: string;
   readonly DEACTIVATED: string;
-  readonly SIGNATURE_REJECTED: string;
   readonly FUTURE_DAY: string;
   readonly NO_REPORT_THAT_DAY: string;
   readonly reportSaved: string;
   readonly reportTooShort: (minLength: number) => string;
   readonly BOT_MENU_BUTTON: string;
+  readonly BOT_DAY_BUTTON: string;
   readonly BOT_DAY_PROMPT: string;
   readonly BOT_REMINDER_KPD: string;
   readonly BOT_REPORT_SAVED: string;

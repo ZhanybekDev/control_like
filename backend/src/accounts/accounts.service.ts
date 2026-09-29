@@ -480,6 +480,21 @@ export class AccountsService {
     return matches.length === 1 ? matches[0] : null;
   }
 
+  /**
+   * Действующий сотрудник по чату Telegram — для входа в Mini App.
+   *
+   * Отличие от `findByTelegramChatId` — только живые карточки: у вернувшегося
+   * сотрудника рядом с новой карточкой остаётся старая с тем же чатом, и без
+   * отбора он не вошёл бы вовсе. Две живые на один чат — по-прежнему отказ, а
+   * не выбор наугад: войти под чужим логином хуже, чем не войти.
+   */
+  async findActiveByTelegramChatId(chatId: string): Promise<Account | null> {
+    const matches = await this.accountsRepository.find({
+      where: { telegramChatId: chatId, isActive: true },
+    });
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   // The caller's own account for the about-me page, enriched with `hasAvatar`
   // (the raw entity has no such flag, and the avatar component gates on it).
   // Null when the login has no linked account (e.g. a bare admin login).

@@ -1,36 +1,14 @@
-import { Suspense, lazy, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { Button } from '@/shared/ui'
 import { cn, toDisplayDate } from '@/shared/lib'
-
-// ProseMirror не должен приезжать тому, кто просто читает свои отчёты.
-const RichTextEditor = lazy(() =>
-  import('@/shared/ui/rich-text-editor').then((module) => ({
-    default: module.RichTextEditor,
-  })),
-)
-import { docText, textToDoc } from '@/entities/kpd'
 import {
-  fetchMyDay,
-  fetchMyDays,
-  saveMyReport,
-  type MyDay,
+  DaySlotLabel,
+  useMyKpdDay,
+  useMyKpdDays,
   type MyDaySlot,
-  type MyDayState,
-} from '../api/my-kpd-api'
-
-// Зеркало MIN_REPORT_LENGTH на сервере: кнопка гаснет до запроса, но решает
-// всё равно он — короткий КПД отклоняется тем же правилом и в Telegram.
-const MIN_REPORT_LENGTH = 30
-
-// Ключи перевода, а не подписи: таблица объявлена вне компонента, где `t()`
-// ещё нет.
-const STATE_TITLE_KEYS: Record<MyDayState, string> = {
-  reported: 'activity.state.reported',
-  missing: 'activity.state.missing',
-}
+} from '@/entities/kpd'
+import { KpdDayForm } from '@/features/write-kpd'
 
 /**
  * Свой КПД: слева свои дни месяца, справа своя смена и поле отчёта.
@@ -43,10 +21,7 @@ export function MyKpdTab({ month }: { month: string }) {
   const { t } = useTranslation()
   const [picked, setPicked] = useState<string | null>(null)
 
-  const days = useQuery({
-    queryKey: ['my-kpd', 'days', month],
-    queryFn: () => fetchMyDays(month),
-  })
+  const days = useMyKpdDays(month)
 
   const slots = useMemo(() => days.data?.days ?? [], [days.data])
   // Выбранный день действителен, пока он есть в текущем месяце. Иначе — самый
@@ -56,12 +31,7 @@ export function MyKpdTab({ month }: { month: string }) {
       ? picked
       : (slots[0]?.date ?? null)
 
-  const detail = useQuery({
-    queryKey: ['my-kpd', 'day', day],
-    queryFn: () => fetchMyDay(day as string),
-    enabled: day !== null,
-  })
-
+  const detail = useMyKpdDay(day)
   const detailDay = detail.data ?? null
 
   return (
@@ -100,99 +70,22 @@ export function MyKpdTab({ month }: { month: string }) {
         ) : detailDay === null ? (
           <Notice icon="spinner">{t('activity.loadingDay')}</Notice>
         ) : (
-          // key={day} — черновик живёт внутри формы и рождается заново вместе с
-          // днём. Синхронизировать его эффектом нельзя: setState в эффекте даёт
-          // каскад перерисовок, а «сбросить при смене дня» — это ровно то, что
-          // ключ и означает.
-          //
           // Форма показывается и для дня без КПД: писать можно за любой
           // прошедший день, и пустое поле — это приглашение, а не отказ.
-          <ReportForm key={day} day={day} saved={detailDay} />
-        )}
-      </div>
-    </div>
-  )
-}
-
-function ReportForm({ day, saved }: { day: string; saved: MyDay }) {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  // Старые отчёты — обычный текст. Открытый на правку, он становится документом
-  // из одного абзаца: переносить всю базу ради этого незачем, а потерять текст
-  // человека нельзя.
-  const savedReport =
-    saved.reportFormat === 'doc'
-      ? (saved.report ?? '')
-      : textToDoc(saved.report ?? '')
-  const [draft, setDraft] = useState(savedReport)
-
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['my-kpd'] })
-  }
-
-  const save = useMutation({
-    mutationFn: (text: string) => saveMyReport(day, text),
-    onSuccess: invalidate,
-  })
-
-  const tooShort = docText(draft).length < MIN_REPORT_LENGTH
-  const busy = save.isPending
-  const failure = save.error
-  const unchanged = docText(draft) === docText(savedReport)
-
-  // Один путь на любой день: сегодняшний и прошлый пишутся и правятся
-  // одинаково, и решать, «создать или обновить», обязан сервер.
-  function submit(): void {
-    if (tooShort || busy) return
-    save.mutate(draft)
-  }
-
-  return (
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-medium">{toDisplayDate(day)}</span>
-              {saved.editedByAdmin && (
+              {detailDay.editedByAdmin && (
                 <span className="text-xs text-muted-foreground">
                   {t('activity.editedByAdmin')}
                 </span>
               )}
             </div>
-
-            <Suspense
-              fallback={
-                <div className="min-h-64 animate-pulse rounded-md border bg-muted/40" />
-              }
-            >
-              <RichTextEditor
-                ariaLabel={t('activity.dayReport')}
-                value={draft}
-                onChange={setDraft}
-              />
-            </Suspense>
-
-            {failure && (
-              <p className="flex items-start gap-2 text-sm text-destructive">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {failure.message}
-              </p>
-            )}
-
-            <div className="flex items-center gap-3">
-              <Button onClick={submit} disabled={tooShort || busy || unchanged}>
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                {t('common.save')}
-              </Button>
-              {tooShort ? (
-                <span className="text-xs text-muted-foreground">
-                  Опишите день хотя бы в {MIN_REPORT_LENGTH} символах.
-                </span>
-              ) : unchanged ? (
-                <span className="text-xs text-muted-foreground">
-                  {t('activity.sohraneno')}
-                </span>
-              ) : null}
-            </div>
+            <KpdDayForm key={day} day={day} saved={detailDay} />
           </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -229,7 +122,6 @@ function DayButton({
   active: boolean
   onSelect: () => void
 }) {
-  const { t } = useTranslation()
   return (
     <button
       type="button"
@@ -240,28 +132,7 @@ function DayButton({
         active && 'bg-muted',
       )}
     >
-      <span
-        className={cn('font-medium', slot.isWeekend && 'text-muted-foreground')}
-      >
-        {toDisplayDate(slot.date)}
-      </span>
-      {slot.isWeekend && (
-        <span className="text-xs text-muted-foreground">
-          {t('activity.weekendShort')}
-        </span>
-      )}
-      <span
-        className={cn(
-          'ml-auto text-xs',
-          // Красным только «нет КПД» в будний день: в выходной это обычное
-          // дело, а не повод пугать.
-          slot.state === 'missing' && !slot.isWeekend
-            ? 'text-destructive'
-            : 'text-muted-foreground',
-        )}
-      >
-        {t(STATE_TITLE_KEYS[slot.state])}
-      </span>
+      <DaySlotLabel slot={slot} />
     </button>
   )
 }

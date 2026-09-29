@@ -85,7 +85,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     AppService,
     // Every route is protected by JWT unless explicitly marked @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
-    // Токен Mini App чата — только на маршруты с @ChatScope().
+    // Токен Mini App — только на маршруты с @MiniAppScope().
     { provide: APP_GUARD, useClass: TokenScopeGuard },
     // Права проверяются глобально: маршрут без @RequirePermission открыт любому
     // авторизованному, с декоратором — только владельцу права. Guard намеренно

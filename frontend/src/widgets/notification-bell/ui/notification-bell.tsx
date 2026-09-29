@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Bell, CheckCheck, ClipboardList, Loader2, MessageSquare } from 'lucide-react'
-import { APP_TIME_ZONE, cn } from '@/shared/lib'
+import { APP_TIME_ZONE, badgeCount, cn } from '@/shared/lib'
 import { useIntlLocale } from '@/shared/i18n'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@/shared/ui'
 import {
@@ -12,8 +12,6 @@ import {
   useUnreadNotifications,
   type AppNotification,
 } from '@/entities/notification'
-
-const BADGE_CAP = 99
 
 /**
  * Колокольчик в шапке: красный бейдж с числом непрочитанного и список —
@@ -53,7 +51,7 @@ export function NotificationBell({ footer }: { footer?: ReactNode }) {
           <Bell className="size-5" />
           {count > 0 ? (
             <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-semibold text-white">
-              {count > BADGE_CAP ? `${BADGE_CAP}+` : count}
+              {badgeCount(count)}
             </span>
           ) : null}
         </Button>

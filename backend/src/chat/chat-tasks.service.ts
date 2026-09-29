@@ -354,12 +354,7 @@ export class ChatTasksService {
         error instanceof Error ? error.stack : String(error),
       );
     }
-    // Кнопка откроет тред, куда пришла карточка, — со стороны исполнителя это
-    // кабинет выдавшего.
-    const peer = await this.cabinets.findOne({
-      where: { id: actor.cabinetId },
-    });
-    await this.telegramAssigned(task, assignee, texts, peer?.number ?? null, [
+    await this.telegramAssigned(task, assignee, texts, [
       title,
       '',
       `«${task.title}»`,
@@ -372,7 +367,6 @@ export class ChatTasksService {
     task: Task,
     assignee: ChatPerson,
     texts: ChatTexts,
-    peerCabinetNumber: string | null,
     lines: string[],
   ): Promise<void> {
     if (assignee.telegramChatId === null) {
@@ -388,10 +382,11 @@ export class ChatTasksService {
       return;
     }
     try {
-      const button = this.config.telegramButton(texts.OPEN_BUTTON, {
-        sitePath: taskLink(task.id),
-        peerCabinetNumber,
-      });
+      // Кнопка открывает саму задачу — в Mini App, если он настроен.
+      const button = this.config.telegramButton(
+        texts.OPEN_BUTTON,
+        taskLink(task.id),
+      );
       const result = await this.telegram.sendReminders([
         {
           chatId: assignee.telegramChatId,

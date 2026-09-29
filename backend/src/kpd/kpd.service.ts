@@ -41,26 +41,6 @@ export class KpdService {
   ) {}
 
   /**
-   * Сотрудник по идентификатору Telegram.
-   *
-   * `telegramChatId` — bigint, то есть в TypeORM это **строка**, а из подписи
-   * приходит число. Сравнение без приведения не совпало бы никогда, и каждый
-   * сотрудник получал бы «нажмите /start», уже нажав /start.
-   */
-  async resolveAccount(telegramUserId: number): Promise<Account> {
-    const account = await this.accounts.findOne({
-      where: { telegramChatId: String(telegramUserId) },
-    });
-    if (account === null) {
-      throw new ForbiddenException(texts.NOT_LINKED);
-    }
-    if (!account.isActive) {
-      throw new ForbiddenException(texts.DEACTIVATED);
-    }
-    return account;
-  }
-
-  /**
    * Сотрудник по Telegram-id или `null`. Без исключений: боту нужно молча
    * пройти мимо сообщения от человека, которого нет в списке.
    */

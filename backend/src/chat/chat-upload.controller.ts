@@ -18,7 +18,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
-import { ChatScope } from '../auth/decorators/chat-scope.decorator';
+import { MiniAppScope } from '../auth/decorators/miniapp-scope.decorator';
 import type { Request, Response } from 'express';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -66,7 +66,7 @@ function acceptsEncoding(request: Request, encoding: string): boolean {
 
 // См. ChatController: лимит частоты снят, файл — это два десятка частей, а
 // тред — десятки превью.
-@ChatScope()
+@MiniAppScope()
 @SkipThrottle()
 @Controller('chat')
 export class ChatUploadController {

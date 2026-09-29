@@ -1,5 +1,5 @@
-// Доступ к Telegram WebApp для Mini App (КПД и чат). Типы объявлены здесь,
-// а не пакетом: полей нужно несколько, а `any` в проекте запрещён.
+// Доступ к Telegram WebApp для Mini App. Типы объявлены здесь, а не пакетом:
+// полей нужно несколько, а `any` в проекте запрещён.
 
 interface TelegramHapticFeedback {
   notificationOccurred(type: 'error' | 'success' | 'warning'): void
@@ -21,6 +21,9 @@ export interface TelegramWebApp {
   close(): void
   /** Bot API 7.7+: свайп вниз по ленте не должен закрывать приложение. */
   disableVerticalSwipes?(): void
+  /** Bot API 6.2+: закрытие спрашивает подтверждения — пока есть что терять. */
+  enableClosingConfirmation?(): void
+  disableClosingConfirmation?(): void
   BackButton?: TelegramBackButton
   HapticFeedback?: TelegramHapticFeedback
   onEvent?(event: 'themeChanged', callback: () => void): void
@@ -44,4 +47,19 @@ export function telegramWebApp(): TelegramWebApp | null {
 
 export function telegramInitData(): string {
   return telegramWebApp()?.initData ?? ''
+}
+
+/** Короткая вибрация «получилось» — там, где телефон её умеет. */
+export function hapticSuccess(): void {
+  telegramWebApp()?.HapticFeedback?.notificationOccurred('success')
+}
+
+/**
+ * Спрашивать ли перед закрытием Mini App: набранный на телефоне абзац теряется
+ * от одного свайпа, и восстановить его человеку неоткуда.
+ */
+export function confirmClosing(ask: boolean): void {
+  const webApp = telegramWebApp()
+  if (ask) webApp?.enableClosingConfirmation?.()
+  else webApp?.disableClosingConfirmation?.()
 }

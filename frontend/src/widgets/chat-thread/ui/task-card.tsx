@@ -4,7 +4,7 @@ import { CalendarClock, ClipboardList, ExternalLink, UserRound } from 'lucide-re
 import { APP_TIME_ZONE, cn } from '@/shared/lib'
 import { useIntlLocale } from '@/shared/i18n'
 import { StatusBadge, isOverdue, type Task, type TaskStatus } from '@/entities/task'
-import { useChatSurface, type PersonRef, type TaskCardView } from '@/entities/chat'
+import type { PersonRef, TaskCardView } from '@/entities/chat'
 import { TaskStatusActions } from '@/features/task-status'
 
 function participant(person: PersonRef) {
@@ -45,7 +45,6 @@ export function TaskCard({
 }) {
   const { t } = useTranslation()
   const locale = useIntlLocale()
-  const surface = useChatSurface()
   const task = taskOfCard(card)
   const overdue = isOverdue(task)
 
@@ -91,16 +90,14 @@ export function TaskCard({
         </div>
       </dl>
       <TaskStatusActions task={task} viewerId={viewerId} />
-      {/* Страницы задачи в Mini App нет: там карточка — всё, что есть. */}
-      {surface === 'site' ? (
-        <Link
-          to={`/tasks/${card.id}`}
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-        >
-          <ExternalLink aria-hidden className="size-3.5" />
-          {t('chat.task.open')}
-        </Link>
-      ) : null}
+      {/* Страница задачи есть и на сайте, и в Mini App — путь у них общий. */}
+      <Link
+        to={`/tasks/${card.id}`}
+        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+      >
+        <ExternalLink aria-hidden className="size-3.5" />
+        {t('chat.task.open')}
+      </Link>
     </div>
   )
 }

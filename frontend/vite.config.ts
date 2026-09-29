@@ -21,14 +21,12 @@ export default defineConfig(({ mode }) => {
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     build: {
       rolldownOptions: {
-        // Telegram Mini App собирается отдельной страницей: её бандл — только
-        // поле КПД, а не вся админка. `/kpd` → `kpd.html` отдают nginx на проде
-        // и сам Vite в разработке (для пути без расширения он ищет `.html`).
+        // Telegram Mini App собирается отдельной страницей: её бандл — КПД,
+        // задания и чаты, а не вся админка. `/app` → `app.html` отдают nginx на
+        // проде и сам Vite в разработке (для пути без расширения он ищет `.html`).
         input: {
           main: path.resolve(__dirname, 'index.html'),
-          kpd: path.resolve(__dirname, 'kpd.html'),
-          // Mini App чата — так же: `/chat-app` → `chat-app.html`.
-          'chat-app': path.resolve(__dirname, 'chat-app.html'),
+          app: path.resolve(__dirname, 'app.html'),
         },
       },
     },

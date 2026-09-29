@@ -1,11 +1,16 @@
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthenticatedUser } from '../auth.types';
-import { ChatScope } from '../decorators/chat-scope.decorator';
+import { MiniAppScope } from '../decorators/miniapp-scope.decorator';
 import { TokenScopeGuard } from './token-scope.guard';
 
-class OpenToChat {
-  @ChatScope()
+class OpenToMiniApp {
+  @MiniAppScope()
+  handler(this: void): void {}
+}
+
+@MiniAppScope()
+class WholeControllerOpen {
   handler(this: void): void {}
 }
 
@@ -36,16 +41,24 @@ describe('TokenScopeGuard', () => {
     expect(guard.canActivate(contextFor(SiteOnly, undefined))).toBe(true);
   });
 
-  it('should_let_the_telegram_chat_token_into_the_chat', () => {
+  it('should_let_the_miniapp_token_onto_a_marked_route', () => {
     expect(
-      guard.canActivate(contextFor(OpenToChat, { id: 5, scope: 'chat' })),
+      guard.canActivate(contextFor(OpenToMiniApp, { id: 5, scope: 'miniapp' })),
+    ).toBe(true);
+  });
+
+  it('should_let_the_miniapp_token_into_a_marked_controller', () => {
+    expect(
+      guard.canActivate(
+        contextFor(WholeControllerOpen, { id: 5, scope: 'miniapp' }),
+      ),
     ).toBe(true);
   });
 
   // Утёкший токен Mini App не должен открывать карточки, договоры, роли.
-  it('should_stop_the_telegram_chat_token_outside_the_chat', () => {
+  it('should_stop_the_miniapp_token_outside_the_miniapp', () => {
     expect(() =>
-      guard.canActivate(contextFor(SiteOnly, { id: 5, scope: 'chat' })),
+      guard.canActivate(contextFor(SiteOnly, { id: 5, scope: 'miniapp' })),
     ).toThrow(ForbiddenException);
   });
 });

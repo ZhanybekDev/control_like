@@ -8,9 +8,3 @@
 export function chatLink(cabinetNumber: string): string {
   return `/chats/${encodeURIComponent(cabinetNumber)}`;
 }
-
-/** Номер кабинета из пути треда; null — это путь не к треду (задача и т.п.). */
-export function cabinetNumberOfChatLink(link: string): string | null {
-  const match = /^\/chats\/([^/?#]+)$/.exec(link);
-  return match ? decodeURIComponent(match[1]) : null;
-}

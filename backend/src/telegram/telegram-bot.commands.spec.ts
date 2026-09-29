@@ -2,7 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Bot } from 'grammy';
 import { AccountsService } from '../accounts/accounts.service';
 import { FundReceiptsService } from '../fund/fund-receipts.service';
-import { KpdConfig } from '../kpd/kpd.config';
+import { MiniAppConfig } from '../miniapp/miniapp.config';
 import { KpdFollowupService } from '../kpd/kpd-followup.service';
 import { UsersService } from '../users/users.service';
 import { TelegramCommandsService } from './telegram-commands.service';
@@ -18,7 +18,7 @@ describe('TelegramBotService — команды в меню', () => {
       { get: () => undefined } as unknown as ConfigService,
       {} as TelegramCommandsService,
       {} as FundReceiptsService,
-      { miniAppUrl: null } as unknown as KpdConfig,
+      { url: null } as unknown as MiniAppConfig,
       {} as KpdFollowupService,
       {} as UsersService,
       {} as AccountsService,

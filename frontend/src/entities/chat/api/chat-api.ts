@@ -33,12 +33,6 @@ export function attachmentUrl(
 }
 
 export const chatApi = {
-  /**
-   * Mini App: подпись Telegram → кука сессии «только чат». Отвечает языком
-   * карточки сотрудника — на нём и говорит приложение.
-   */
-  openTelegramSession: (initData: string) =>
-    apiPost<{ language: string }>('/chat-app/session', { initData }),
   me: (signal?: AbortSignal) => apiGet<ChatMe>('/chat/me', { signal }),
   rooms: (signal?: AbortSignal) =>
     apiGet<RoomSummary[]>('/chat/rooms', { signal }),

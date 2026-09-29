@@ -99,7 +99,7 @@ control_like/
 │   └── .dockerignore
 └── frontend/
     ├── Dockerfile              # builder(vite build) → nginx:1.27-alpine со статикой
-    ├── nginx.conf              # SPA-fallback + proxy /api/ → backend:3000; /kpd → kpd.html (Mini App); HTML — Cache-Control no-cache, /assets/ — immutable на год, отсутствующий ассет — 404 (не index.html)
+    ├── nginx.conf              # SPA-fallback + proxy /api/ → backend:3000; /app → app.html (Mini App; прежний /kpd — туда же); HTML — Cache-Control no-cache, /assets/ — immutable на год, отсутствующий ассет — 404 (не index.html)
     └── .dockerignore
 ```
 
@@ -115,7 +115,7 @@ control_like/
 control_like/
 ├── frontend/                   # React 19 + TS (Vite) — Feature-Sliced Design
 │   ├── src/
-│   │   ├── app/                # композиция: providers (query, router), styles, entry; kpd-app.tsx — корень Telegram Mini App (только QueryClientProvider + KpdPage, без роутера и сессии)
+│   │   ├── app/                # композиция: providers (query, router), styles, entry; miniapp.tsx — корень Telegram Mini App (вход по initData, MemoryRouter, кнопка «Назад» Telegram)
 │   │   ├── pages/              # login (публичная), register (публичная саморегистрация), home (главная "/" — лента дней рождения `widgets/birthday-carousel`; карточка «Обо мне» уехала на /profile), about-me (Обо мне — отдельная страница `/profile`, открывается из меню профиля в шапке: показывает свой Account-профиль (useMyAccount → GET /accounts/me) с фото read-only (AccountAvatar) + view↔edit для 6 безопасных полей (MyProfileEdit → PATCH /accounts/me); Instagram/Telegram/роль/статус read-only; если аккаунт не привязан (напр. admin) — карточка логина + «Профиль не привязан»), accounts (в UI называется «Пользователи» — код/роут /accounts не переименованы), monitoring (дашборд компактных плиток-кнопок Instagram/Подписки/Посты/Виральные видео со сводкой; клик открывает большую модалку с полным блоком — dashboard-tile.tsx generic; плитка «Виральные видео» — сводка «идёт сбор · N%» при активном сборе (при нескольких активных — их количество, не процент одного), «Ошибка» при упавшем запросе, иначе счётчик сборов), monitoring-post (детально + обновить), tasks (Задания — доска: две вкладки «Мои задания»/«Выданные мной» с бейджами непринятых, фильтр-чипы по статусу, карточки; два диалога создания — «Создать задание» и «Мне выдали задание»), task (карточка задания /tasks/:id — участники, кнопки статуса исполнителю, «Принять» выдавшему, изменение/удаление владельцам, плоская лента комментариев с опросом 15с), calendar (Календарь дней рождения /calendar — доступен ЛЮБОМУ авторизованному, не admin-only: вкладки «Месяц»/«Год» через shadcn Tabs (сетки внутри TabsContent), панель месяца («В этом месяце») видна в обоих режимах и следует за выбранным месяцем; клик по человеку открывает существующий AccountDetailsDialog. **Только своё ПССИ**: каждый видит дни рождения только коллег по своему подразделению — ПССИ смотрящего берётся из `useMyAccount()`, чужие ПССИ не видны ни в какую сторону (центральный аппарат не видит регионы, регион не видит ЦА). Фильтр стоит в `usableBirthDate` и ходит через `CalendarScope {today, pssiName}`, поэтому его наследуют все функции модуля. Логин без привязанного профиля (служебный `admin`) не относится ни к одному ПССИ — вместо календаря показывается объяснение, а не чужие дни рождения. Люди без даты рождения просто не показываются — никаких напоминаний и счётчиков незаполненных дат на странице нет (решение пользователя 2026-07-31). Данные из общего useAccounts(), бэкенд не менялся), about, apply (ПУБЛИЧНАЯ анкета кандидата /apply, 9 разделов — вне оболочки, залогиненного НЕ редиректит), cv-print (/cv/:id/print — печатная страница вне AppLayout, иначе в PDF попал бы сайдбар; печать запускается после загрузки фото), cv (admin-only «Анкеты»: плитка-редактор списка «Города» + таблица анкет; «Вакантная должность» берётся из «Должностей» на /configuration, поэтому здесь только проверяется на пустоту; предупреждает, пока список пуст — анкету тогда не отправить). Отдельной страницы scraper НЕТ — Виральные видео живут модалкой на /monitoring (роут /scraper и пункт сайдбара удалены)
 │   │   ├── widgets/            # cv-review (+CvPrintView — печатная версия резюме для PDF: свои цвета документа, A4, break-inside-avoid; вложенные документы НЕ включаются). Таблица анкет кандидатов: поиск/фильтры по статусу и вакансии/пагинация + CvDetail — все 9 разделов read-only, включая блоки «Личные данные» (пол/национальность/гражданство/паспорт/адрес) и «Дополнительные сведения» + CvStatusSelect), app-sidebar (лого + навигация Главная/Мой профиль/Пользователи/Мониторинг/О программе; фикс-рейл на lg+, drawer на мобиле), birthday-carousel (лента дней рождения на главной: прошедшие слева, сегодняшний по центру (а если никто не празднует — карточка-заглушка «Сегодня»), предстоящие справа; карточка = дата сверху + большое квадратное фото + ФИО/должность/срок; scroll-snap + CSS scroll-driven анимация подсветки центра, клик открывает AccountDetailsDialog), app-header (закреплённая сверху шапка на всех страницах: бургер и лого только на мобиле, справа «Оставить предложение» и меню профиля — «Мой профиль» и «Выйти»), accounts-table (таблица аккаунтов «Пользователи»: поиск + фильтры из `features/filter-accounts` пропсом + client-side пагинация через общий shared/ui Pagination — выбор 25/50/75/100 на страницу, диапазон и номер страницы; смена фильтра, как и поиска, возвращает на первую страницу), subscription-check / submissions-review (та же Pagination) / monitored-posts (body-only: форма добавления + кнопка «Обновить из Instagram» (POST /monitoring/sync) + табы Посты/Reels по mediaType) для модалок дашборда мониторинга)
 │   │   ├── features/           # login, switch-language (переключатель RU/KY в шапке: меняет язык i18next, пишет выбор в localStorage и в карточку сотрудника — по `account.language` бот решает, на каком языке писать), filter-accounts (панель фильтров слева на «Пользователи», закреплена при прокрутке на lg+ (`lg:sticky lg:top-[4.5rem]` — под sticky-шапкой h-14): район — `SearchableSelect` (= `pssiName`, умолчание «Центральный аппарат»), должность — открытый список строк с `input[type=radio]` внутри (умолчание «Все должности», прокрутка при переполнении, `fieldset` обязан быть `min-w-0`); у каждого варианта счётчик по выбранному району, выбор в обоих одиночный; переживает перезаход через localStorage `control-like:accounts-filters`; чистые функции подсчёта и отбора в model/filters.ts, состояние — model/use-accounts-filters.ts), add/edit/delete/toggle-account, account-subscription (бейдж статуса подписки на @ssi.gp.kg + кнопка «Обновить», компактно в ячейке таблицы), edit-account (EditAccountRow + EditAccountDialog; блок «Откомандирование» — район из справочника `subdivision` и даты, кнопка «Вернуть в своё»; тот же блок есть в edit-my-profile: командировку оформляет и кадровик, и сам сотрудник; секция «Фото» — загрузка/замена/удаление аватара, admin, мгновенный локальный превью; iPhone HEIC/HEIF конвертируется в JPEG в браузере через lazy-loaded heic2any, любое изображение даунскейлится до ≤1024px JPEG перед отправкой), account entity: AccountAvatar (фото из GET /accounts/:id/avatar через authed-fetch blob, иначе инициалы; форма — квадрат со скруглением `rounded-lg`, задана один раз в shared/ui UserAvatar и перебивается через className там, где нужно иначе — например `rounded-none` в ленте дней рождения; проп `zoomable` открывает фото крупно по нажатию через shared/ui ImageZoom — включён там, где нажимать больше не на что: карточка сотрудника, «Обо мне», список подписок, редакторы аватара. В строках-кнопках и ссылках (таблица «Пользователи», лента дней рождения, меню профиля, превью постов и reels) НЕ включается: вложенная кнопка сломала бы разметку и отобрала у строки её собственное действие), account-details (read-only диалог полной инфы по клику на строку), submit-account (публичная форма /register: поля даты рождения НЕТ — она читается из ПИН (shared/lib/pin.parsePin) и показывается под полем «Дата рождения: 09.10.2003», на сервер уходит только pin; последнее поле — пароль для входа (PasswordInput, от 6 символов), он в localStorage-черновик НЕ пишется; регистрация заканчивается в одну сессию — заданный здесь пароль снимает мастер первого входа. Отправка сама открывает бота: вкладка создаётся синхронно в обработчике клика (открытая после ответа сервера, она уже не связана с жестом и гибнет в блокировщике), адрес подставляется ответом; TelegramStep только ждёт подтверждения (polling через useSubmissionStatus), кнопка «Открыть Telegram» остаётся ровно на случай, когда вкладку не дали открыть или её успели закрыть → бот ловит identity → «Заявка отправлена»), instagram-connection (модалка обновления кук; диалог монтируется в AppLayout и авто-открывается при 401 от Instagram; ручной карточки-входа больше нет — home стал «Обо мне»), submit-cv (публичная анкета: model/draft-storage.ts + use-cv-draft.ts — черновик в IndexedDB через idb-keyval (localStorage не годится: в форме File), TTL 7 дней, чистится после отправки; восстановление через loader, а не reset-в-эффекте; model/schema.ts — ОДНА zod-схема как источник истины для UI + toCvPayload; ui/ — 9 секций (включая section-additional: «Дополнительные сведения» — партийность, учёная степень, научные труды, повышение квалификации, совместительство, заграница, выборные органы, награды, ранг/чин, воинская обязанность, военкомат; все поля необязательны), form-controls с RowCard/RepeatableBlock/NativeSelect (карточки вместо табличных строк — ради мобилы), photo-picker, section-family (возраст выводится из даты рождения), section-documents (3 опциональных вложения + подсказка про Тундук); чипы разделов = якоря и подсвечиваются красным при ошибке в разделе), change-password (форс-диалог смены пароля: монтируется в AppLayout, показывается пока `session.mustChangePassword`, нельзя закрыть), account-setup (мастер первого входа «Заполните профиль», закрыть нельзя: ПИН обрезается по 14 цифрам на вводе через formatPinInput и разбирается строго (parsePin) — под полем показывается выведенная дата рождения, а отдельного поля даты, пока спрашивается ПИН, НЕТ (asksBirthDate); дату пишет сервер из ПИНа; Telegram ОБЯЗАТЕЛЕН — «Сохранить» заблокирована, пока бот не привязал, а model/use-telegram-link-watcher опрашивает /auth/me раз в 3с только пока ждёт; model/setup-draft хранит ПИН и поля профиля в sessionStorage, чтобы уход к боту с телефона не стирал введённое — пароли туда НЕ попадают), manage-users (AccountRoleSelect — дропдаун роли в столбце «Роль» таблицы «Пользователи»; каждый человек по умолчанию «Пользователь», повышение до «Администратор» создаёт логин на бэке через PATCH /accounts/:id/role; свою роль менять нельзя; роль переименовывается карандашом в списке ролей (RenameRoleDialog — меняется только название, код показан отключённым полем: на него ссылается user.role); у роли есть переключатель «Сдают КПД» (`role.writesKpd`, по умолчанию включён) — выключенная роль не получает утренний вопрос бота, а в ленте КПД её людям пишется «КПД по должности не требуется»; роль владельца системы (`user.isOwner`) не меняет никто, включая других администраторов — селект и кнопка удаления у него заблокированы, кнопка через `aria-disabled` ради подсказки). theme-toggle УДАЛЁН (приложение dark-only, `<html class="dark">` в index.html, переключателя нет)
@@ -125,12 +125,12 @@ control_like/
 │   │   │                         # widgets/birthday-calendar — MonthGrid (недели с Пн, чипы «аватар + фамилия»), YearGrid (12 мини-месяцев со счётчиками и точками, БЕЗ аватаров — иначе тянулись бы фото всех сотрудников), MonthPanel («В этом месяце» — дни рождения выбранного месяца по возрастанию числа; относительная подпись «сегодня»/«завтра»/«через N …» только для ближайших дат, для прошедших чисел и далёких месяцев молчит), ViewSwitch (только TabsList; Tabs.Root и TabsContent — на странице)
 │   │   ├── shared/             # api (fetch client), config (env+queryClient), store (zustand: instagram-modal), lib (image.ts — HEIC→JPEG + даунскейл ≤1024px, общий для аватаров и анкеты; birth-date.ageFromBirthDate; cn, phone +996, instagram/telegram username + latin-фильтры ввода, pin (isValidPin = parsePin(...).ok, то есть строгий разбор, а не «14 цифр»; +parsePin/birthDateFromPin/pinProblemOf/pinProblemMessage — зеркало бэкендового parsePin), birth-date + formatBirthDate, plural → pluralDays на Intl.PluralRules('ru') — возвращает ТОЛЬКО форму слова, «сегодня»/«завтра» собирает вызывающий), ui (shadcn + PrefixedInput — визуальный @-префикс + WhatsappLink — номер телефона ссылкой на чат wa.me: цифры без плюса, без номера тире вместо пустой ссылки, клик не всплывает в строку таблицы; helper whatsappChatUrl в lib/phone.ts)  — i18n убран, текст русскими литералами прямо в компонентах
 │   │   ├── main.tsx            # вход приложения (index.html)
-│   │   └── kpd-main.tsx        # вход Telegram Mini App (kpd.html): своя сборка — поле КПД без админки
-│   ├── e2e/                    # Playwright (smoke; kpd-mini-app — Mini App открывается своей точкой входа и не тянет чужих страниц)
+│   │   └── miniapp-main.tsx    # вход Telegram Mini App (app.html): своя сборка — КПД, задания, чаты без админки
+│   ├── e2e/                    # Playwright (smoke; miniapp — Mini App открывается своей точкой входа и не тянет чужих страниц)
 │   ├── index.html              # страница приложения
-│   ├── kpd.html                # страница Telegram Mini App: SDK telegram-web-app.js синхронно в <head>, только здесь
+│   ├── app.html                # страница Telegram Mini App: SDK telegram-web-app.js синхронно в <head>, только здесь
 │   ├── components.json         # shadcn (radix-nova, → @/shared/ui)
-│   ├── vite.config.ts          # react + tailwind v4 + alias @ + dev-proxy /api; два входа сборки — index.html и kpd.html (dev сам отдаёт /kpd → kpd.html)
+│   ├── vite.config.ts          # react + tailwind v4 + alias @ + dev-proxy /api; два входа сборки — index.html и app.html (dev сам отдаёт /app → app.html)
 │   ├── vitest.config.ts
 │   └── package.json
 │   # FSD import rule: слои импортируют только вниз
@@ -216,7 +216,7 @@ control_like/
 │   │   │   # instagram.service.ts +searchHashtagReels (POST tags/<tag>/sections/, webXhrHeaders+mobile fallback, reuse cookies/wwwClaim)
 │   │   ├── telegram/         # Telegram-бот (grammY, long-polling)
 │   │   │   ├── bot-commands.ts               # команды сотрудника в меню бота (/chat, /day, /newpassword, /link; ru + ky) — setMyCommands на старте
-│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start: с payload-токеном → deep-link handshake заявки, иначе регистрация сотрудников, runNotify (/notify в ЛС), syncKpdMenuButtons (кнопка меню живёт на стороне Telegram и кнопка чата перекрывает дефолтную — при старте раскатывается по всем привязанным чатам, иначе смена адреса Mini App доходит только до тех, кто напишет /start; пустой KPD_MINIAPP_URL ставит commands, а не оставляет прошлый адрес)
+│   │   │   ├── telegram-bot.service.ts       # grammY Bot: lifecycle + guard'ы команд (управление — личка+ALLOWED_IDS, /comments — ALLOWED_GROUP_IDS), /start: с payload-токеном → deep-link handshake заявки, иначе регистрация сотрудников, runNotify (/notify в ЛС), syncMenuButtons (кнопка меню «Открыть» живёт на стороне Telegram и кнопка чата перекрывает дефолтную — при старте раскатывается по всем привязанным чатам, иначе смена адреса Mini App доходит только до тех, кто напишет /start; пустой MINIAPP_URL ставит commands, а не оставляет прошлый адрес); /day и /chat — inline-кнопки web_app (с кнопки клавиатуры Mini App не получает initData)
 │   │   │   ├── telegram-commands.service.ts  # чистая логика команд: /add[@tg]/list/remove/check/comments + completeRegistration/completeTelegramHandshake(deep-link заявки, reuse SubmissionsService)/buildPostNotification (/notify) (reuse Accounts/Likes/Monitoring/Submissions)
 │   │   │   ├── password-command.ts           # `/newpassword` (+ кириллический алиас `/новый-пароль` через bot.hears — Telegram считает командой только латиницу): разбор пароля, тексты ответов, PasswordAttemptLimiter (5 за 10 мин на чат — против прогона bcrypt). Сам хендлер — handlePasswordCommand в telegram-bot.service: только личка (в группе пароль увидели все, бот там удалить его не может), сообщение с паролем удаляется ДО обращения к базе; не удалилось — пароль всё равно меняется, но ответ просит удалить вручную
 │   │   │   ├── telegram.formatter.ts         # форматирование ответов (список аккаунтов, результат лайков, не оставившие комментарий)
@@ -344,21 +344,18 @@ frontend/  →  backend/ (REST API)  →  backend/modules (services)  →  backe
 ```
 backend/src/kpd/
 ├── entities/daily-report.entity.ts  запись дня: accountId + workDate + report; отсутствие строки = КПД нет
-├── kpd.constants.ts                 минимум отчёта, срок годности подписи Mini App
-├── kpd.config.ts                    ConfigService-обёртка: токен бота и адрес Mini App
+├── kpd.constants.ts                 минимум отчёта
 ├── kpd.texts.ts                     русские тексты сотруднику и в бот (кыргызские — common/i18n/kpd.ky.ts)
-├── init-data.util.ts / .guard.ts    проверка подписи Telegram (только `hash` вне check-string)
 ├── report-doc.ts                    белый список узлов документа редактора; зеркало на фронте
 ├── work-date.ts                     календарный день в зоне приложения; выходные
 ├── kpd.service.ts                   запись/правка/удаление КПД, адресаты напоминания, linkedTelegramChats (все привязки — для кнопки меню)
-├── kpd-receipt.service.ts           расписка в чат после КПД из Mini App: экран приложения
-                                     закрывается через секунду, сообщение остаётся (ошибок не бросает —
+├── kpd-receipt.service.ts           расписка в чат после КПД за сегодня из Mini App (ошибок не бросает —
                                      КПД уже в базе)
 ├── kpd-followup.service.ts          КПД, присланный сообщением боту (без перехвата чужих сценариев); chatsForMenuButton — чаты с подписью кнопки на языке карточки
 ├── kpd-schedule.service.ts          @Cron в APP_TIME_ZONE: одно вечернее напоминание
 ├── kpd-activity.service.ts          лента дня, дни месяца, сводка, карточка сотрудника
-├── kpd.controller.ts                Mini App: /api/kpd/{state,report} под подписью initData
-├── my-kpd.controller.ts             свой КПД под сессией: /api/kpd/me/**
+├── my-kpd.controller.ts             свой КПД под сессией — сайт и Mini App (@MiniAppScope): /api/kpd/me/**;
+                                     из Mini App за сегодня — расписка в чат
 └── kpd-admin.controller.ts          панель: /api/kpd/activity/**
                                      (@RequirePermission('kpd.view'|'kpd.manage'))
 
@@ -373,18 +370,12 @@ backend/src/migrations/1787100000000-DailyReportInsteadOfShift.ts
 **Напоминание одно, вечернее.** Время лежит в расписании рассылок (`mail.kpd`, по умолчанию 17:30) и правится в интерфейсе. Уходит тем, кто сегодня не написал, чья роль сдаёт КПД (`role.writesKpd`) и кто подписан на рассылку. В выходные не уходит.
 
 ```
-frontend/src/entities/kpd/       свой КПД под сессией: типы, запрос, мутация
-frontend/src/pages/kpd/          Mini App: поле КПД за сегодня (своя точка входа kpd.html → app/kpd-app,
-                                 не маршрут приложения: бандл ~120 КБ gzip вместо 300).
-                                 После отправки — экран «КПД сохранён, сегодня в 18:04» и
-                                 Telegram.WebApp.close() через 1,5 с; клиент закрытие
-                                 проигнорировал — экран это признаёт и предлагает дополнить.
-                                 Неактивная кнопка всегда объясняет причину строкой под полем;
-                                 у запросов таймаут 15 с, иначе «Отправляю…» висит вечно
+frontend/src/entities/kpd/       свой КПД под сессией: типы, запросы (сегодня, дни месяца, день),
+                                 мутация, DaySlotLabel — строка дня (сайт и Mini App)
 frontend/src/widgets/kpd-card/   карточка «Мой КПД за сегодня» на Главной: пишут прямо отсюда,
                                  кнопка открывает features/write-kpd, а не ведёт в раздел
-frontend/src/features/write-kpd/ диалог с редактором: курсор сразу в поле, форма живёт только
-                                 пока диалог открыт (черновик не переживает отмену)
+frontend/src/features/write-kpd/ KpdDayForm — одна форма КПД за день (Главная, «Мой КПД», Mini App);
+                                 WriteKpdDialog — диалог на Главной: форма живёт только пока он открыт
 frontend/src/pages/activity/     раздел «КПД» (маршрут /activity, под kpd.view):
   ui/activity-page.tsx           оболочка: заголовок, MonthPicker, вкладки
   ui/day-tab.tsx                 «По дням»: слева дни месяца, справа лента
@@ -395,7 +386,28 @@ frontend/src/pages/activity/     раздел «КПД» (маршрут /activi
   ui/report-edit-form.tsx        правка чужого КПД администратором (текст без разметки)
 ```
 
-Границы: `kpd` не импортирует `telegram/telegram-bot.service`; наоборот — да (`TelegramModule` берёт `KpdFollowupService` и `KpdConfig`). Рассылки идут через `TelegramSenderModule`.
+Границы: `kpd` не импортирует `telegram/telegram-bot.service`; наоборот — да (`TelegramModule` берёт `KpdFollowupService`). Рассылки идут через `TelegramSenderModule`.
+
+## Telegram Mini App (КПД, задания, чаты)
+
+```
+backend/src/auth/miniapp-session.*   вход: initData → кука сессии scope 'miniapp' на 12 ч (POST /api/miniapp/session);
+                                     карточка — действующая по чату Telegram, кабинет не нужен
+backend/src/auth/init-data.util.ts   проверка подписи Telegram (только `hash` вне check-string)
+backend/src/auth/guards/token-scope.guard.ts  токен Mini App — только на @MiniAppScope()
+                                     (decorators/miniapp-scope.decorator.ts): /kpd/me/**, задания (без создания
+                                     и удаления), чат, загрузки, аватары
+backend/src/miniapp/                 MiniAppConfig: MINIAPP_URL и link(path) → `?to=/tasks/12`; экраны, которых
+                                     в Mini App нет, — null, вызывающий ведёт на сайт
+
+frontend/app.html → src/miniapp-main.tsx → src/app/miniapp.tsx
+                                     корень: обмен подписи, язык карточки, тема Telegram, MemoryRouter,
+                                     кнопка «Назад» Telegram (переходом — назад по истории, открыт ботом — на уровень выше)
+frontend/src/pages/miniapp/          экраны: home (КПД / задания / чаты со статусом каждого), kpd (дни месяца),
+                                     kpd-day (/kpd/today и /kpd/:day — KpdDayForm, вопрос при закрытии с
+                                     несохранённым текстом), tasks (мои / выданные мной), task (статус, комментарии);
+                                     model/paths.ts — startPath (`?to=`, зеркало MINIAPP_PATH) и parentPath
+```
 
 ## Срочные контракты (contracts)
 
@@ -532,15 +544,13 @@ backend/src/chat/
 │                              hash.ts (sha256 потоком), ffmpeg.ts (run/probe), formats.ts, work-queue.ts
 ├── entities/                  chat-file (готовый файл), chat-attachment (загрузка), chat-message-attachment (вложение в сообщении)
 ├── chat-digest.service.ts     Telegram-дайджест непрочитанного раз в минуту (одно сообщение на человека)
-├── chat-app.*                 вход Mini App: initData → кука «только чат» (POST /api/chat-app/session)
 ├── chat.gateway.ts            socket.io: «печатает», фокус треда, видимость вкладки
-└── chat.config.ts             лимиты из env, siteUrl (кнопка «Открыть» в Telegram — только для https)
+└── chat.config.ts             лимиты из env; кнопка «Открыть» в Telegram — Mini App (MiniAppConfig.link), иначе сайт по https
 backend/src/notifications/     колокольчик: одна таблица на все контуры, groupKey склеивает непрочитанное;
                                правило доставки (тост / Web Push / Telegram-дайджест) — NotificationsService.push;
                                web-push.service.ts + push.controller.ts (/api/push/*), notifications.config.ts (VAPID, задержка)
 backend/src/realtime/          socket.io-адаптер, присутствие (кто в сети, кто смотрит тред)
 backend/src/storage/           S3-клиент
-backend/src/auth/guards/token-scope.guard.ts  токен Mini App — только на @ChatScope() (decorators/chat-scope.decorator.ts)
 backend/src/auth/session-cookie.ts            опции куки сессии (сайт — Lax; Mini App на https — SameSite=None; Partitioned)
 
 frontend/src/
@@ -548,6 +558,8 @@ frontend/src/
 │                              lib/label.ts — cabinetLabel «Каб. N · Название» (одна подпись на весь интерфейс);
 │                              lib/search.ts — byCabinetNumber (по номеру: 3, 7а, 7б, 10) и searchCabinets (запрос + порядок)
 ├── entities/chat/             api, кэш истории, realtime-сторы, content.ts (превью, chatPath, whenLabel), PendingChip, медиа;
+│                              lib/use-pending-uploads.ts — черновик вложений: грузится сразу, убранный/брошенный удаляется
+│                              с сервера сразу (крестик, уход из треда, pagehide + keepalive), hold/release на время отправки;
 │                              lib/navigation.ts — «назад» из треда шагом по истории (useBackToChatList, threadEntryState);
 │                              lib/copy-image.ts — фото в буфер обмена (PNG); selectionText — копия выбранных сообщений;
 │                              VideoPlayer (Media Chrome в теме Minimal — @player.style/minimal, подписи — lib/player-i18n.ts), MediaViewer (yet-another-react-lightbox),
@@ -569,9 +581,8 @@ frontend/src/
 ├── widgets/chat-room-info/    «Сведения»: участники, задачи (карточку рисует тред через renderTask), медиа, файлы
 ├── widgets/notification-bell/
 ├── pages/chats/               /chats и /chats/:cabinet — в адресе НОМЕР кабинета, не id
-├── app/chat-app.tsx + chat-app.html  Mini App чата: вход по initData, MemoryRouter, ?peer=, кнопка «Назад» Telegram
-├── entities/chat/model/surface.ts   ChatSurfaceContext: сайт или Telegram (весь экран, без страниц задач)
-├── shared/lib/telegram-web-app.ts   типы и доступ к Telegram WebApp (КПД и чат)
+├── entities/chat/model/surface.ts   ChatSurfaceContext: сайт или Telegram (чат на весь экран); Mini App — раздел «Telegram Mini App»
+├── shared/lib/telegram-web-app.ts   типы и доступ к Telegram WebApp; hapticSuccess, confirmClosing
 ├── shared/ui/context-menu.tsx Radix ContextMenu в стиле dropdown-menu
 ├── shared/ui/check-mark.tsx   CheckMark (кружок/квадрат; отмечено, нет, частично; onMedia — поверх фото) и
 │                              CheckOverlay (кнопка-отметка на всю карточку) — выбор сообщений, фото альбома, пересылка

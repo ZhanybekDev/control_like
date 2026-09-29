@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink, useLocation, useParams } from 'react-router-dom'
 import { Check, CheckCheck, DoorOpen, Loader2 } from 'lucide-react'
-import { cn, nameColor } from '@/shared/lib'
+import { badgeCount, cn, nameColor } from '@/shared/lib'
 import { useIntlLocale } from '@/shared/i18n'
 import { cabinetLabel } from '@/entities/cabinet'
 import {
@@ -13,8 +13,6 @@ import {
   useTypingStore,
   type RoomSummary,
 } from '@/entities/chat'
-
-const UNREAD_CAP = 99
 
 /**
  * Треды моего кабинета: только те, где есть переписка, и открытый сейчас —
@@ -117,7 +115,7 @@ function RoomListItem({ room, myCabinetId }: { room: RoomSummary; myCabinetId: n
           )}
           {room.unread > 0 ? (
             <span className="ml-1 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
-              {room.unread > UNREAD_CAP ? `${UNREAD_CAP}+` : room.unread}
+              {badgeCount(room.unread)}
             </span>
           ) : null}
         </span>

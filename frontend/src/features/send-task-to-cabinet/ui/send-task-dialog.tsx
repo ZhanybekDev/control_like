@@ -115,9 +115,11 @@ export function SendTaskDialog({
     event.preventDefault()
     if (!canSubmit || target === null) return
     const ready = uploads.ready
+    const keys = ready.map((item) => item.key)
     const attachmentIds = ready.flatMap((item) =>
       item.attachment ? [item.attachment.id] : [],
     )
+    uploads.hold(keys)
     send.mutate(
       {
         peer: target.id,
@@ -131,8 +133,9 @@ export function SendTaskDialog({
         },
       },
       {
+        onError: () => uploads.release(keys),
         onSuccess: () => {
-          uploads.take(ready.map((item) => item.key))
+          uploads.take(keys)
           toast({
             title: t('chat.sendTask.sent', {
               label: cabinetLabel(t, target),

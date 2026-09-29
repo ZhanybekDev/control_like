@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
-import type { MyDay, MyDaySlot } from '../api/my-kpd-api'
+import type { MyDay, MyDaySlot } from '@/entities/kpd'
 import { MyKpdTab } from './my-kpd-tab'
 
 /**

@@ -21,6 +21,7 @@ import {
 } from './chat-directory.service';
 import { ChatTasksService } from './chat-tasks.service';
 import { ChatViewsService } from './chat-views.service';
+import { MiniAppConfig } from '../miniapp/miniapp.config';
 import { ChatConfig } from './chat.config';
 import { ChatService } from './chat.service';
 import { ChatMessage } from './entities/chat-message.entity';
@@ -129,7 +130,13 @@ describe('ChatTasksService', () => {
   // Настоящий выбор кнопки поверх адресов, которые тест меняет.
   const config = {
     siteUrl: 'https://ssi.example' as string | null,
-    miniAppUrl: null as string | null,
+    // Настоящая сборка ссылки Mini App поверх адреса, который тест меняет.
+    miniApp: {
+      url: null as string | null,
+      link(path: string) {
+        return MiniAppConfig.prototype.link.call(this, path);
+      },
+    },
     telegramButton(...args: Parameters<ChatConfig['telegramButton']>) {
       return ChatConfig.prototype.telegramButton.apply(
         this as unknown as ChatConfig,
@@ -163,7 +170,7 @@ describe('ChatTasksService', () => {
     jest.clearAllMocks();
     posted.length = 0;
     config.siteUrl = 'https://ssi.example';
-    config.miniAppUrl = null;
+    config.miniApp.url = null;
     const module = await Test.createTestingModule({
       providers: [
         ChatTasksService,
@@ -252,16 +259,15 @@ describe('ChatTasksService', () => {
       });
     });
 
-    // Mini App настроен — кнопка открывает тред с карточкой прямо в Telegram:
-    // со стороны исполнителя это кабинет выдавшего.
-    it('should_open_the_thread_in_the_mini_app_when_it_is_configured', async () => {
-      config.miniAppUrl = 'https://ssi.example/chat-app';
+    // Mini App настроен — кнопка открывает саму задачу прямо в Telegram.
+    it('should_open_the_task_in_the_mini_app_when_it_is_configured', async () => {
+      config.miniApp.url = 'https://ssi.example/app';
       await service.create(ANNA.userId, PEER_CABINET, dto);
       await flush();
       const [recipient] = telegram.sendReminders.mock.calls[0][0];
       expect(recipient.button).toEqual({
         text: 'Открыть',
-        webApp: 'https://ssi.example/chat-app?peer=1',
+        webApp: 'https://ssi.example/app?to=%2Ftasks%2F44',
       });
     });
 

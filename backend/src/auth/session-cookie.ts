@@ -16,7 +16,7 @@ function cookieIsSecure(config: ConfigService): boolean {
 /**
  * Опции куки сессии (`access_token`).
  *
- * `embedded` — Mini App чата. В Telegram Web он открывается во фрейме чужого
+ * `embedded` — Telegram Mini App. В Telegram Web он открывается во фрейме чужого
  * сайта, и обычная Lax-кука во фрейм не придёт: нужна межсайтовая
  * (SameSite=None) и секционированная (Partitioned, CHIPS) — её браузер
  * хранит отдельно для этого фрейма и не путает с сессией сайта. Межсайтовая

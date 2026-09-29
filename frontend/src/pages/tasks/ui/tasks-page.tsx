@@ -12,8 +12,8 @@ import { cn } from '@/shared/lib'
 import {
   TASK_STATUSES,
   TaskCard,
+  unacceptedCount,
   useTasks,
-  type Task,
   type TaskBox,
   type TaskStatus,
 } from '@/entities/task'
@@ -22,12 +22,6 @@ import { SendTaskButton } from '@/features/send-task-to-cabinet'
 
 const ALL = 'Все'
 type Filter = typeof ALL | TaskStatus
-
-// «Непринятые» is the number that matters on a board: everything still owed,
-// regardless of how far along it is.
-function unacceptedCount(tasks: Task[]): number {
-  return tasks.filter((task) => task.status !== 'Принято').length
-}
 
 function TaskList({
   box,

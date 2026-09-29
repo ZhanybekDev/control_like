@@ -174,16 +174,19 @@ export function MessageComposer({
       return
     }
     const ready = uploads.ready
+    const keys = ready.map((item) => item.key)
+    uploads.hold(keys)
     try {
       for (const payload of planMessages(draft.trim(), ready, replyToId)) {
         await send.mutateAsync({ ...payload, clientId: crypto.randomUUID() })
       }
-      uploads.take(ready.map((item) => item.key))
+      uploads.take(keys)
       setDraft('')
       lastTyping.current = 0
       onCancelContext()
       onSent()
     } catch (error) {
+      uploads.release(keys)
       setSendError(error instanceof Error ? error.message : String(error))
     }
   }

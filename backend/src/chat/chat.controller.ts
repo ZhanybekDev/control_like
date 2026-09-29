@@ -12,7 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
-import { ChatScope } from '../auth/decorators/chat-scope.decorator';
+import { MiniAppScope } from '../auth/decorators/miniapp-scope.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ChatTasksService } from './chat-tasks.service';
@@ -51,7 +51,7 @@ import type {
 // превью и истории разом, а весь офис выходит в интернет с одного адреса.
 // Маршруты закрыты сессией, анонимно их не нагрузить.
 // Весь чат открыт и токену Mini App (вход из Telegram).
-@ChatScope()
+@MiniAppScope()
 @SkipThrottle()
 @Controller('chat')
 export class ChatController {

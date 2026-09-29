@@ -11,7 +11,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ChatScope } from '../auth/decorators/chat-scope.decorator';
+import { MiniAppScope } from '../auth/decorators/miniapp-scope.decorator';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CommentResponse, toCommentResponse } from './dto/comment-response.dto';
@@ -28,10 +28,15 @@ import { TasksService } from './tasks.service';
 //
 // Route order matters — `@Get(':id')` must stay the last declaration in this
 // file, or it swallows every literal path added after it.
+//
+// Mini App (вход из Telegram) смотрит задания, меняет статус и ведёт
+// комментарии — эти маршруты помечены @MiniAppScope(). Ставить и удалять
+// задачи — только на сайте.
 @Controller('tasks')
 export class TasksController {
   constructor(private readonly tasks: TasksService) {}
 
+  @MiniAppScope()
   @Get()
   async list(
     @CurrentUser() actor: AuthenticatedUser,
@@ -50,8 +55,7 @@ export class TasksController {
     return toTaskResponse(task);
   }
 
-  // Статус задачи меняют и кнопками карточки в Mini App чата.
-  @ChatScope()
+  @MiniAppScope()
   @Patch(':id')
   async update(
     @CurrentUser() actor: AuthenticatedUser,
@@ -71,6 +75,7 @@ export class TasksController {
     await this.tasks.remove(actor, id);
   }
 
+  @MiniAppScope()
   @Get(':id/comments')
   async listComments(
     @CurrentUser() actor: AuthenticatedUser,
@@ -80,6 +85,7 @@ export class TasksController {
     return comments.map(toCommentResponse);
   }
 
+  @MiniAppScope()
   @Post(':id/comments')
   async addComment(
     @CurrentUser() actor: AuthenticatedUser,
@@ -90,6 +96,7 @@ export class TasksController {
     return toCommentResponse(comment);
   }
 
+  @MiniAppScope()
   @Delete(':id/comments/:commentId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeComment(
@@ -101,6 +108,7 @@ export class TasksController {
   }
 
   // Keep last.
+  @MiniAppScope()
   @Get(':id')
   async findOne(
     @CurrentUser() actor: AuthenticatedUser,

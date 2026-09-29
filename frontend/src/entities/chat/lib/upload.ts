@@ -31,6 +31,8 @@ export class UploadFailed extends Error {
 
 interface UploadOptions {
   onProgress?: (fraction: number) => void
+  /** Сервер завёл загрузку — её id нужен, чтобы убрать её, если страницу закроют. */
+  onStarted?: (id: string) => void
   signal?: AbortSignal
 }
 
@@ -98,6 +100,7 @@ export async function uploadFile(
     throw toUploadFailed(error)
   }
   const { id, partSize, partCount } = ticket
+  options.onStarted?.(id)
   const loaded = new Array<number>(partCount).fill(0)
   const report = () =>
     options.onProgress?.(

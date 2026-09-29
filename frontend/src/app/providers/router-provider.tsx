@@ -121,8 +121,8 @@ export function RouterProvider() {
         <Route path="/register" element={<RegisterPage />} />
         {/* Public candidate questionnaire — open to anyone with the link. */}
         <Route path="/apply" element={<ApplyPage />} />
-        {/* /kpd здесь нет намеренно: у Telegram Mini App своя точка входа
-            (kpd.html → app/kpd-app), чтобы телефон не грузил ради неё админку. */}
+        {/* /app здесь нет намеренно: у Telegram Mini App своя точка входа
+            (app.html → app/miniapp), чтобы телефон не грузил ради неё админку. */}
         {/* Printable CV, outside the app shell so the sidebar never prints. */}
         <Route
           path="/cv/:id/print"

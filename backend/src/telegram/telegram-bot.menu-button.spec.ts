@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import type { Bot } from 'grammy';
 import { FundReceiptsService } from '../fund/fund-receipts.service';
-import { KpdConfig } from '../kpd/kpd.config';
+import { MiniAppConfig } from '../miniapp/miniapp.config';
 import { KpdFollowupService } from '../kpd/kpd-followup.service';
 import { UsersService } from '../users/users.service';
 import { TelegramCommandsService } from './telegram-commands.service';
@@ -9,7 +9,7 @@ import { TelegramBotService } from './telegram-bot.service';
 import { kpdTexts } from '../common/i18n/kpd-texts';
 import { BOT_MENU_BUTTON } from './../kpd/kpd.texts';
 
-const MINI_APP_URL = 'https://ssi-dev.com/kpd';
+const MINI_APP_URL = 'https://ssi-dev.com/app';
 
 function fakeBot() {
   const setChatMenuButton = jest.fn(() => Promise.resolve(true));
@@ -27,7 +27,7 @@ function serviceWith(
     { get: () => undefined } as unknown as ConfigService,
     {} as TelegramCommandsService,
     {} as FundReceiptsService,
-    { miniAppUrl } as unknown as KpdConfig,
+    { url: miniAppUrl } as unknown as MiniAppConfig,
     { chatsForMenuButton } as unknown as KpdFollowupService,
     {} as UsersService,
   );
@@ -45,7 +45,7 @@ describe('TelegramBotService — кнопка меню', () => {
     ]);
     const service = serviceWith(MINI_APP_URL, chats);
 
-    await service['syncKpdMenuButtons'](bot);
+    await service['syncMenuButtons'](bot);
 
     expect(setChatMenuButton).toHaveBeenCalledTimes(2);
     expect(setChatMenuButton.mock.calls.map(([call]) => call)).toEqual([
@@ -78,7 +78,7 @@ describe('TelegramBotService — кнопка меню', () => {
       .mockResolvedValue([{ chatId: 100, texts: kpdTexts('ru') }]);
     const service = serviceWith(null, chats);
 
-    await service['syncKpdMenuButtons'](bot);
+    await service['syncMenuButtons'](bot);
 
     expect(setChatMenuButton).toHaveBeenCalledWith({
       chat_id: 100,
@@ -104,7 +104,7 @@ describe('TelegramBotService — кнопка меню', () => {
       .spyOn(service['logger'], 'warn')
       .mockImplementation(() => undefined);
 
-    await service['syncKpdMenuButtons'](bot);
+    await service['syncMenuButtons'](bot);
 
     expect(setChatMenuButton).toHaveBeenCalledTimes(2);
     expect(warn).toHaveBeenCalledWith(
@@ -119,7 +119,7 @@ describe('TelegramBotService — кнопка меню', () => {
     const chats = jest.fn().mockRejectedValue(new Error('connection refused'));
     const service = serviceWith(MINI_APP_URL, chats);
 
-    await expect(service['syncKpdMenuButtons'](bot)).resolves.toBeUndefined();
+    await expect(service['syncMenuButtons'](bot)).resolves.toBeUndefined();
     expect(setChatMenuButton).not.toHaveBeenCalled();
   });
 });

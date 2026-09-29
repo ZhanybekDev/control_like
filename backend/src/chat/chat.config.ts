@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { positiveIntEnv } from '../common/env';
+import { MiniAppConfig } from '../miniapp/miniapp.config';
 import type { TelegramButton } from '../telegram/telegram-sender';
 
 const BYTES_IN_MB = 1024 * 1024;
@@ -18,8 +19,6 @@ const S3_MIN_PART_MB = 5;
 export class ChatConfig {
   readonly maxFileBytes: number;
   readonly partBytes: number;
-  /** Публичный HTTPS-адрес Mini App чата; null — кнопок `web_app` нет. */
-  readonly miniAppUrl: string | null;
   /**
    * Адрес сайта для кнопки «Открыть» под сообщением в Telegram. Telegram
    * принимает в кнопке только публичный адрес, поэтому для не-https
@@ -27,7 +26,10 @@ export class ChatConfig {
    */
   readonly siteUrl: string | null;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    private readonly miniApp: MiniAppConfig,
+  ) {
     this.maxFileBytes =
       positiveIntEnv(config, 'CHAT_MAX_FILE_MB') * BYTES_IN_MB;
     const partMb = positiveIntEnv(config, 'CHAT_UPLOAD_PART_MB');
@@ -37,8 +39,6 @@ export class ChatConfig {
       );
     }
     this.partBytes = partMb * BYTES_IN_MB;
-    const url = config.get<string>('CHAT_MINIAPP_URL');
-    this.miniAppUrl = url === undefined || url === '' ? null : url;
     const origin = config.getOrThrow<string>('FRONTEND_ORIGIN');
     this.siteUrl = origin.startsWith('https://')
       ? origin.replace(/\/+$/, '')
@@ -46,22 +46,16 @@ export class ChatConfig {
   }
 
   /**
-   * Кнопка «Открыть» под сообщением бота. Тред открывается в Mini App чата —
-   * сразу нужный, не выходя из Telegram. Если Mini App не настроен или
-   * открыть нужно не тред, открывается страница сайта. null — открыть нечем
-   * (локальный стенд: ни Mini App, ни https-сайта).
+   * Кнопка «Открыть» под сообщением бота. Тред и задача открываются в Mini App —
+   * сразу на нужном экране, не выходя из Telegram. Если Mini App не настроен
+   * или такого экрана в нём нет, открывается страница сайта. null — открыть
+   * нечем (локальный стенд: ни Mini App, ни https-сайта).
    */
-  telegramButton(
-    text: string,
-    target: { sitePath: string; peerCabinetNumber: string | null },
-  ): TelegramButton | null {
-    if (this.miniAppUrl !== null && target.peerCabinetNumber !== null) {
-      const url = new URL(this.miniAppUrl);
-      url.searchParams.set('peer', target.peerCabinetNumber);
-      return { text, webApp: url.toString() };
-    }
+  telegramButton(text: string, sitePath: string): TelegramButton | null {
+    const webApp = this.miniApp.link(sitePath);
+    if (webApp !== null) return { text, webApp };
     if (this.siteUrl !== null) {
-      return { text, url: `${this.siteUrl}${target.sitePath}` };
+      return { text, url: `${this.siteUrl}${sitePath}` };
     }
     return null;
   }

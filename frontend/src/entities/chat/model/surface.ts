@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 /**
  * Где открыт чат: на сайте (внутри оболочки с шапкой и меню) или в Mini App
- * Telegram, где кроме чата ничего нет — ни шапки, ни страниц задач.
+ * Telegram, где шапки нет и чат занимает весь экран.
  */
 export type ChatSurface = 'site' | 'telegram'
 

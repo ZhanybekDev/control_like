@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { cabinetNumberOfChatLink } from '../cabinets/chat-link';
 import { chatTexts } from '../common/i18n/chat-texts';
 import {
   NotificationsService,
@@ -101,10 +100,7 @@ export class ChatDigestService {
       );
     // «Открыть» ведёт к самому свежему: с него человек и начнёт.
     const newest = rows.reduce((a, b) => (b.id > a.id ? b : a));
-    const button = this.config.telegramButton(texts.OPEN_BUTTON, {
-      sitePath: newest.link,
-      peerCabinetNumber: cabinetNumberOfChatLink(newest.link),
-    });
+    const button = this.config.telegramButton(texts.OPEN_BUTTON, newest.link);
     return {
       chatId,
       text: [texts.digestTitle(total), ...lines].join('\n\n'),

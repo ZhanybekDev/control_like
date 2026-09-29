@@ -4,11 +4,10 @@ import {
   type NestModule,
   RequestMethod,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { raw } from 'express';
 import { Cabinet } from '../cabinets/cabinet.entity';
+import { MiniAppModule } from '../miniapp/miniapp.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { RealtimeModule } from '../realtime/realtime.module';
 import { StorageModule } from '../storage/storage.module';
@@ -17,8 +16,6 @@ import { TasksModule } from '../tasks/tasks.module';
 import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { AttachmentProcessingService } from './attachment-processing.service';
 import { ChatAccessService } from './chat-access.service';
-import { ChatAppController } from './chat-app.controller';
-import { ChatAppService } from './chat-app.service';
 import { ChatDigestService } from './chat-digest.service';
 import { ChatDirectoryService } from './chat-directory.service';
 import { ChatFilesService } from './chat-files.service';
@@ -57,20 +54,13 @@ import { ChatRoom } from './entities/chat-room.entity';
     StorageModule,
     TasksModule,
     TelegramSenderModule,
-    // Токен Mini App подписывается тем же секретом, что и вход на сайт. Свой
-    // экземпляр — как в RealtimeModule: AuthModule JwtModule не экспортирует.
-    JwtModule.registerAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.getOrThrow<string>('JWT_SECRET'),
-      }),
-    }),
+    // Кнопка «Открыть» под сообщением бота ведёт в Mini App.
+    MiniAppModule,
   ],
-  controllers: [ChatController, ChatUploadController, ChatAppController],
+  controllers: [ChatController, ChatUploadController],
   providers: [
     ChatConfig,
     ChatAccessService,
-    ChatAppService,
     ChatDirectoryService,
     ChatViewsService,
     ChatNotifyService,

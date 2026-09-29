@@ -4,6 +4,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { ChatDigestService } from './chat-digest.service';
 import { ChatDirectoryService } from './chat-directory.service';
+import { MiniAppConfig } from '../miniapp/miniapp.config';
 import { ChatConfig } from './chat.config';
 
 const ROWS = [
@@ -33,7 +34,13 @@ describe('ChatDigestService', () => {
   const notifications = { takeDueDigests: jest.fn() };
   const config = {
     siteUrl: 'https://nod.ssi.kg' as string | null,
-    miniAppUrl: null as string | null,
+    // Настоящая сборка ссылки Mini App поверх адреса, который тест меняет.
+    miniApp: {
+      url: null as string | null,
+      link(path: string) {
+        return MiniAppConfig.prototype.link.call(this, path);
+      },
+    },
     telegramButton(...args: Parameters<ChatConfig['telegramButton']>) {
       return ChatConfig.prototype.telegramButton.apply(
         this as unknown as ChatConfig,
@@ -50,7 +57,7 @@ describe('ChatDigestService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    config.miniAppUrl = null;
+    config.miniApp.url = null;
     const module = await Test.createTestingModule({
       providers: [
         ChatDigestService,
@@ -93,7 +100,7 @@ describe('ChatDigestService', () => {
   });
 
   it('should_open_the_newest_thread_in_the_mini_app', async () => {
-    config.miniAppUrl = 'https://nod.ssi.kg/chat-app';
+    config.miniApp.url = 'https://nod.ssi.kg/app';
     notifications.takeDueDigests.mockResolvedValueOnce([
       { ...ROWS[0], id: 20, link: '/chats/7%D0%B0' },
       ROWS[1],
@@ -108,7 +115,7 @@ describe('ChatDigestService', () => {
     ];
     expect(recipients[0].button).toEqual({
       text: 'Открыть',
-      webApp: 'https://nod.ssi.kg/chat-app?peer=7%D0%B0',
+      webApp: 'https://nod.ssi.kg/app?to=%2Fchats%2F7%25D0%25B0',
     });
   });
 

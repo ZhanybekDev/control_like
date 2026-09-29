@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Telegram Mini App: КПД, задания и чаты — отдельная точка входа, а не маршрут
+     основного приложения. В Telegram нет шапки, меню и остальных разделов сайта,
+     и телефону незачем качать и исполнять всю админку ради трёх экранов. -->
+<html lang="ru" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SSI</title>
+    <!-- SDK Telegram синхронно и до приложения: подпись initData страница читает
+         на первом рендере, и к этому моменту window.Telegram.WebApp уже обязан
+         быть. Так же велит документация Telegram. -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/miniapp-main.tsx"></script>
+  </body>
+</html>

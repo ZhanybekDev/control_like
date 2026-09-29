@@ -23,6 +23,7 @@ export {
 } from './model/mutations'
 export { taskApi } from './api/task-api'
 export { isOverdue } from './lib/is-overdue'
+export { unacceptedCount } from './lib/unaccepted-count'
 export { toDateInputValue, fromDateInputValue } from './lib/deadline'
 export {
   isOwner,

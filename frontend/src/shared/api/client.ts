@@ -110,6 +110,20 @@ export const apiPut = <T>(path: string, body: unknown, options?: RequestOptions)
 export const apiDelete = (path: string, options?: RequestOptions): Promise<void> =>
   request<void>('DELETE', path, undefined, options)
 
+/**
+ * DELETE, который переживает закрытие страницы (`keepalive`): его отправляют на
+ * `pagehide`, когда обычный запрос браузер уже обрывает. Ответа ждать некому —
+ * страницы к тому моменту нет, поэтому и отказ здесь не обрабатывается: для
+ * того, что так и не удалилось, у сервера своя уборка.
+ */
+export function apiDeleteOnPageExit(path: string): void {
+  fetch(buildUrl(path), {
+    method: 'DELETE',
+    credentials: 'include',
+    keepalive: true,
+  }).catch(() => undefined)
+}
+
 // Multipart upload (e.g. an avatar). The browser sets the multipart Content-Type
 // with its boundary, so we must NOT set it ourselves.
 export async function apiUpload<T>(

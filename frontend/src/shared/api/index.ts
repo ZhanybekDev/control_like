@@ -5,6 +5,7 @@ export {
   apiPatch,
   apiPut,
   apiDelete,
+  apiDeleteOnPageExit,
   apiUpload,
   apiUrl,
   setUnauthorizedHandler,
