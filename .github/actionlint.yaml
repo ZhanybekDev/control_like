@@ -1,0 +1,5 @@
+# Метка раннера на прод-сервере (см. docs/DEPLOY.md) — без неё actionlint
+# считает `runs-on: [self-hosted, control-like-prod]` опечаткой.
+self-hosted-runner:
+  labels:
+    - control-like-prod

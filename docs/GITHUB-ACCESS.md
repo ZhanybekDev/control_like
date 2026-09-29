@@ -2,7 +2,7 @@
 
 ## Репозиторий
 
-`https://github.com/ZhanybekDev/control_like` — **приватный**. Владелец: `ZhanybekDev`. Основная ветка: `main`, рабочая: `dev`.
+`https://github.com/ZhanybekDev/control_like` — **приватный**. Владелец: `ZhanybekDev`. Ветка одна — `main`; push в неё выкатывает прод (см. [`DEPLOY.md`](DEPLOY.md)).
 
 ## Как выдать доступ новому разработчику
 

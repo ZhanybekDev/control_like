@@ -1,0 +1,123 @@
+# Проверка и выкатка Control Like.
+#
+# Любой push: lint + тесты + сборка бэкенда и фронтенда на машинах GitHub.
+# Push в main: после зелёных проверок раннер на самом прод-сервере заливает код в
+# ~/control_like и пересобирает контейнеры. Сервер стоит за NAT — раннер сам
+# ходит в GitHub, входящие порты не нужны. Подробности — docs/DEPLOY.md.
+
+name: CI/CD
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    # SQL-спеки (*.sql.spec.ts) проверяют запросы против настоящего PostgreSQL:
+    # моком не доказать ни рекурсию с CYCLE, ни сравнения с NULL. Версия — как
+    # в docker-compose.yml прода.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: control_like_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d control_like_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_HOST: localhost
+      DB_PORT: '5432'
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: control_like_test
+      TEST_DB_DATABASE: control_like_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # Та же мажорная версия, что в backend/Dockerfile.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      # Линтер бэкенда запущен с --fix: он молча чинит и выходит с нулём.
+      # Исправленный файл в CI значит, что в репозитории лежит код, который
+      # линтер не пропускает.
+      - name: lint left no autofixes
+        run: git diff --exit-code
+
+      # Миграции — до тестов: обе SQL-спеки зовут runMigrations() в beforeAll,
+      # и на пустой базе параллельные сьюты гоняются за одной миграцией. Заодно
+      # это проверка, что вся цепочка миграций ложится на чистую базу.
+      - run: npm run migration:run
+
+      - run: npm run test
+
+      - run: npm run build
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # Та же мажорная версия, что в frontend/Dockerfile.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - name: lint left no autofixes
+        run: git diff --exit-code
+
+      - run: npm run test
+
+      - run: npm run build
+
+  deploy:
+    needs: [backend, frontend]
+    # Раннер на проде исполняет только main: ветки проверяются, но не выкатываются.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, control-like-prod]
+    timeout-minutes: 20
+    environment: production
+    # Группа на job, а не на весь workflow: иначе push ветки встал бы в ту же
+    # очередь и вытеснил ожидающую выкатку main.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: sync code to ~/control_like
+        run: rsync -a --delete --exclude-from=scripts/rsync-excludes.txt ./ "$HOME/control_like/"
+
+      - name: rebuild and wait for health
+        run: '"$HOME/control_like/scripts/server-release.sh"'
