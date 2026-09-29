@@ -6,6 +6,10 @@ import { sha256Of } from './hash';
 import { IMAGE_MAX_EDGE, makeImage } from './image';
 import { MediaError } from './media-error';
 
+// Кодирование кадра 4000×3000 идёт около секунды на свободном процессоре, но
+// рядом с другими сьютами, линтером и сборкой вылезает за 5 с по умолчанию.
+jest.setTimeout(30_000);
+
 // Шумный кадр похож на фото: однотонную заливку любой кодек сожмёт в ноль.
 function noisyPhoto(width: number, height: number): sharp.Sharp {
   return sharp({
