@@ -2,7 +2,7 @@
 
 ## Правило
 
-Для любой не-тривиальной задачи — работай в отдельной feature-ветке от свежего `dev`. Один PR = одна тема. Pre-deployment чеки прогоняются на ветке до пуша.
+Для любой не-тривиальной задачи — работай в отдельной feature-ветке от свежего `main`. Один PR = одна тема. Remote — GitHub, ветка одна — `main`, и push в неё **сразу выкатывает прод** (`.github/workflows/deploy.yml`, `docs/DEPLOY.md`). Поэтому все проверки проходят на ветке до merge.
 
 `git worktree` остаётся опцией для специфичных случаев (см. секцию «Когда worktree всё-таки оправдан» ниже), но **дефолт = просто ветка** в текущей рабочей копии.
 
@@ -24,15 +24,15 @@
 
 ## Workflow
 
-### Шаг 1 — Создать ветку от свежего `dev`
+### Шаг 1 — Создать ветку от свежего `main`
 
 Перед созданием — убедись что working tree чистое (не пропадут несохранённые изменения):
 
 ```bash
 git status                  # должно быть clean (или только untracked)
-git checkout dev
+git checkout main
 git fetch origin
-git pull --ff-only origin dev
+git pull --ff-only origin main
 git checkout -b feature/<name>
 ```
 
@@ -59,31 +59,32 @@ npm run lint
 npm run test
 npm run build
 
-# Frontend (Vue)
+# Frontend (React)
 cd ../frontend
 npm run lint
+npm run test
 npm run build
 ```
 
-**Правило:** если хоть что-то красное — НЕ пушь. Чини, перезапускай, пока не зелёное.
+**Правило:** если хоть что-то красное — НЕ мёрджи в `main`. Чини, перезапускай, пока не зелёное. Push ветки прогоняет те же проверки в GitHub Actions (без выкатки) — дождись и их.
 
 ### Шаг 4 — Merge / push
 
-В этом проекте используется GitLab MR флоу:
-
 ```bash
-# 1. Push ветку
+# 1. Push ветку — GitHub Actions прогонит проверки (без выкатки)
 git push -u origin feature/<name>
+gh run watch
 
-# 2. Открой MR в GitLab в dev (не в main напрямую)
-# 3. Дождись CI зелёного
-# 4. Merge через UI (squash или rebase по соглашению команды)
+# 2. Merge в main (локально или PR на GitHub) и push — это выкатка на прод
+git checkout main
+git pull --ff-only origin main
+git merge --no-ff feature/<name>
+git push origin main
+gh run watch                     # дождаться зелёного deploy и проверить https://ssi-dev.com
 
-# 5. Локально clean up после merge на GitLab
-git checkout dev
-git fetch origin --prune
-git pull --ff-only origin dev
-git branch -D feature/<name>     # удалить локальную после успешного merge
+# 3. Убрать ветку
+git branch -d feature/<name>
+git push origin --delete feature/<name>
 ```
 
 ---
@@ -98,7 +99,7 @@ git add -A && git commit -m "wip: <что не закончено>"
 # или: git stash push -m "wip: ..."
 
 # Уйти на другую задачу
-git checkout dev && git pull --ff-only origin dev
+git checkout main && git pull --ff-only origin main
 git checkout -b feature/<other>
 
 # Вернуться обратно потом
@@ -134,9 +135,9 @@ git worktree remove ../control_like-wt/<name>
 
 ## Key Principles
 
-### GitLab CI first
+### Выкатка — через конвейер
 
-Никогда не SSH в прод чтобы "просто перезапустить контейнер". Всё через `.gitlab-ci.yml` + деплой-пайплайн. Если пайплайн не делает что-то что нужно — чини пайплайн, не обходи его.
+Код на прод попадает через push в `main` (`.github/workflows/deploy.yml`). Не редактируй код на сервере и не выкатывай `./deploy.sh` в обход — он аварийный и льёт рабочее дерево мака; следующий автодеплой затрёт всё, чего нет в `main`. Если конвейер не делает того, что нужно, — чини конвейер. SSH на сервер — для диагностики (логи, статус).
 
 ### NO FALLBACKS
 
@@ -144,7 +145,7 @@ git worktree remove ../control_like-wt/<name>
 
 ### Lock file sync после мёрджа
 
-После мёрджа `dev` в свою ветку (или после `pull` свежего dev) — обязательно:
+После мёрджа `main` в свою ветку (или после `pull` свежего `main`) — обязательно:
 
 ```bash
 cd backend && npm install
@@ -175,4 +176,4 @@ Docker `npm ci` в CI требует точной синхронизации `pa
 
 - **Нет `.env`?** Сначала создай `.env.example` с плейсхолдерами, потом локальный `.env` вне git.
 - **Solo dev?** Всё равно делай отдельные ветки на каждую задачу — это упрощает review/cherry-pick/revert.
-- **Конфликт миграций TypeORM?** Не сливай две головы автоматически — создай новую миграцию-merge или ребейз ветку на свежий dev.
+- **Конфликт миграций TypeORM?** Не сливай две головы автоматически — создай новую миграцию-merge или ребейз ветку на свежий `main`.

@@ -226,7 +226,7 @@ date "+%Y-%m-%d %B %Y"
 | Database | PostgreSQL |
 | Unit Tests | Vitest + React Testing Library (frontend) + Jest (backend) |
 | E2E Tests | Playwright (frontend) + Supertest (backend) |
-| CI/CD | None |
+| CI/CD | GitHub Actions: push → lint/tests/build; `main` → автовыкатка на прод self-hosted раннером ([`docs/DEPLOY.md`](docs/DEPLOY.md)) |
 
 ### Критичные user flows (не ломать)
 
@@ -263,6 +263,11 @@ cd backend && npm run test    # Jest
 # Lint
 cd frontend && npm run lint
 cd backend && npm run lint
+
+# Deploy — push в main: GitHub Actions проверит и выкатит сам
+git push origin main
+gh run watch                  # следить за прогоном
+./deploy.sh                   # аварийно, если GitHub недоступен: льёт рабочее дерево мака
 ```
 
 ---
@@ -279,7 +284,7 @@ cd backend && npm run lint
 
 ### Branch workflow
 
-Для нетривиальных задач (>1-2 файла, фича, рефактор, бэкенд+фронт вместе) — работай в отдельной feature-ветке от свежего `dev`. Один PR = одна тема. Детали — [`.claude/rules/git-branch.md`](.claude/rules/git-branch.md).
+Для нетривиальных задач (>1-2 файла, фича, рефактор, бэкенд+фронт вместе) — работай в отдельной feature-ветке от свежего `main`. Один PR = одна тема. Push в `main` = выкатка на прод. Детали — [`.claude/rules/git-branch.md`](.claude/rules/git-branch.md).
 
 ### Session discipline
 

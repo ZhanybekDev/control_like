@@ -2,7 +2,7 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-09-14
+**Последнее обновление:** 2026-09-29
 
 ---
 
@@ -14,6 +14,7 @@
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 19 модулей бэкенда, схема данных, аутентификация, известные несоответствия | Всем |
 | [`docs/ROLES.md`](docs/ROLES.md) | Права и роли, роль против должности, как добавить новое право | Всем, кто трогает доступ |
 | [`docs/GITHUB-ACCESS.md`](docs/GITHUB-ACCESS.md) | Выдача и отзыв доступа к репозиторию | Владельцу |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Автовыкатка из GitHub: конвейер, раннер на сервере, аварийный ручной путь | Всем, кто выкатывает |
 
 ---
 
@@ -91,6 +92,13 @@
 
 ```
 control_like/
+├── .github/
+│   ├── workflows/deploy.yml    # CI/CD: push → backend (lint, миграции на чистом PG 17, jest, build) + frontend (lint, vitest, build); main → deploy на self-hosted раннере прода
+│   └── actionlint.yaml         # метка раннера control-like-prod для actionlint
+├── scripts/
+│   ├── rsync-excludes.txt      # что не заливается на сервер (.env, .whatsapp-auth, …) — общий для deploy.sh и CI
+│   └── server-release.sh       # на сервере: docker compose up --build → ждёт /api/health 200, иначе лог backend и exit 1
+├── deploy.sh                   # аварийная ручная выкатка рабочего дерева мака (rsync + server-release.sh)
 ├── docker-compose.yml          # 3 сервиса: postgres:17 + backend + frontend(nginx). Читает корневой .env
 ├── .env.example                # деплойный шаблон (все переменные бэка + DB). Копировать в .env (gitignored)
 ├── backend/
@@ -103,7 +111,7 @@ control_like/
     └── .dockerignore
 ```
 
-**Запуск на сервере:** `cp .env.example .env` → заполнить секреты → `docker compose up -d --build`. Веб на `:80`, миграции применяются автоматически при старте backend. Бот Telegram и Instagram — исходящие соединения, портов не требуют.
+**Выкатка:** `git push origin main` — GitHub Actions проверяет и выкатывает сам (docs/DEPLOY.md). **Первый запуск на сервере:** `cp .env.example .env` → заполнить секреты → `docker compose up -d --build`. Веб на `:80`, миграции применяются автоматически при старте backend. Бот Telegram и Instagram — исходящие соединения, портов не требуют.
 
 ---
 
