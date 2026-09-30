@@ -9,13 +9,20 @@ import {
   telegramWebApp,
 } from '@/shared/lib/telegram-web-app'
 import { useIntlLocale } from '@/shared/i18n'
+import { requestFailureText } from '@/shared/api'
 import { Button } from '@/shared/ui'
 import { useMyKpdDay, useMyKpdToday } from '@/entities/kpd'
 import { KpdDayForm } from '@/features/write-kpd'
 import { KPD_TODAY, MINIAPP_HOME } from '../model/paths'
+import { useMiniAppSession } from '../model/session'
 import { Notice, Screen } from './screen'
 
 const DAY_VALUE = /^\d{4}-\d{2}-\d{2}$/
+
+// Черновик привязан к человеку и дню: вчерашний недописанный текст не должен
+// всплыть в сегодняшнем КПД, а на телефоне с двумя аккаунтами Telegram WebView
+// общий — чужой черновик не должен уйти как свой.
+const DRAFT_KEY_PREFIX = 'kpd:draft:'
 
 // Подтверждение надо успеть прочитать, поэтому приложение закрывается не сразу.
 const CLOSE_AFTER_MS = 1500
@@ -51,6 +58,7 @@ function DayView({
   isToday: boolean
 }) {
   const { t } = useTranslation()
+  const session = useMiniAppSession()
   // Момент, когда сервер подтвердил запись. Времени правки у записи в базе нет,
   // а человеку важно именно «когда я это отправил».
   const [savedAt, setSavedAt] = useState<Date | null>(null)
@@ -65,7 +73,12 @@ function DayView({
   if (query.isError) {
     return (
       <Screen title={t('nav.activity')}>
-        <Notice icon="alert">{query.error.message}</Notice>
+        <Notice
+          icon="alert"
+          action={{ label: t('common.retry'), onClick: () => void query.refetch() }}
+        >
+          {requestFailureText(query.error, t)}
+        </Notice>
       </Screen>
     )
   }
@@ -99,6 +112,7 @@ function DayView({
             setSavedAt(new Date())
           }}
           onDirtyChange={confirmClosing}
+          draftKey={`${DRAFT_KEY_PREFIX}${session.userId}:${saved.day}`}
         />
       </div>
     </Screen>

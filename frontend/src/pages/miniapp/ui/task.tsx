@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Navigate, useParams } from 'react-router-dom'
 import { CalendarClock } from 'lucide-react'
+import { requestFailureText } from '@/shared/api'
 import { APP_TIME_ZONE, cn } from '@/shared/lib'
 import { useIntlLocale } from '@/shared/i18n'
 import { StatusBadge, isOverdue, useTask } from '@/entities/task'
@@ -38,7 +39,12 @@ function TaskView({ taskId }: { taskId: number }) {
   if (query.isError) {
     return (
       <Screen title={t('tasks.one')}>
-        <Notice icon="alert">{query.error.message}</Notice>
+        <Notice
+          icon="alert"
+          action={{ label: t('common.retry'), onClick: () => void query.refetch() }}
+        >
+          {requestFailureText(query.error, t)}
+        </Notice>
       </Screen>
     )
   }

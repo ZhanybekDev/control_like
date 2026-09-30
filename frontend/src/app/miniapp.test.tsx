@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, useLocation } from 'react-router-dom'
 import '@/shared/i18n'
+import { ApiError } from '@/shared/api'
 import { MiniApp } from './miniapp'
 
 const openMiniAppSession = vi.fn()
@@ -118,12 +119,39 @@ describe('MiniApp', () => {
   it('should_show_why_the_server_refused_to_let_in', async () => {
     webApp.initData = 'auth_date=1&hash=abc'
     openMiniAppSession.mockRejectedValue(
-      new Error('Этот Telegram не привязан к сотруднику'),
+      new ApiError('Этот Telegram не привязан к сотруднику', 403, {
+        message: 'Этот Telegram не привязан к сотруднику',
+      }),
     )
     render(<MiniApp />)
     expect(
       await screen.findByText('Этот Telegram не привязан к сотруднику'),
     ).toBeInTheDocument()
+  })
+
+  // Мобильная связь оборвалась на входе: понятный текст и повтор без
+  // закрытия приложения.
+  it('should_retry_opening_the_session_after_a_lost_connection', async () => {
+    webApp.initData = 'auth_date=1&hash=abc'
+    window.history.replaceState(null, '', '/app')
+    openMiniAppSession
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(SESSION)
+    render(<MiniApp />)
+    const user = userEvent.setup()
+
+    expect(
+      await screen.findByText('Связь прервалась. Проверьте интернет и попробуйте снова.'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByText('screen /')).toBeInTheDocument()
+    expect(openMiniAppSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('should_not_offer_a_retry_without_a_telegram_signature', () => {
+    render(<MiniApp />)
+    expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull()
   })
 
   // Открыто кнопкой бота — истории нет, «назад» поднимается на уровень выше,

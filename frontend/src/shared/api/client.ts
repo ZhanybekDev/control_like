@@ -38,7 +38,8 @@ function buildUrl(path: string): string {
   return `${ENV.apiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-function extractErrorMessage(body: unknown): string | null {
+/** Объяснение отказа из тела ответа сервера; null — сервер его не дал. */
+export function extractErrorMessage(body: unknown): string | null {
   if (body && typeof body === 'object' && 'message' in body) {
     const message = (body as { message: unknown }).message
     if (typeof message === 'string') return message

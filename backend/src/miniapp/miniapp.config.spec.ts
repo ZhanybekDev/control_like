@@ -35,6 +35,13 @@ describe('MiniAppConfig', () => {
     expect(config.link('/kpd/yesterday')).toBeNull();
   });
 
+  // Битый адрес ловится при старте, а не отказом Bot API на кнопке меню у
+  // всего штата.
+  it('should_refuse_to_start_with_an_address_telegram_cannot_open', () => {
+    expect(() => configWith('ssi-dev.com/app')).toThrow(/MINIAPP_URL/);
+    expect(() => configWith('http://10.80.10.128/app')).toThrow(/https/);
+  });
+
   it('should_link_nothing_when_the_miniapp_is_not_configured', () => {
     expect(configWith(undefined).url).toBeNull();
     expect(configWith('').link('/kpd')).toBeNull();

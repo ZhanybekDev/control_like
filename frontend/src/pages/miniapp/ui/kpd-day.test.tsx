@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+import { MiniAppSessionContext } from '../model/session'
 import { MiniAppKpdDay } from './kpd-day'
 
 // Редактор подменён простым полем: здесь проверяется экран — какой день он
@@ -69,12 +70,16 @@ function Where() {
   return <p>screen {useLocation().pathname}</p>
 }
 
-function renderDay(route: string) {
+const SESSION = { userId: 7, fullName: 'Осмонова Анна', language: 'ru' }
+
+function renderDay(route: string, session = SESSION) {
   return renderWithProviders(
-    <Routes>
-      <Route path="/kpd" element={<Where />} />
-      <Route path="/kpd/:day" element={<MiniAppKpdDay />} />
-    </Routes>,
+    <MiniAppSessionContext.Provider value={session}>
+      <Routes>
+        <Route path="/kpd" element={<Where />} />
+        <Route path="/kpd/:day" element={<MiniAppKpdDay />} />
+      </Routes>
+    </MiniAppSessionContext.Provider>,
     { route },
   )
 }
@@ -83,6 +88,7 @@ describe('MiniAppKpdDay', () => {
   beforeEach(() => {
     window.Telegram = { WebApp: webApp }
     vi.clearAllMocks()
+    localStorage.clear()
   })
 
   afterEach(() => {
@@ -184,6 +190,100 @@ describe('MiniAppKpdDay', () => {
 
     view.unmount()
     expect(webApp.disableClosingConfirmation).toHaveBeenCalled()
+  })
+
+  // Набранное переживает закрытие: выгрузку WebView, истёкшую сессию, свайп
+  // мимо вопроса. После сохранения черновик больше не нужен.
+  it('should_keep_an_unsaved_draft_across_reopening_and_drop_it_once_saved', async () => {
+    stubApi('2026-09-01')
+    const first = renderDay('/kpd/2026-09-01')
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('КПД за день'), REPORT)
+    first.unmount()
+
+    renderDay('/kpd/2026-09-01')
+    await user.click(await screen.findByRole('button', { name: 'Сохранить' }))
+
+    expect(await screen.findByRole('heading', { name: 'КПД сохранён' })).toBeInTheDocument()
+    expect(localStorage.getItem('kpd:draft:7:2026-09-01')).toBeNull()
+  })
+
+  // Два аккаунта Telegram на одном телефоне: WebView общий, а черновик — нет.
+  it('should_not_show_one_persons_draft_to_another', async () => {
+    stubApi('2026-09-01')
+    const first = renderDay('/kpd/2026-09-01')
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('КПД за день'), REPORT)
+    first.unmount()
+
+    renderDay('/kpd/2026-09-01', { ...SESSION, userId: 8 })
+    expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
+  })
+
+  // Черновик начат с пустого дня, а потом КПД сохранили на сайте: старый
+  // черновик не должен затереть сохранённое.
+  it('should_drop_a_draft_started_before_a_newer_save', async () => {
+    localStorage.setItem(
+      'kpd:draft:7:2026-09-01',
+      JSON.stringify({ base: '', doc: 'устаревший черновик из Mini App' }),
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            day: '2026-09-01',
+            report: 'Сохранено с сайта позже: разобрал все заявки',
+            reportFormat: 'text',
+            editedByAdmin: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    )
+    renderDay('/kpd/2026-09-01')
+
+    expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
+  })
+
+  // Черновик одного дня не всплывает в другом.
+  it('should_not_carry_a_draft_over_to_another_day', async () => {
+    localStorage.setItem(
+      'kpd:draft:7:2026-08-31',
+      JSON.stringify({ base: '', doc: 'вчерашний текст' }),
+    )
+    stubApi('2026-09-01')
+    renderDay('/kpd/2026-09-01')
+
+    expect(await screen.findByRole('button', { name: 'Сохранить' })).toBeDisabled()
+  })
+
+  // Мобильная связь рвётся: вместо «Failed to fetch» — что случилось, и
+  // повторить можно, не закрывая приложение.
+  it('should_explain_a_failed_load_and_retry_it', async () => {
+    let dayLoads = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('2026-09-01')) {
+          dayLoads += 1
+          if (dayLoads === 1) throw new TypeError('Failed to fetch')
+        }
+        return new Response(
+          JSON.stringify({ day: '2026-09-01', report: null, reportFormat: 'text', editedByAdmin: false }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }),
+    )
+    renderDay('/kpd/2026-09-01')
+    const user = userEvent.setup()
+
+    expect(
+      await screen.findByText('Связь прервалась. Проверьте интернет и попробуйте снова.'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByLabelText('КПД за день')).toBeInTheDocument()
   })
 
   it('should_send_an_unknown_day_back_to_the_list', async () => {

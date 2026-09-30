@@ -1,5 +1,10 @@
 import { join } from 'node:path';
-import { probe, run, type ProbeResult } from './ffmpeg';
+import {
+  probe,
+  run,
+  UNTRUSTED_INPUT_OPTIONS,
+  type ProbeResult,
+} from './ffmpeg';
 import { VIDEO_EXTENSION } from './formats';
 import { MediaError } from './media-error';
 
@@ -86,6 +91,7 @@ export async function makeVideo(
     'ffmpeg',
     [
       '-y',
+      ...UNTRUSTED_INPUT_OPTIONS,
       '-i',
       input,
       '-map',

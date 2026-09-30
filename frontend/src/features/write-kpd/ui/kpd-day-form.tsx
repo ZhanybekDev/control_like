@@ -1,8 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { ApiError } from '@/shared/api'
+import { requestFailureText } from '@/shared/api'
 import { Button } from '@/shared/ui'
 import { docText, textToDoc, useSaveMyKpd, type MyDay } from '@/entities/kpd'
 
@@ -18,14 +17,14 @@ const RichTextEditor = lazy(() =>
 // всё равно он — короткий КПД отклоняется тем же правилом и в Telegram.
 const MIN_REPORT_LENGTH = 30
 
-const SERVER_ERROR = 500
-
 /**
  * Написать или поправить свой КПД за день — одна форма на Главной, в «Моём
  * КПД» и в Mini App. Три копии разошлись бы на первой правке правила длины.
  *
  * Черновик живёт внутри и рождается заново вместе с днём: вызывающий ставит
- * `key={day}`, а не синхронизирует поле эффектом.
+ * `key={day}`, а не синхронизирует поле эффектом. С `draftKey` он ещё и
+ * переживает закрытие: в Mini App набранный на телефоне абзац теряется от
+ * свайпа, выгрузки WebView или истёкшей сессии, и восстановить его неоткуда.
  */
 export function KpdDayForm({
   day,
@@ -33,6 +32,7 @@ export function KpdDayForm({
   autoFocus = false,
   onSaved,
   onDirtyChange,
+  draftKey,
 }: {
   /** 'ГГГГ-ММ-ДД'; не задан — сегодняшний, его считает сервер. */
   day?: string
@@ -42,6 +42,8 @@ export function KpdDayForm({
   onSaved?: (day: MyDay) => void
   /** Есть ли несохранённый текст — Mini App закрывается с вопросом, пока он есть. */
   onDirtyChange?: (dirty: boolean) => void
+  /** Ключ `localStorage` для черновика; не задан — черновик живёт, пока открыта форма. */
+  draftKey?: string
 }) {
   const { t } = useTranslation()
   // Старые отчёты — обычный текст. Открытый на правку, он становится документом
@@ -51,8 +53,24 @@ export function KpdDayForm({
     saved.reportFormat === 'doc'
       ? (saved.report ?? '')
       : textToDoc(saved.report ?? '')
-  const [draft, setDraft] = useState(savedDoc)
+  const [draft, setDraft] = useState(() => {
+    const kept = draftKey === undefined ? null : readDraft(draftKey)
+    // Черновик начат с другой версии — с тех пор КПД сохранили (например, с
+    // сайта). Подставить его значило бы затереть сохранённое при «Сохранить».
+    return kept !== null &&
+      kept.base === docText(savedDoc) &&
+      docText(kept.doc) !== kept.base
+      ? kept.doc
+      : savedDoc
+  })
   const save = useSaveMyKpd()
+
+  function edit(next: string): void {
+    setDraft(next)
+    if (draftKey !== undefined) {
+      rememberDraft(draftKey, { base: docText(savedDoc), doc: next })
+    }
+  }
 
   const tooShort = docText(draft).length < MIN_REPORT_LENGTH
   const unchanged = docText(draft) === docText(savedDoc)
@@ -66,7 +84,15 @@ export function KpdDayForm({
   // одинаково, и решать, «создать или обновить», обязан сервер.
   function submit(): void {
     if (tooShort || unchanged || save.isPending) return
-    save.mutate({ day, doc: draft }, { onSuccess: onSaved })
+    save.mutate(
+      { day, doc: draft },
+      {
+        onSuccess: (savedDay) => {
+          if (draftKey !== undefined) forgetDraft(draftKey)
+          onSaved?.(savedDay)
+        },
+      },
+    )
   }
 
   return (
@@ -79,7 +105,7 @@ export function KpdDayForm({
         <RichTextEditor
           ariaLabel={t('activity.dayReport')}
           value={draft}
-          onChange={setDraft}
+          onChange={edit}
           autoFocus={autoFocus}
         />
       </Suspense>
@@ -87,7 +113,7 @@ export function KpdDayForm({
       {save.isError && (
         <p className="flex items-start gap-2 text-sm text-destructive">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {failureText(save.error, t)}
+          {requestFailureText(save.error, t)}
         </p>
       )}
 
@@ -110,14 +136,48 @@ export function KpdDayForm({
   )
 }
 
-/**
- * Что показать вместо сохранения. Отказ, объяснённый сервером («опишите день
- * хотя бы в 30 символах»), — как есть. Ответа не было (обрыв связи, срок
- * вышел) или сервер упал — своими словами: технический текст `fetch` и 500-х
- * человеку ничего не говорит, а двуязычному интерфейсу — ещё и не на том языке.
- */
-function failureText(error: Error, t: TFunction): string {
-  if (!(error instanceof ApiError)) return t('kpdCard.noAnswer')
-  if (error.status >= SERVER_ERROR) return t('kpdCard.serverSilent')
-  return error.message
+/** Черновик и текст сохранённого КПД, от которого его начали править. */
+interface StoredDraft {
+  base: string
+  doc: string
+}
+
+// Черновик — удобство, а не условие работы: приватный режим или запрет на
+// хранилище не должны ронять форму, поэтому отказ хранилища гасится молча.
+
+function rememberDraft(key: string, value: StoredDraft): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // См. комментарий выше.
+  }
+}
+
+function forgetDraft(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // См. комментарий выше.
+  }
+}
+
+function readDraft(key: string): StoredDraft | null {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw === null) return null
+    const value: unknown = JSON.parse(raw)
+    return isStoredDraft(value) ? value : null
+  } catch {
+    // Хранилище недоступно или запись испорчена — черновика просто нет.
+    return null
+  }
+}
+
+function isStoredDraft(value: unknown): value is StoredDraft {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as StoredDraft).base === 'string' &&
+    typeof (value as StoredDraft).doc === 'string'
+  )
 }

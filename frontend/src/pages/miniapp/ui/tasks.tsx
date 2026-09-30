@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { ClipboardList } from 'lucide-react'
+import { requestFailureText } from '@/shared/api'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui'
 import {
   TaskCard,
@@ -67,7 +68,14 @@ function TaskList({ box }: { box: TaskBox }) {
     return <Notice icon="spinner">{t('common.loadingShort')}</Notice>
   }
   if (query.isError) {
-    return <Notice icon="alert">{query.error.message}</Notice>
+    return (
+      <Notice
+        icon="alert"
+        action={{ label: t('common.retry'), onClick: () => void query.refetch() }}
+      >
+        {requestFailureText(query.error, t)}
+      </Notice>
+    )
   }
   if (query.data.length === 0) {
     return (

@@ -11,7 +11,7 @@ import {
   useNavigationType,
 } from 'react-router-dom'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { setUnauthorizedHandler } from '@/shared/api'
+import { requestFailureText, setUnauthorizedHandler } from '@/shared/api'
 import { queryClient } from '@/shared/config'
 import { i18next, isLanguage } from '@/shared/i18n'
 import { telegramInitData, telegramWebApp } from '@/shared/lib/telegram-web-app'
@@ -36,7 +36,8 @@ import { RealtimeBridge } from './providers/realtime-bridge'
 type Phase =
   | { kind: 'opening' }
   | { kind: 'ready'; session: MiniAppSession }
-  | { kind: 'failed'; message: string }
+  // `retry` — открыть сессию заново; без подписи Telegram повторять нечего.
+  | { kind: 'failed'; message: string; retry: boolean }
   | { kind: 'expired' }
 
 /**
@@ -55,10 +56,13 @@ export function MiniApp() {
   // подписи не получает): войти нечем.
   const [phase, setPhase] = useState<Phase>(() =>
     telegramInitData() === ''
-      ? { kind: 'failed', message: i18next.t('miniapp.openFromBot') }
+      ? { kind: 'failed', message: i18next.t('miniapp.openFromBot'), retry: false }
       : { kind: 'opening' },
   )
   const [start] = useState(() => startPath(window.location.search))
+  // Номер попытки открыть сессию: «Повторить» после обрыва связи увеличивает
+  // его, и эффект ниже открывает сессию заново, не перезагружая приложение.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const webApp = telegramWebApp()
@@ -71,14 +75,15 @@ export function MiniApp() {
     }
     applyTheme()
     webApp?.onEvent?.('themeChanged', applyTheme)
+    return () => {
+      webApp?.offEvent?.('themeChanged', applyTheme)
+    }
+  }, [])
 
+  useEffect(() => {
     let cancelled = false
     const initData = telegramInitData()
-    if (initData === '') {
-      return () => {
-        webApp?.offEvent?.('themeChanged', applyTheme)
-      }
-    }
+    if (initData === '') return
     openMiniAppSession(initData)
       .then(async (session) => {
         if (isLanguage(session.language)) await i18next.changeLanguage(session.language)
@@ -88,7 +93,8 @@ export function MiniApp() {
         if (cancelled) return
         setPhase({
           kind: 'failed',
-          message: error instanceof Error ? error.message : String(error),
+          message: requestFailureText(error, i18next.t),
+          retry: true,
         })
       })
     // Кука живёт полдня, подпись Telegram — час: истёкшую сессию не продлить,
@@ -96,10 +102,9 @@ export function MiniApp() {
     setUnauthorizedHandler(() => setPhase({ kind: 'expired' }))
     return () => {
       cancelled = true
-      webApp?.offEvent?.('themeChanged', applyTheme)
       setUnauthorizedHandler(null)
     }
-  }, [])
+  }, [attempt])
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -127,7 +132,13 @@ export function MiniApp() {
               </ChatSurfaceContext.Provider>
             </MiniAppSessionContext.Provider>
           ) : (
-            <Status phase={phase} />
+            <Status
+              phase={phase}
+              onRetry={() => {
+                setPhase({ kind: 'opening' })
+                setAttempt((count) => count + 1)
+              }}
+            />
           )}
         </ToastProvider>
       </TooltipProvider>
@@ -175,7 +186,13 @@ function TelegramBackButton() {
   return null
 }
 
-function Status({ phase }: { phase: Exclude<Phase, { kind: 'ready' }> }) {
+function Status({
+  phase,
+  onRetry,
+}: {
+  phase: Exclude<Phase, { kind: 'ready' }>
+  onRetry: () => void
+}) {
   const { t } = useTranslation()
   if (phase.kind === 'opening') {
     return (
@@ -190,6 +207,11 @@ function Status({ phase }: { phase: Exclude<Phase, { kind: 'ready' }> }) {
       <p className="text-sm">
         {phase.kind === 'expired' ? t('miniapp.expired') : phase.message}
       </p>
+      {phase.kind === 'failed' && phase.retry ? (
+        <button type="button" onClick={onRetry} className="text-sm font-medium text-primary">
+          {t('common.retry')}
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() => telegramWebApp()?.close()}

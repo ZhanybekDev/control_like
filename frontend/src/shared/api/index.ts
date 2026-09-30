@@ -10,6 +10,7 @@ export {
   apiUrl,
   setUnauthorizedHandler,
 } from './client'
+export { requestFailureText } from './failure-text'
 export {
   ServerEvent,
   ClientEvent,
@@ -24,9 +25,9 @@ export {
 export {
   PushPermissionDenied,
   currentPushSubscription,
-  dropBrowserPushSubscription,
   fetchPushKey,
   isWebPushSupported,
+  releasePushOnLogout,
   sendSubscription,
   subscribeToPush,
   unsubscribeFromPush,

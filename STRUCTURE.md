@@ -2,7 +2,7 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-09-29
+**Последнее обновление:** 2026-09-30
 
 ---
 
@@ -240,7 +240,7 @@ control_like/
 │   │   │   ├── whatsapp.service.ts      # Baileys lifecycle (opt-in WHATSAPP_ENABLED, QR-пейринг, реконнект, анти-бан очередь sendText)
 │   │   │   ├── whatsapp.controller.ts   # GET /api/whatsapp/status
 │   │   │   └── whatsapp.module.ts       # bind WHATSAPP_GATEWAY → WhatsappService, exports токен
-│   │   ├── common/           # +validation-pipe.options.ts (VALIDATION_PIPE_OPTIONS — общий контракт валидации для main.ts И для @CvPayload; два литерала разъехались бы). shared константы: instagram regex (username + post URL), phone regex (+996 KG), telegram.constants (username regex 5–32 + normalizeTelegramUsername), pin.constants (ПИН — 14 цифр + normalizePin + parsePin/birthDateFromPin: 1-я цифра 1|2, цифры 2–9 = дата рождения ДДММГГГГ, проверка настоящей даты через Date.UTC round-trip) и pin.validator (@IsPinWithBirthDate — сообщение называет сломанную часть), birth-date.constants (дата рождения — ISO YYYY-MM-DD + normalizeBirthDate)
+│   │   ├── common/           # +cross-origin-protection.ts (изменяющий запрос или рукопожатие сокета с чужого сайта → 403/отказ: Sec-Fetch-Site, иначе Origin против Host — кука Mini App межсайтовая, решать по ней нельзя; подключено в main.ts и realtime/io-adapter.ts). +validation-pipe.options.ts (VALIDATION_PIPE_OPTIONS — общий контракт валидации для main.ts И для @CvPayload; два литерала разъехались бы). shared константы: instagram regex (username + post URL), phone regex (+996 KG), telegram.constants (username regex 5–32 + normalizeTelegramUsername), pin.constants (ПИН — 14 цифр + normalizePin + parsePin/birthDateFromPin: 1-я цифра 1|2, цифры 2–9 = дата рождения ДДММГГГГ, проверка настоящей даты через Date.UTC round-trip) и pin.validator (@IsPinWithBirthDate — сообщение называет сломанную часть), birth-date.constants (дата рождения — ISO YYYY-MM-DD + normalizeBirthDate)
 │   │   ├── cv-applications/  # Публичная анкета кандидата (9 разделов) → admin-ревью. НЕ связана с account/account_submission: кандидат не сотрудник, одобрение аккаунт не создаёт
 │   │   │   ├── entities/cv-application.entity.ts  # cv_application: колонки = только то, по чему admin-список ищет/фильтрует/сортирует (ФИО, город, район, телефон, вакансия, статус, photo bytea select:false); всё остальное — `answers jsonb` (personal: пол/национальность/гражданство/паспорт/адрес; serviceRecord: раздел 2 целиком; образование/языки/опыт, мотивация с 4.4, 5 поведенческих, 6 самооценок, состав семьи, судимость родственников). `personal.gender` nullable — анкеты до появления вопроса его не содержат, миграция 1784600000000 дописывает группы со значениями null и ничего не угадывает. Правка вопроса = правка формы, не миграция. city/vacancy — строки, не FK (picklist-семантика). Возраст родственника НЕ хранится — считается из даты рождения при показе
 │   │   │   ├── entities/cv-document.entity.ts     # вложения: diploma|criminalRecord|narcology, FK CASCADE, UNIQUE(applicationId,kind), content bytea select:false. Отдельная таблица: байты большие, каждое вложение опционально, список их не грузит
@@ -574,7 +574,8 @@ frontend/src/
 │                              MessageText + lib/split-links.ts (ссылки на linkifyjs)
 ├── entities/notification/     колокольчик; переход по нажатию на уведомление браузера (сообщение от service worker)
 ├── features/enable-web-push/  WebPushToggle в подвале колокольчика, useWebPush
-├── shared/api/web-push.ts     подписка браузера: разрешение, sw.js, pushManager, отписка при выходе
+├── shared/api/web-push.ts     подписка браузера: разрешение, sw.js, pushManager; releasePushOnLogout — выход от отказа браузера не зависит (подписку тогда снимает сервер)
+├── shared/api/failure-text.ts requestFailureText — отказ запроса словами интерфейса (обрыв/5xx/текст сервера), общий для формы КПД и экранов Mini App
 ├── features/send-message/     composer (текст, ответ, правка, фото/файлы, пункт «Задача»)
 ├── features/send-task-to-cabinet/  SendTaskDialog (из треда и с доски задач), SendTaskCardButton (страница задачи)
 ├── features/forward-message/, manage-cabinets/

@@ -26,7 +26,7 @@ export class MiniAppConfig {
 
   constructor(config: ConfigService) {
     const raw = config.get<string>('MINIAPP_URL');
-    this.url = raw === undefined || raw === '' ? null : raw;
+    this.url = raw === undefined || raw === '' ? null : httpsUrl(raw);
   }
 
   /**
@@ -40,4 +40,27 @@ export class MiniAppConfig {
     url.searchParams.set(MINIAPP_TARGET_PARAM, path);
     return url.toString();
   }
+}
+
+/**
+ * Telegram открывает web_app только по HTTPS. Адрес без схемы или по HTTP
+ * иначе всплыл бы не при старте, а отказом Bot API на первой кнопке или
+ * исключением `new URL` в первом уведомлении — у всех сразу и молча для
+ * админа.
+ */
+function httpsUrl(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(
+      `MINIAPP_URL должен быть полным адресом https://…, а задан «${raw}»`,
+    );
+  }
+  if (url.protocol !== 'https:') {
+    throw new Error(
+      `MINIAPP_URL должен начинаться с https:// — Telegram не открывает Mini App по ${url.protocol}//, задан «${raw}»`,
+    );
+  }
+  return raw;
 }

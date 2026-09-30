@@ -78,6 +78,21 @@ interface FfprobeJson {
 
 const PROBE_TIMEOUT_MS = 60_000;
 
+/**
+ * Входные опции для файла, пришедшего от пользователя. Демультиплексор ffmpeg
+ * выбирается по содержимому, а не по MIME: плейлист HLS с `video/*` в заголовке
+ * заставил бы ffmpeg читать локальные файлы сервера или ходить по сети (в том
+ * числе во внутренний MinIO) и вернуть прочитанное загрузившему как видео.
+ * Поэтому — только протокол `file` и только контейнеры, в которых снимают и
+ * пересылают видео.
+ */
+export const UNTRUSTED_INPUT_OPTIONS: readonly string[] = [
+  '-protocol_whitelist',
+  'file',
+  '-format_whitelist',
+  'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,flv,asf,ogg',
+];
+
 export async function probe(path: string): Promise<ProbeResult> {
   const output = await run(
     'ffprobe',
@@ -88,6 +103,7 @@ export async function probe(path: string): Promise<ProbeResult> {
       'json',
       '-show_format',
       '-show_streams',
+      ...UNTRUSTED_INPUT_OPTIONS,
       path,
     ],
     PROBE_TIMEOUT_MS,

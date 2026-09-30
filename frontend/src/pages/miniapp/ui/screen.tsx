@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { cn } from '@/shared/lib'
+import { Button } from '@/shared/ui'
 
 /**
  * Экран Mini App: заголовок и содержимое на всю ширину телефона. Шапки и меню
@@ -32,24 +33,34 @@ export function Screen({
 export function Notice({
   icon,
   children,
+  action,
 }: {
   icon: 'spinner' | 'alert'
   children: ReactNode
+  /** Что сделать с отказом — например, повторить запрос: обрыв связи на телефоне не повод закрывать приложение. */
+  action?: { label: string; onClick: () => void }
 }) {
   return (
-    <p
-      role={icon === 'alert' ? 'alert' : undefined}
-      className={cn(
-        'flex items-center gap-2 py-6 text-sm',
-        icon === 'alert' ? 'text-destructive' : 'text-muted-foreground',
-      )}
-    >
-      {icon === 'spinner' ? (
-        <Loader2 className="size-4 animate-spin" aria-hidden />
-      ) : (
-        <TriangleAlert className="size-4 shrink-0" aria-hidden />
-      )}
-      {children}
-    </p>
+    <div className="py-6">
+      <p
+        role={icon === 'alert' ? 'alert' : undefined}
+        className={cn(
+          'flex items-center gap-2 text-sm',
+          icon === 'alert' ? 'text-destructive' : 'text-muted-foreground',
+        )}
+      >
+        {icon === 'spinner' ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+        ) : (
+          <TriangleAlert className="size-4 shrink-0" aria-hidden />
+        )}
+        {children}
+      </p>
+      {action ? (
+        <Button variant="outline" size="sm" className="mt-3" onClick={action.onClick}>
+          {action.label}
+        </Button>
+      ) : null}
+    </div>
   )
 }

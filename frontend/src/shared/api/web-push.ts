@@ -83,6 +83,33 @@ export async function dropBrowserPushSubscription(): Promise<string | null> {
   return endpoint
 }
 
+/**
+ * Снять подписку этого браузера перед выходом из аккаунта.
+ *
+ * Выход не должен от неё зависеть: не выйти на общем компьютере хуже, чем
+ * получить лишнее уведомление. Поэтому отказ браузера не прерывает выход, а
+ * подписка в таком случае удаляется у нас — пока сессия ещё жива, — и сервер
+ * перестаёт на неё слать. Не удалось и это — выход всё равно выполняется.
+ */
+export async function releasePushOnLogout(): Promise<void> {
+  let endpoint: string | null = null
+  try {
+    const subscription = await currentPushSubscription()
+    if (!subscription) return
+    endpoint = subscription.endpoint
+    // `false` — браузер отказал молча, без исключения: подписка жива.
+    if (await subscription.unsubscribe()) return
+  } catch {
+    // Отказ браузера — ниже подписку снимает сервер.
+  }
+  if (endpoint === null) return
+  try {
+    await apiPost('/push/subscriptions/unsubscribe', { endpoint })
+  } catch {
+    // Выход важнее: см. комментарий к функции.
+  }
+}
+
 /** Выключить уведомления в этом браузере: у push-сервиса и у нас. */
 export async function unsubscribeFromPush(): Promise<void> {
   const endpoint = await dropBrowserPushSubscription()
