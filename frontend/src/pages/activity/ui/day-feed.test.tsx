@@ -15,13 +15,12 @@ const entry = (overrides: Partial<DayEntry>): DayEntry => ({
   ...overrides,
 })
 
-type Missing = DayPerson & { writesKpd: boolean; linked: boolean }
+type Missing = DayPerson & { linked: boolean }
 
 const missing = (overrides: Partial<Missing>): Missing => ({
   accountId: 8,
   fullName: 'Марат Осмонов',
   pssiName: 'ПССИ Ош',
-  writesKpd: true,
   linked: true,
   ...overrides,
 })
@@ -86,15 +85,6 @@ describe('DayFeed', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent(
       'Полный текст отчёта',
     )
-  })
-
-  // Пустая карточка у того, кто КПД не сдаёт, выглядела бы так же, как у
-  // забывшего написать. Разница существенная: одного надо спросить, другого нет.
-  it('should_say_when_a_report_is_not_expected_from_this_person', () => {
-    show(report({ missing: [missing({ writesKpd: false })] }))
-
-    const badge = screen.getByTitle(/по должности/i)
-    expect(badge).toHaveTextContent('Марат Осмонов')
   })
 
   // Без привязанного Telegram напоминание до человека физически не дойдёт: это

@@ -72,11 +72,11 @@ export interface DayReport {
   day: string
   entries: DayEntry[]
   /**
-   * КПД за день нет. `writesKpd` отделяет норму от недоработки — от роли
-   * водителя отчёта не ждут, — а `linked` отделяет дисциплину от техники: без
-   * привязанного Telegram человек не получит и напоминания.
+   * Кто обязан сдавать КПД и за этот день его не сдал; освобождённых по роли
+   * сервер сюда не кладёт. `linked` — привязан ли Telegram: без него не дойдёт
+   * и напоминание.
    */
-  missing: (DayPerson & { writesKpd: boolean; linked: boolean })[]
+  missing: (DayPerson & { linked: boolean })[]
 }
 
 export interface DaySlot {
