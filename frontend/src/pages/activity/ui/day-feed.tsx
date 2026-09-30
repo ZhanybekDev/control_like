@@ -286,7 +286,8 @@ function ReportCard({
  * Цвет делит его на разные случаи. Красный — человека нет в Telegram,
  * напоминание до него физически не дойдёт: это чинит администратор. Зелёный —
  * человек в системе, бот до него достучался, значит вопрос к самому сотруднику.
- * Серый — от роли КПД не ждут вовсе. Цвет при этом не единственный носитель
+ * Кого от КПД освободили, здесь нет вовсе (решение владельца, 30.09): его
+ * молчание не недоработка. Цвет при этом не единственный носитель
  * признака: у красного есть иконка, подпись для читающих с экрана и счётчик над
  * списком — иначе блок был бы нечитаем для тех, кто этих цветов не различает.
  *
@@ -297,15 +298,13 @@ function ReportCard({
 function MissingBlock({
   people,
 }: {
-  people: (DayPerson & { writesKpd: boolean; linked: boolean })[]
+  people: (DayPerson & { linked: boolean })[]
 }) {
   const { t } = useTranslation()
   const headingId = useId()
   if (people.length === 0) return null
 
-  const unlinkedCount = people.filter(
-    (person) => person.writesKpd && !person.linked,
-  ).length
+  const unlinkedCount = people.filter((person) => !person.linked).length
 
   return (
     // Имя блока привязано к заголовку: секция без имени не считается областью, и
@@ -328,32 +327,21 @@ function MissingBlock({
         {people.map((person) => (
           <Badge
             key={person.accountId}
-            variant={
-              !person.writesKpd
-                ? 'outline'
-                : person.linked
-                  ? 'secondary'
-                  : 'destructive'
-            }
+            variant={person.linked ? 'secondary' : 'destructive'}
             className={cn(
               'max-w-full',
-              person.writesKpd &&
-                person.linked &&
+              person.linked &&
                 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
             )}
             title={
-              !person.writesKpd
-                ? `${person.pssiName} · ${t('activity.kpdPoDolzhnostiNe')}`
-                : person.linked
-                  ? person.pssiName
-                  : `${person.pssiName} · ${t('activity.noTelegram')}`
+              person.linked
+                ? person.pssiName
+                : `${person.pssiName} · ${t('activity.noTelegram')}`
             }
           >
-            {person.writesKpd && !person.linked && (
-              <MessageCircleOff aria-hidden />
-            )}
+            {!person.linked && <MessageCircleOff aria-hidden />}
             <span className="truncate">{person.fullName}</span>
-            {person.writesKpd && !person.linked && (
+            {!person.linked && (
               <span className="sr-only">— {t('activity.noTelegram')}</span>
             )}
           </Badge>

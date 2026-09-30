@@ -115,9 +115,9 @@ describe('KpdActivityService', () => {
       ]);
     });
 
-    // Водителю писать нечего: пустая строка у него норма, а не недоработка, и
-    // лента обязана различать одно от другого.
-    it('у роли без КПД отсутствие отчёта помечено как норма', async () => {
+    // Решение владельца (30.09): кто КПД не сдаёт по роли, того в списке
+    // «КПД нет» не видно вовсе — его молчание не недоработка.
+    it('роль без КПД в список не написавших не попадает', async () => {
       accounts.find.mockResolvedValue([
         staff({ id: 7 }),
         staff({ id: 8, username: 'driver' }),
@@ -127,9 +127,20 @@ describe('KpdActivityService', () => {
 
       const result = await service.dayReport(DAY);
 
-      const byId = new Map(result.missing.map((p) => [p.accountId, p]));
-      expect(byId.get(8)?.writesKpd).toBe(false);
-      expect(byId.get(7)?.writesKpd).toBe(true);
+      expect(result.missing.map((person) => person.accountId)).toEqual([7]);
+    });
+
+    // Написал — его КПД в ленте, даже если сдавать был не обязан.
+    it('КПД роли без обязанности в ленте остаётся', async () => {
+      accounts.find.mockResolvedValue([staff({ id: 8, username: 'driver' })]);
+      users.find.mockResolvedValue([{ username: 'driver' }]);
+      rolesService.roleCodesWithoutKpd.mockResolvedValue(['voditel']);
+      reports.find.mockResolvedValue([report({ id: 1, accountId: 8 })]);
+
+      const result = await service.dayReport(DAY);
+
+      expect(result.entries.map((entry) => entry.accountId)).toEqual([8]);
+      expect(result.missing).toEqual([]);
     });
 
     // Строка уволенного остаётся в базе, но в ленте живых людей ей не место.
@@ -175,6 +186,28 @@ describe('KpdActivityService', () => {
       const days = await service.daysOfMonth('2026-07');
 
       expect(days.find((slot) => slot.date === DAY)?.missing).toBe(1);
+    });
+
+    // Отчёт замдиректора не закрывает пропуск сотрудника: иначе у дня было
+    // бы «не сдали 0», а в списке под ним — человек.
+    it('КПД освобождённого не уменьшает недостачу обязанных', async () => {
+      accounts.find.mockResolvedValue([
+        staff({ id: 7 }),
+        staff({ id: 8, username: 'zam' }),
+      ]);
+      users.find.mockResolvedValue([{ username: 'zam' }]);
+      rolesService.roleCodesWithoutKpd.mockResolvedValue([
+        'zamestitel_direktora',
+      ]);
+      qb.getRawMany
+        .mockResolvedValueOnce([{ date: DAY, reports: 1 }])
+        .mockResolvedValueOnce([]);
+
+      const days = await service.daysOfMonth('2026-07');
+      const monday = days.find((slot) => slot.date === DAY);
+
+      expect(monday?.reports).toBe(1);
+      expect(monday?.missing).toBe(1);
     });
 
     it('дни будущего не отдаются', async () => {

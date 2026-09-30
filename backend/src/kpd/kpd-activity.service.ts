@@ -69,11 +69,12 @@ export interface DayReport {
   /** Кто написал КПД за этот день, по алфавиту: сдавать «раньше» больше нечего. */
   entries: DayEntry[];
   /**
-   * КПД за этот день нет. `writesKpd` отделяет норму от недоработки — от роли
-   * водителя отчёта не ждут, — а `linked` отделяет дисциплину от техники: без
-   * привязанного Telegram человек не получит и напоминания.
+   * Кто обязан сдавать КПД и за этот день его не сдал. Освобождённых по роли
+   * здесь нет вовсе — решение владельца (30.09): их молчание не недоработка, и
+   * в списке недоработок им не место. `linked` отделяет дисциплину от техники:
+   * без привязанного Telegram человек не получит и напоминания.
    */
-  missing: (DayPerson & { writesKpd: boolean; linked: boolean })[];
+  missing: (DayPerson & { linked: boolean })[];
 }
 
 export interface DaySlot {
@@ -296,10 +297,11 @@ export class KpdActivityService {
 
     const wrote = new Set(reports.map((report) => report.accountId));
     const missing = staff
-      .filter((account) => !wrote.has(account.id))
+      .filter(
+        (account) => !wrote.has(account.id) && !exemptFromKpd.has(account.id),
+      )
       .map((account) => ({
         ...personOf(account),
-        writesKpd: !exemptFromKpd.has(account.id),
         linked: account.telegramChatId !== null,
       }));
 
@@ -326,17 +328,27 @@ export class KpdActivityService {
 
     // Пустой штат — не повод скрывать дни: они были, просто считать по ним некого,
     // и счётчики честно нулевые. Возврат пустого списка интерфейс перевёл бы как
-    // «в этом месяце не было рабочих дней», а это неправда о другом. Запрос при
-    // этом не отправляется: `IN ()` Postgres не разбирает вовсе.
-    const rows =
-      staff.length === 0
-        ? []
-        : await this.countsByDay(
-            period,
-            staff.map((account) => account.id),
-          );
+    // «в этом месяце не было рабочих дней», а это неправда о другом.
+    //
+    // Два счёта: сколько КПД написано за день (включая тех, кто писать не
+    // обязан, — отчёт есть отчёт) и сколько из них от обязанных. Недостача
+    // считается только по вторым, иначе отчёт замдиректора «закрывал» бы
+    // чужой пропуск и счётчик у дня расходился бы со списком «КПД нет».
+    const [rows, obligedRows] = await Promise.all([
+      this.countsByDay(
+        period,
+        staff.map((account) => account.id),
+      ),
+      this.countsByDay(
+        period,
+        obliged.map((account) => account.id),
+      ),
+    ]);
 
     const counts = new Map(rows.map((row) => [row.date, row.reports]));
+    const obligedCounts = new Map(
+      obligedRows.map((row) => [row.date, row.reports]),
+    );
 
     const slots: DaySlot[] = [];
     for (
@@ -355,7 +367,7 @@ export class KpdActivityService {
       slots.push({
         date,
         reports,
-        missing: Math.max(0, expected - reports),
+        missing: Math.max(0, expected - (obligedCounts.get(date) ?? 0)),
         isWeekend: this.isWeekend(date),
       });
     }
@@ -433,6 +445,8 @@ export class KpdActivityService {
     period: Period,
     accountIds: number[],
   ): Promise<{ date: string; reports: number }[]> {
+    // `IN ()` Postgres не разбирает вовсе: пустой круг людей — нулевые счётчики.
+    if (accountIds.length === 0) return [];
     return (
       this.reports
         .createQueryBuilder('report')
