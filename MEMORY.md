@@ -6,34 +6,44 @@
 
 ---
 
-## CI/CD через GitHub Actions: подготовлено, раннер ещё не поставлен (2026-09-23, НЕ ВКЛЮЧЕНО)
+## CI/CD через GitHub Actions: релизы по тегу X.Y.Z (2026-09-30, раннер ещё не поставлен — НЕ ВКЛЮЧЕНО)
 
-Ветка `feature/ci-cd`. Push в `main` должен выкатываться сам: `.github/workflows/deploy.yml` → CI на
-`ubuntu-24.04` (закреплено: `ubuntu-latest` с 19.10.2026 уезжает на Ubuntu 26) → job `deploy` на self-hosted раннере с меткой `control-like` на домашнем сервере →
-`scripts/ci-deploy.sh` (rsync checkout в `~/control_like`, `docker compose up -d --build`, ждёт healthy
-postgres+backend до 120 с, при провале — `logs --tail 100 backend`) → smoke `curl` на `https://ssi-dev.com`
-и `/api/health`. SSH/Tailscale-ключей в Secrets нет: раннер сам ходит к GitHub изнутри сервера.
+Ветка `feature/ci-cd`. Выкатка — **только по git-тегу `X.Y.Z`** (без `v`), не по push в main (решение владельца
+30.09: «обычный docker compose от тега»). `ci.yml` — гейты на PR/push в main, он же `workflow_call`.
+`release.yml`: Version (строгий regex + тег на коммите из `origin/main`) → CI → образы backend/frontend в
+`ghcr.io/zhanybekdev/control_like-*:X.Y.Z` (linux/amd64, gha-кэш) → deploy на раннере `[self-hosted, control-like]`
+→ `scripts/release-deploy.sh X.Y.Z` → smoke `https://ssi-dev.com`. Ручной запуск с `version` — переустановка/откат
+без сборки. Доступы — `DEPLOY-KEYS.md`, процедура — `docs/RELEASE.md`.
 
-- **Исключения rsync — один файл** `scripts/deploy.rsync-filter`, им пользуются и `deploy.sh`, и CI.
-  Раньше список жил только в `deploy.sh`; два списка разошлись бы, и `--delete` снёс бы на сервере то,
-  что один из путей не исключил.
+- **Секретов в GitHub нет**: GHCR пишет/читает `GITHUB_TOKEN`, к серверу ходит раннер изнутри.
+- **`docker-compose.yml` больше не собирает** (`build:` убран): `image: …:${APP_VERSION:?}`. Версия живёт в
+  серверном `.env` — её пишет `release-deploy.sh` (переписывает содержимое, права 600 сохраняются), поэтому
+  `docker compose ps/logs/restart` на сервере работают без переменных. Локальная сборка — `docker-compose.local.yml`.
+- **Имя compose-проекта = имя каталога** `~/control_like` → тома `control_like_pgdata` и др. сохраняются при
+  переходе с rsync-сборки на образы. Каталог не менять и `name:` в compose не добавлять.
+- **Сначала pull, потом всё остальное**: нет образа/доступа — стек и `.env` не тронуты, `.next`-файл удалён.
+- **Deploy-job с отдельным `DOCKER_CONFIG`**: logout login-action иначе стёр бы постоянный вход в ghcr.io на
+  сервере для ручного `./deploy.sh`. Следствие — compose должен быть системным плагином (apt), не в `~/.docker`.
+- **Автоотката нет намеренно**: миграции новой версии уже применены; скрипт печатает прежнюю версию и как откатить.
+- **rsync-выкатка удалена** (`ci-deploy.sh`, `deploy.rsync-filter`): серверу нужны только compose-файл и `.env`.
+- **Проверено 30.09** на локальном registry (`localhost:5055`, compose с подменённым префиксом, каталог `reltest`):
+  плохой формат → отказ; несуществующая версия → «стек не менялся», `.env` не тронут; нехватка env → ждёт 180 с,
+  логи backend + подсказка отката; 0.0.1 → 0.0.2 → `✅`, backend healthy, `/api/health` 200 через nginx,
+  одна строка `APP_VERSION`, права `.env` 600. actionlint и shellcheck чистые. **Сам workflow в GitHub не запускался.**
+- **Локально есть старые тома `control_like_*` от 09.09** — не мои, не трогать; тестировать под другим именем каталога.
+- **Конфликт при слиянии с PR #5**: там в `docker-compose.yml` добавлен minio и backend зависит от него — при
+  мерже оставить `image:` вместо `build:` у backend/frontend. Новые переменные чата для серверного `.env` — в `DEPLOY-KEYS.md`.
 - **SQL-спеки в CI** идут против service-контейнера `postgres:17-alpine` (база `control_like_test`),
-  миграции применяются отдельным шагом до `npm test` — иначе две спеки гоняются за `runMigrations()`
-  (см. запись про гонку ниже). Локально без `.env` эти две сьюты падают на `DB_HOST` — это ожидаемо.
-- **Deploy только из `main`**: ручной `workflow_dispatch` с другой ветки проходит CI, но не выкатывает.
-- **Блокеры включения:** (1) у `Bvivg` роль `WRITE` в `ZhanybekDev/control_like`, регистрация раннера
-  требует Admin (API `actions/runners` → 404) — нужен Admin или registration token от владельца;
-  (2) SSH на сервер с мака: Tailscale на маке выключен/другой аккаунт, по LAN `mak@10.80.10.128` ключ
-  мака не принят — нужно `ssh-copy-id` с паролем `mak`. Пока раннера нет, merge в `main` оставит job
-  `deploy` висеть в очереди — **не мёржить до установки раннера**.
+  миграции применяются отдельным шагом до `npm test` — иначе две спеки гоняются за `runMigrations()`.
+- **Блокеры включения:** (1) у `Bvivg` роль `WRITE`, регистрация раннера требует Admin — нужен Admin или
+  registration token от владельца; (2) SSH на сервер с мака не настроен (Tailscale/ключ). Пока раннера нет,
+  job `Deploy` релиза висит в очереди — теги не ставить до установки раннера.
 - **Локальный стенд в Docker (2026-09-24)** — `docker-compose.local.yml`, сеть `nod`: те же Dockerfile, что на
   проде, backend из `dist`. Заменил контейнер `nod-pg-test`: `pg_dumpall` → восстановлено в `nod-postgres-1`
   (обе БД, 64 миграции, 24 аккаунта сошлись), `nod-pg-test` **остановлен, не удалён**. Порт и логин
   Postgres прежние (:55432, `postgres`/`test`), поэтому `launch.json` и SQL-спеки не менялись. Сайт на :8088.
   Проверено: health 200, `/api/accounts` 401 без куки и 200 с dev-JWT, Главная в браузере под
   `demo.director`, `start:dev` на той же базе стартует.
-- **Первый rsync на сервере — только `scripts/ci-deploy.sh --dry-run`** и показать вывод владельцу:
-  на сервере в `~/control_like` могут лежать файлы вне репо (бэкапы, qr), `--delete` их снесёт.
 
 ---
 
@@ -1642,7 +1652,7 @@ from account where pin is not null;
 - **Сервер:** hostname `mak` (и tailscale-имя `control-like`), пользователь `mak`, passwordless sudo (`/etc/sudoers.d/mak-nopasswd`). LAN IP `10.80.10.128`. 12 ядер, 7.4 ГБ RAM, диск 913 ГБ (весь под LVM root).
 - **Доступ:** SSH по ключу (`ssh mak@10.80.10.128` в LAN или `ssh mak@100.112.211.42` через Tailscale откуда угодно). Пароль на маке иногда не совпадал (раскладка) — вход по ключу это обошёл.
 - **Tailscale:** аккаунт `zhanybek.dev@`. Сервер `control-like` = `100.112.211.42` / `control-like.tail2fff2e.ts.net`. Мак `zhanybek` = `100.119.130.94`. Приложение откуда угодно: `http://100.112.211.42`.
-- **Проект на сервере:** `~/control_like` (залит `rsync` с мака, НЕ git clone — рабочее дерево с Docker-файлами). Обновление = повторный `rsync` + `docker compose up -d --build`.
+- **Проект на сервере:** `~/control_like` (залит `rsync` с мака, НЕ git clone — рабочее дерево с Docker-файлами). Обновление = релиз по тегу X.Y.Z (с 30.09, см. docs/RELEASE.md); раньше — `rsync` + `docker compose up -d --build`.
 - **Секреты:** `.env` (chmod 600) скопирован с локального `backend/.env` мака, адаптирован: `NODE_ENV=production`, `DB_HOST=postgres`, `FRONTEND_ORIGIN=http://10.80.10.128`, `WHATSAPP_ENABLED=false` (отключён для чистого старта; включается 1 строкой + рестарт, потребует скан QR из логов), `COOKIE_SECURE=false`.
 - **Правка в коде (нужно закоммитить в репо):** `auth.controller.ts` — флаг Secure у auth-куки вынесен в env `COOKIE_SECURE` (было жёстко `NODE_ENV==='production'`). Причина: при доступе по HTTP на LAN/Tailscale-IP без TLS браузер отбрасывал Secure-куку → логин «не проходил». Задокументировано в `.env.example`. NO FALLBACKS-безопасно: трафик шифрует туннель Tailscale.
 - **Логин в приложение:** сид-аккаунт из миграции `CreateUser` — **`admin`/`admin`** (локальные юзеры на сервер не переносятся, БД чистая). ⚠️ Пароль admin/admin ещё НЕ сменён — сделать перед реальным использованием.

@@ -1,9 +1,13 @@
-# Production-ish stack for a single host (home server / VPS).
-# Values are read from the root .env file — copy .env.example to .env and fill it in.
+# Прод-стек на одном хосте. Здесь ничего не собирается: backend и frontend —
+# готовые образы релиза из GHCR с тегом APP_VERSION (X.Y.Z, git-тег релиза).
+# Значения — из .env рядом с файлом (шаблон — .env.example); APP_VERSION туда пишет
+# scripts/release-deploy.sh при каждой выкатке. Выкатка и откат — docs/RELEASE.md.
 #
-#   docker compose up -d --build      # build images and start in background
-#   docker compose logs -f backend    # follow backend logs (Telegram QR/errors)
-#   docker compose down               # stop (data survives in named volumes)
+#   docker compose ps                 # состояние сервисов
+#   docker compose logs -f backend    # логи backend (Telegram QR, ошибки)
+#   docker compose down               # остановить (данные остаются в именованных томах)
+#
+# Локальная сборка из исходников — docker-compose.local.yml.
 
 services:
   postgres:
@@ -22,7 +26,7 @@ services:
       retries: 5
 
   backend:
-    build: ./backend
+    image: ghcr.io/zhanybekdev/control_like-backend:${APP_VERSION:?APP_VERSION не задан — выкатка идёт через scripts/release-deploy.sh}
     restart: unless-stopped
     env_file: .env
     # DB connection is fixed to the compose network regardless of what .env says,
@@ -48,7 +52,7 @@ services:
       start_period: 30s
 
   frontend:
-    build: ./frontend
+    image: ghcr.io/zhanybekdev/control_like-frontend:${APP_VERSION:?APP_VERSION не задан — выкатка идёт через scripts/release-deploy.sh}
     restart: unless-stopped
     depends_on:
       - backend

@@ -1,25 +1,38 @@
 #!/usr/bin/env bash
 #
-# Ручной деплой Control Like на прод-сервер — запасной путь. Обычно выкатывает
-# GitHub Actions при push в main (.github/workflows/deploy.yml).
+# Ручная выкатка релиза Control Like с мака — запасной путь. Обычно выкатывает
+# GitHub Actions по push тега X.Y.Z (.github/workflows/release.yml).
 #
-#   ./deploy.sh                          # деплой через Tailscale (откуда угодно)
-#   SERVER=mak@10.80.10.128 ./deploy.sh  # деплой по локальной сети
+#   ./deploy.sh 1.2.3                          # через Tailscale (откуда угодно)
+#   SERVER=mak@10.80.10.128 ./deploy.sh 1.2.3  # по локальной сети
 #
-# Что делает: заливает код на сервер (rsync) и пересобирает контейнеры.
-# .env, node_modules, dist, данные БД (Docker-тома) НЕ трогаются.
-# Миграции применяются автоматически при старте backend.
+# Ставит уже собранный релиз: образы 1.2.3 должны лежать в GHCR (их собирает release.yml).
+# На сервер уходят только docker-compose.yml и scripts/release-deploy.sh из тега 1.2.3,
+# дальше всё делает release-deploy.sh. .env и тома Docker не трогаются.
+# Один раз на сервере нужен вход в GHCR — см. docs/RELEASE.md.
+# Переменные в ssh-командах раскрываются на маке намеренно (SC2029): это пути и версия отсюда.
+# shellcheck disable=SC2029
 
 set -euo pipefail
 
-# Адрес сервера выбирается автоматически: сначала Tailscale (работает откуда
-# угодно), потом локальная сеть. Можно задать вручную: SERVER=mak@1.2.3.4 ./deploy.sh
 REMOTE_DIR="control_like"
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION_PATTERN='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 
 TS_IP="100.112.211.42"   # Tailscale
 LAN_IP="10.80.10.128"    # локальная сеть
 
+version="${1:-}"
+if [[ ! "$version" =~ $VERSION_PATTERN ]]; then
+  echo "❌ Укажи версию X.Y.Z: ./deploy.sh 1.2.3" >&2
+  exit 2
+fi
+
+git -C "$PROJECT_DIR" fetch --quiet origin "refs/tags/$version:refs/tags/$version"
+compose_file="$(git -C "$PROJECT_DIR" show "$version:docker-compose.yml")"
+deploy_script="$(git -C "$PROJECT_DIR" show "$version:scripts/release-deploy.sh")"
+
+# Адрес сервера выбирается автоматически: сначала Tailscale, потом локальная сеть.
 if [ -z "${SERVER:-}" ]; then
   if nc -z -w3 "$TS_IP" 22 2>/dev/null; then
     SERVER="mak@$TS_IP"
@@ -33,41 +46,12 @@ if [ -z "${SERVER:-}" ]; then
   fi
 fi
 
-echo "🚀 Деплой Control Like → $SERVER"
+echo "🚀 Выкатка $version → $SERVER"
 
-echo "→ [1/3] Заливаю код на сервер..."
-# --delete: файлы, удалённые/переименованные локально, удаляются и на сервере.
-# Без него старые файлы копятся на сервере и ломают чистую Docker-сборку
-# (tsc в контейнере видит битые импорты в осиротевших модулях).
-# Исключённые пути (.env, node_modules, dist, .whatsapp-auth…) --delete НЕ трогает.
-# Список общий с CI-выкаткой: scripts/deploy.rsync-filter.
-rsync -az --delete \
-  --filter="merge $PROJECT_DIR/scripts/deploy.rsync-filter" \
-  "$PROJECT_DIR/" "$SERVER:$REMOTE_DIR/"
+remote_tmp="$(ssh "$SERVER" mktemp -d)"
+printf '%s\n' "$compose_file" | ssh "$SERVER" "cat > '$remote_tmp/docker-compose.yml'"
+printf '%s\n' "$deploy_script" | ssh "$SERVER" "cat > '$remote_tmp/release-deploy.sh'"
 
-echo "→ [2/3] Пересобираю и перезапускаю контейнеры (может занять 1-3 мин)..."
-ssh "$SERVER" "cd $REMOTE_DIR && docker compose up -d --build"
+ssh "$SERVER" "DEPLOY_DIR=\"\$HOME/$REMOTE_DIR\" bash '$remote_tmp/release-deploy.sh' '$version' '$remote_tmp/docker-compose.yml'; status=\$?; rm -rf '$remote_tmp'; exit \$status"
 
-echo "→ [3/3] Статус:"
-ssh "$SERVER" "cd $REMOTE_DIR && docker compose ps --format '  {{.Service}}: {{.State}} ({{.Status}})'"
-
-# Контейнер, поднявшийся секунду назад, ещё ничего не доказывает: приложение
-# может падать на старте и уходить в цикл перезапуска, а `docker compose ps`
-# покажет бодрое «Up 1 second». Так однажды и вышло — сломанный граф зависимостей
-# Nest прошёл все локальные гейты (в юнит-тестах службы подменены двойниками) и
-# положил прод. Поэтому деплой не считается успешным, пока бэкенд не ответил.
-echo "→ Жду, пока бэкенд ответит…"
-for _ in $(seq 1 30); do
-  code=$(ssh "$SERVER" "curl -s -o /dev/null -w '%{http_code}' http://localhost/api/health" 2>/dev/null || echo 000)
-  if [ "$code" = "200" ]; then
-    echo ""
-    echo "✅ Готово! Бэкенд отвечает. Проверь: https://ssi-dev.com"
-    exit 0
-  fi
-  sleep 2
-done
-
-echo ""
-echo "❌ Бэкенд не ответил за минуту — приложение не поднялось."
-echo "   Смотри причину: ssh $SERVER 'cd $REMOTE_DIR && docker compose logs backend --tail 50'"
-exit 1
+echo "✅ Готово. Проверь: https://ssi-dev.com"

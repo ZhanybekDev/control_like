@@ -1,11 +1,14 @@
-name: CI / Deploy
+name: CI
 
+# Гейты кода. Сам по себе ничего не выкатывает: выкатка — release.yml по тегу X.Y.Z,
+# который вызывает этот же workflow до сборки образов.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -80,24 +83,3 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-
-  deploy:
-    name: Deploy · ssi-dev.com
-    needs: [backend, frontend]
-    # Выкатывается только main: ручной запуск с другой ветки проходит CI, но не деплоит.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: [self-hosted, control-like]
-    # Две выкатки подряд не должны пересобирать стек одновременно; вторая ждёт первую.
-    concurrency:
-      group: deploy
-      cancel-in-progress: false
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - name: Sync & rebuild
-        run: scripts/ci-deploy.sh
-      - name: Smoke check
-        run: |
-          curl -fsS -o /dev/null https://ssi-dev.com
-          curl -fsS -o /dev/null https://ssi-dev.com/api/health
-          echo "✅ https://ssi-dev.com отвечает"
