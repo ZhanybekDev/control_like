@@ -1,0 +1,17 @@
+# Что НЕ заливается на сервер при выкатке — общий список для ./deploy.sh и
+# GitHub Actions (.github/workflows/deploy.yml).
+#
+# rsync --delete исключённые пути на сервере не трогает: так живут секреты (.env)
+# и сессия WhatsApp. Убрать строку отсюда — значит однажды стереть их на проде.
+.env
+.whatsapp-auth
+wa-qr.png
+.git
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.DS_Store
+.idea
+.vscode
