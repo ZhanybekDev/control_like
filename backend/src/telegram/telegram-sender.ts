@@ -7,7 +7,17 @@ export interface TelegramReminderRecipient {
   chatId: string;
   // Fully built, per-recipient message text.
   text: string;
+  // One inline button under the message: a page of the site or a Mini App.
+  // Telegram accepts only public https URLs here — never localhost.
+  button?: TelegramButton;
 }
+
+// `url` opens a page of the site in the browser; `webApp` opens a Mini App
+// right inside Telegram (allowed only in the private chat with the bot —
+// exactly where these messages go).
+export type TelegramButton =
+  | { text: string; url: string }
+  | { text: string; webApp: string };
 
 export interface TelegramReminderResult {
   sent: number;

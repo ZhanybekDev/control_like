@@ -5,11 +5,12 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Bot, type Context, Keyboard } from 'grammy';
+import { Bot, type Context, InlineKeyboard, Keyboard } from 'grammy';
 import type { MenuButton } from 'grammy/types';
 import { TelegramCommandsService } from './telegram-commands.service';
-import { KpdConfig } from '../kpd/kpd.config';
+import { COMMAND_LANGUAGE_CODES, EMPLOYEE_COMMANDS } from './bot-commands';
 import { KpdFollowupService } from '../kpd/kpd-followup.service';
+import { MiniAppConfig } from '../miniapp/miniapp.config';
 import * as ruKpdTexts from '../kpd/kpd.texts';
 import type { KpdTexts } from '../common/i18n/kpd-texts';
 import {
@@ -17,6 +18,8 @@ import {
   type ReceiptOutcome,
 } from '../fund/fund-receipts.service';
 import { UsersService } from '../users/users.service';
+import { AccountsService } from '../accounts/accounts.service';
+import { chatTexts } from '../common/i18n/chat-texts';
 import {
   CYRILLIC_PASSWORD_COMMAND,
   PASSWORD_CHANGED,
@@ -61,9 +64,10 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
     private readonly commands: TelegramCommandsService,
     private readonly fundReceipts: FundReceiptsService,
-    private readonly kpdConfig: KpdConfig,
+    private readonly miniApp: MiniAppConfig,
     private readonly kpdFollowup: KpdFollowupService,
     private readonly users: UsersService,
+    private readonly accounts: AccountsService,
   ) {}
 
   // Живёт в сервисе, а не в модуле: счётчик нужен на весь процесс, и переживать
@@ -112,12 +116,37 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // Дефолтная кнопка — для чатов, где своей ещё нет (новый сотрудник до
     // первого /start). Всем остальным она не видна, поэтому следом идёт
     // раскатка по чатам; дальше кнопку освежают /start и /day.
-    void this.setKpdMenuButton(bot);
-    void this.syncKpdMenuButtons(bot);
+    void this.setMenuButton(bot);
+    void this.syncMenuButtons(bot);
+    void this.setEmployeeCommands(bot);
   }
 
   /**
-   * Кнопка меню на Mini App с КПД.
+   * Команды сотрудника в меню бота: `/day` и `/chat` открывают Mini App сразу
+   * на КПД и на чатах, остальное — кнопкой меню «Открыть».
+   * Список живёт на стороне Telegram, как и кнопка, поэтому ставится при
+   * каждом старте — любой бот (боевой, тестовый) получает его из кода.
+   */
+  private async setEmployeeCommands(bot: Bot): Promise<void> {
+    for (const [language, commands] of Object.entries(EMPLOYEE_COMMANDS)) {
+      const languageCode =
+        COMMAND_LANGUAGE_CODES[language as keyof typeof COMMAND_LANGUAGE_CODES];
+      try {
+        await bot.api.setMyCommands([...commands], {
+          scope: { type: 'all_private_chats' },
+          ...(languageCode ? { language_code: languageCode } : {}),
+        });
+      } catch (cause) {
+        // Меню — удобство: старт бота из-за него не валят, но и не молчат.
+        this.logger.warn(
+          `Команды бота (${language}) не зарегистрированы: ${String(cause)}`,
+        );
+      }
+    }
+  }
+
+  /**
+   * Кнопка меню «Открыть» — Mini App с КПД, заданиями и чатами.
    *
    * Без `chat_id` ставится кнопка по умолчанию — она применяется только к чатам,
    * где своей кнопки нет. Проверено на живом Bot API: у бота с правильной
@@ -125,18 +154,18 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
    * кнопка чата перекрывает дефолтную и живёт, пока её не перезапишут. Поэтому
    * рабочая кнопка ставится каждому чату поимённо.
    */
-  private async setKpdMenuButton(
+  private async setMenuButton(
     bot: Bot,
     chatId?: number,
     // Подпись кнопки — на языке владельца чата. Для общей кнопки (без чата)
     // языка нет и быть не может: она одна на всех, и это русский.
     texts: KpdTexts = ruKpdTexts,
   ): Promise<boolean> {
-    const url = this.kpdConfig.miniAppUrl;
+    const url = this.miniApp.url;
     // Без адреса кнопку не убирают, а возвращают к списку команд. Просто выйти
     // отсюда мало: кнопка живёт на стороне Telegram, переживает и деплой, и
     // выключение Mini App, и молчание оставило бы сотруднику ссылку на страницу,
-    // которой больше нет. Причина пустого адреса уже названа в логе KpdConfig.
+    // которой больше нет. Причина пустого адреса уже названа в логе MiniAppModule.
     const menuButton: MenuButton = url
       ? { type: 'web_app', text: texts.BOT_MENU_BUTTON, web_app: { url } }
       : { type: 'commands' };
@@ -170,7 +199,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
    * с нерабочей кнопкой навсегда, поэтому адрес разъезжается при старте
    * процесса: деплой выкатывает и код, и кнопку.
    */
-  private async syncKpdMenuButtons(bot: Bot): Promise<void> {
+  private async syncMenuButtons(bot: Bot): Promise<void> {
     let chats: { chatId: number; texts: KpdTexts }[];
     try {
       chats = await this.kpdFollowup.chatsForMenuButton();
@@ -187,7 +216,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
 
     let updated = 0;
     for (const chat of chats) {
-      if (await this.setKpdMenuButton(bot, chat.chatId, chat.texts)) {
+      if (await this.setMenuButton(bot, chat.chatId, chat.texts)) {
         updated += 1;
       }
       // Тот же интервал, что у веерной рассылки: лимит Telegram общий на бота,
@@ -332,7 +361,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       if (ctx.chat?.type === 'private') {
         void this.kpdFollowup
           .textsForTelegramUser(ctx.from?.id ?? 0)
-          .then((texts) => this.setKpdMenuButton(bot, ctx.chat?.id, texts));
+          .then((texts) => this.setMenuButton(bot, ctx.chat?.id, texts));
       }
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -475,8 +504,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       // Заодно обновляем кнопку: адрес Mini App мог измениться с прошлого раза.
       void this.kpdFollowup
         .textsForTelegramUser(ctx.from?.id ?? 0)
-        .then((texts) => this.setKpdMenuButton(bot, ctx.chat?.id, texts));
-      const url = this.kpdConfig.miniAppUrl;
+        .then((texts) => this.setMenuButton(bot, ctx.chat?.id, texts));
+      const url = this.miniApp.link('/kpd/today');
       // Язык — из карточки того, кто пишет: подпись кнопки и приглашение должны
       // быть на нём же, что и сам Mini App.
       const texts = await this.kpdFollowup.textsForTelegramUser(
@@ -486,11 +515,28 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         await ctx.reply(texts.BOT_DAY_PROMPT);
         return;
       }
-      const keyboard = new Keyboard()
-        .webApp(texts.BOT_MENU_BUTTON, url)
-        .resized();
+      // Inline-кнопка, а не кнопка клавиатуры: Mini App, открытый с
+      // клавиатуры, не получает `initData` (так устроен Telegram), и войти ему
+      // нечем.
       await ctx.reply(texts.BOT_DAY_PROMPT, {
-        reply_markup: keyboard,
+        reply_markup: new InlineKeyboard().webApp(texts.BOT_DAY_BUTTON, url),
+      });
+    });
+
+    // Сразу на чаты — тот же Mini App, что и под кнопкой меню.
+    bot.command('chat', async (ctx) => {
+      if (ctx.chat?.type !== 'private') return;
+      const account = await this.accounts.findByTelegramChatId(
+        String(ctx.chat.id),
+      );
+      const texts = chatTexts(account?.language);
+      const url = this.miniApp.link('/chats');
+      if (!url) {
+        await ctx.reply(texts.CHAT_APP_UNAVAILABLE);
+        return;
+      }
+      await ctx.reply(texts.CHAT_APP_PROMPT, {
+        reply_markup: new InlineKeyboard().webApp(texts.CHAT_APP_BUTTON, url),
       });
     });
 

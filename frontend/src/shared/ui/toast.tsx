@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               }}
               className={cn(
                 'grid grid-cols-[1fr_auto] items-start gap-3 rounded-lg p-4 ring-1 shadow-lg',
-                'data-open:animate-in data-open:slide-in-from-right-full',
+                'data-open:animate-in data-open:slide-in-from-top-full sm:data-open:slide-in-from-right-full',
                 'data-closed:animate-out data-closed:fade-out-80',
                 'data-[swipe=move]:translate-x-(--radix-toast-swipe-move-x) data-[swipe=cancel]:translate-x-0 data-[swipe=end]:animate-out',
                 VARIANT_CLASS[variant],
@@ -90,6 +90,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                     {item.description}
                   </ToastPrimitive.Description>
                 ) : null}
+                {item.action ? (
+                  <ToastPrimitive.Action
+                    altText={item.action.label}
+                    onClick={item.action.onSelect}
+                    className="mt-1 justify-self-start rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    {item.action.label}
+                  </ToastPrimitive.Action>
+                ) : null}
               </div>
               <ToastPrimitive.Close
                 className="rounded-md text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -100,7 +109,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             </ToastPrimitive.Root>
           )
         })}
-        <ToastPrimitive.Viewport className="fixed bottom-0 right-0 z-100 flex max-h-screen w-full flex-col gap-2 p-4 sm:max-w-sm" />
+        {/* Очередь идёт сверху вниз: свежий тост — у края экрана, первым. */}
+        <ToastPrimitive.Viewport className="fixed top-0 right-0 z-100 flex max-h-screen w-full flex-col-reverse gap-2 p-4 sm:max-w-sm" />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
   )

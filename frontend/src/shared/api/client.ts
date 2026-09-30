@@ -25,6 +25,11 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
+/** Полный адрес API — для `<img src>`, `<video src>` и XHR загрузки частей. */
+export function apiUrl(path: string): string {
+  return buildUrl(path)
+}
+
 function hasCode(body: unknown): boolean {
   return typeof body === 'object' && body !== null && 'code' in body
 }
@@ -33,7 +38,8 @@ function buildUrl(path: string): string {
   return `${ENV.apiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`
 }
 
-function extractErrorMessage(body: unknown): string | null {
+/** Объяснение отказа из тела ответа сервера; null — сервер его не дал. */
+export function extractErrorMessage(body: unknown): string | null {
   if (body && typeof body === 'object' && 'message' in body) {
     const message = (body as { message: unknown }).message
     if (typeof message === 'string') return message
@@ -104,6 +110,20 @@ export const apiPut = <T>(path: string, body: unknown, options?: RequestOptions)
   request<T>('PUT', path, body, options)
 export const apiDelete = (path: string, options?: RequestOptions): Promise<void> =>
   request<void>('DELETE', path, undefined, options)
+
+/**
+ * DELETE, который переживает закрытие страницы (`keepalive`): его отправляют на
+ * `pagehide`, когда обычный запрос браузер уже обрывает. Ответа ждать некому —
+ * страницы к тому моменту нет, поэтому и отказ здесь не обрабатывается: для
+ * того, что так и не удалилось, у сервера своя уборка.
+ */
+export function apiDeleteOnPageExit(path: string): void {
+  fetch(buildUrl(path), {
+    method: 'DELETE',
+    credentials: 'include',
+    keepalive: true,
+  }).catch(() => undefined)
+}
 
 // Multipart upload (e.g. an avatar). The browser sets the multipart Content-Type
 // with its boundary, so we must NOT set it ourselves.

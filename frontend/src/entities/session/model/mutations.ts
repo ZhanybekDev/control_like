@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { releasePushOnLogout } from '@/shared/api'
 import { sessionApi } from '../api/session-api'
 import { sessionKeys } from './queries'
 import type {
@@ -45,7 +46,13 @@ export function useChangePassword() {
 export function useLogout() {
   const qc = useQueryClient()
   return useMutation<{ success: boolean }, Error, void>({
-    mutationFn: () => sessionApi.logout(),
+    mutationFn: async () => {
+      // Подписка на уведомления принадлежит браузеру, а не человеку: на общем
+      // компьютере следующий вошедший получал бы чужие. Снимается до выхода,
+      // но выход от неё не зависит.
+      await releasePushOnLogout()
+      return sessionApi.logout()
+    },
     onSuccess: () => {
       // Drop every cached query so protected data never leaks across sessions,
       // then mark the session as logged out without an extra round-trip.

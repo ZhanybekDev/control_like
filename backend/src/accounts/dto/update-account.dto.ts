@@ -2,6 +2,8 @@ import { Transform } from 'class-transformer';
 import { SecondmentFieldsDto } from './secondment-fields';
 import {
   IsBoolean,
+  IsInt,
+  Min,
   IsOptional,
   IsString,
   Matches,
@@ -77,4 +79,10 @@ export class UpdateAccountDto extends SecondmentFieldsDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  // Кабинет, где сидит сотрудник; null — снять с кабинета (и с чата).
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  cabinetId?: number | null;
 }

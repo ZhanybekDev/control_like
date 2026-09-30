@@ -21,6 +21,22 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-name-1: var(--name-1);
+    --color-name-1-inverse: var(--name-1-inverse);
+    --color-name-2: var(--name-2);
+    --color-name-2-inverse: var(--name-2-inverse);
+    --color-name-3: var(--name-3);
+    --color-name-3-inverse: var(--name-3-inverse);
+    --color-name-4: var(--name-4);
+    --color-name-4-inverse: var(--name-4-inverse);
+    --color-name-5: var(--name-5);
+    --color-name-5-inverse: var(--name-5-inverse);
+    --color-name-6: var(--name-6);
+    --color-name-6-inverse: var(--name-6-inverse);
+    --color-name-7: var(--name-7);
+    --color-name-7-inverse: var(--name-7-inverse);
+    --color-name-8: var(--name-8);
+    --color-name-8-inverse: var(--name-8-inverse);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -76,6 +92,26 @@
     --chart-3: oklch(0.70 0 0);
     --chart-4: oklch(0.80 0 0);
     --chart-5: oklch(0.35 0 0);
+    /* Имена и кабинеты в чате: восемь мягких цветов (коралл, оранжевый, золотой,
+       зелёный, бирюзовый, синий, фиолетовый, розовый). Тон под фон темы — WCAG
+       ≥ 5:1 на карточке и пузыре; `-inverse` — для инвертированной поверхности
+       (свой пузырь `bg-primary`), там фон противоположной яркости. */
+    --name-1: oklch(0.47 0.11 25);
+    --name-2: oklch(0.47 0.11 60);
+    --name-3: oklch(0.47 0.095 95);
+    --name-4: oklch(0.47 0.11 145);
+    --name-5: oklch(0.47 0.08 185);
+    --name-6: oklch(0.47 0.1 235);
+    --name-7: oklch(0.47 0.11 285);
+    --name-8: oklch(0.47 0.11 340);
+    --name-1-inverse: oklch(0.80 0.10 25);
+    --name-2-inverse: oklch(0.80 0.10 60);
+    --name-3-inverse: oklch(0.80 0.10 95);
+    --name-4-inverse: oklch(0.80 0.10 145);
+    --name-5-inverse: oklch(0.80 0.10 185);
+    --name-6-inverse: oklch(0.80 0.10 235);
+    --name-7-inverse: oklch(0.80 0.10 285);
+    --name-8-inverse: oklch(0.80 0.10 340);
     --radius: 0.625rem;
     --sidebar: oklch(0.98 0 0);
     --sidebar-foreground: oklch(0.22 0 0);
@@ -111,6 +147,22 @@
     --chart-3: oklch(0.55 0 0);
     --chart-4: oklch(0.45 0 0);
     --chart-5: oklch(0.35 0 0);
+    --name-1: oklch(0.80 0.10 25);
+    --name-2: oklch(0.80 0.10 60);
+    --name-3: oklch(0.80 0.10 95);
+    --name-4: oklch(0.80 0.10 145);
+    --name-5: oklch(0.80 0.10 185);
+    --name-6: oklch(0.80 0.10 235);
+    --name-7: oklch(0.80 0.10 285);
+    --name-8: oklch(0.80 0.10 340);
+    --name-1-inverse: oklch(0.47 0.11 25);
+    --name-2-inverse: oklch(0.47 0.11 60);
+    --name-3-inverse: oklch(0.47 0.095 95);
+    --name-4-inverse: oklch(0.47 0.11 145);
+    --name-5-inverse: oklch(0.47 0.08 185);
+    --name-6-inverse: oklch(0.47 0.1 235);
+    --name-7-inverse: oklch(0.47 0.11 285);
+    --name-8-inverse: oklch(0.47 0.11 340);
     --sidebar: oklch(0.17 0 0);
     --sidebar-foreground: oklch(0.97 0 0);
     --sidebar-primary: oklch(0.92 0 0);
@@ -212,4 +264,12 @@
       }
     }
   }
+}
+
+/* Плеер видео чата (Media Chrome, тема Minimal): шрифт и акцент — из темы приложения. */
+.chat-player {
+  --media-font-family: inherit;
+  --media-primary-color: #fff;
+  --media-range-bar-color: var(--primary);
+  --media-control-hover-background: rgb(255 255 255 / 0.12);
 }

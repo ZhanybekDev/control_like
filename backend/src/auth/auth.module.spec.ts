@@ -1,8 +1,10 @@
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
+import { Cabinet } from '../cabinets/cabinet.entity';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { RolePermission } from '../roles/entities/role-permission.entity';
 import { Role } from '../roles/entities/role.entity';
@@ -35,12 +37,17 @@ describe('AuthModule wiring', () => {
           ignoreEnvFile: true,
           load: [() => ({ JWT_SECRET: 'test-secret', JWT_EXPIRES_IN: '3600' })],
         }),
+        // Глобальный, как в AppModule: карточка сотрудника сообщает чату о
+        // пересадке событием.
+        EventEmitterModule.forRoot(),
         AuthModule,
       ],
     })
       .overrideProvider(getRepositoryToken(Account))
       .useValue({})
       .overrideProvider(getRepositoryToken(OrgPosition))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(Cabinet))
       .useValue({})
       .overrideProvider(getRepositoryToken(User))
       .useValue({})

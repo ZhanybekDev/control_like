@@ -16,6 +16,7 @@ import {
   formatBirthDate,
   formatPinForDisplay,
 } from '@/shared/lib'
+import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import { useHasPermission } from '@/entities/session'
 import {
   AccountAvatar,
@@ -102,6 +103,10 @@ export function AccountDetailsDialog({
       : null
   const sub = full ? SUBSCRIPTION[subscriptionKey(full.isSubscribed)] : null
   const SubIcon = sub?.icon
+  const cabinets = useCabinets()
+  const cabinet = full
+    ? cabinets.data?.find((item) => item.id === full.cabinetId)
+    : undefined
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -175,6 +180,11 @@ export function AccountDetailsDialog({
               </Row>
             ) : null}
             <Row label={t('fields.position')}>{full.position || '—'}</Row>
+            <Row label={t('cabinets.field')}>
+              {cabinet
+                ? cabinetLabel(t, cabinet)
+                : t('cabinets.none')}
+            </Row>
             {canManage ? (
               <Row label={t('fields.pin')}>
                 <span className="tabular-nums">

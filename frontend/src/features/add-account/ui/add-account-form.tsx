@@ -9,6 +9,7 @@ import {
   Label,
   PrefixedInput,
 } from '@/shared/ui'
+import { CabinetSelect, cabinetIdOf, cabinetValueOf } from '@/entities/cabinet'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   isValidKgPhone,
@@ -38,6 +39,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [phone, setPhone] = useState('')
+  const [cabinet, setCabinet] = useState(() => cabinetValueOf(null))
 
   // Backend stores usernames normalized (trimmed, lowercased) and rejects dupes
   // with 409; we mirror that comparison client-side to block it before submit.
@@ -81,6 +83,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         pin: normalizePin(pin),
         birthDate: normalizeBirthDate(birthDate),
         phone: normalizeKgPhone(phone),
+        cabinetId: cabinetIdOf(cabinet),
       },
       {
         onSuccess: () => {
@@ -91,6 +94,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           setPin('')
           setBirthDate('')
           setPhone('')
+          setCabinet(cabinetValueOf(null))
           onSuccess?.()
         },
       },
@@ -145,6 +149,10 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           value={position}
           onChange={setPosition}
         />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="cabinet">{t('cabinets.field')}</Label>
+        <CabinetSelect id="cabinet" value={cabinet} onChange={setCabinet} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="pin">{t('fields.pin')}</Label>

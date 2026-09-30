@@ -6,17 +6,11 @@
  * следит, чтобы наборы не разошлись по составу.
  */
 
-export const NOT_LINKED =
-  'Ботту ачып, /start басыңыз — ошондо Telegram аккаунтуңузду байлайт. Андан кийин бул жерге кайтыңыз.';
-
 export const NOT_AN_EMPLOYEE =
   'Сиз кызматкерлердин тизмесинде жоксуз. Администраторго кошууну өтүнүп, тиркемени кайра ачыңыз.';
 
 export const DEACTIVATED =
   'Сиздин уруксатыңыз өчүрүлгөн. Бул ката болсо, администраторго кайрылыңыз.';
-
-export const SIGNATURE_REJECTED =
-  'Сурам Telegram аркылуу келгенин ырастоо мүмкүн болбоду. Тиркемени боттон кайра ачыңыз.';
 
 export const FUTURE_DAY = 'ЭАКты бүгүнкү же өткөн күн үчүн жазууга болот.';
 
@@ -27,7 +21,9 @@ export const reportSaved = 'ЭАК сакталды, рахмат.';
 export const reportTooShort = (minLength: number): string =>
   `Күндү жок дегенде ${minLength} белги менен сүрөттөңүз.`;
 
-export const BOT_MENU_BUTTON = 'ЭАК жазуу';
+export const BOT_MENU_BUTTON = 'Ачуу';
+
+export const BOT_DAY_BUTTON = 'ЭАК жазуу';
 
 export const BOT_DAY_PROMPT = 'Тиркемени ачып, бүгүнкү күнгө ЭАК жазыңыз.';
 

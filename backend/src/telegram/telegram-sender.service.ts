@@ -61,8 +61,28 @@ export class TelegramSenderService implements TelegramSender {
     let failed = 0;
     for (const recipient of recipients) {
       try {
+        const button = recipient.button;
         await this.send(() =>
-          api.sendMessage(recipient.chatId, recipient.text),
+          api.sendMessage(
+            recipient.chatId,
+            recipient.text,
+            button
+              ? {
+                  reply_markup: {
+                    inline_keyboard: [
+                      [
+                        'webApp' in button
+                          ? {
+                              text: button.text,
+                              web_app: { url: button.webApp },
+                            }
+                          : { text: button.text, url: button.url },
+                      ],
+                    ],
+                  },
+                }
+              : undefined,
+          ),
         );
         sent += 1;
       } catch (error) {

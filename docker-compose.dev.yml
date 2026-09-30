@@ -1,0 +1,131 @@
+# Локальный стенд для разработки: всё в docker, код — с диска с горячей
+# перезагрузкой (Nest --watch, Vite HMR).
+#
+#   docker compose -f docker-compose.dev.yml up -d          # поднять
+#   docker compose -f docker-compose.dev.yml logs -f backend
+#   docker compose -f docker-compose.dev.yml stop           # остановить (данные в томах)
+#
+# Сайт: http://localhost:5175. API напрямую: http://localhost:8010/api.
+# Postgres: localhost:55432 (postgres/test) — тот же том nod_pgdata, что у
+# прод-подобного стенда. MinIO: консоль http://localhost:9101.
+#
+# Секретов здесь нет, только заведомо локальные значения. Токен ТЕСТОВОГО бота
+# (@ssi_gp_test_bot) лежит в backend/.env (вне git) — Nest читает его сам.
+# Боевой токен туда нельзя: второй поллер уронит прод-бота с 409.
+#
+# node_modules контейнеров живут в своих томах: у хоста (macOS) свои нативные
+# сборки sharp/bcrypt, в Linux-контейнере они не запустятся.
+
+name: nod
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: control_like
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d control_like"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    # Официальные образы MinIO сняты с Docker Hub (2026-09-11) — community-форк
+    # pgsty/minio: тот же сервер, те же переменные и формат /data.
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    restart: unless-stopped
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: nodminio
+      MINIO_ROOT_PASSWORD: nodminio-dev-secret
+    ports:
+      - "127.0.0.1:9100:9000"
+      - "127.0.0.1:9101:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    working_dir: /app
+    command: ["sh", "-c", "dev-install && npm run migration:run && npm run start:dev"]
+    environment:
+      PORT: "3000"
+      NODE_ENV: development
+      FRONTEND_ORIGIN: http://localhost:5175
+      JWT_SECRET: dev-only-secret-for-local-stand
+      JWT_EXPIRES_IN: "86400"
+      # Сайт открывается по http — Secure-кука браузером не отправлялась бы.
+      COOKIE_SECURE: "false"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: test
+      DB_DATABASE: control_like
+      WHATSAPP_ENABLED: "false"
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: nodminio
+      S3_SECRET_KEY: nodminio-dev-secret
+      S3_BUCKET: chat
+      CHAT_MAX_FILE_MB: "200"
+      CHAT_UPLOAD_PART_MB: "10"
+      CHAT_TG_DIGEST_DELAY_MIN: "5"
+      # VAPID-пара только для этого стенда (сгенерирована локально, пуши —
+      # только в браузеры, подписанные на localhost). На проде — своя, в .env.
+      VAPID_PUBLIC_KEY: BNbhFiSPrTDdGA1523cgf61cRlSL5dPBcNTq1kSOw9RUud6jpl88fHT1jX3cxnY3yOVxpLK-5u8US-lpMJWta_4
+      VAPID_PRIVATE_KEY: Pw2h4HDNO_1pZzvBR4iils7EMeJ-PtQ7D8OAVKmv3Uo
+      VAPID_SUBJECT: mailto:dev@nod.localhost
+    ports:
+      - "127.0.0.1:8010:3000"
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+      - ./scripts/dev-install.sh:/usr/local/bin/dev-install:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  frontend:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    working_dir: /app
+    command: ["sh", "-c", "dev-install && npm run dev -- --host 0.0.0.0"]
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:3000
+    ports:
+      - "127.0.0.1:5175:5175"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+      - ./scripts/dev-install.sh:/usr/local/bin/dev-install:ro
+    depends_on:
+      - backend
+
+# Та же сеть, что у прод-подобного стенда (docker-compose.local.yml): сеть по
+# умолчанию проекта `nod`, названная без суффикса.
+networks:
+  default:
+    name: nod
+
+volumes:
+  pgdata:
+  miniodata:
+  backend_node_modules:
+  frontend_node_modules:

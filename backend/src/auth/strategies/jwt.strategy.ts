@@ -6,7 +6,11 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { RolesService } from '../../roles/roles.service';
 import { UsersService } from '../../users/users.service';
 import { ACCESS_TOKEN_COOKIE } from '../auth.constants';
-import { AuthenticatedUser, JwtPayload } from '../auth.types';
+import {
+  AuthenticatedUser,
+  JwtPayload,
+  MINIAPP_TOKEN_SCOPE,
+} from '../auth.types';
 
 // Reads the JWT from the httpOnly cookie set on login.
 const cookieExtractor = (req: Request): string | null => {
@@ -37,6 +41,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   // снял галочку — следующий запрос сотрудника уже получает 403, а не ждёт
   // истечения куки.
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+    // Подпись наша, но scope незнакомый (переименованный, из другой версии):
+    // отбросить его значило бы превратить токен Mini App в токен сайта, который
+    // TokenScopeGuard пускает куда угодно.
+    const scope: unknown = payload.scope;
+    if (scope !== undefined && scope !== MINIAPP_TOKEN_SCOPE) {
+      throw new UnauthorizedException();
+    }
     const user = await this.users.findById(payload.sub);
     if (!user || user.disabledAt !== null) {
       throw new UnauthorizedException();
@@ -50,6 +61,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       permissions: [...access.permissions],
       isSuperuser: access.isSuperuser,
       mustChangePassword: user.mustChangePassword,
+      ...(scope === MINIAPP_TOKEN_SCOPE ? { scope: MINIAPP_TOKEN_SCOPE } : {}),
     };
   }
 }

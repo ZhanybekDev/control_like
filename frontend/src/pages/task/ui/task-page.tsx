@@ -14,6 +14,7 @@ import {
 import { EditTaskDialog } from '@/features/edit-task'
 import { DeleteTaskButton } from '@/features/delete-task'
 import { TaskStatusActions } from '@/features/task-status'
+import { SendTaskCardButton } from '@/features/send-task-to-cabinet'
 import { TaskComments } from '@/features/task-comments'
 
 function Field({ label, value }: { label: string; value: string }) {
@@ -104,7 +105,10 @@ export function TaskPage() {
           <Field label={t('tasks.createdBy')} value={task.createdBy.username} />
         </div>
 
-        <TaskStatusActions task={task} viewerId={me.id} />
+        <div className="flex flex-wrap items-center gap-2">
+          <TaskStatusActions task={task} viewerId={me.id} />
+          <SendTaskCardButton taskId={task.id} />
+        </div>
 
         <TaskComments taskId={task.id} viewerId={me.id} />
 

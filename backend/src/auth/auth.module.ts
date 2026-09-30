@@ -7,6 +7,8 @@ import { RolesModule } from '../roles/roles.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { MiniAppSessionController } from './miniapp-session.controller';
+import { MiniAppSessionService } from './miniapp-session.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
@@ -25,7 +27,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
       }),
     }),
   ],
-  controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  controllers: [AuthController, MiniAppSessionController],
+  providers: [AuthService, MiniAppSessionService, JwtStrategy],
 })
 export class AuthModule {}

@@ -19,6 +19,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { MiniAppScope } from '../auth/decorators/miniapp-scope.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import {
@@ -204,6 +205,8 @@ export class AccountsController {
     await this.accountsService.removeAvatar(id);
   }
 
+  // Аватары авторов сообщений показывает и Mini App.
+  @MiniAppScope()
   @Get(':id/avatar')
   async avatar(
     @Param('id', ParseIntPipe) id: number,

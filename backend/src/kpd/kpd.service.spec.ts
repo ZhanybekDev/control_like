@@ -162,13 +162,25 @@ describe('KpdService', () => {
     );
   });
 
-  describe('resolveAccount', () => {
+  // Этим путём свой КПД открывают и сайт, и Mini App — обоим он обязан
+  // отказать одинаково.
+  describe('resolveAccountByLogin', () => {
     it('отключённого сотрудника не пускает', async () => {
-      accounts.findOne.mockResolvedValue(account({ isActive: false }));
-
-      await expect(service.resolveAccount(100)).rejects.toBeInstanceOf(
-        ForbiddenException,
+      accountsService.findByLoginUsername.mockResolvedValue(
+        account({ isActive: false }),
       );
+
+      await expect(
+        service.resolveAccountByLogin('anna'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('логин без карточки сотрудника не пускает', async () => {
+      accountsService.findByLoginUsername.mockResolvedValue(null);
+
+      await expect(
+        service.resolveAccountByLogin('admin'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 

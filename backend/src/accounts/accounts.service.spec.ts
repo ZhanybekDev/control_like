@@ -5,12 +5,15 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { IsNull } from 'typeorm';
 import { AccountsService } from './accounts.service';
 import { Account } from './entities/account.entity';
 import { OrgPosition } from '../org/entities/org-position.entity';
+import { Cabinet } from '../cabinets/cabinet.entity';
+import { CHAT_MEMBER_CHANGED } from '../common/domain-events';
 import {
   ONE_HOLDER_PER_POSITION,
   resolvePositionId,
@@ -65,6 +68,8 @@ describe('AccountsService', () => {
   const instagram = { isFollowerOf: jest.fn() };
   const settings = { get: jest.fn() };
   const positions = { findOne: jest.fn(), query: jest.fn(), save: jest.fn() };
+  const cabinets = { exists: jest.fn() };
+  const events = { emit: jest.fn() };
   const users = {
     ensureLoginUser: jest.fn(),
     disableLogin: jest.fn(),
@@ -119,6 +124,8 @@ describe('AccountsService', () => {
         },
         { provide: getRepositoryToken(Account), useValue: repository },
         { provide: getRepositoryToken(OrgPosition), useValue: positions },
+        { provide: getRepositoryToken(Cabinet), useValue: cabinets },
+        { provide: EventEmitter2, useValue: events },
         { provide: InstagramService, useValue: instagram },
         { provide: SettingsService, useValue: settings },
         { provide: UsersService, useValue: users },
@@ -644,6 +651,46 @@ describe('AccountsService', () => {
   });
 
   describe('update', () => {
+    // Пересадка меняет, чью переписку человек видит, — открытые вкладки чата
+    // узнают об этом из события, а не после перезагрузки.
+    it('should_seat_the_employee_and_announce_it_to_the_chat', async () => {
+      const account = buildAccount({ username: 'john', cabinetId: null });
+      repository.findOne.mockResolvedValueOnce(account);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+      cabinets.exists.mockResolvedValue(true);
+
+      const result = await service.update(1, { cabinetId: 4 });
+
+      expect(result.cabinetId).toBe(4);
+      expect(events.emit).toHaveBeenCalledWith(CHAT_MEMBER_CHANGED, {
+        loginUsernames: ['john'],
+      });
+    });
+
+    it('should_reject_a_cabinet_that_does_not_exist', async () => {
+      repository.findOne.mockResolvedValueOnce(buildAccount());
+      cabinets.exists.mockResolvedValue(false);
+
+      await expect(service.update(1, { cabinetId: 99 })).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_not_announce_anything_when_the_cabinet_stays_the_same', async () => {
+      const account = buildAccount({ cabinetId: 4 });
+      repository.findOne.mockResolvedValueOnce(account);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      await service.update(1, { fullName: 'John Doe' });
+
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
     it('should_throw_conflict_when_changing_pin_to_one_in_use', async () => {
       repository.findOne
         .mockResolvedValueOnce(buildAccount({ id: 1, pin: '11111111111111' })) // findOne(id)
@@ -751,6 +798,10 @@ describe('AccountsService', () => {
       await service.remove(1);
 
       expect(users.disableLogin).toHaveBeenCalledWith('ivan');
+      // Сокеты чата закрываются тем же событием, что и пересадка.
+      expect(events.emit).toHaveBeenCalledWith(CHAT_MEMBER_CHANGED, {
+        loginUsernames: ['ivan'],
+      });
     });
 
     it('should_keep_the_login_when_another_account_still_uses_it', async () => {

@@ -21,12 +21,12 @@ export default defineConfig(({ mode }) => {
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     build: {
       rolldownOptions: {
-        // Telegram Mini App собирается отдельной страницей: её бандл — только
-        // поле КПД, а не вся админка. `/kpd` → `kpd.html` отдают nginx на проде
-        // и сам Vite в разработке (для пути без расширения он ищет `.html`).
+        // Telegram Mini App собирается отдельной страницей: её бандл — КПД,
+        // задания и чаты, а не вся админка. `/app` → `app.html` отдают nginx на
+        // проде и сам Vite в разработке (для пути без расширения он ищет `.html`).
         input: {
           main: path.resolve(__dirname, 'index.html'),
-          kpd: path.resolve(__dirname, 'kpd.html'),
+          app: path.resolve(__dirname, 'app.html'),
         },
       },
     },
@@ -41,6 +41,8 @@ export default defineConfig(({ mode }) => {
       ...(allowedHosts?.length ? { allowedHosts } : {}),
       proxy: {
         '/api': { target: proxyTarget, changeOrigin: true },
+        // Сокет чата — тот же origin, что и сайт, как за nginx на проде.
+        '/socket.io': { target: proxyTarget, changeOrigin: true, ws: true },
       },
     },
   }

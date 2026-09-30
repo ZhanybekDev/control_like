@@ -8,6 +8,7 @@ import {
   FileUser,
   Home,
   Info,
+  MessagesSquare,
   Send,
   Settings,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
+import { useChatMe, useRooms } from '@/entities/chat'
 import { useCurrentUser } from '@/entities/session'
 import type { Permission } from '@/shared/model'
 
@@ -67,6 +69,9 @@ const NAV_ITEMS: readonly {
     end: false,
   },
   { to: '/tasks', labelKey: 'nav.tasks', icon: ClipboardList, end: false },
+  // Без права: чат открыт каждому, у кого есть кабинет, — решает карточка
+  // сотрудника, а не роль. Без кабинета страница объясняет, почему пусто.
+  { to: '/chats', labelKey: 'nav.chats', icon: MessagesSquare, end: false },
   // Без права: дерево видит каждый, а закрытые вкладки прячет сама страница.
   { to: '/org', labelKey: 'nav.org', icon: Network, end: false },
   {
@@ -108,11 +113,16 @@ const NAV_ITEMS: readonly {
   { to: '/about', labelKey: 'nav.about', icon: Info, end: false },
 ]
 
+const UNREAD_CAP = 99
+
 // Inner content of the sidebar, shared by the desktop rail and the mobile
 // drawer. `onNavigate` lets the drawer close itself when a link is tapped.
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation()
   const { data: user } = useCurrentUser()
+  const chatMe = useChatMe()
+  const rooms = useRooms(chatMe.data?.cabinet != null)
+  const chatUnread = (rooms.data ?? []).reduce((sum, room) => sum + room.unread, 0)
 
   const navItems = NAV_ITEMS.filter(
     (item) =>
@@ -150,6 +160,14 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           >
             <Icon className="size-4 shrink-0" />
             {t(labelKey)}
+            {to === '/chats' && chatUnread > 0 ? (
+              <span
+                aria-label={t('chat.unreadTotal', { count: chatUnread })}
+                className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white"
+              >
+                {chatUnread > UNREAD_CAP ? `${UNREAD_CAP}+` : chatUnread}
+              </span>
+            ) : null}
           </NavLink>
         ))}
       </nav>

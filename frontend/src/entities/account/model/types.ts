@@ -74,6 +74,8 @@ export interface Account {
   secondedTo?: string | null
   secondedFrom?: string | null
   secondedUntil?: string | null
+  // Кабинет, где сидит сотрудник; null — ни в каком (чата у него нет).
+  cabinetId?: number | null
   // Whether the account follows the subscription target. null = never checked.
   isSubscribed: boolean | null
   subscriptionCheckedAt: string | null
@@ -96,6 +98,8 @@ export interface CreateAccountPayload {
   secondedTo?: string | null
   secondedFrom?: string | null
   secondedUntil?: string | null
+  // null снимает с кабинета; undefined — оставить как есть.
+  cabinetId?: number | null
 }
 
 export type UpdateAccountPayload = Partial<CreateAccountPayload>

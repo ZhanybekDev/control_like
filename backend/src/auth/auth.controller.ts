@@ -16,6 +16,7 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
 import { CompleteSetupDto } from './dto/complete-setup.dto';
 import { LoginDto } from './dto/login.dto';
+import { sessionCookieOptions } from './session-cookie';
 
 @Controller('auth')
 export class AuthController {
@@ -64,24 +65,11 @@ export class AuthController {
     return this.authService.toSessionUser(user);
   }
 
-  // `secure` requires HTTPS. Defaults to on in production, but can be
-  // overridden with COOKIE_SECURE ("true"/"false") — e.g. set it to "false"
-  // when serving over plain HTTP on a LAN/Tailscale IP without a TLS cert
-  // (traffic is already encrypted by the Tailscale/WireGuard tunnel).
   // maxAge mirrors the JWT lifetime (seconds in config → ms for the cookie).
   private cookieOptions(maxAgeMs?: number): CookieOptions {
     const ttlSeconds = Number(this.config.getOrThrow<string>('JWT_EXPIRES_IN'));
-    const cookieSecureOverride = this.config.get<string>('COOKIE_SECURE');
-    const secure =
-      cookieSecureOverride !== undefined && cookieSecureOverride !== ''
-        ? cookieSecureOverride === 'true'
-        : this.config.get<string>('NODE_ENV') === 'production';
-    return {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure,
-      path: '/',
-      maxAge: maxAgeMs ?? ttlSeconds * 1000,
-    };
+    return sessionCookieOptions(this.config, {
+      maxAgeMs: maxAgeMs ?? ttlSeconds * 1000,
+    });
   }
 }

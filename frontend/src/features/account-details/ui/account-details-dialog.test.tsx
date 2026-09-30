@@ -4,15 +4,19 @@ import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
 import type { Account, DirectoryEntry } from '@/entities/account'
 import { AccountDetailsDialog } from './account-details-dialog'
 
+const cabinets = [{ id: 3, number: '12', name: 'Бухгалтерия', memberCount: 1 }]
+
 function stubSession(permissions: string[]): void {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })
   vi.stubGlobal(
     'fetch',
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify(sessionFixture({ permissions })), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+    vi.fn(async (url: string) =>
+      // Строка «Кабинет» подписывает кабинет по справочнику кабинетов.
+      String(url).includes('/cabinets') ? json(cabinets) : json(sessionFixture({ permissions })),
     ),
   )
 }

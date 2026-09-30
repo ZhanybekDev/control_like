@@ -4,9 +4,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsRelations, Repository } from 'typeorm';
+import { EntityManager, FindOptionsRelations, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import {
+  TASK_REMOVED,
+  TASK_STATUS_CHANGED,
+  TASK_UPDATED,
+  type TaskChangedEvent,
+  type TaskStatusChangedEvent,
+} from '../common/domain-events';
 import { UsersService } from '../users/users.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
@@ -41,6 +49,7 @@ export class TasksService {
     @InjectRepository(TaskComment)
     private readonly comments: Repository<TaskComment>,
     private readonly users: UsersService,
+    private readonly events: EventEmitter2,
   ) {}
 
   /**
@@ -60,11 +69,25 @@ export class TasksService {
   }
 
   async create(actor: AuthenticatedUser, dto: CreateTaskDto): Promise<Task> {
+    const saved = await this.insert(this.tasks.manager, actor.id, dto);
+    return this.getWithParticipants(saved.id);
+  }
+
+  /**
+   * Validation and write of a new task inside the caller's transaction — the
+   * chat creates a task and its card in the thread atomically, so a failed
+   * card never leaves an orphan task behind (and vice versa).
+   */
+  async insert(
+    manager: EntityManager,
+    actorId: number,
+    dto: CreateTaskDto,
+  ): Promise<Task> {
     // Naming somebody else as the giver is only meaningful when recording a
     // task given to yourself. Without this, a user could invent a task between
     // two other people and land it in a stranger's outbox.
-    if (dto.assignedById !== undefined && dto.assignedById !== actor.id) {
-      if (dto.assigneeId !== actor.id) {
+    if (dto.assignedById !== undefined && dto.assignedById !== actorId) {
+      if (dto.assigneeId !== actorId) {
         throw new BadRequestException(
           'Указать выдавшего можно только для задания, выданного вам',
         );
@@ -73,19 +96,17 @@ export class TasksService {
     }
     await this.assertUserExists(dto.assigneeId);
 
-    const task = this.tasks.create({
+    const task = manager.create(Task, {
       title: dto.title,
       description: dto.description ?? '',
       deadline: dto.deadline ? new Date(dto.deadline) : null,
       assigneeId: dto.assigneeId,
-      createdById: actor.id,
+      createdById: actorId,
       // Write-time default in exactly one place: whoever creates a task is its
       // giver unless they are recording one that was given to them.
-      assignedById: dto.assignedById ?? actor.id,
+      assignedById: dto.assignedById ?? actorId,
     });
-    const saved = await this.tasks.save(task);
-
-    return this.getWithParticipants(saved.id);
+    return manager.save(task);
   }
 
   async findOne(actor: AuthenticatedUser, id: number): Promise<Task> {
@@ -136,9 +157,24 @@ export class TasksService {
       // ISO-8601 string.
       task.deadline = dto.deadline === null ? null : new Date(dto.deadline);
     }
+    const previousStatus = task.status;
     if (dto.status !== undefined) task.status = dto.status;
 
     await this.tasks.save(task);
+
+    // Cards of this task in chat threads follow it; the chat listens, the task
+    // board does not know threads exist.
+    if (touchesContent) {
+      this.events.emit(TASK_UPDATED, { taskId: id } satisfies TaskChangedEvent);
+    }
+    if (task.status !== previousStatus) {
+      this.events.emit(TASK_STATUS_CHANGED, {
+        taskId: id,
+        actorId: actor.id,
+        previousStatus,
+        status: task.status,
+      } satisfies TaskStatusChangedEvent);
+    }
     return this.getWithParticipants(id);
   }
 
@@ -148,6 +184,7 @@ export class TasksService {
       throw new ForbiddenException('Удалить задание может только выдавший');
     }
     await this.tasks.delete(id);
+    this.events.emit(TASK_REMOVED, { taskId: id } satisfies TaskChangedEvent);
   }
 
   /**

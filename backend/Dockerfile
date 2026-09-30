@@ -20,6 +20,10 @@ RUN npm run build
 # --- runtime: slim image, prod deps + compiled output only ---
 FROM node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production
+# ffmpeg перекодирует видео и голосовые чата в форматы, которые играют везде.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package*.json ./
 COPY --from=deps /app/node_modules ./node_modules

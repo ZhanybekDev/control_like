@@ -5,7 +5,13 @@
 export interface JwtPayload {
   sub: number;
   username: string;
+  // Токен Mini App: открывает только маршруты с @MiniAppScope(). У токена
+  // входа на сайт поля нет — он открывает всё, что позволяет роль.
+  scope?: TokenScope;
 }
+
+export const MINIAPP_TOKEN_SCOPE = 'miniapp';
+export type TokenScope = typeof MINIAPP_TOKEN_SCOPE;
 
 // User object attached to the request by JwtStrategy after successful validation.
 export interface AuthenticatedUser {
@@ -29,6 +35,8 @@ export interface AuthenticatedUser {
   isSuperuser: boolean;
   // True until the user has set their own password (forces the change dialog).
   mustChangePassword: boolean;
+  // Есть только у токена Mini App — см. TokenScopeGuard.
+  scope?: TokenScope;
 }
 
 // То, что отдаётся на /auth/login и /auth/me. `mustSetPin` считается отдельным

@@ -1,9 +1,11 @@
-import { Briefcase, Building2, Lightbulb } from 'lucide-react'
+import { Briefcase, Building2, DoorOpen, Lightbulb } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DashboardTile, PageContainer, TileMetric } from '@/shared/ui'
 import { useHasPermission } from '@/entities/session'
 import { useConfigOptions } from '@/entities/config-option'
 import { useProposals } from '@/entities/proposal'
+import { useCabinets } from '@/entities/cabinet'
+import { CabinetsEditor } from '@/features/manage-cabinets'
 import { ConfigCategoryEditor } from '@/features/manage-config-options'
 import { ProposalsReview } from '@/features/manage-proposals'
 
@@ -11,6 +13,7 @@ function ConfigurationTiles() {
   const { t } = useTranslation()
   const { data } = useConfigOptions()
   const proposals = useProposals()
+  const cabinets = useCabinets()
   const options = data ?? []
   const subdivisionCount = options.filter(
     (option) => option.category === 'subdivision',
@@ -48,6 +51,16 @@ function ConfigurationTiles() {
           title={t('configuration.positions')}
           addPlaceholder={t('configuration.newPosition')}
         />
+      </DashboardTile>
+
+      <DashboardTile
+        icon={DoorOpen}
+        title={t('cabinets.title')}
+        summary={<TileMetric value={cabinets.data?.length ?? 0} label={t('cabinets.metric')} />}
+        modalTitle={t('cabinets.title')}
+        modalDescription={t('cabinets.hint')}
+      >
+        <CabinetsEditor />
       </DashboardTile>
 
       <DashboardTile
