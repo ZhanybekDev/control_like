@@ -99,8 +99,8 @@ control_like/
 │   ├── rsync-excludes.txt      # что не заливается на сервер (.env, .whatsapp-auth, …) — общий для deploy.sh и CI
 │   └── server-release.sh       # на сервере: docker compose up --build → ждёт /api/health 200, иначе лог backend и exit 1
 ├── deploy.sh                   # аварийная ручная выкатка рабочего дерева мака (rsync + server-release.sh)
+├── .env.example                # все переменные прод-стека: [обязательно]/[необязательно], что делает, как получить; секреты пустые. Сверку с кодом держит backend/src/config/env-example.spec.ts
 ├── docker-compose.yml          # 3 сервиса: postgres:17 + backend + frontend(nginx). Читает корневой .env
-├── .env.example                # деплойный шаблон (все переменные бэка + DB). Копировать в .env (gitignored)
 ├── backend/
 │   ├── Dockerfile              # multi-stage: deps(+python3/make/g++ для bcrypt/baileys) → builder(nest build) → runtime(node:24-slim)
 │   ├── docker-entrypoint.sh    # прогон миграций (typeorm CLI против dist/config/typeorm.config.js) → node dist/main
