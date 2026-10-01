@@ -84,7 +84,7 @@ describe('usePanelHeight', () => {
     expect(panel.style.getPropertyValue('--org-panel-top')).toBe('324px')
   })
 
-  // Оболочка держит `body` в `min-h-screen`: его размер не меняется никогда,
+  // Оболочка держит `body` в `min-h-dvh`: его размер от содержимого не зависит,
   // и наблюдатель на нём о сдвиге полотна не узнаёт.
   it('should_watch_the_ancestors_of_the_panel_and_not_the_page', () => {
     const { panel, outer } = mountPage()

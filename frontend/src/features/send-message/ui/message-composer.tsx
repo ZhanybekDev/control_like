@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { ClientEvent, realtimeSocket } from '@/shared/api'
+import { uuidV4 } from '@/shared/lib'
 import {
   Button,
   DropdownMenu,
@@ -178,7 +179,7 @@ export function MessageComposer({
     uploads.hold(keys)
     try {
       for (const payload of planMessages(draft.trim(), ready, replyToId)) {
-        await send.mutateAsync({ ...payload, clientId: crypto.randomUUID() })
+        await send.mutateAsync({ ...payload, clientId: uuidV4() })
       }
       uploads.take(keys)
       setDraft('')

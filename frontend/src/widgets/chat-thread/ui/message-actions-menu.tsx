@@ -1,4 +1,11 @@
-import { useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CheckSquare,
@@ -11,6 +18,7 @@ import {
   Pencil,
   Reply,
   Share,
+  TextSelect,
   Trash2,
 } from 'lucide-react'
 import {
@@ -32,6 +40,7 @@ import {
   DropdownMenuTrigger,
   useCopyText,
 } from '@/shared/ui'
+import { cn, useMediaQuery } from '@/shared/lib'
 import {
   isEditable,
   useReaders,
@@ -48,6 +57,16 @@ import type { MessageActions } from './message-bubble'
 const MENU_CONTENT = 'min-w-44 rounded-lg p-1'
 const MENU_ITEM = 'gap-2 rounded-md px-2 py-1.5 text-[13px] [&_svg]:size-3.5'
 const MENU_SEPARATOR = '-mx-1 my-1'
+
+const TOUCH_SCREEN = '(pointer: coarse)'
+// Долгое нажатие на тексте iOS забирает себе: начинает выделение, показывает
+// системное меню, и жест меню сообщения отменяется. Поэтому на сенсорном
+// экране нативное выделение у сообщения выключено, а текст выделяют пунктом
+// «Выделить текст». Мышью выделять можно как раньше.
+const MENU_OWNS_LONG_PRESS =
+  'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]'
+/** Текст сообщения, который выделяет пункт «Выделить текст» (разметка — в пузыре). */
+const MESSAGE_TEXT = '[data-message-text]'
 
 interface MenuKit {
   Item: ComponentType<{
@@ -129,13 +148,17 @@ function ActionItems({
   actions,
   pointed,
   afterClose,
+  onSelectText,
 }: MenuProps & {
   kit: MenuKit
   pointed: PointedAt
   afterClose: (action: () => void) => void
+  /** Есть только в меню долгого нажатия на сенсорном экране. */
+  onSelectText?: () => void
 }) {
   const { t } = useTranslation()
   const copyText = useCopyText()
+  const touchScreen = useMediaQuery(TOUCH_SCREEN)
   const text = pointed.selection || message.body.trim()
   const images = message.attachments.filter((attachment) => attachment.kind === 'image')
   // По правому клику — то фото, на котором курсор; из «⋯» — единственное.
@@ -192,6 +215,12 @@ function ActionItems({
           {pointed.selection ? t('chat.copySelection') : t('chat.copy')}
         </Item>
       ) : null}
+      {onSelectText && message.body.trim() !== '' && message.kind !== 'task' ? (
+        <Item className={MENU_ITEM} onSelect={() => afterClose(onSelectText)}>
+          <TextSelect />
+          {t('chat.selectText')}
+        </Item>
+      ) : null}
       <Item className={MENU_ITEM} onSelect={() => afterClose(() => actions.onStartSelection(message))}>
         <CheckSquare />
         {t('chat.select')}
@@ -208,7 +237,13 @@ function ActionItems({
           {t(`chat.selectOne.${pointed.attachment.kind}`)}
         </Item>
       ) : null}
-      {mine ? (
+      {mine && touchScreen ? (
+        // Подменю на узком экране уходит за край: список открывается окном у
+        // галочек сообщения, как по нажатию на них.
+        <Item className={MENU_ITEM} onSelect={() => afterClose(() => actions.onReaders(message.id))}>
+          <ReadersTrigger messageId={message.id} />
+        </Item>
+      ) : mine ? (
         <Sub>
           <SubTrigger className={MENU_ITEM}>
             <ReadersTrigger messageId={message.id} />
@@ -295,6 +330,10 @@ export function MessageMenuButton(props: MenuProps) {
  * сообщения. Нажали на ссылку — первым идёт «Копировать ссылку»; на фото,
  * видео или файл из нескольких — его можно переслать отдельно, фото —
  * скопировать; выделен текст — копируется выделенное.
+ *
+ * На сенсорном экране «Выделить текст» включает у сообщения нативное
+ * выделение и выделяет весь текст — дальше маркеры браузера. Сняли выделение
+ * или увели его из сообщения — долгое нажатие снова открывает меню.
  */
 export function MessageContextMenu({
   children,
@@ -303,6 +342,34 @@ export function MessageContextMenu({
 }: MenuProps & { children: ReactNode; disabled: boolean }) {
   const afterClose = useAfterClose()
   const [pointed, setPointed] = useState<PointedAt>(NOTHING_POINTED)
+  const touchScreen = useMediaQuery(TOUCH_SCREEN)
+  const [selectingText, setSelectingText] = useState(false)
+  const rowRef = useRef<HTMLElement>(null)
+
+  // Выделять можно только после рендера без `select-none`: с ним браузер
+  // диапазон не покажет.
+  useEffect(() => {
+    if (!selectingText) return
+    const row = rowRef.current
+    const text = row?.querySelector(MESSAGE_TEXT)
+    const selection = window.getSelection()
+    if (!row || !text || !selection) {
+      setSelectingText(false)
+      return
+    }
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    const leaveWhenDeselected = () => {
+      const current = window.getSelection()
+      if (!current || current.isCollapsed || !row.contains(current.anchorNode)) {
+        setSelectingText(false)
+      }
+    }
+    document.addEventListener('selectionchange', leaveWhenDeselected)
+    return () => document.removeEventListener('selectionchange', leaveWhenDeselected)
+  }, [selectingText])
 
   const remember = (event: MouseEvent<HTMLElement>) => {
     const target = event.target instanceof Element ? event.target : null
@@ -324,7 +391,13 @@ export function MessageContextMenu({
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild disabled={disabled} onContextMenu={remember}>
+      <ContextMenuTrigger
+        ref={rowRef}
+        asChild
+        disabled={disabled || selectingText}
+        onContextMenu={remember}
+        className={cn(!selectingText && MENU_OWNS_LONG_PRESS)}
+      >
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent className={MENU_CONTENT} onCloseAutoFocus={afterClose.onCloseAutoFocus}>
@@ -333,6 +406,7 @@ export function MessageContextMenu({
           kit={CONTEXT}
           pointed={pointed}
           afterClose={afterClose.schedule}
+          onSelectText={touchScreen ? () => setSelectingText(true) : undefined}
         />
       </ContextMenuContent>
     </ContextMenu>

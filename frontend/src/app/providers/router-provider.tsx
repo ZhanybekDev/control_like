@@ -91,8 +91,12 @@ function AppLayout() {
   // его читает бот. Сделанный в этом браузере выбор главнее.
   useLanguageFromProfile()
 
+  // `dvh`, а не `screen` (100vh): на iOS 100vh — высота со свёрнутыми панелями
+  // Safari, она больше видимой. Страница во весь экран (чаты — `100dvh` минус
+  // шапка) оставляла бы под собой полосу, и документ прокручивался вместе с
+  // шапкой треда и полем ввода.
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <AppSidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
       <div className="lg:pl-64">
         <AppHeader onMenu={() => setMobileNavOpen(true)} />

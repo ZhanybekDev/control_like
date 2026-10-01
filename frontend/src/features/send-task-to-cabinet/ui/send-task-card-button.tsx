@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Check, Loader2, MessagesSquare, TriangleAlert } from 'lucide-react'
-import { cn } from '@/shared/lib'
+import { cn, uuidV4 } from '@/shared/lib'
 import {
   Button,
   Dialog,
@@ -38,7 +38,7 @@ function SendTaskCardDialog({ taskId }: { taskId: number }) {
   const send = useSendTaskCard()
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<number | null>(null)
-  const [clientId, setClientId] = useState(() => crypto.randomUUID())
+  const [clientId, setClientId] = useState(() => uuidV4())
   const targets = useTaskCardTargets(taskId, open)
 
   const options = targets.data ?? []
@@ -51,7 +51,7 @@ function SendTaskCardDialog({ taskId }: { taskId: number }) {
     setOpen(next)
     if (!next) {
       setPicked(null)
-      setClientId(crypto.randomUUID())
+      setClientId(uuidV4())
       send.reset()
     }
   }
