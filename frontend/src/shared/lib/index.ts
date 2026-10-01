@@ -76,3 +76,4 @@ export {
 export { nameColor, type NameColor } from './name-color'
 export { shortPersonName } from './person-name'
 export { badgeCount } from './badge-count'
+export { uuidV4 } from './uuid'

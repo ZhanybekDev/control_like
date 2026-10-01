@@ -39,10 +39,14 @@ export default defineConfig(({ mode }) => {
       port: 5175,
       strictPort: true,
       ...(allowedHosts?.length ? { allowedHosts } : {}),
+      // Host не переписываем, как и nginx на проде (`proxy_set_header Host
+      // $host`): по нему бэкенд сверяет Origin. По http с адреса в локальной
+      // сети браузер не шлёт Sec-Fetch-Site, и с Host `backend:3000` каждый
+      // POST получал бы 403 «запрос с чужого сайта».
       proxy: {
-        '/api': { target: proxyTarget, changeOrigin: true },
+        '/api': { target: proxyTarget },
         // Сокет чата — тот же origin, что и сайт, как за nginx на проде.
-        '/socket.io': { target: proxyTarget, changeOrigin: true, ws: true },
+        '/socket.io': { target: proxyTarget, ws: true },
       },
     },
   }

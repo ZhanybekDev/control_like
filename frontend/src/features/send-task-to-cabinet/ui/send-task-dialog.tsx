@@ -15,6 +15,7 @@ import {
   Textarea,
   useToast,
 } from '@/shared/ui'
+import { uuidV4 } from '@/shared/lib'
 import {
   PendingChip,
   usePendingUploads,
@@ -62,7 +63,7 @@ export function SendTaskDialog({
   const [deadline, setDeadline] = useState('')
   // Один clientId на одну задачу: повтор после обрыва связи вернёт уже
   // созданную, а не заведёт вторую такую же.
-  const [clientId, setClientId] = useState(() => crypto.randomUUID())
+  const [clientId, setClientId] = useState(() => uuidV4())
 
   const rooms = useRooms(open && !peer)
   const cabinets = (rooms.data ?? [])
@@ -100,7 +101,7 @@ export function SendTaskDialog({
     setTitle('')
     setDescription('')
     setDeadline('')
-    setClientId(crypto.randomUUID())
+    setClientId(uuidV4())
     send.reset()
     onOpenChange(false)
   }
