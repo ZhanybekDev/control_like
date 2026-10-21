@@ -10,6 +10,12 @@
 
 Реализация согласована владельцем; 2026-10-21 отдельно разрешены коммит, push, PR, merge,
 новый тег и деплой. Релиз выполняется штатным GitHub Actions при обновлении main.
+Выпущено: PR #6, feature-коммит 13a950c, merge 0324aad, тег v0.1.0. CI ветки,
+main и тега зелёный; production deploy 39540123318 успешен. Chrome на ssi-dev.com:
+health=200, ПИН/пароль без pageerror, новые API защищены (401 без сессии), bundle содержит
+новые маршруты, SHA worker совпадает с релизом и новый worker реально установлен.
+Прямой SSH недоступен (Tailscale timeout, LAN key rejected); использован штатный раннер.
+Cloudflare отдаёт worker с max-age=14400; фактическое обновление в Chrome подтверждено.
 NotificationsModule экспортирует
 NotificationChannelService и WebPushService; бизнес-отправители выбирают Telegram → Push,
 Telegram-диалоги регистрации/паролей/расписок КПД сохраняют исходный sender. Прямой Push
