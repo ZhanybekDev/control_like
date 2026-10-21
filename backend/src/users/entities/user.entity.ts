@@ -55,6 +55,9 @@ export class User {
   @Column({ type: 'timestamp', nullable: true })
   disabledAt: Date | null;
 
+  @Column({ type: 'varchar', nullable: true, select: false })
+  passwordCipher: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

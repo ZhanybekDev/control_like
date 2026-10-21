@@ -24,19 +24,11 @@ import {
 } from './auth.types';
 import { Account } from '../accounts/entities/account.entity';
 
-// Что мастер первого входа обязан дозаполнить. Telegram считается привязанным по
-// `telegramChatId`, а НЕ по `telegramUsername`: @username в Telegram
-// необязателен, и бот его намеренно не сохраняет (см. SubmissionsService.
-// linkTelegram) — а без чата напоминания не дойдут. Проверяй мы хэндл, сотрудник
-// без @username застревал бы в мастере навсегда, не в силах даже сменить пароль.
 function missingProfileOf(account: Account): ProfileField[] {
   const missing: ProfileField[] = ACCOUNT_PROFILE_FIELDS.filter((field) => {
     const value = account[field];
     return value === null || value.trim().length === 0;
   });
-  if (account.telegramChatId === null) {
-    missing.push('telegram');
-  }
   return missing;
 }
 

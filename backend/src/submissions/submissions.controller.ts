@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
@@ -24,16 +25,12 @@ import { SubmissionsService } from './submissions.service';
 export class SubmissionsController {
   constructor(private readonly submissions: SubmissionsService) {}
 
-  // Public entry point: parks the form data and returns a Telegram deep link the
-  // applicant must open to confirm (moves the request into the moderation queue).
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body() dto: CreateSubmissionDto,
-  ): Promise<{ token: string; telegramLink: string }> {
-    return this.submissions.createAndAwaitTelegram(dto);
+  create(@Body() dto: CreateSubmissionDto): Promise<{ status: 'pending' }> {
+    return this.submissions.create(dto);
   }
 
   // Public: the applicant's browser polls this to detect handshake completion.
@@ -73,6 +70,16 @@ export class SubmissionsController {
   @Get()
   findAll(): Promise<AccountSubmission[]> {
     return this.submissions.findAll();
+  }
+
+  @RequirePermission('accounts.manage')
+  @Post(':id/password')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  revealPassword(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ password: string | null }> {
+    return this.submissions.revealPassword(id);
   }
 
   @RequirePermission('accounts.manage')

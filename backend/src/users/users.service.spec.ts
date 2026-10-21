@@ -12,6 +12,10 @@ import { Account } from '../accounts/entities/account.entity';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
 import { RolesService } from '../roles/roles.service';
+import {
+  encryptAccountPassword,
+  decryptAccountPassword,
+} from '../common/account-password';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -24,7 +28,7 @@ describe('UsersService', () => {
     update: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
-  let accountRepo: { find: jest.Mock };
+  let accountRepo: { find: jest.Mock; findOne: jest.Mock };
 
   beforeEach(async () => {
     repo = {
@@ -38,7 +42,7 @@ describe('UsersService', () => {
       update: jest.fn(),
       createQueryBuilder: jest.fn(),
     };
-    accountRepo = { find: jest.fn().mockResolvedValue([]) };
+    accountRepo = { find: jest.fn().mockResolvedValue([]), findOne: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -248,7 +252,59 @@ describe('UsersService', () => {
 
   // Пароль человек выбирает при подаче заявки; при одобрении готовый хэш
   // переносится на логин, и мастер первого входа ему уже не показывается.
+  describe('revealAccountPassword', () => {
+    it('returns the current encrypted password for the account login', async () => {
+      accountRepo.findOne.mockResolvedValue({
+        id: 3,
+        username: 'ivan',
+        telegramUsername: null,
+      });
+      const builder = {
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest.fn().mockResolvedValue({
+          passwordCipher: encryptAccountPassword('my-password'),
+          disabledAt: null,
+        }),
+      };
+      repo.createQueryBuilder.mockReturnValue(builder);
+      await expect(service.revealAccountPassword(3)).resolves.toEqual({
+        password: 'my-password',
+      });
+      expect(builder.where).toHaveBeenCalledWith('user.username = :username', {
+        username: 'ivan',
+      });
+    });
+
+    it('does not invent a password for an older login', async () => {
+      accountRepo.findOne.mockResolvedValue({
+        id: 3,
+        username: 'ivan',
+        telegramUsername: null,
+      });
+      const builder = {
+        addSelect: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getOne: jest
+          .fn()
+          .mockResolvedValue({ passwordCipher: null, disabledAt: null }),
+      };
+      repo.createQueryBuilder.mockReturnValue(builder);
+      await expect(service.revealAccountPassword(3)).resolves.toEqual({
+        password: null,
+      });
+    });
+  });
+
   describe('applyChosenPassword', () => {
+    it('preserves the encrypted password chosen during registration', async () => {
+      repo.findOne.mockResolvedValue({ id: 7 });
+      const encrypted = encryptAccountPassword('my-password');
+      await service.applyChosenPassword('ivan', '$2b$10$hash', encrypted);
+      const [, patch] = repo.update.mock.calls[0] as [number, Partial<User>];
+      expect(decryptAccountPassword(patch.passwordCipher!)).toBe('my-password');
+      expect(patch.mustChangePassword).toBe(false);
+    });
     it('should_set_the_hash_and_stop_demanding_a_change', async () => {
       repo.findOne.mockResolvedValue({ id: 7, username: 'ivan_tg' });
 
@@ -259,6 +315,7 @@ describe('UsersService', () => {
       });
       expect(repo.update).toHaveBeenCalledWith(7, {
         passwordHash: '$2b$10$hash',
+        passwordCipher: null,
         mustChangePassword: false,
       });
     });

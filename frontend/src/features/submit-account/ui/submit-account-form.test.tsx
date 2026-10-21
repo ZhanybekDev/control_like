@@ -141,92 +141,19 @@ describe("SubmitAccountForm", () => {
     expect(payload.pin).toBe("20910200300383");
   });
 
-  // Отправка формы сама уводит человека в бота: отдельного шага «нажми, чтобы
-  // перейти» больше нет.
-  it("should_open_the_bot_itself_and_confirm_on_pending", async () => {
+  it("should_finish_without_opening_or_offering_telegram", async () => {
     const onSuccess = vi.fn();
-    const { open, tab } = stubWindowOpen();
+    const { open } = stubWindowOpen();
     createMutate.mockImplementation((_payload, opts) => {
-      opts.onSuccess({
-        token: "tok123",
-        telegramLink: "https://t.me/control_like_bot?start=tok123",
-      });
+      opts.onSuccess({ status: "pending" });
     });
-    // The handshake is already complete when the poll first reads it.
-    statusData = { status: "pending" };
-
     renderWithProviders(<SubmitAccountForm onSuccess={onSuccess} />);
     await fillValidForm();
     await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
-
-    // Вкладка открыта пустой — адрес известен только из ответа сервера.
-    expect(open).toHaveBeenCalledWith("", "_blank");
-    expect(tab!.location.replace).toHaveBeenCalledWith(
-      "https://t.me/control_like_bot?start=tok123",
-    );
-    // Экран ожидания без кнопки: переходить уже некуда, бот открыт.
-    expect(await screen.findByText(/Ожидаем подтверждения/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Открыть Telegram/ })).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Telegram/)).not.toBeInTheDocument();
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-  });
-
-  // Единственный случай, когда кнопка нужна: браузер не дал открыть вкладку, и
-  // без неё человек остался бы перед вечным ожиданием.
-  it("should_fall_back_to_a_button_when_the_browser_blocks_the_tab", async () => {
-    stubWindowOpen(null);
-    createMutate.mockImplementation((_payload, opts) => {
-      opts.onSuccess({
-        token: "tok123",
-        telegramLink: "https://t.me/control_like_bot?start=tok123",
-      });
-    });
-
-    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
-    await fillValidForm();
-    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
-
-    const link = await screen.findByRole("link", { name: /Открыть Telegram/ });
-    expect(link).toHaveAttribute(
-      "href",
-      "https://t.me/control_like_bot?start=tok123",
-    );
-  });
-
-  // Вкладку могли закрыть, пока шёл запрос: переходить тогда нечем, и кнопка
-  // должна вернуться — иначе человек застрял бы перед вечным ожиданием.
-  it("should_show_the_button_when_the_tab_was_closed_before_the_answer", async () => {
-    const tab = fakeTab();
-    (tab as unknown as { closed: boolean }).closed = true;
-    stubWindowOpen(tab);
-    createMutate.mockImplementation((_payload, opts) => {
-      opts.onSuccess({
-        token: "tok123",
-        telegramLink: "https://t.me/control_like_bot?start=tok123",
-      });
-    });
-
-    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
-    await fillValidForm();
-    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
-
-    expect(tab.location.replace).not.toHaveBeenCalled();
-    expect(
-      await screen.findByRole("link", { name: /Открыть Telegram/ }),
-    ).toBeInTheDocument();
-  });
-
-  // Заявка не ушла — пустая вкладка на экране только собьёт с толку.
-  it("should_close_the_opened_tab_when_the_request_fails", async () => {
-    const { tab } = stubWindowOpen();
-    createMutate.mockImplementation((_payload, opts) => {
-      opts.onError(new Error("network"));
-    });
-
-    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
-    await fillValidForm();
-    await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
-
-    expect(tab!.close).toHaveBeenCalled();
+    expect(localStorage.getItem("control-like:submit-account-draft-v4")).toBeNull();
   });
 
   // Пароль задаётся здесь, чтобы регистрация заканчивалась в одну сессию — без

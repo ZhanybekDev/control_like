@@ -66,10 +66,10 @@ describe('Каталог прав и его применение в коде', (
       // Было 7: список аккаунтов и карточка по id отдавали ПИН и телефон
       // любому авторизованному — закрыты правом `accounts.view`.
       'accounts/accounts.controller.ts': 9,
-      'users/users.controller.ts': 4,
+      'users/users.controller.ts': 5,
       // Было 3: чтение списка заявок отдавало ПИН, телефон и код
       // подтверждения Telegram любому авторизованному.
-      'submissions/submissions.controller.ts': 4,
+      'submissions/submissions.controller.ts': 5,
       'monitoring/monitoring.controller.ts': 6,
       'instagram/instagram.controller.ts': 6,
       'scraper/scraper.controller.ts': 1,

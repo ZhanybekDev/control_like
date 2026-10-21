@@ -1,4 +1,3 @@
-import { WebPushPrompt } from '@/features/enable-web-push'
 import { useTranslation } from 'react-i18next'
 import {
   useEffect,
@@ -8,7 +7,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react'
-import { KeyRound, Loader2, TriangleAlert } from 'lucide-react'
+import { KeyRound, TriangleAlert } from 'lucide-react'
 import {
   Button,
   DatePicker,
@@ -31,23 +30,11 @@ import {
   pinProblemMessage,
 } from '@/shared/lib'
 import { useCompleteSetup, useCurrentUser, type ProfileField } from '@/entities/session'
-import { ConnectTelegramButton } from '@/features/connect-telegram'
 import { clearSetupDraft, loadSetupDraft, saveSetupDraft } from '../model/setup-draft'
-import { useTelegramLinkWatcher } from '../model/use-telegram-link-watcher'
 
 const MIN_PASSWORD_LENGTH = 6
 const BIRTH_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
-// Мастер первого входа, закрыть нельзя. Спрашивает ровно то, чего не хватает:
-// ПИН (без него не войти в следующий раз), постоянный пароль вместо временного,
-// привязанный Telegram (через него приходят напоминания) и те поля профиля,
-// которые пусты. Отложить можно только ФИО, дату рождения и должность —
-// остальное держит окно закрытым.
-//
-// Решает, показывать ли окно, — но полей не держит: их состояние живёт в
-// SetupForm, который монтируется только на время показа. Иначе форма писала бы
-// черновик и тем, кому мастер не нужен (диалог висит в router-provider у всех),
-// и читала бы его до того, как известно, чей он.
 export function AccountSetupDialog() {
   const { data: user } = useCurrentUser()
   // Отложенные поля живут только в этой сессии: сервер о них не знает, и в
@@ -56,16 +43,9 @@ export function AccountSetupDialog() {
 
   const needsPin = user?.mustSetPin === true
   const needsPassword = user?.mustChangePassword === true
-  const allMissing = user?.missingProfile ?? []
-  const needsTelegram = allMissing.includes('telegram')
-  // Отложить можно всё, кроме Telegram: без него бот не пишет, а ради этого
-  // мастер и существует.
-  const missing = profileSkipped ? allMissing.filter((field) => field === 'telegram') : allMissing
+  const allMissing = (user?.missingProfile ?? []).filter((field) => field !== 'telegram')
+  const missing = profileSkipped ? [] : allMissing
   const open = needsPin || needsPassword || missing.length > 0
-
-  // Хэндл записывает бот — событий у формы нет, поэтому она сама переспрашивает
-  // сервер, пока ждёт, и перестаёт, как только привязка появилась.
-  useTelegramLinkWatcher(open && needsTelegram)
 
   if (!open || !user) return null
 
@@ -74,7 +54,6 @@ export function AccountSetupDialog() {
       userId={user.id}
       needsPin={needsPin}
       needsPassword={needsPassword}
-      needsTelegram={needsTelegram}
       missing={missing}
       onSkipProfile={() => setProfileSkipped(true)}
     />
@@ -87,14 +66,12 @@ function SetupForm({
   userId,
   needsPin,
   needsPassword,
-  needsTelegram,
   missing,
   onSkipProfile,
 }: {
   userId: number
   needsPin: boolean
   needsPassword: boolean
-  needsTelegram: boolean
   missing: readonly ProfileField[]
   onSkipProfile: () => void
 }) {
@@ -166,7 +143,7 @@ function SetupForm({
     if (field === 'birthDate') return !asksBirthDate || BIRTH_DATE_REGEX.test(value)
     return true
   })
-  const canSubmit = pinOk && passwordOk && profileOk && !needsTelegram && !setup.isPending
+  const canSubmit = pinOk && passwordOk && profileOk && !setup.isPending
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -207,7 +184,7 @@ function SetupForm({
     })
   }
 
-  const nothingRequired = !needsPin && !needsPassword && !needsTelegram
+  const nothingRequired = !needsPin && !needsPassword
 
   return (
     <Dialog open onOpenChange={() => {}}>
@@ -288,24 +265,6 @@ function SetupForm({
                 value={profile.position}
                 onChange={(event) => set('position', event.target.value)}
               />
-            </div>
-          ) : null}
-
-          {missing.includes('telegram') ? (
-            <div className="space-y-1.5">
-              <Label>Telegram</Label>
-              {/* Поля для ввода нет: хэндл и чат записывает сам бот по «Старт».
-                  Введённый руками ник расходился бы с настоящим, а чат — то,
-                  без чего напоминания не доходят, — всё равно не появился бы. */}
-              <p className="text-xs text-muted-foreground">{t('setup.nuzhenChtobyBotPrisylal')}</p>
-              <WebPushPrompt embedded />
-              <ConnectTelegramButton personal className="w-fit" />
-              {/* Кнопка «Сохранить» заблокирована, пока бот не отозвался.
-                  Без этой строки неактивная кнопка читается как поломка. */}
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="size-3 animate-spin" />
-                {t('setup.zhduPrivyazkiKakTolko')}
-              </p>
             </div>
           ) : null}
 

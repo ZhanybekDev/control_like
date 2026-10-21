@@ -18,6 +18,7 @@ import {
 } from '@/shared/lib'
 import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import { useHasPermission } from '@/entities/session'
+import { ViewAccountPassword } from '@/entities/account-password'
 import {
   AccountAvatar,
   isSeconded,
@@ -190,6 +191,11 @@ export function AccountDetailsDialog({
                 <span className="tabular-nums">
                   {full.pin ? formatPinForDisplay(full.pin) : '—'}
                 </span>
+              </Row>
+            ) : null}
+            {canManage ? (
+              <Row label="Пароль для входа">
+                <ViewAccountPassword key={full.id} kind="account" id={full.id} />
               </Row>
             ) : null}
             <Row label={t('fields.birthDate')}>

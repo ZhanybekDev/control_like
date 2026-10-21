@@ -181,79 +181,20 @@ describe("AccountSetupDialog", () => {
     expect(screen.getByText("ПИН — ровно 14 цифр.")).toBeInTheDocument();
   });
 
-  // Единственное, чего у сотрудников реально нет в базе, — Telegram (39 из 40),
-  // и без него напоминания бота до человека не доходят.
-  // Поля для ввода больше нет: хэндл записывает бот. Мастер лишь объясняет это
-  // и даёт ссылку.
-  it("should_point_at_the_bot_instead_of_asking_to_type_the_handle", async () => {
-    stubSession({
-      mustSetPin: false,
-      mustChangePassword: false,
-      missingProfile: ["telegram"],
-    });
+  it("should_not_show_setup_for_a_missing_telegram", async () => {
+    stubSession({ mustSetPin: false, mustChangePassword: false, missingProfile: ["telegram"] });
     renderWithProviders(<AccountSetupDialog />);
-
-    expect(await screen.findByText(/в боте нажмите «Старт»/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("Telegram")).not.toBeInTheDocument();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Telegram/)).not.toBeInTheDocument();
   });
 
-  // Telegram обязателен: через бота приходят напоминания, ради которых мастер и
-  // существует. Отложить можно ФИО, дату рождения и должность — Telegram нет.
-  it("should_not_let_the_user_postpone_telegram", async () => {
-    stubSession({
-      mustSetPin: false,
-      mustChangePassword: false,
-      missingProfile: ["telegram"],
-    });
+  it("should_save_a_pin_without_linking_telegram", async () => {
+    stubSession({ mustSetPin: true, mustChangePassword: false, missingProfile: ["telegram"] });
     renderWithProviders(<AccountSetupDialog />);
-
-    await screen.findByText(/в боте нажмите «Старт»/);
-    expect(screen.queryByRole("button", { name: "Заполню позже" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
-  });
-
-  // Заполненный ПИН не спасает: без Telegram сохранять нечего.
-  it("should_block_saving_until_telegram_is_linked", async () => {
-    stubSession({
-      mustSetPin: true,
-      mustChangePassword: false,
-      missingProfile: ["telegram"],
-    });
-    renderWithProviders(<AccountSetupDialog />);
-
     await userEvent.type(await screen.findByLabelText("ПИН (14 цифр)"), "20910200300383");
-
-    expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
-    expect(screen.getByText(/Жду привязки/)).toBeInTheDocument();
-  });
-
-  // Хэндл записывает бот, часто с другого устройства — событий у формы нет,
-  // поэтому она переспрашивает сервер сама.
-  it("should_unblock_itself_once_the_bot_links_telegram", async () => {
-    let linked = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === "POST") return new Response(null, { status: 204 });
-        return json({
-          id: 1,
-          username: "ivan",
-          role: "user",
-          mustSetPin: true,
-          mustChangePassword: false,
-          missingProfile: linked ? [] : ["telegram"],
-        });
-      }),
-    );
-    renderWithProviders(<AccountSetupDialog />);
-
-    await userEvent.type(await screen.findByLabelText("ПИН (14 цифр)"), "20910200300383");
-    expect(screen.getByRole("button", { name: "Сохранить" })).toBeDisabled();
-
-    linked = true;
-    await waitFor(() => expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled(), {
-      timeout: 6000,
-    });
+    expect(screen.getByRole("button", { name: "Сохранить" })).toBeEnabled();
+    expect(screen.queryByText(/Жду привязки/)).not.toBeInTheDocument();
   });
 
   // Если сохранение упало, форма не должна схлопнуться на второй попытке.

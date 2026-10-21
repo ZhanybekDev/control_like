@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -96,6 +97,16 @@ export class UsersController {
       dto.currentPassword,
       dto.newPassword,
     );
+  }
+
+  @RequirePermission('accounts.manage')
+  @Post('account/:id/password')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  revealAccountPassword(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ password: string | null }> {
+    return this.users.revealAccountPassword(id);
   }
 
   @RequirePermission('accounts.view')

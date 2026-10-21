@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { screen, waitFor } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/shared/lib/test-utils";
 
 // The option dropdown is covered in its own test; here it is a plain select so
@@ -58,10 +58,7 @@ function stubTelegramTab() {
 describe("RegisterPage", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  // Submitting parks the request and hands the applicant a Telegram deep link;
-  // the thank-you screen appears once the handshake poll reports `pending`.
-  it("submits, opens the bot, then shows the thank-you screen", async () => {
-    const telegramLink = "https://t.me/control_like_bot?start=tok123";
+  it("submits directly and shows the thank-you screen without Telegram", async () => {
     const tab = stubTelegramTab();
     const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(
       async (url) => {
@@ -70,7 +67,7 @@ describe("RegisterPage", () => {
         if (/\/submissions\/status\//.test(String(url))) {
           return jsonResponse({ status: "pending" }, 200);
         }
-        return jsonResponse({ token: "tok123", telegramLink }, 201);
+        return jsonResponse({ status: "pending" }, 201);
       },
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -81,11 +78,8 @@ describe("RegisterPage", () => {
     await fillForm(user);
     await user.click(screen.getByRole("button", { name: /отправить заявку/i }));
 
-    // Бот открывается самой отправкой — отдельной кнопки для этого нет.
-    await waitFor(() =>
-      expect(tab.location.replace).toHaveBeenCalledWith(telegramLink),
-    );
-    // …then the thank-you screen once the poll reports `pending`.
+    expect(window.open).not.toHaveBeenCalled();
+    expect(tab.location.replace).not.toHaveBeenCalled();
     expect(await screen.findByText(/заявка отправлена/i)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Открыть Telegram/i })).toBeNull();
 

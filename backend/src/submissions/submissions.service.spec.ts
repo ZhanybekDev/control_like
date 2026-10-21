@@ -16,6 +16,10 @@ import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { UsersService } from '../users/users.service';
 import * as bcrypt from 'bcrypt';
+import {
+  decryptAccountPassword,
+  encryptAccountPassword,
+} from '../common/account-password';
 
 const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
   fullName: 'Иван Иванов',
@@ -151,23 +155,20 @@ describe('SubmissionsService', () => {
     });
   });
 
-  describe('createAndAwaitTelegram', () => {
-    it('should_park_submission_awaiting_telegram_and_return_a_deep_link', async () => {
+  describe('create', () => {
+    it('should_submit_directly_for_moderation_without_telegram', async () => {
       // 1st findOne: blocking check (none), 2nd: existing awaiting_telegram (none).
       repo.findOne.mockResolvedValue(null);
       accounts.findByUsername.mockResolvedValue(null);
 
-      const result = await service.createAndAwaitTelegram(dto());
+      const result = await service.create(dto());
 
       const saved = repo.save.mock.calls[0][0];
-      expect(saved.status).toBe('awaiting_telegram');
+      expect(saved.status).toBe('pending');
       expect(saved.instagramUsername).toBe('ivan');
       expect(saved.telegramUsername).toBeNull();
-      expect(saved.telegramDeepLinkToken).toMatch(/^[a-f0-9]{48}$/);
-      expect(result.token).toBe(saved.telegramDeepLinkToken);
-      expect(result.telegramLink).toBe(
-        `https://t.me/test_bot?start=${result.token}`,
-      );
+      expect(saved.telegramDeepLinkToken).toBeNull();
+      expect(result).toEqual({ status: 'pending' });
       expect(instagram.resolveUserId).not.toHaveBeenCalled();
     });
 
@@ -176,7 +177,7 @@ describe('SubmissionsService', () => {
       accounts.findByUsername.mockResolvedValue(null);
 
       // The form has no date field: digits 2-9 of "20910200300383" are 09.10.2003.
-      await service.createAndAwaitTelegram(dto());
+      await service.create(dto());
 
       expect(repo.save.mock.calls[0][0].birthDate).toBe('2003-10-09');
     });
@@ -186,22 +187,18 @@ describe('SubmissionsService', () => {
 
       // An unconfirmed request is still a request: the applicant is told to wait
       // rather than being handed a second row.
-      await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
-        {
-          response: { code: 'ALREADY_SUBMITTED' },
-        },
-      );
+      await expect(service.create(dto())).rejects.toMatchObject({
+        response: { code: 'ALREADY_SUBMITTED' },
+      });
       expect(repo.save).not.toHaveBeenCalled();
     });
 
     it('should_409_already_registered_when_the_pin_has_an_account', async () => {
       accounts.findByPin.mockResolvedValue({ id: 9, pin: '20910200300383' });
 
-      await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
-        {
-          response: { code: 'ALREADY_REGISTERED' },
-        },
-      );
+      await expect(service.create(dto())).rejects.toMatchObject({
+        response: { code: 'ALREADY_REGISTERED' },
+      });
       // Identity is the person, so the Instagram login is never consulted.
       expect(accounts.findByUsername).not.toHaveBeenCalled();
       expect(repo.save).not.toHaveBeenCalled();
@@ -214,10 +211,10 @@ describe('SubmissionsService', () => {
       accounts.findByPin.mockResolvedValue(null); // аккаунта больше нет
       repo.findOne.mockResolvedValue(null); // старая approved-строка не блокирует
 
-      const result = await service.createAndAwaitTelegram(dto());
+      const result = await service.create(dto());
 
-      expect(repo.save.mock.calls[0][0].status).toBe('awaiting_telegram');
-      expect(result.token).toMatch(/^[a-f0-9]{48}$/);
+      expect(repo.save.mock.calls[0][0].status).toBe('pending');
+      expect(result).toEqual({ status: 'pending' });
       // Блокирующий запрос спрашивает только незавершённые статусы.
       const [options] = repo.findOne.mock.calls[0] as [
         { where: { status: { _value: string[] } } },
@@ -232,11 +229,9 @@ describe('SubmissionsService', () => {
       repo.findOne.mockResolvedValue(null);
       accounts.findByUsername.mockResolvedValue({ id: 9, username: 'ivan' });
 
-      await expect(service.createAndAwaitTelegram(dto())).rejects.toMatchObject(
-        {
-          response: { code: 'INSTAGRAM_TAKEN' },
-        },
-      );
+      await expect(service.create(dto())).rejects.toMatchObject({
+        response: { code: 'INSTAGRAM_TAKEN' },
+      });
       expect(repo.save).not.toHaveBeenCalled();
     });
 
@@ -244,20 +239,20 @@ describe('SubmissionsService', () => {
       // `rejected` is not an "already applied" status — the person may reapply.
       repo.findOne.mockResolvedValue(null);
 
-      const result = await service.createAndAwaitTelegram(dto());
+      const result = await service.create(dto());
 
-      expect(repo.save.mock.calls[0][0].status).toBe('awaiting_telegram');
-      expect(result.token).toMatch(/^[a-f0-9]{48}$/);
+      expect(repo.save.mock.calls[0][0].status).toBe('pending');
+      expect(result).toEqual({ status: 'pending' });
     });
 
-    it('should_throw_when_bot_username_is_not_configured', async () => {
+    it('should_accept_registration_when_bot_is_not_configured', async () => {
       repo.findOne.mockResolvedValue(null);
       accounts.findByUsername.mockResolvedValue(null);
       config.get.mockReturnValue(undefined);
 
-      await expect(service.createAndAwaitTelegram(dto())).rejects.toThrow(
-        /TELEGRAM_BOT_USERNAME/,
-      );
+      await expect(service.create(dto())).resolves.toEqual({
+        status: 'pending',
+      });
     });
   });
 
@@ -267,7 +262,7 @@ describe('SubmissionsService', () => {
     it('should_store_a_hash_and_never_the_typed_password', async () => {
       repo.findOne.mockResolvedValue(null);
 
-      await service.createAndAwaitTelegram(dto({ password: 'ivanpass1' }));
+      await service.create(dto({ password: 'ivanpass1' }));
 
       const [saved] = repo.save.mock.calls[0];
       expect(saved.passwordHash).toEqual(expect.stringMatching(/^\$2[aby]\$/));
@@ -277,12 +272,34 @@ describe('SubmissionsService', () => {
     it('should_store_a_hash_that_verifies_against_the_typed_password', async () => {
       repo.findOne.mockResolvedValue(null);
 
-      await service.createAndAwaitTelegram(dto({ password: 'ivanpass1' }));
+      await service.create(dto({ password: 'ivanpass1' }));
 
       const [saved] = repo.save.mock.calls[0];
       await expect(
         bcrypt.compare('ivanpass1', saved.passwordHash as string),
       ).resolves.toBe(true);
+    });
+  });
+
+  describe('revealPassword', () => {
+    it('returns the password only from an explicitly selected encrypted column', async () => {
+      qb.getOne.mockResolvedValueOnce({
+        passwordCipher: encryptAccountPassword('my-password'),
+      });
+      await expect(service.revealPassword(4)).resolves.toEqual({
+        password: 'my-password',
+      });
+      expect(qb.addSelect).toHaveBeenCalledWith('submission.passwordCipher');
+    });
+
+    it('stores a recoverable encrypted copy alongside the login hash', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await service.create(dto());
+      const saved = repo.save.mock.calls[0][0];
+      expect(decryptAccountPassword(saved.passwordCipher!)).toBe(
+        dto().password,
+      );
+      expect(JSON.stringify(saved)).not.toContain(dto().password);
     });
   });
 
@@ -515,6 +532,7 @@ describe('SubmissionsService', () => {
       expect(users.applyChosenPassword).toHaveBeenCalledWith(
         'ivan_tg',
         '$2b$10$hash',
+        null,
       );
     });
 

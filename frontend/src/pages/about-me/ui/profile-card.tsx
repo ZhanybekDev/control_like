@@ -5,7 +5,6 @@ import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
 import { formatBirthDate, formatPinForDisplay } from '@/shared/lib'
 import { isSeconded, type Account } from '@/entities/account'
-import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
   EditMyProfileDialog,
   InstagramVisibilitySwitch,
@@ -72,36 +71,6 @@ export function ProfileCard({
 
         <Field label="WhatsApp">
           <WhatsappLink phone={account.phone} />
-        </Field>
-
-        <Field label="Telegram">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            {/* Привязка — это чат, а не хэндл: @username в Telegram
-                необязателен, и у привязанного сотрудника его часто нет. Показывай
-                мы только хэндл, человек читал бы «—» после успешной привязки. */}
-            <span>
-              {account.telegramUsername
-                ? `@${account.telegramUsername}`
-                : account.telegramChatId
-                  ? t('profile.telegramLinked')
-                  : DASH}
-            </span>
-            {/* Единственный способ задать или сменить Telegram: поле здесь
-                read-only, а хэндл и чат записывает сам бот. Ссылка
-                персональная — в ней токен, поэтому «Старт» доводит до привязки
-                и у администраторов, которым обычный /start отвечает справкой. */}
-            <ConnectTelegramButton
-              personal
-              label={
-                account.telegramChatId
-                  ? t('profile.telegramChange')
-                  : t('profile.telegramConnect')
-              }
-            />
-            <p className="w-full text-sm font-normal text-muted-foreground">
-              {t('profile.telegramHint')}
-            </p>
-          </div>
         </Field>
 
         <Field label={t('profile.role')}>{roleLabel}</Field>

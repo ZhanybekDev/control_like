@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
   useEffect,
-  useRef,
   useState,
   type ChangeEvent,
   type FormEvent,
@@ -13,7 +12,6 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Loader2,
   RotateCw,
   Send,
   ShieldCheck,
@@ -40,9 +38,7 @@ import {
   useCreateSubmission,
   useRequestCode,
   useVerifyCode,
-  useSubmissionStatus,
   type CreateSubmissionPayload,
-  type CreateSubmissionResult,
   type SubmissionConflictCode,
 } from '@/entities/submission'
 
@@ -130,13 +126,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     null,
   )
 
-  // Set once the form is submitted: the Telegram deep link + poll token that drive
-  // the "confirm in Telegram" step. `tabOpened` говорит, удалось ли увести
-  // человека в бота самим фактом отправки — если нет, шаг покажет кнопку.
-  const [handshake, setHandshake] = useState<
-    (CreateSubmissionResult & { tabOpened: boolean }) | null
-  >(null)
-
   const [form, setForm] = useState<FormDraft>(loadDraft)
   const [password, setPassword] = useState('')
   const { fullName, whatsapp, pssiName, position, pin, instagram } = form
@@ -220,31 +209,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       return
     }
 
-    // Вкладка открывается здесь, внутри обработчика клика, и только потом
-    // уходит запрос: открытая после ответа сервера, она уже не связана с
-    // действием человека, и блокировщик всплывающих окон её закрывает. Адреса
-    // ещё нет — он придёт с ответом, поэтому вкладка пока пустая.
-    const telegramTab = window.open('', '_blank')
-
-    createSubmission.mutate(payload, {
-      onSuccess: (result) => {
-        // Черновик больше не нужен: дальше человек подтверждает личность в
-        // Telegram, а сюда возвращается уже к состоянию ожидания.
-        clearDraft()
-        // Вкладку могли и закрыть, пока шёл запрос. Тогда переходить человеку
-        // нечем, и `tabOpened` обязан это признать — иначе он останется перед
-        // ожиданием без единого способа открыть бота.
-        const opened = telegramTab !== null && !telegramTab.closed
-        if (opened) {
-          telegramTab.location.replace(result.telegramLink)
-        }
-        setHandshake({ ...result, tabOpened: opened })
-      },
-      onError: () => {
-        // Заявка не ушла — пустая вкладка на экране только собьёт с толку.
-        telegramTab?.close()
-      },
-    })
+    createSubmission.mutate(payload, { onSuccess: handleSuccess })
   }
 
   const submitPending = VERIFICATION_ENABLED
@@ -253,17 +218,6 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const submitError = VERIFICATION_ENABLED
     ? requestCode.error
     : createSubmission.error
-
-  if (handshake) {
-    return (
-      <TelegramStep
-        telegramLink={handshake.telegramLink}
-        token={handshake.token}
-        tabOpened={handshake.tabOpened}
-        onConfirmed={onSuccess}
-      />
-    )
-  }
 
   // The person already has a request (or an account): reassure them instead of
   // showing a failure — there is genuinely nothing left for them to do.
@@ -478,75 +432,6 @@ function AlreadyAppliedNotice({
         <ArrowLeft />
         {t('register.backToForm')}
       </Button>
-    </div>
-  )
-}
-
-// Бот открывается самой отправкой формы — отдельного шага «нажми, чтобы
-// перейти» нет. Здесь человек только ждёт: экран опрашивает статус и уходит
-// дальше, как только бот его поймал.
-//
-// Кнопка остаётся ровно на один случай — браузер не дал открыть вкладку. Тогда
-// перейти больше нечем, и без неё человек застрял бы перед вечным ожиданием.
-function TelegramStep({
-  telegramLink,
-  token,
-  tabOpened,
-  onConfirmed,
-}: {
-  telegramLink: string
-  token: string
-  tabOpened: boolean
-  onConfirmed: () => void
-}) {
-  const { t } = useTranslation()
-  const { data } = useSubmissionStatus(token)
-  const status = data?.status
-  const confirmed = useRef(false)
-
-  useEffect(() => {
-    if (status === 'pending' && !confirmed.current) {
-      confirmed.current = true
-      onConfirmed()
-    }
-  }, [status, onConfirmed])
-
-  // Admin acted before the applicant returned — stop the spinner, show a note.
-  if (status === 'rejected' || status === 'approved') {
-    return (
-      <div className="flex flex-col items-center gap-3 text-center">
-        <ShieldCheck className="size-9 text-primary" />
-        <p className="font-medium">{t('register.zayavkaObrabotana')}</p>
-        <p className="text-sm text-muted-foreground">
-          {t('register.alreadyReviewed')}
-        </p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col items-center gap-1.5 text-center">
-        <Send className="size-9 text-primary" />
-        <p className="font-medium">{t('register.confirmInTelegram')}</p>
-        <p className="text-sm text-muted-foreground">
-          {t('register.telegramHint')}
-        </p>
-      </div>
-
-      {tabOpened ? null : (
-        <Button asChild className="w-full">
-          <a href={telegramLink} target="_blank" rel="noopener noreferrer">
-            <Send />
-            {t('register.openTelegram')}
-          </a>
-        </Button>
-      )}
-
-      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        {t('register.waitingConfirmation')}
-      </div>
     </div>
   )
 }

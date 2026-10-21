@@ -9,10 +9,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ConfigService } from '@nestjs/config';
 import { In, Repository } from 'typeorm';
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
+import {
+  decryptAccountPassword,
+  encryptAccountPassword,
+} from '../common/account-password';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { InstagramService } from '../instagram/instagram.service';
@@ -38,9 +41,6 @@ const CODE_LENGTH = 6;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_VERIFY_ATTEMPTS = 10;
 const REISSUE_COOLDOWN_MS = 30 * 1000;
-// 24 random bytes → 48 hex chars, well within Telegram's 64-char start-payload
-// limit and its allowed charset.
-const DEEP_LINK_TOKEN_BYTES = 24;
 
 // @nestjs/common has no TooManyRequestsException in this version.
 const tooManyRequests = (message: string): HttpException =>
@@ -128,7 +128,6 @@ export class SubmissionsService {
     private readonly repo: Repository<AccountSubmission>,
     private readonly instagram: InstagramService,
     private readonly accounts: AccountsService,
-    private readonly config: ConfigService,
     @Inject(TELEGRAM_SENDER)
     private readonly telegram: TelegramSender,
     private readonly users: UsersService,
@@ -176,41 +175,45 @@ export class SubmissionsService {
     submission.codeAttempts = 0;
     submission.codeSentAt = now;
     submission.passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    submission.passwordCipher = encryptAccountPassword(dto.password);
     await this.repo.save(submission);
 
     return { code, instagramUsername: dto.instagramUsername };
   }
 
-  // Public entry point: park the form data in `awaiting_telegram` and hand back a
-  // Telegram deep link. The applicant proves control by pressing Start in the bot
-  // (see `linkTelegram`), which moves the row into the moderation queue. One row
-  // per person: `assertNotAlreadyApplied` turns a repeat submission into the
-  // "you already applied" response rather than a second request.
-  async createAndAwaitTelegram(
-    dto: CreateSubmissionDto,
-  ): Promise<{ token: string; telegramLink: string }> {
+  async create(dto: CreateSubmissionDto): Promise<{ status: 'pending' }> {
     await this.assertNotAlreadyApplied(dto);
-
-    const token = randomBytes(DEEP_LINK_TOKEN_BYTES).toString('hex');
-    const submission = this.repo.create();
-    submission.fullName = dto.fullName;
-    submission.whatsapp = dto.whatsapp;
-    submission.pssiName = dto.pssiName;
-    submission.position = dto.position;
-    submission.pin = dto.pin;
-    // Validated by `IsPinWithBirthDate`, so the ПИН always yields a date here.
-    submission.birthDate = birthDateFromPin(dto.pin);
-    submission.telegramUsername = null;
-    submission.telegramChatId = null;
-    submission.instagramUsername = dto.instagramUsername;
-    submission.status = 'awaiting_telegram';
-    submission.telegramDeepLinkToken = token;
-    // Хэш считается здесь, а не при одобрении: открытый пароль не должен
-    // пережить даже возврат этого метода.
-    submission.passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const submission = this.repo.create({
+      fullName: dto.fullName,
+      whatsapp: dto.whatsapp,
+      pssiName: dto.pssiName,
+      position: dto.position,
+      pin: dto.pin,
+      birthDate: birthDateFromPin(dto.pin),
+      telegramUsername: null,
+      telegramChatId: null,
+      telegramDeepLinkToken: null,
+      instagramUsername: dto.instagramUsername,
+      status: 'pending',
+      passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
+      passwordCipher: encryptAccountPassword(dto.password),
+    });
     await this.repo.save(submission);
+    return { status: 'pending' };
+  }
 
-    return { token, telegramLink: this.buildTelegramLink(token) };
+  async revealPassword(id: number): Promise<{ password: string | null }> {
+    const submission = await this.repo
+      .createQueryBuilder('submission')
+      .addSelect('submission.passwordCipher')
+      .where('submission.id = :id', { id })
+      .getOne();
+    if (!submission) throw new NotFoundException('Заявка не найдена');
+    return {
+      password: submission.passwordCipher
+        ? decryptAccountPassword(submission.passwordCipher)
+        : null,
+    };
   }
 
   // Called by the Telegram bot when an applicant presses Start on the deep link.
@@ -353,6 +356,7 @@ export class SubmissionsService {
       await this.users.applyChosenPassword(
         loginUsernameOf(account),
         passwordHash,
+        await this.chosenPasswordCipher(submission.id),
       );
     }
 
@@ -379,6 +383,7 @@ export class SubmissionsService {
     // Отклонённой заявке пароль больше не пригодится: одобрить её нельзя, а
     // хэш чужого действующего пароля незачем хранить годами в отказном ряду.
     submission.passwordHash = null;
+    submission.passwordCipher = null;
     return this.repo.save(submission);
   }
 
@@ -389,17 +394,13 @@ export class SubmissionsService {
     }
   }
 
-  // Builds the `https://t.me/<bot>?start=<token>` deep link. Fails loudly when the
-  // bot username is not configured rather than emitting a broken `t.me/undefined`
-  // link (NO FALLBACKS).
-  private buildTelegramLink(token: string): string {
-    const botUsername = this.config
-      .get<string>('TELEGRAM_BOT_USERNAME')
-      ?.trim();
-    if (!botUsername) {
-      throw new Error('TELEGRAM_BOT_USERNAME is not configured');
-    }
-    return `https://t.me/${botUsername}?start=${token}`;
+  private async chosenPasswordCipher(id: number): Promise<string | null> {
+    const row = await this.repo
+      .createQueryBuilder('submission')
+      .addSelect('submission.passwordCipher')
+      .where('submission.id = :id', { id })
+      .getOne();
+    return row?.passwordCipher ?? null;
   }
 
   private withinCooldown(submission: AccountSubmission): boolean {

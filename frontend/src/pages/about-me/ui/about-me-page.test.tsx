@@ -100,7 +100,7 @@ describe("AboutMePage", () => {
 
   // Бот сохраняет чат, а @username в Telegram необязателен — привязанный
   // сотрудник без хэндла не должен читать «—» и кнопку «Подключить».
-  it("shows Telegram as linked when only the chat id is known", async () => {
+  it("does not offer Telegram linking in the personal profile", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -125,8 +125,9 @@ describe("AboutMePage", () => {
 
     renderWithProviders(<AboutMePage />);
 
-    expect(await screen.findByText("Привязан")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /Изменить через бота/ })).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Иван Иванов" });
+    expect(screen.queryByText("Telegram")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /через бота/ })).not.toBeInTheDocument();
   });
 
   it('shows a "not linked" note when the login has no account', async () => {

@@ -306,7 +306,7 @@ describe('AuthService', () => {
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: true,
-        missingProfile: ['telegram'],
+        missingProfile: [],
       });
     });
 
@@ -350,7 +350,7 @@ describe('AuthService', () => {
       });
     });
 
-    it('should_ask_for_telegram_when_the_bot_has_no_chat', async () => {
+    it('should_not_require_telegram_when_the_bot_has_no_chat', async () => {
       accounts.findByLoginUsername.mockResolvedValue({
         id: 3,
         pin: '20910200300383',
@@ -364,7 +364,7 @@ describe('AuthService', () => {
       await expect(service.toSessionUser(base)).resolves.toEqual({
         ...base,
         mustSetPin: false,
-        missingProfile: ['telegram'],
+        missingProfile: [],
       });
     });
 

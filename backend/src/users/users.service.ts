@@ -8,6 +8,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
+import {
+  decryptAccountPassword,
+  encryptAccountPassword,
+} from '../common/account-password';
 import { Account } from '../accounts/entities/account.entity';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
@@ -57,6 +61,26 @@ export class UsersService {
       .addSelect('user.passwordHash')
       .where('user.username = :username', { username })
       .getOne();
+  }
+
+  async revealAccountPassword(
+    accountId: number,
+  ): Promise<{ password: string | null }> {
+    const account = await this.accounts.findOne({ where: { id: accountId } });
+    if (!account) throw new NotFoundException('Сотрудник не найден');
+    const user = await this.users
+      .createQueryBuilder('user')
+      .addSelect('user.passwordCipher')
+      .where('user.username = :username', {
+        username: loginUsernameOf(account),
+      })
+      .getOne();
+    return {
+      password:
+        user?.passwordCipher && user.disabledAt === null
+          ? decryptAccountPassword(user.passwordCipher)
+          : null,
+    };
   }
 
   findById(id: number): Promise<User | null> {
@@ -129,6 +153,7 @@ export class UsersService {
     const user = this.users.create({
       username,
       passwordHash,
+      passwordCipher: encryptAccountPassword(dto.password),
       role: dto.role,
     });
     return this.users.save(user);
@@ -226,6 +251,7 @@ export class UsersService {
         { id: existing.id },
         {
           passwordHash: await bcrypt.hash(DEFAULT_PASSWORD, BCRYPT_ROUNDS),
+          passwordCipher: encryptAccountPassword(DEFAULT_PASSWORD),
           role: await this.roles.defaultRoleCode(),
           mustChangePassword: true,
           disabledAt: null,
@@ -239,6 +265,7 @@ export class UsersService {
       username,
       passwordHash,
       role: await this.roles.defaultRoleCode(),
+      passwordCipher: encryptAccountPassword(DEFAULT_PASSWORD),
       mustChangePassword: true,
     });
     try {
@@ -306,6 +333,7 @@ export class UsersService {
       username,
       passwordHash,
       role,
+      passwordCipher: encryptAccountPassword(DEFAULT_PASSWORD),
       mustChangePassword: true,
     });
     return this.users.save(user);
@@ -343,6 +371,7 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     await this.users.update(userId, {
       passwordHash,
+      passwordCipher: encryptAccountPassword(newPassword),
       mustChangePassword: false,
     });
   }
@@ -361,6 +390,7 @@ export class UsersService {
   async applyChosenPassword(
     loginUsername: string,
     passwordHash: string,
+    passwordCipher: string | null = null,
   ): Promise<void> {
     const username = loginUsername.trim().toLowerCase();
     const user = await this.users.findOne({ where: { username } });
@@ -372,6 +402,7 @@ export class UsersService {
     }
     await this.users.update(user.id, {
       passwordHash,
+      passwordCipher,
       mustChangePassword: false,
     });
   }
@@ -414,6 +445,7 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     await this.users.update(user.id, {
       passwordHash,
+      passwordCipher: encryptAccountPassword(newPassword),
       // Пароль человек выбрал сам — требовать сменить его при входе не за что.
       mustChangePassword: false,
     });

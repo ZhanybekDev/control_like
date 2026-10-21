@@ -43,11 +43,8 @@ export interface CreateSubmissionPayload {
   instagramUsername: string
 }
 
-// Response to a submission: the Telegram deep link the applicant must open to
-// confirm, plus the token the UI polls for handshake completion.
 export interface CreateSubmissionResult {
-  token: string
-  telegramLink: string
+  status: 'pending'
 }
 
 export interface SubmissionStatusResult {

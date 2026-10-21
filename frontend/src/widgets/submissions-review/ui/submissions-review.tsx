@@ -26,6 +26,7 @@ import {
   Pagination,
 } from '@/shared/ui'
 import { accountKeys } from '@/entities/account'
+import { ViewAccountPassword } from '@/entities/account-password'
 import { useHasPermission } from '@/entities/session'
 import {
   useApproveSubmission,
@@ -244,6 +245,7 @@ function SubmissionCard({
           </p>
         ) : null}
 
+        {canModerate ? <ViewAccountPassword kind="submission" id={item.id} /> : null}
         {canModerate ? (
           <div className="flex flex-wrap gap-2 pt-1">
             {ACTIONABLE_STATUSES.includes(item.status) ? (
