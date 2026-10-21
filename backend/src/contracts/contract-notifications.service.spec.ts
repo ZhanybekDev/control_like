@@ -1,10 +1,10 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { APP_TIME_ZONE } from '../common/time.constants';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
-import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { todayIsoInZone } from './contract-status';
 import { ALL_MAILINGS } from '../auth/permissions';
 import {
@@ -124,7 +124,7 @@ describe('ContractNotificationsService', () => {
         },
         { provide: getRepositoryToken(Account), useValue: accountsRepo },
         { provide: SettingsService, useValue: settings },
-        { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: NotificationChannelService, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
         { provide: MailingSchedulesService, useValue: mailingSchedules },

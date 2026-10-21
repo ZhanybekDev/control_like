@@ -1,7 +1,11 @@
 import { Type } from 'class-transformer';
 import { IsInt, Min } from 'class-validator';
 import { WhenPresent } from '../../common/validation';
-import type { Notification, NotificationKind } from '../notification.entity';
+import {
+  EXTERNAL_MESSAGE_KIND,
+  type Notification,
+  type NotificationKind,
+} from '../notification.entity';
 
 export interface NotificationView {
   id: number;
@@ -22,6 +26,10 @@ export interface NotificationPage {
 }
 
 export function toNotificationView(row: Notification): NotificationView {
+  if (row.kind === EXTERNAL_MESSAGE_KIND)
+    throw new Error(
+      'Личное внешнее сообщение не является строкой колокольчика',
+    );
   return {
     id: row.id,
     kind: row.kind,

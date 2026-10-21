@@ -1,3 +1,4 @@
+import { WebPushPrompt } from '@/features/enable-web-push'
 import { useTranslation } from 'react-i18next'
 import {
   useEffect,
@@ -29,17 +30,9 @@ import {
   parsePin,
   pinProblemMessage,
 } from '@/shared/lib'
-import {
-  useCompleteSetup,
-  useCurrentUser,
-  type ProfileField,
-} from '@/entities/session'
+import { useCompleteSetup, useCurrentUser, type ProfileField } from '@/entities/session'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
-import {
-  clearSetupDraft,
-  loadSetupDraft,
-  saveSetupDraft,
-} from '../model/setup-draft'
+import { clearSetupDraft, loadSetupDraft, saveSetupDraft } from '../model/setup-draft'
 import { useTelegramLinkWatcher } from '../model/use-telegram-link-watcher'
 
 const MIN_PASSWORD_LENGTH = 6
@@ -67,9 +60,7 @@ export function AccountSetupDialog() {
   const needsTelegram = allMissing.includes('telegram')
   // Отложить можно всё, кроме Telegram: без него бот не пишет, а ради этого
   // мастер и существует.
-  const missing = profileSkipped
-    ? allMissing.filter((field) => field === 'telegram')
-    : allMissing
+  const missing = profileSkipped ? allMissing.filter((field) => field === 'telegram') : allMissing
   const open = needsPin || needsPassword || missing.length > 0
 
   // Хэндл записывает бот — событий у формы нет, поэтому она сама переспрашивает
@@ -165,8 +156,7 @@ function SetupForm({
   const pinOk = !needsPin || parsedPin.ok
   const asksBirthDate = missing.includes('birthDate') && !needsPin
   const passwordOk =
-    !needsPassword ||
-    (password.length >= MIN_PASSWORD_LENGTH && password === confirm)
+    !needsPassword || (password.length >= MIN_PASSWORD_LENGTH && password === confirm)
   // Пустое поле профиля допустимо (его отложили), набранное «наполовину» — нет.
   const profileOk = missing.every((field) => {
     const value = profile[field]
@@ -176,8 +166,7 @@ function SetupForm({
     if (field === 'birthDate') return !asksBirthDate || BIRTH_DATE_REGEX.test(value)
     return true
   })
-  const canSubmit =
-    pinOk && passwordOk && profileOk && !needsTelegram && !setup.isPending
+  const canSubmit = pinOk && passwordOk && profileOk && !needsTelegram && !setup.isPending
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -257,9 +246,7 @@ function SetupForm({
                 aria-invalid={pin.length > 0 && !parsedPin.ok}
               />
               {pin.length > 0 && !parsedPin.ok ? (
-                <p className="text-xs text-destructive">
-                  {pinProblemMessage(parsedPin.problem)}
-                </p>
+                <p className="text-xs text-destructive">{pinProblemMessage(parsedPin.problem)}</p>
               ) : null}
               {parsedPin.ok ? (
                 <p className="text-xs text-muted-foreground">
@@ -310,9 +297,8 @@ function SetupForm({
               {/* Поля для ввода нет: хэндл и чат записывает сам бот по «Старт».
                   Введённый руками ник расходился бы с настоящим, а чат — то,
                   без чего напоминания не доходят, — всё равно не появился бы. */}
-              <p className="text-xs text-muted-foreground">
-                {t('setup.nuzhenChtobyBotPrisylal')}
-              </p>
+              <p className="text-xs text-muted-foreground">{t('setup.nuzhenChtobyBotPrisylal')}</p>
+              <WebPushPrompt embedded />
               <ConnectTelegramButton personal className="w-fit" />
               {/* Кнопка «Сохранить» заблокирована, пока бот не отозвался.
                   Без этой строки неактивная кнопка читается как поломка. */}
@@ -334,8 +320,7 @@ function SetupForm({
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
-                {password.length > 0 &&
-                password.length < MIN_PASSWORD_LENGTH ? (
+                {password.length > 0 && password.length < MIN_PASSWORD_LENGTH ? (
                   <p className="text-xs text-destructive">
                     Минимум {MIN_PASSWORD_LENGTH} символов.
                   </p>
@@ -351,9 +336,7 @@ function SetupForm({
                   onChange={(event) => setConfirm(event.target.value)}
                 />
                 {confirm.length > 0 && confirm !== password ? (
-                  <p className="text-xs text-destructive">
-                    {t('setup.paroliNeSovpadayut')}
-                  </p>
+                  <p className="text-xs text-destructive">{t('setup.paroliNeSovpadayut')}</p>
                 ) : null}
               </div>
             </>
@@ -369,8 +352,7 @@ function SetupForm({
           <Button type="submit" disabled={!canSubmit}>
             {setup.isPending
               ? 'Сохраняю…'
-              : nothingRequired &&
-                  missing.every((field) => profile[field].length === 0)
+              : nothingRequired && missing.every((field) => profile[field].length === 0)
                 ? 'Заполню позже'
                 : 'Сохранить'}
           </Button>

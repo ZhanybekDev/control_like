@@ -103,4 +103,38 @@ describe('TelegramSenderService', () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ sent: 0, failed: 1 });
   });
+  it.each([400, 403, 429])(
+    'передаёт подтверждённый отказ %s для резервного канала',
+    async (code) => {
+      sendMessage.mockRejectedValue(
+        Object.assign(new Error('rejected'), { error_code: code }),
+      );
+      const result = await settle(
+        senderWithToken().sendReminders(
+          [{ chatId: '100', text: 'проверка' }],
+          true,
+        ),
+      );
+      expect(result).toEqual({
+        sent: 0,
+        failed: 1,
+        failures: [{ chatId: '100', definite: true }],
+      });
+    },
+  );
+
+  it('сетевой сбой имеет неизвестный исход и не разрешает дубль', async () => {
+    sendMessage.mockRejectedValue(new Error('connection reset'));
+    const result = await settle(
+      senderWithToken().sendReminders(
+        [{ chatId: '100', text: 'проверка' }],
+        true,
+      ),
+    );
+    expect(result).toEqual({
+      sent: 0,
+      failed: 1,
+      failures: [{ chatId: '100', definite: false }],
+    });
+  });
 });

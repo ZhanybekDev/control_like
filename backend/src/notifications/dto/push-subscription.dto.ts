@@ -1,6 +1,9 @@
 import { Type } from 'class-transformer';
 import {
   IsNotEmpty,
+  IsOptional,
+  IsInt,
+  Min,
   IsString,
   MaxLength,
   Validate,
@@ -40,6 +43,10 @@ export class PushKeysDto {
 
 /** То, что отдаёт `PushSubscription.toJSON()` в браузере. */
 export class SubscribePushDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedUserId?: number;
   @IsString()
   @MaxLength(MAX_ENDPOINT)
   @Validate(PushServiceEndpoint)
@@ -51,7 +58,13 @@ export class SubscribePushDto {
 }
 
 export class UnsubscribePushDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  expectedUserId?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(MAX_ENDPOINT)
-  endpoint: string;
+  endpoint?: string;
 }

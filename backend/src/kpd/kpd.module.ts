@@ -1,3 +1,4 @@
+import { NotificationsModule } from '../notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
@@ -21,6 +22,7 @@ import { KpdService } from './kpd.service';
 // приёма КПД сообщением.
 @Module({
   imports: [
+    NotificationsModule,
     TypeOrmModule.forFeature([DailyReport, Account, User]),
     TelegramSenderModule,
     MailingsModule,

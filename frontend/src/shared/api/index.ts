@@ -24,6 +24,14 @@ export {
 } from './realtime'
 export {
   PushPermissionDenied,
+  PushRegistrationTimeout,
+  blockPersonalPush,
+  runPushSessionChange,
+  setPushDisabled,
+  fetchPushState,
+  setPushOwner,
+  synchronizePush,
+  type PushState,
   currentPushSubscription,
   fetchPushKey,
   isWebPushSupported,

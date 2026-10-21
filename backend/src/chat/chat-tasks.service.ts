@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   BadRequestException,
   ForbiddenException,
@@ -25,10 +26,6 @@ import { APP_TIME_ZONE } from '../common/time.constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Task } from '../tasks/task.entity';
 import { TasksService } from '../tasks/tasks.service';
-import {
-  TELEGRAM_SENDER,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import { ChatAccessService, type SeatedPerson } from './chat-access.service';
 import {
   ChatDirectoryService,
@@ -68,7 +65,8 @@ export class ChatTasksService {
     private readonly tasks: TasksService,
     private readonly notifications: NotificationsService,
     private readonly config: ChatConfig,
-    @Inject(TELEGRAM_SENDER) private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
     @InjectDataSource() private readonly db: DataSource,
     @InjectRepository(ChatMessage)
     private readonly messages: Repository<ChatMessage>,
@@ -354,7 +352,7 @@ export class ChatTasksService {
         error instanceof Error ? error.stack : String(error),
       );
     }
-    await this.telegramAssigned(task, assignee, texts, [
+    await this.deliverAssigned(task, assignee, texts, [
       title,
       '',
       `«${task.title}»`,
@@ -363,18 +361,12 @@ export class ChatTasksService {
     ]);
   }
 
-  private async telegramAssigned(
+  private async deliverAssigned(
     task: Task,
     assignee: ChatPerson,
     texts: ChatTexts,
     lines: string[],
   ): Promise<void> {
-    if (assignee.telegramChatId === null) {
-      this.logger.warn(
-        `Задача #${task.id}: у исполнителя ${assignee.userId} нет чата с ботом — в Telegram не отправлено`,
-      );
-      return;
-    }
     if (!this.telegram.isConfigured()) {
       this.logger.warn(
         `Задача #${task.id}: бот не настроен — в Telegram не отправлено`,
@@ -389,7 +381,10 @@ export class ChatTasksService {
       );
       const result = await this.telegram.sendReminders([
         {
+          userId: assignee.userId,
           chatId: assignee.telegramChatId,
+          link: taskLink(task.id),
+          tag: `task-assigned-${task.id}`,
           text: lines.join('\n'),
           ...(button ? { button } : {}),
         },

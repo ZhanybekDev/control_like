@@ -1,7 +1,7 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Test } from '@nestjs/testing';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { ChatDigestService } from './chat-digest.service';
 import { ChatDirectoryService } from './chat-directory.service';
 import { MiniAppConfig } from '../miniapp/miniapp.config';
@@ -65,7 +65,7 @@ describe('ChatDigestService', () => {
         { provide: RealtimeService, useValue: realtime },
         { provide: ChatDirectoryService, useValue: directory },
         { provide: ChatConfig, useValue: config },
-        { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: NotificationChannelService, useValue: telegram },
       ],
     }).compile();
     service = module.get(ChatDigestService);
@@ -87,6 +87,9 @@ describe('ChatDigestService', () => {
     await service.send();
     expect(telegram.sendReminders).toHaveBeenCalledWith([
       {
+        userId: 5,
+        link: '/tasks/7',
+        tag: 'digest-11-12',
         chatId: '555',
         text: [
           'Непрочитанное: 4',
@@ -141,5 +144,22 @@ describe('ChatDigestService', () => {
     });
     await service.send();
     expect(telegram.sendReminders).not.toHaveBeenCalled();
+  });
+  it('Push и Telegram открывают самое новое событие при несортированных строках', async () => {
+    notifications.takeDueDigests.mockResolvedValueOnce([
+      { ...ROWS[0], id: 20, link: '/chats/new' },
+      ROWS[1],
+    ]);
+    directory.person.mockResolvedValueOnce({
+      telegramChatId: '555',
+      language: 'ru',
+    });
+    await service.send();
+    expect(telegram.sendReminders).toHaveBeenCalledWith([
+      expect.objectContaining({
+        link: '/chats/new',
+        button: { text: 'Открыть', url: 'https://nod.ssi.kg/chats/new' },
+      }),
+    ]);
   });
 });

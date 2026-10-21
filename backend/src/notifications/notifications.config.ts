@@ -24,11 +24,13 @@ const VAPID_VARIABLES = [
  */
 @Injectable()
 export class NotificationsConfig {
-  /** Сколько ждать, прежде чем продублировать непрочитанное в Telegram. */
+  readonly telegramConfigured: boolean;
+  /** Сколько ждать перед Telegram-дайджестом непрочитанного. */
   readonly telegramDigestDelayMs: number;
   readonly vapid: VapidKeys | null;
 
   constructor(config: ConfigService) {
+    this.telegramConfigured = Boolean(config.get<string>('TELEGRAM_BOT_TOKEN'));
     this.telegramDigestDelayMs =
       positiveIntEnv(config, 'CHAT_TG_DIGEST_DELAY_MIN') * 60_000;
 

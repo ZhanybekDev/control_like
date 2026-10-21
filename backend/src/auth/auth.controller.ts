@@ -1,4 +1,12 @@
 import {
+  WebPushService,
+  browserBindingHash,
+} from '../notifications/web-push.service';
+import {
+  browserToken,
+  PUSH_BROWSER_COOKIE,
+} from '../notifications/push.controller';
+import {
   Body,
   Controller,
   Get,
@@ -6,9 +14,12 @@ import {
   HttpStatus,
   Post,
   Res,
+  Req,
+  Header,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { ACCESS_TOKEN_COOKIE } from './auth.constants';
 import { AuthService } from './auth.service';
 import type { AuthenticatedUser, SessionUser } from './auth.types';
@@ -20,9 +31,11 @@ import { sessionCookieOptions } from './session-cookie';
 
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
   constructor(
     private readonly authService: AuthService,
     private readonly config: ConfigService,
+    private readonly webPush: WebPushService,
   ) {}
 
   @Public()
@@ -30,12 +43,14 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
     const user = await this.authService.validateCredentials(
       dto.username,
       dto.password,
     );
+    await this.webPush.revokeBrowser(browserBindingHash(browserToken(request)));
     const token = this.authService.signAccessToken(user);
     res.cookie(ACCESS_TOKEN_COOKIE, token, this.cookieOptions());
     return this.authService.toSessionUser(user);
@@ -55,12 +70,28 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  logout(@Res({ passthrough: true }) res: Response): { success: boolean } {
-    res.clearCookie(ACCESS_TOKEN_COOKIE, this.cookieOptions(0));
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ success: boolean }> {
+    try {
+      await this.webPush.revokeBrowser(
+        browserBindingHash(browserToken(request)),
+      );
+    } catch (error) {
+      this.logger.error(
+        'Выход: серверная привязка Push не отозвана; cookie сессии очищена',
+        error instanceof Error ? error.stack : String(error),
+      );
+    } finally {
+      res.clearCookie(PUSH_BROWSER_COOKIE, this.cookieOptions(0));
+      res.clearCookie(ACCESS_TOKEN_COOKIE, this.cookieOptions(0));
+    }
     return { success: true };
   }
 
   @Get('me')
+  @Header('Cache-Control', 'no-store')
   me(@CurrentUser() user: AuthenticatedUser): Promise<SessionUser> {
     return this.authService.toSessionUser(user);
   }

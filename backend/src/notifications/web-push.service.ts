@@ -1,15 +1,11 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { createHash } from 'node:crypto';
 import webpush, { WebPushError } from 'web-push';
-import { Repository } from 'typeorm';
+import { Repository, type EntityManager } from 'typeorm';
 import { NotificationsConfig } from './notifications.config';
 import { PushSubscription } from './push-subscription.entity';
 
-/**
- * Push-сервисы браузеров. Подписку с чужим адресом не принимаем: сервер
- * будет слать на этот адрес запросы от своего имени, и произвольный адрес
- * превратил бы подписку в способ достучаться до внутренней сети (SSRF).
- */
 const PUSH_SERVICE_DOMAINS = [
   'fcm.googleapis.com',
   'android.googleapis.com',
@@ -17,19 +13,15 @@ const PUSH_SERVICE_DOMAINS = [
   'push.apple.com',
   'notify.windows.com',
 ];
-
-// Push-сервис хранит уведомление, пока браузер не на связи. Через полдня
-// «новое сообщение» уже не новость: человек увидит его в колокольчике.
 const PUSH_TTL_SECONDS = 12 * 60 * 60;
-
-// Отказы push-сервиса «такой подписки больше нет»: браузер её забыл.
+const PUSH_TIMEOUT_MS = 10_000;
+const SUBSCRIPTION_LOCK = 1792440000;
 const GONE_STATUSES = new Set([404, 410]);
 
 export interface PushPayload {
   title: string;
   body: string;
   link: string;
-  /** Уведомления с одним тегом заменяют друг друга: одна строка на тред. */
   tag: string;
 }
 
@@ -40,27 +32,37 @@ export interface PushSubscriptionInput {
   userAgent: string | null;
 }
 
+export interface DeliveryPerson {
+  userId: number | null;
+  accountId: number | null;
+  chatId: string | null;
+  pushEnabled: boolean;
+}
+
+export function browserBindingHash(token: unknown): string | null {
+  return typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token)
+    ? createHash('sha256').update(token).digest('hex')
+    : null;
+}
+
 export function isPushServiceEndpoint(endpoint: string): boolean {
-  let url: URL;
   try {
-    url = new URL(endpoint);
+    const url = new URL(endpoint);
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === '443') &&
+      PUSH_SERVICE_DOMAINS.some(
+        (domain) =>
+          url.hostname === domain || url.hostname.endsWith(`.${domain}`),
+      )
+    );
   } catch {
     return false;
   }
-  return (
-    url.protocol === 'https:' &&
-    PUSH_SERVICE_DOMAINS.some(
-      (domain) =>
-        url.hostname === domain || url.hostname.endsWith(`.${domain}`),
-    )
-  );
 }
 
-/**
- * Web Push — уведомления Chrome и других браузеров, когда вкладка сайта
- * спрятана или закрыта. Подписка — на каждый браузер, где человек нажал
- * «Включить»; мёртвые подписки удаляются по ответу push-сервиса.
- */
 @Injectable()
 export class WebPushService implements OnModuleInit {
   private readonly logger = new Logger(WebPushService.name);
@@ -73,94 +75,208 @@ export class WebPushService implements OnModuleInit {
 
   onModuleInit(): void {
     const vapid = this.config.vapid;
-    if (!vapid) {
-      this.logger.warn(
-        'VAPID_* не заданы — Web Push выключен, кнопки включения на сайте нет',
-      );
-      return;
-    }
-    webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+    if (vapid)
+      webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+    else this.logger.warn('VAPID_* не заданы — Web Push выключен');
   }
 
-  /** Публичный ключ для `pushManager.subscribe`; null — пуши выключены. */
   get publicKey(): string | null {
     return this.config.vapid?.publicKey ?? null;
   }
 
-  /**
-   * Адрес подписки принадлежит браузеру, а не человеку: вошёл на том же
-   * компьютере другой сотрудник и включил уведомления — подписка переходит
-   * к нему, иначе он получал бы чужие.
-   */
-  async subscribe(userId: number, input: PushSubscriptionInput): Promise<void> {
-    await this.subscriptions
-      .createQueryBuilder()
-      .insert()
-      .into(PushSubscription)
-      .values({ userId, ...input })
-      .orUpdate(['userId', 'p256dh', 'auth', 'userAgent'], ['endpoint'])
-      .execute();
+  async people(
+    userIds: number[] = [],
+    accountIds: number[] = [],
+    chatIds: string[] = [],
+  ): Promise<DeliveryPerson[]> {
+    return this.subscriptions.query<DeliveryPerson[]>(
+      `
+      SELECT u.id AS "userId", a.id AS "accountId", a."telegramChatId"::text AS "chatId",
+        EXISTS(SELECT 1 FROM push_subscription p WHERE p."userId" = u.id) AS "pushEnabled"
+      FROM "user" u
+      FULL JOIN account a ON lower(btrim(COALESCE(a."telegramUsername", a.username))) = u.username
+      WHERE (u.id IS NULL OR u."disabledAt" IS NULL) AND (a.id IS NULL OR a."isActive" = true) AND (u.id = ANY($1::int[]) OR a.id = ANY($2::int[]) OR a."telegramChatId"::text = ANY($3::text[]))
+      ORDER BY (a."cabinetId" IS NULL), a.id NULLS LAST`,
+      [userIds, accountIds, chatIds],
+    );
   }
 
-  async unsubscribe(userId: number, endpoint: string): Promise<void> {
-    await this.subscriptions.delete({ userId, endpoint });
+  async hasTelegram(userId: number): Promise<boolean> {
+    return (
+      this.config.telegramConfigured &&
+      (await this.people([userId]))[0]?.chatId != null
+    );
   }
 
-  /**
-   * Во все браузеры человека. Не бросает: уведомление уже записано в
-   * колокольчик, и сбой push-сервиса не должен ронять то, что его вызвало.
-   */
-  async send(userId: number, payload: PushPayload): Promise<void> {
-    if (!this.config.vapid) return;
+  async state(
+    userId: number,
+    binding: string | null,
+  ): Promise<{ notificationsEnabled: boolean; browserSubscribed: boolean }> {
+    const [row] = await this.subscriptions.query<
+      { notificationsEnabled: boolean; browserSubscribed: boolean }[]
+    >(
+      `
+      SELECT notifications_enabled AS "notificationsEnabled",
+        EXISTS(SELECT 1 FROM push_subscription WHERE "userId" = $1 AND "browserBinding" = $2) AS "browserSubscribed" FROM "user" WHERE id = $1`,
+      [userId, binding],
+    );
+    return row;
+  }
+
+  async subscribe(
+    userId: number,
+    input: PushSubscriptionInput,
+    binding: string | null = null,
+  ): Promise<void> {
+    if (!this.config.vapid) throw new Error('Web Push на сервере не настроен');
+    await this.mutate(async (manager) => {
+      const repo = manager.getRepository(PushSubscription);
+      const previous = await repo.findOneBy({ endpoint: input.endpoint });
+      await repo.upsert({ userId, ...input, browserBinding: binding }, [
+        'endpoint',
+      ]);
+      return previous ? [userId, previous.userId] : [userId];
+    });
+  }
+
+  async unsubscribe(
+    userId: number,
+    endpoint?: string,
+    binding?: string | null,
+  ): Promise<void> {
+    if (!endpoint && !binding) return;
+    await this.mutate(async (manager) => {
+      const repo = manager.getRepository(PushSubscription);
+      await repo.delete(
+        endpoint ? { userId, endpoint } : { userId, browserBinding: binding! },
+      );
+      return [userId];
+    });
+  }
+
+  async revokeBrowser(binding: string | null): Promise<void> {
+    if (!binding) return;
+    await this.mutate(async (manager) => {
+      const repo = manager.getRepository(PushSubscription);
+      const rows = await repo.findBy({ browserBinding: binding });
+      await repo.delete({ browserBinding: binding });
+      return rows.map((row) => row.userId);
+    });
+  }
+
+  async send(
+    userId: number,
+    payload: PushPayload,
+    pushSelected = false,
+  ): Promise<number> {
+    if (!this.config.vapid) return 0;
+    const people = await this.people([userId]);
+    if (
+      people.length === 0 ||
+      (!pushSelected &&
+        this.config.telegramConfigured &&
+        people[0].chatId !== null)
+    )
+      return 0;
     const targets = await this.subscriptions.find({ where: { userId } });
-    await Promise.all(targets.map((target) => this.deliver(target, payload)));
+    const outcomes = await Promise.all(
+      targets.map((target) => this.deliver(target, payload)),
+    );
+    return outcomes.filter(Boolean).length;
+  }
+
+  private async mutate(
+    change: (manager: EntityManager) => Promise<number[]>,
+  ): Promise<void> {
+    await this.subscriptions.manager.transaction(async (manager) => {
+      // Регистрации редки; один замок исключает гонку пересчёта при переносе между аккаунтами.
+      await manager.query('SELECT pg_advisory_xact_lock($1)', [
+        SUBSCRIPTION_LOCK,
+      ]);
+      const userIds = [...new Set(await change(manager))];
+      if (userIds.length)
+        await manager.query(
+          `UPDATE "user" u SET notifications_enabled = EXISTS(SELECT 1 FROM push_subscription p WHERE p."userId" = u.id) WHERE u.id = ANY($1::int[])`,
+          [userIds],
+        );
+    });
   }
 
   private async deliver(
     target: PushSubscription,
     payload: PushPayload,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
+      const tag =
+        Buffer.byteLength(payload.tag) > 128
+          ? createHash('sha256').update(payload.tag).digest('base64url')
+          : payload.tag;
+      const neutral = {
+        title: 'ССИ',
+        body: '',
+        link: '/',
+        tag: `user-${target.userId}:${tag}`,
+      };
+      const notification = {
+        ...payload,
+        tag,
+        title: payload.title.slice(0, 160),
+        body: payload.body.slice(0, 400),
+        userId: target.userId,
+      };
       await webpush.sendNotification(
         {
           endpoint: target.endpoint,
           keys: { p256dh: target.p256dh, auth: target.auth },
         },
-        JSON.stringify(payload),
-        { TTL: PUSH_TTL_SECONDS, urgency: 'high', topic: topicOf(payload.tag) },
+        JSON.stringify({ ...neutral, notification }),
+        {
+          TTL: PUSH_TTL_SECONDS,
+          urgency: 'high',
+          timeout: PUSH_TIMEOUT_MS,
+          topic: createHash('sha256')
+            .update(neutral.tag)
+            .digest('base64url')
+            .slice(0, 32),
+        },
       );
-      await this.subscriptions.update(
-        { id: target.id },
-        { lastSuccessAt: new Date() },
-      );
+      try {
+        await this.subscriptions.update(
+          {
+            id: target.id,
+            userId: target.userId,
+            p256dh: target.p256dh,
+            auth: target.auth,
+          },
+          { lastSuccessAt: new Date() },
+        );
+      } catch (error) {
+        this.logger.error(
+          `Push подписке ${target.id} принят, но время доставки не записано`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+      return true;
     } catch (error) {
       if (
         error instanceof WebPushError &&
         GONE_STATUSES.has(error.statusCode)
       ) {
-        await this.subscriptions.delete({ id: target.id });
-        this.logger.log(
-          `Подписка ${target.id} (пользователь ${target.userId}) больше не действует — удалена`,
+        await this.mutate(async (manager) => {
+          await manager.getRepository(PushSubscription).delete({
+            id: target.id,
+            userId: target.userId,
+            p256dh: target.p256dh,
+            auth: target.auth,
+          });
+          return [target.userId];
+        });
+      } else {
+        this.logger.warn(
+          `Web Push подписке ${target.id} не доставлен (${error instanceof WebPushError ? error.statusCode : 'network/storage error'})`,
         );
-        return;
       }
-      this.logger.warn(
-        `Web Push подписке ${target.id} не доставлен: ${
-          error instanceof WebPushError
-            ? `${error.statusCode} ${error.body}`
-            : error instanceof Error
-              ? error.message
-              : String(error)
-        }`,
-      );
+      return false;
     }
   }
-}
-
-// Topic push-сервиса — до 32 символов из base64url-алфавита. Уведомление с
-// тем же topic, ещё не доставленное, заменяется новым, а не копится.
-const TOPIC_MAX = 32;
-
-function topicOf(tag: string): string {
-  return tag.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, TOPIC_MAX);
 }

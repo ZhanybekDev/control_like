@@ -1,8 +1,8 @@
+import { NotificationsModule } from '../notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SettingsModule } from '../settings/settings.module';
 import { MailingsModule } from '../mailings/mailings.module';
-import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { ContractNotificationsService } from './contract-notifications.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsService } from './contracts.service';
@@ -14,12 +14,12 @@ import { EmploymentContract } from './entities/employment-contract.entity';
   // Здесь `Account` больше не нужен: с самим контрактом он не связан,
   // контрактника в системе нет.
   //
-  // `TelegramSenderModule` — лист без зависимостей, поэтому цикла с поллящим
+  // `NotificationsModule` — без зависимости от поллящего бота, поэтому цикла с поллящим
   // ботом не возникает.
   imports: [
+    NotificationsModule,
     TypeOrmModule.forFeature([EmploymentContract, ContractExtension]),
     SettingsModule,
-    TelegramSenderModule,
     MailingsModule,
   ],
   controllers: [ContractsController],

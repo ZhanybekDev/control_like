@@ -1,3 +1,5 @@
+import { Notification } from '../notifications/notification.entity';
+import { PushSubscription } from '../notifications/push-subscription.entity';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -35,7 +37,13 @@ describe('AuthModule wiring', () => {
         ConfigModule.forRoot({
           isGlobal: true,
           ignoreEnvFile: true,
-          load: [() => ({ JWT_SECRET: 'test-secret', JWT_EXPIRES_IN: '3600' })],
+          load: [
+            () => ({
+              JWT_SECRET: 'test-secret',
+              JWT_EXPIRES_IN: '3600',
+              CHAT_TG_DIGEST_DELAY_MIN: '5',
+            }),
+          ],
         }),
         // Глобальный, как в AppModule: карточка сотрудника сообщает чату о
         // пересадке событием.
@@ -43,6 +51,10 @@ describe('AuthModule wiring', () => {
         AuthModule,
       ],
     })
+      .overrideProvider(getRepositoryToken(Notification))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(PushSubscription))
+      .useValue({})
       .overrideProvider(getRepositoryToken(Account))
       .useValue({})
       .overrideProvider(getRepositoryToken(OrgPosition))

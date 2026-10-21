@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { AccountsService } from '../accounts/accounts.service';
 import { LikesService } from '../likes/likes.service';
@@ -39,7 +40,8 @@ const ADD_USAGE =
   'Использование: /add <username> <phone> [@tg_username]\nНапример: /add john.doe +996509311322 @john_tg';
 
 export interface NotificationRecipient {
-  chatId: string;
+  accountId: number;
+  chatId: string | null;
   // Instagram username — for the admin summary / logging.
   username: string;
   text: string;
@@ -68,6 +70,7 @@ export class TelegramCommandsService {
     private readonly monitoring: MonitoringService,
     private readonly submissions: SubmissionsService,
     private readonly templates: MailingTemplatesService,
+    private readonly channels: NotificationChannelService,
   ) {}
 
   helpText(): string {
@@ -330,11 +333,15 @@ export class TelegramCommandsService {
     }
 
     const active = (await this.accounts.findAll()).filter((a) => a.isActive);
+    const reachable = await this.channels.reachableAccountIds(
+      active.map((account) => account.id),
+    );
     const recipients: NotificationRecipient[] = [];
     const notRegistered: string[] = [];
     for (const account of active) {
-      if (account.telegramChatId) {
+      if (account.telegramChatId || reachable.has(account.id)) {
         recipients.push({
+          accountId: account.id,
           chatId: account.telegramChatId,
           username: account.username,
           text: this.templates.render(

@@ -20,6 +20,9 @@ export class User {
   @PrimaryGeneratedColumn()
   id: number;
 
+  @Column({ name: 'notifications_enabled', default: false })
+  notificationsEnabled: boolean;
+
   // Login name, stored normalized (trimmed, lowercased). Must be unique.
   @Column({ unique: true })
   username: string;

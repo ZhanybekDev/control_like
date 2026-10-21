@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { releasePushOnLogout } from './web-push'
+import {
+  releasePushOnLogout,
+  subscribeToPush,
+  synchronizePush,
+  PushRegistrationTimeout,
+} from './web-push'
 
 // Сервер — подменённый `fetch`, как в остальных тестах: запросы идут через
 // настоящий клиент API.
@@ -27,6 +32,7 @@ function browserWithSubscription(unsubscribe: () => Promise<boolean>) {
     value: {
       getRegistration: vi.fn(async () => ({
         pushManager: { getSubscription: vi.fn(async () => subscription) },
+        getNotifications: vi.fn(async () => []),
       })),
     },
   })
@@ -35,11 +41,13 @@ function browserWithSubscription(unsubscribe: () => Promise<boolean>) {
 
 describe('releasePushOnLogout', () => {
   beforeEach(() => {
+    localStorage.clear()
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     Reflect.deleteProperty(navigator, 'serviceWorker')
   })
@@ -85,5 +93,55 @@ describe('releasePushOnLogout', () => {
   it('does nothing in a browser without web push', async () => {
     await expect(releasePushOnLogout()).resolves.toBeUndefined()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+  it('зависшая native-отписка ограничена по времени и передаётся серверу', async () => {
+    vi.useFakeTimers()
+    browserWithSubscription(() => new Promise(() => {}))
+    serverAnswers(204)
+    const result = expect(releasePushOnLogout()).resolves.toBeUndefined()
+    await vi.advanceTimersByTimeAsync(5000)
+    await result
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/subscriptions\/unsubscribe$/)
+  })
+  it('не зависает навсегда при отсутствии ответа push-провайдера', async () => {
+    vi.useFakeTimers()
+    browserWithSubscription(async () => true)
+    vi.stubGlobal('Notification', { permission: 'granted', requestPermission: vi.fn() })
+    const registration = {
+      pushManager: { getSubscription: async () => null, subscribe: () => new Promise(() => {}) },
+    }
+    Object.assign(navigator.serviceWorker, {
+      register: async () => registration,
+      ready: Promise.resolve(registration),
+    })
+    const result = expect(subscribeToPush('AQ', 5)).rejects.toBeInstanceOf(PushRegistrationTimeout)
+    await vi.advanceTimersByTimeAsync(20_000)
+    await result
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('не восстанавливает явно выключенную подписку при синхронизации', async () => {
+    browserWithSubscription(async () => true)
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    localStorage.setItem('push:disabled:5', 'true')
+    fetchMock.mockImplementation(async (input, options) => {
+      if (String(input).endsWith('/auth/me')) return new Response(JSON.stringify({ id: 5 }))
+      if (String(input).endsWith('/push/state'))
+        return new Response(
+          JSON.stringify({ notificationsEnabled: false, browserSubscribed: false }),
+        )
+      expect(options?.method).toBe('POST')
+      expect(String(input)).toMatch(/subscriptions\/unsubscribe$/)
+      return new Response(null, { status: 204 })
+    })
+    expect(await synchronizePush(5, 'key')).toEqual({
+      notificationsEnabled: false,
+      browserSubscribed: false,
+    })
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).endsWith('/push/subscriptions')),
+    ).toBe(false)
   })
 })

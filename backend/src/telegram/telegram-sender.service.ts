@@ -52,6 +52,7 @@ export class TelegramSenderService implements TelegramSender {
 
   async sendReminders(
     recipients: TelegramReminderRecipient[],
+    reportFailures = false,
   ): Promise<TelegramReminderResult> {
     const api = this.api;
     if (!api) {
@@ -59,6 +60,7 @@ export class TelegramSenderService implements TelegramSender {
     }
     let sent = 0;
     let failed = 0;
+    const failures: { chatId: string; definite: boolean }[] = [];
     for (const recipient of recipients) {
       try {
         const button = recipient.button;
@@ -87,11 +89,15 @@ export class TelegramSenderService implements TelegramSender {
         sent += 1;
       } catch (error) {
         failed += 1;
+        failures.push({
+          chatId: recipient.chatId,
+          definite: definiteRejection(error),
+        });
         this.logger.warn(`Failed to DM chat ${recipient.chatId}`, error);
       }
       await sleep(SEND_DELAY_MS);
     }
-    return { sent, failed };
+    return { sent, failed, ...(reportFailures ? { failures } : {}) };
   }
 
   /**
@@ -116,6 +122,7 @@ export class TelegramSenderService implements TelegramSender {
 
   async sendPhotos(
     recipients: TelegramPhotoRecipient[],
+    reportFailures = false,
   ): Promise<TelegramReminderResult> {
     const api = this.api;
     if (!api) {
@@ -123,6 +130,7 @@ export class TelegramSenderService implements TelegramSender {
     }
     let sent = 0;
     let failed = 0;
+    const failures: { chatId: string; definite: boolean }[] = [];
     for (const recipient of recipients) {
       try {
         // sendPhoto принимает InputFile | string — «сырой» Buffer не подойдёт.
@@ -136,10 +144,24 @@ export class TelegramSenderService implements TelegramSender {
         sent += 1;
       } catch (error) {
         failed += 1;
+        failures.push({
+          chatId: recipient.chatId,
+          definite: definiteRejection(error),
+        });
         this.logger.warn(`Failed to send photo to ${recipient.chatId}`, error);
       }
       await sleep(SEND_DELAY_MS);
     }
-    return { sent, failed };
+    return { sent, failed, ...(reportFailures ? { failures } : {}) };
   }
+}
+
+function definiteRejection(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('error_code' in error))
+    return false;
+  return (
+    typeof error.error_code === 'number' &&
+    error.error_code >= 400 &&
+    error.error_code < 500
+  );
 }

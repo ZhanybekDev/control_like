@@ -13,6 +13,7 @@ export const NOTIFICATION_KINDS = [
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export const EXTERNAL_MESSAGE_KIND = 'external_message' as const;
 
 /**
  * Строка колокольчика. Заголовок и текст готовые, на языке получателя: те же
@@ -30,7 +31,7 @@ export class Notification {
   userId: number;
 
   @Column({ type: 'varchar', length: 32 })
-  kind: NotificationKind;
+  kind: NotificationKind | typeof EXTERNAL_MESSAGE_KIND;
 
   @Column({ type: 'varchar', length: 64, nullable: true })
   groupKey: string | null;

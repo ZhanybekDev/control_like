@@ -1,3 +1,7 @@
+import {
+  type ChannelRecipient,
+  NotificationChannelService,
+} from '../notifications/notification-channel.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { sharesSubdivision } from '../accounts/lib/secondment';
 import { Cron } from '@nestjs/schedule';
@@ -15,10 +19,6 @@ import {
   todayInZone,
   birthdayFallsOn,
 } from './birthday-date.util';
-import {
-  TELEGRAM_SENDER,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 
 // Утреннее время: поздравления имеют смысл в начале рабочего дня, а не ночью.
 // Тик поминутный: время берётся из настройки, а от повтора защищает отметка дня.
@@ -41,8 +41,8 @@ export class BirthdayNotificationsService {
     @InjectRepository(Account)
     private readonly accounts: Repository<Account>,
     private readonly settings: SettingsService,
-    @Inject(TELEGRAM_SENDER)
-    private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
     private readonly schedules: MailingSchedulesService,
@@ -139,7 +139,7 @@ export class BirthdayNotificationsService {
     celebrant: Account,
     canReceive: Account[],
     today: CalendarDate,
-  ): { chatId: string; text: string }[] {
+  ): ChannelRecipient[] {
     const text = this.congratulationText(celebrant, today.year);
 
     // Коллеги по обоим подразделениям — родному и принимающему: уехавший в
@@ -151,11 +151,12 @@ export class BirthdayNotificationsService {
       .filter(
         (colleague) =>
           sharesSubdivision(colleague, celebrant, onDate) &&
-          colleague.id !== celebrant.id &&
-          colleague.telegramChatId !== null,
+          colleague.id !== celebrant.id,
       )
       .map((colleague) => ({
-        chatId: String(colleague.telegramChatId),
+        accountId: colleague.id,
+        chatId: colleague.telegramChatId,
+        link: '/calendar',
         text,
       }));
   }

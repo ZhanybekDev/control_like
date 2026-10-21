@@ -13,7 +13,6 @@ import { RealtimeModule } from '../realtime/realtime.module';
 import { StorageModule } from '../storage/storage.module';
 import { Task } from '../tasks/task.entity';
 import { TasksModule } from '../tasks/tasks.module';
-import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { AttachmentProcessingService } from './attachment-processing.service';
 import { ChatAccessService } from './chat-access.service';
 import { ChatDigestService } from './chat-digest.service';
@@ -53,7 +52,6 @@ import { ChatRoom } from './entities/chat-room.entity';
     RealtimeModule,
     StorageModule,
     TasksModule,
-    TelegramSenderModule,
     // Кнопка «Открыть» под сообщением бота ведёт в Mini App.
     MiniAppModule,
   ],

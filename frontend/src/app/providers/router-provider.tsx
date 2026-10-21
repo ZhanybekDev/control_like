@@ -1,13 +1,9 @@
+import { NotificationMessagePage } from '@/pages/notification-message'
+import { PostReminderPage } from '@/pages/post-reminder'
+import { WebPushSync, WebPushPrompt } from '@/features/enable-web-push'
 import { useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
-import {
-  BrowserRouter,
-  Navigate,
-  Outlet,
-  Route,
-  Routes,
-  useLocation,
-} from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AppSidebar } from '@/widgets/app-sidebar'
 import { AppHeader } from '@/widgets/app-header'
 import { useLanguageFromProfile } from '@/features/switch-language'
@@ -103,6 +99,7 @@ function AppLayout() {
         {/* Full-width content with minimal side gutters — pages fill the space
             next to the sidebar instead of being capped and centered. */}
         <main className="px-4 py-6 sm:px-6">
+          <WebPushPrompt />
           <Outlet />
         </main>
       </div>
@@ -112,6 +109,7 @@ function AppLayout() {
       {/* Forces a first-login password change for anyone still on the default. */}
       <AccountSetupDialog />
       <RealtimeBridge />
+      <WebPushSync />
     </div>
   )
 }
@@ -145,6 +143,8 @@ export function RouterProvider() {
         >
           <Route path="/" element={<HomePage />} />
           {/* Своя карточка сотрудника — открывается из меню профиля в шапке. */}
+          <Route path="/messages/:id" element={<NotificationMessagePage />} />
+          <Route path="/posts/:id" element={<PostReminderPage />} />
           <Route path="/profile" element={<AboutMePage />} />
           {/* Admin-only sections. */}
           <Route
@@ -163,10 +163,7 @@ export function RouterProvider() {
               </RequirePermission>
             }
           />
-          <Route
-            path="/activity"
-            element={<ActivityPage />}
-          />
+          <Route path="/activity" element={<ActivityPage />} />
           <Route
             path="/monitoring/:id"
             element={

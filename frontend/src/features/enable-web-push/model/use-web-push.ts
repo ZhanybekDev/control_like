@@ -1,73 +1,94 @@
+import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCurrentUser, sessionKeys } from '@/entities/session'
 import {
-  currentPushSubscription,
   fetchPushKey,
   isWebPushSupported,
-  sendSubscription,
   subscribeToPush,
+  synchronizePush,
   unsubscribeFromPush,
+  setPushDisabled,
 } from '@/shared/api'
 
 const pushKeys = {
   key: ['push', 'vapid-key'] as const,
-  subscription: ['push', 'subscription'] as const,
+  subscription: (userId: number | undefined) => ['push', 'subscription', userId] as const,
 }
 
-/**
- * - `unavailable` — браузер не умеет Web Push или сервер его не настроил:
- *   переключателя нет вовсе;
- * - `denied` — человек запретил уведомления сайту, вернуть может только он в
- *   настройках браузера;
- * - `off` / `on` — этот браузер не подписан / подписан.
- */
 export type WebPushState = 'loading' | 'unavailable' | 'denied' | 'off' | 'on'
 
 export function useWebPush() {
   const qc = useQueryClient()
+  const user = useCurrentUser().data
   const supported = isWebPushSupported()
-
   const key = useQuery({
     queryKey: pushKeys.key,
     queryFn: ({ signal }) => fetchPushKey(signal),
-    enabled: supported,
+    enabled: supported && !!user,
     staleTime: Infinity,
   })
-  // Подписка живёт в браузере. Если она есть, сервер узнаёт о ней заново —
-  // и за тем, кто вошёл сейчас: строку на сервере могли потерять (удалили
-  // при отказе push-сервиса), а браузер — отдать другому сотруднику.
   const subscribed = useQuery({
-    queryKey: pushKeys.subscription,
-    queryFn: async () => {
-      const subscription = await currentPushSubscription()
-      if (subscription) await sendSubscription(subscription)
-      return subscription !== null
+    queryKey: pushKeys.subscription(user?.id),
+    queryFn: async ({ signal }) => {
+      if (!user || typeof key.data !== 'string') throw new Error('Web Push недоступен')
+      try {
+        return await synchronizePush(user.id, key.data, signal)
+      } catch (error) {
+        if (!signal.aborted) void qc.invalidateQueries({ queryKey: sessionKeys.me() })
+        throw error
+      }
     },
-    enabled: supported && typeof key.data === 'string',
+    enabled: supported && !!user && typeof key.data === 'string',
     staleTime: Infinity,
+    retry: false,
   })
+  const userId = user?.id
+  useEffect(() => {
+    if (!supported || !userId) return
+    const refresh = () => {
+      if (document.visibilityState === 'visible')
+        void qc.invalidateQueries({ queryKey: pushKeys.subscription(userId) })
+    }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [qc, supported, userId])
 
-  const refresh = () => qc.invalidateQueries({ queryKey: pushKeys.subscription })
+  const refresh = () => qc.invalidateQueries({ queryKey: pushKeys.subscription(userId) })
   const enable = useMutation<void, Error, void>({
     mutationFn: async () => {
-      if (typeof key.data !== 'string') throw new Error('Web Push на сервере не настроен')
-      await subscribeToPush(key.data)
+      if (!userId || typeof key.data !== 'string')
+        throw new Error('Web Push на сервере не настроен')
+      await subscribeToPush(key.data, userId)
+      await setPushDisabled(userId, false)
     },
     onSettled: refresh,
   })
   const disable = useMutation<void, Error, void>({
-    mutationFn: unsubscribeFromPush,
+    mutationFn: async () => {
+      if (!userId) throw new Error('Сессия завершена')
+      await setPushDisabled(userId, true)
+      await unsubscribeFromPush(userId)
+    },
     onSettled: refresh,
   })
 
   let state: WebPushState
-  if (!supported || key.data === null) state = 'unavailable'
-  else if (key.isPending || subscribed.isPending) state = 'loading'
+  if (!supported || !user || key.data === null) state = 'unavailable'
   else if (Notification.permission === 'denied') state = 'denied'
-  else state = subscribed.data ? 'on' : 'off'
+  else if (key.isError || subscribed.isError) state = 'off'
+  else if (key.isPending || subscribed.isPending) state = 'loading'
+  else state = subscribed.data?.browserSubscribed ? 'on' : 'off'
 
   return {
     state,
     error: enable.error ?? disable.error ?? key.error ?? subscribed.error,
+    notificationsEnabled: subscribed.data?.notificationsEnabled ?? false,
     busy: enable.isPending || disable.isPending,
     enable: () => enable.mutate(),
     disable: () => disable.mutate(),

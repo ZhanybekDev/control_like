@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   Inject,
   Injectable,
@@ -12,10 +13,6 @@ import { MailingRecipientsService } from '../mailings/mailing-recipients.service
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { extractShortcode } from '../instagram/instagram.util';
 import { Account } from '../accounts/entities/account.entity';
-import {
-  TELEGRAM_SENDER,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import { reminderValues } from '../telegram/telegram-reminder.util';
 import { SettingsService } from '../settings/settings.service';
 import {
@@ -179,8 +176,8 @@ export class MonitoringService {
     private readonly instagram: InstagramService,
     private readonly accounts: AccountsService,
     private readonly settings: SettingsService,
-    @Inject(TELEGRAM_SENDER)
-    private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
   ) {}
@@ -389,7 +386,12 @@ export class MonitoringService {
         nonCommenters: nonCommenters.length,
       };
     }
-    const reachable = audience.filter((account) => account.telegramChatId);
+    const reachableIds = await this.telegram.reachableAccountIds(
+      audience.map((account) => account.id),
+    );
+    const reachable = audience.filter((account) =>
+      reachableIds.has(account.id),
+    );
     if (reachable.length === 0) {
       return { status: 'nobody-reachable', nonCommenters: audience.length };
     }
@@ -398,7 +400,9 @@ export class MonitoringService {
     // этого числа «Отправлено: 3» из пяти читалось бы как полный успех.
     const { sent, failed } = await this.telegram.sendReminders(
       reachable.map((account) => ({
-        chatId: account.telegramChatId as string,
+        accountId: account.id,
+        chatId: account.telegramChatId,
+        link: `/posts/${post.id}`,
         text: this.templates.render(
           'mail.comments',
           reminderValues(post.postUrl, account.fullName),
@@ -431,7 +435,7 @@ export class MonitoringService {
       );
     }
     const withChat = (await this.accounts.findAll()).filter(
-      (account) => account.isActive && account.telegramChatId,
+      (account) => account.isActive,
     );
     const subscribed = await this.mailings.subscribedIds(
       'mail.likes',
@@ -440,7 +444,9 @@ export class MonitoringService {
     const recipients = withChat
       .filter((account) => subscribed.has(account.id))
       .map((account) => ({
-        chatId: account.telegramChatId as string,
+        accountId: account.id,
+        chatId: account.telegramChatId,
+        link: `/posts/${post.id}`,
         text: this.templates.render(
           'mail.likes',
           reminderValues(post.postUrl, account.fullName),

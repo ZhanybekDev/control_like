@@ -18,6 +18,9 @@ export class PushSubscription {
   @Column({ type: 'int' })
   userId: number;
 
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  browserBinding: string | null;
+
   @Column({ type: 'varchar', length: 1000, unique: true })
   endpoint: string;
 

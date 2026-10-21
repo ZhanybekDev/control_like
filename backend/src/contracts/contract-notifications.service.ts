@@ -1,3 +1,7 @@
+import {
+  type ChannelRecipient,
+  NotificationChannelService,
+} from '../notifications/notification-channel.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -7,11 +11,6 @@ import { MailingRecipientsService } from '../mailings/mailing-recipients.service
 import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
-import {
-  TELEGRAM_SENDER,
-  type TelegramReminderRecipient,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import {
   daysLeftOf,
   shouldNotify,
@@ -70,8 +69,8 @@ export class ContractNotificationsService {
     @InjectRepository(EmploymentContract)
     private readonly contracts: Repository<EmploymentContract>,
     private readonly settings: SettingsService,
-    @Inject(TELEGRAM_SENDER)
-    private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
     private readonly schedules: MailingSchedulesService,
@@ -273,10 +272,13 @@ export class ContractNotificationsService {
    * отбирал получателей сам, и они уже расходились — здесь помнили про
    * отключённые логины, в остальных рассылках нет.
    */
-  private async digestRecipients(
-    text: string,
-  ): Promise<TelegramReminderRecipient[]> {
+  private async digestRecipients(text: string): Promise<ChannelRecipient[]> {
     const recipients = await this.mailings.recipientsFor(DIGEST_MAILING);
-    return recipients.map((recipient) => ({ chatId: recipient.chatId, text }));
+    return recipients.map((recipient) => ({
+      accountId: recipient.accountId,
+      chatId: recipient.chatId,
+      text,
+      link: '/contracts',
+    }));
   }
 }

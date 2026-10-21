@@ -1,3 +1,5 @@
+import { NotificationChannelService } from './notification-channel.service';
+import { TelegramSenderModule } from '../telegram/telegram-sender.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RealtimeModule } from '../realtime/realtime.module';
@@ -13,9 +15,15 @@ import { WebPushService } from './web-push.service';
   imports: [
     TypeOrmModule.forFeature([Notification, PushSubscription]),
     RealtimeModule,
+    TelegramSenderModule,
   ],
   controllers: [NotificationsController, PushController],
-  providers: [NotificationsConfig, NotificationsService, WebPushService],
-  exports: [NotificationsService],
+  providers: [
+    NotificationsConfig,
+    NotificationsService,
+    WebPushService,
+    NotificationChannelService,
+  ],
+  exports: [NotificationsService, WebPushService, NotificationChannelService],
 })
 export class NotificationsModule {}

@@ -1,11 +1,7 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { APP_TIME_ZONE } from '../common/time.constants';
-import {
-  TELEGRAM_SENDER,
-  type TelegramReminderRecipient,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
@@ -37,7 +33,8 @@ export class KpdScheduleService {
 
   constructor(
     private readonly kpd: KpdService,
-    @Inject(TELEGRAM_SENDER) private readonly sender: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly sender: NotificationChannelService,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
     private readonly settings: SettingsService,
@@ -96,16 +93,19 @@ export class KpdScheduleService {
     }
 
     const text = this.templates.render('mail.kpd', {});
-    const reachable = accounts.filter(
-      (account) => account.telegramChatId !== null,
-    );
+    const reachable = accounts;
     const subscribed = await this.mailings.subscribedIds(
       'mail.kpd',
       reachable.map((account) => account.id),
     );
-    const recipients: TelegramReminderRecipient[] = reachable
+    const recipients = reachable
       .filter((account) => subscribed.has(account.id))
-      .map((account) => ({ chatId: account.telegramChatId as string, text }));
+      .map((account) => ({
+        accountId: account.id,
+        chatId: account.telegramChatId,
+        text,
+        link: '/activity',
+      }));
 
     if (recipients.length === 0) return 0;
 
