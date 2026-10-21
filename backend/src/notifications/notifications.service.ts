@@ -1,13 +1,17 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, LessThan, Repository } from 'typeorm';
+import { IsNull, LessThan, Not, Repository } from 'typeorm';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ServerEvent } from '../realtime/realtime.events';
 import {
   toNotificationView,
   type NotificationPage,
 } from './dto/notification.view';
-import { Notification, type NotificationKind } from './notification.entity';
+import {
+  EXTERNAL_MESSAGE_KIND,
+  Notification,
+  type NotificationKind,
+} from './notification.entity';
 import { NotificationsConfig } from './notifications.config';
 import { WebPushService } from './web-push.service';
 
@@ -15,7 +19,7 @@ const PAGE_SIZE = 30;
 
 // Назначенную задачу исполнитель получает в Telegram сразу (ChatTasksService),
 // и дайджест продублировал бы её.
-const DIGEST_KINDS: ReadonlySet<NotificationKind> = new Set([
+const DIGEST_KINDS: ReadonlySet<Notification['kind']> = new Set([
   'chat_message',
   'task_status',
 ]);
@@ -49,8 +53,7 @@ export interface NotificationInput {
  * Контур решает, О ЧЁМ сказать; куда именно — решается здесь, по присутствию:
  * - смотрит в тред — никуда;
  * - вкладка на экране — событие в сокет, там его покажут тостом;
- * - ни одной вкладки на экране — ещё и Web Push (тост и уведомление браузера
- *   одновременно не приходят никогда);
+ * - ни одной вкладки на экране и Telegram не подключён — Web Push;
  * - не на связи вовсе — ещё и Telegram-дайджест через
  *   `CHAT_TG_DIGEST_DELAY_MIN`, если к тому времени не прочитает.
  */
@@ -81,14 +84,25 @@ export class NotificationsService {
       unreadCount: await this.unreadCount(input.userId),
     });
 
-    if (!presence.hasVisible(input.userId)) {
+    const telegramSelected =
+      row.kind !== 'task_assigned' &&
+      (await this.webPush.hasTelegram(input.userId));
+    if (
+      row.kind !== 'task_assigned' &&
+      !telegramSelected &&
+      !presence.hasVisible(input.userId)
+    ) {
       void this.webPush
-        .send(input.userId, {
-          title: row.title,
-          body: row.body,
-          link: row.link,
-          tag: row.groupKey ?? `notification-${row.id}`,
-        })
+        .send(
+          input.userId,
+          {
+            title: row.title,
+            body: row.body,
+            link: row.link,
+            tag: row.groupKey ?? `notification-${row.id}`,
+          },
+          true,
+        )
         .catch((error: unknown) =>
           this.logger.error(
             `Web Push уведомления #${row.id} сорвался`,
@@ -96,7 +110,11 @@ export class NotificationsService {
           ),
         );
     }
-    if (!presence.isOnline(input.userId) && DIGEST_KINDS.has(row.kind)) {
+    if (
+      !presence.isOnline(input.userId) &&
+      DIGEST_KINDS.has(row.kind) &&
+      telegramSelected
+    ) {
       await this.scheduleDigest(row.id);
     }
   }
@@ -139,6 +157,7 @@ export class NotificationsService {
     const rows = await this.notifications.find({
       where: {
         userId,
+        kind: Not(EXTERNAL_MESSAGE_KIND),
         ...(beforeId === undefined ? {} : { id: LessThan(beforeId) }),
       },
       order: { id: 'DESC' },
@@ -152,11 +171,43 @@ export class NotificationsService {
   }
 
   unreadCount(userId: number): Promise<number> {
-    return this.notifications.count({ where: { userId, readAt: IsNull() } });
+    return this.notifications.count({
+      where: { userId, readAt: IsNull(), kind: Not(EXTERNAL_MESSAGE_KIND) },
+    });
+  }
+
+  async storeExternalMessage(
+    userId: number,
+    message: { title: string; body: string; link: string },
+  ): Promise<string> {
+    const row = await this.notifications.save(
+      this.notifications.create({
+        userId,
+        kind: EXTERNAL_MESSAGE_KIND,
+        groupKey: null,
+        title: message.title.slice(0, 200),
+        body: message.body,
+        link: message.link,
+      }),
+    );
+    return `/messages/${row.id}`;
+  }
+
+  async externalMessage(
+    userId: number,
+    id: number,
+  ): Promise<{ id: number; title: string; body: string; link: string }> {
+    const row = await this.notifications.findOne({
+      where: { id, userId, kind: EXTERNAL_MESSAGE_KIND },
+    });
+    if (!row) throw new NotFoundException('Сообщение не найдено');
+    return { id: row.id, title: row.title, body: row.body, link: row.link };
   }
 
   async markRead(userId: number, id: number): Promise<number> {
-    const row = await this.notifications.findOne({ where: { id, userId } });
+    const row = await this.notifications.findOne({
+      where: { id, userId, kind: Not(EXTERNAL_MESSAGE_KIND) },
+    });
     if (!row) {
       throw new NotFoundException('Уведомление не найдено');
     }
@@ -170,7 +221,7 @@ export class NotificationsService {
   async markAllRead(userId: number): Promise<number> {
     const unread = await this.notifications.find({
       select: { id: true },
-      where: { userId, readAt: IsNull() },
+      where: { userId, readAt: IsNull(), kind: Not(EXTERNAL_MESSAGE_KIND) },
     });
     if (unread.length > 0) {
       await this.setRead({ userId, ids: unread.map((row) => row.id) });

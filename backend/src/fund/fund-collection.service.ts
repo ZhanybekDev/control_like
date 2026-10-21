@@ -1,3 +1,7 @@
+import {
+  NotificationChannelService,
+  type ChannelRecipient,
+} from '../notifications/notification-channel.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -8,12 +12,6 @@ import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
 import { APP_TIME_ZONE, todayInZone } from '../birthdays/birthday-date.util';
-import {
-  TELEGRAM_SENDER,
-  type TelegramPhotoRecipient,
-  type TelegramReminderRecipient,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import { FundContributionsService } from './fund-contributions.service';
 import { FundSettingsService } from './fund-settings.service';
 
@@ -54,8 +52,8 @@ export class FundCollectionService {
     private readonly settings: SettingsService,
     private readonly fundSettings: FundSettingsService,
     private readonly contributions: FundContributionsService,
-    @Inject(TELEGRAM_SENDER)
-    private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
     private readonly mailings: MailingRecipientsService,
     private readonly templates: MailingTemplatesService,
     private readonly schedules: MailingSchedulesService,
@@ -115,8 +113,7 @@ export class FundCollectionService {
       return { status: 'nobody-to-notify' };
     }
 
-    const texts: TelegramReminderRecipient[] = [];
-    const photos: TelegramPhotoRecipient[] = [];
+    const messages: ChannelRecipient[] = [];
 
     // Текст один на всю рассылку — собирается до цикла, а не заново на каждого.
     const text = this.templates.render('mail.fund', {
@@ -125,26 +122,27 @@ export class FundCollectionService {
     });
 
     for (const account of recipients) {
-      const chatId = String(account.telegramChatId);
-      texts.push({ chatId, text });
-      photos.push({
-        chatId,
-        photo: fund.qr,
-        filename: qrFilename(fund.qrMime),
-        caption: 'QR для оплаты',
+      messages.push({
+        accountId: account.id,
+        chatId: account.telegramChatId,
+        text,
+        link: '/',
+        photo: {
+          photo: fund.qr,
+          filename: qrFilename(fund.qrMime),
+          caption: 'QR для оплаты',
+        },
       });
     }
-
-    const textResult = await this.telegram.sendReminders(texts);
-    const photoResult = await this.telegram.sendPhotos(photos);
+    const textResult = await this.telegram.sendReminders(messages);
 
     await this.settings.set(LAST_NOTIFIED_SETTING_KEY, period);
 
     const outcome: NotifyOutcome = {
       status: 'sent',
       recipients: recipients.length,
-      sent: textResult.sent + photoResult.sent,
-      failed: textResult.failed + photoResult.failed,
+      sent: textResult.sent,
+      failed: textResult.failed,
     };
     this.logger.log(
       `Fund collection for ${period}: ${outcome.recipients} recipient(s), ` +
@@ -185,17 +183,19 @@ export class FundCollectionService {
       ),
     );
     const unpaid = (await this.accounts.find()).filter(
-      (account) =>
-        account.isActive &&
-        account.telegramChatId !== null &&
-        !paid.has(account.id),
+      (account) => account.isActive && !paid.has(account.id),
     );
 
     const subscribed = await this.mailings.subscribedIds(
       MAILING,
       unpaid.map((account) => account.id),
     );
-    return unpaid.filter((account) => subscribed.has(account.id));
+    const reachable = await this.telegram.reachableAccountIds(
+      unpaid.map((account) => account.id),
+    );
+    return unpaid.filter(
+      (account) => subscribed.has(account.id) && reachable.has(account.id),
+    );
   }
 }
 

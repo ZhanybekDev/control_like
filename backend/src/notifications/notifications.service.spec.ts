@@ -45,7 +45,10 @@ describe('NotificationsService.push — куда доставить', () => {
     isOnline: jest.fn(() => false),
   };
   const realtime = { presence, toUser: jest.fn() };
-  const webPush = { send: jest.fn(() => Promise.resolve()) };
+  const webPush = {
+    hasTelegram: jest.fn(() => Promise.resolve(true)),
+    send: jest.fn(() => Promise.resolve()),
+  };
   // UPDATE строки уведомления — отметка срока дайджеста. Что в неё ставится,
   // копится в `changes`.
   interface UpdateChain {
@@ -81,6 +84,7 @@ describe('NotificationsService.push — куда доставить', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     changes.length = 0;
+    webPush.hasTelegram.mockResolvedValue(true);
     presence.isViewingRoom.mockReturnValue(false);
     presence.hasVisible.mockReturnValue(false);
     presence.isOnline.mockReturnValue(false);
@@ -123,13 +127,18 @@ describe('NotificationsService.push — куда доставить', () => {
 
   it('should_push_to_the_browser_when_every_tab_is_hidden', async () => {
     presence.isOnline.mockReturnValue(true);
+    webPush.hasTelegram.mockResolvedValue(false);
     await service.push(MESSAGE);
-    expect(webPush.send).toHaveBeenCalledWith(5, {
-      title: ROW.title,
-      body: ROW.body,
-      link: ROW.link,
-      tag: 'chat:30',
-    });
+    expect(webPush.send).toHaveBeenCalledWith(
+      5,
+      {
+        title: ROW.title,
+        body: ROW.body,
+        link: ROW.link,
+        tag: 'chat:30',
+      },
+      true,
+    );
     // На связи — Telegram не нужен.
     expect(execute).not.toHaveBeenCalled();
   });
@@ -137,7 +146,7 @@ describe('NotificationsService.push — куда доставить', () => {
   it('should_also_schedule_a_telegram_digest_for_someone_offline', async () => {
     const before = Date.now();
     await service.push(MESSAGE);
-    expect(webPush.send).toHaveBeenCalled();
+    expect(webPush.send).not.toHaveBeenCalled();
     expect(changes).toHaveLength(1);
     const delay = changes[0].tgDigestDueAt.getTime() - before;
     expect(delay).toBeGreaterThanOrEqual(5 * 60_000);
@@ -148,10 +157,20 @@ describe('NotificationsService.push — куда доставить', () => {
   // дублирует.
   it('should_not_digest_an_assigned_task', async () => {
     await service.push({ ...MESSAGE, kind: 'task_assigned', groupKey: null });
-    expect(webPush.send).toHaveBeenCalledWith(
-      5,
-      expect.objectContaining({ tag: 'notification-10' }),
-    );
+    expect(webPush.send).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+  it('не планирует второй канал после Push пользователю без Telegram', async () => {
+    webPush.hasTelegram.mockResolvedValueOnce(false);
+    await service.push(MESSAGE);
+    expect(webPush.send).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
+  });
+  it('подключение Telegram после выбора Push не планирует второй канал', async () => {
+    webPush.hasTelegram.mockResolvedValueOnce(false).mockResolvedValue(true);
+    await service.push(MESSAGE);
+    expect(webPush.hasTelegram).toHaveBeenCalledTimes(1);
+    expect(webPush.send).toHaveBeenCalledWith(5, expect.anything(), true);
     expect(execute).not.toHaveBeenCalled();
   });
 });

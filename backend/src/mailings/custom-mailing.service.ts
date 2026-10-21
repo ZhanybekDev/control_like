@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   BadRequestException,
   ConflictException,
@@ -11,10 +12,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThanOrEqual, Repository } from 'typeorm';
 import { APP_TIME_ZONE, instantFromZoned } from '../common/time.constants';
-import {
-  TELEGRAM_SENDER,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import {
   CustomMailing,
   type CustomMailingStatus,
@@ -69,7 +66,8 @@ export class CustomMailingService implements OnModuleInit {
     @InjectRepository(CustomMailing)
     private readonly mailings: Repository<CustomMailing>,
     private readonly recipients: MailingRecipientsService,
-    @Inject(TELEGRAM_SENDER) private readonly sender: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly sender: NotificationChannelService,
   ) {}
 
   /**
@@ -236,19 +234,22 @@ export class CustomMailingService implements OnModuleInit {
 
   private async deliver(
     mailing: CustomMailing,
-    audience: { accountId: number; chatId: string | null }[],
+    audience: {
+      accountId: number;
+      chatId: string | null;
+      pushEnabled?: boolean;
+    }[],
   ): Promise<CustomMailing> {
-    const reachable = audience.filter(
-      (member): member is { accountId: number; chatId: string } =>
-        member.chatId !== null,
-    );
+    const reachable = audience.filter((member) => this.sender.canReach(member));
 
     let result: { sent: number; failed: number };
     try {
       result = await this.sender.sendReminders(
         reachable.map((member) => ({
+          accountId: member.accountId,
           chatId: member.chatId,
           text: mailing.body,
+          title: mailing.title,
         })),
       );
     } catch (error) {
@@ -323,7 +324,9 @@ export class CustomMailingService implements OnModuleInit {
 
   private audienceOf(
     mailing: CustomMailing,
-  ): Promise<{ accountId: number; chatId: string | null }[]> {
+  ): Promise<
+    { accountId: number; chatId: string | null; pushEnabled?: boolean }[]
+  > {
     return this.recipients.audienceFor(
       mailing.audienceKind === 'all'
         ? { roleCodes: [], subdivisions: [] }

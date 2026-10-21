@@ -38,12 +38,12 @@ describe('MailingRecipientsService', () => {
     expect(sql).not.toContain('isSuperuser');
   });
 
-  it('исключает отключённые логины и аккаунты без Telegram', async () => {
+  it('исключает отключённые логины, сохраняя получателей без Telegram', async () => {
     await service.recipientsFor('mail.birthdays');
 
     const [sql] = accounts.query.mock.calls[0] as [string];
     expect(sql).toContain('u."disabledAt" IS NULL');
-    expect(sql).toContain('a."telegramChatId" IS NOT NULL');
+    expect(sql).not.toContain('a."telegramChatId" IS NOT NULL');
     expect(sql).toContain('a."isActive" = true');
   });
 

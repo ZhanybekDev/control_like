@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   Injectable,
   Logger,
@@ -32,10 +33,6 @@ import {
   parseNewPassword,
 } from './password-command';
 
-// Пауза между отправками рассылки — держим ниже лимита Telegram (~30 msg/s
-// на разных получателей), чтобы не ловить 429.
-const NOTIFY_DELAY_MS = 50;
-
 // Тот же порядок, что у рассылки: кнопки расставляются такими же запросами к
 // Bot API и упираются в тот же лимит.
 const MENU_BUTTON_DELAY_MS = 50;
@@ -68,6 +65,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly kpdFollowup: KpdFollowupService,
     private readonly users: UsersService,
     private readonly accounts: AccountsService,
+    private readonly channels: NotificationChannelService,
   ) {}
 
   // Живёт в сервисе, а не в модуле: счётчик нужен на весь процесс, и переживать
@@ -308,7 +306,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   // Рассылает напоминание о посте в ЛС всем зарегистрированным получателям,
   // затем отвечает админу сводкой (отправлено / не доставлено / не нажали старт).
   private async runNotify(
-    bot: Bot,
+    _bot: Bot,
     ctx: Context,
     match: string,
   ): Promise<void> {
@@ -334,8 +332,15 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     const failed: string[] = [];
     for (const recipient of plan.recipients) {
       try {
-        await bot.api.sendMessage(recipient.chatId, recipient.text);
-        sent += 1;
+        const result = await this.channels.sendReminders([
+          {
+            accountId: recipient.accountId,
+            chatId: recipient.chatId,
+            text: recipient.text,
+          },
+        ]);
+        sent += result.sent;
+        if (result.failed > 0) failed.push(`@${recipient.username}`);
       } catch (error) {
         failed.push(`@${recipient.username}`);
         this.logger.warn(
@@ -343,7 +348,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           error,
         );
       }
-      await sleep(NOTIFY_DELAY_MS);
     }
 
     const failedLine =

@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   ForbiddenException,
   HttpException,
@@ -15,10 +16,6 @@ import { Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import {
-  TELEGRAM_SENDER,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import { todayIsoInAppZone } from '../common/time.constants';
 import type { NudgeResponse } from './dto/nudge-response.dto';
 import { OrgNudge } from './entities/org-nudge.entity';
@@ -50,8 +47,8 @@ export class OrgNudgeService {
     private readonly nudges: Repository<OrgNudge>,
     @InjectRepository(Account)
     private readonly accounts: Repository<Account>,
-    @Inject(TELEGRAM_SENDER)
-    private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
     private readonly org: OrgService,
     private readonly metrics: OrgMetricsService,
     private readonly accountsService: AccountsService,
@@ -134,13 +131,6 @@ export class OrgNudgeService {
         'Бот не настроен: отправить сообщение нечем',
       );
     }
-    if (!recipient.telegramChatId) {
-      // 422, а не 404: сотрудник есть, просто он не нажимал /start у бота, и
-      // чинится это им самим, а не администратором.
-      throw new UnprocessableEntityException(
-        `У сотрудника ${recipient.fullName ?? `#${recipient.id}`} не привязан Telegram — сообщение доставить некуда`,
-      );
-    }
 
     // Место в журнале занимается ДО отправки и под замком на пару: иначе два
     // нажатия подряд проходят паузу оба — каждое читает журнал раньше, чем
@@ -176,7 +166,12 @@ export class OrgNudgeService {
     });
 
     const result = await this.telegram.sendReminders([
-      { chatId: recipient.telegramChatId, text },
+      {
+        accountId: recipient.id,
+        chatId: recipient.telegramChatId,
+        text,
+        link: '/org',
+      },
     ]);
     if (result.sent === 0) {
       // Неудача паузы не создаёт: молчащий бот не должен заодно запрещать

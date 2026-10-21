@@ -8,10 +8,11 @@ import { isMailing } from '../auth/permissions';
 
 interface RecipientRow {
   accountId: number;
-  chatId: string;
+  chatId: string | null;
 }
 
 interface AudienceRow {
+  pushEnabled: boolean;
   accountId: number;
   chatId: string | null;
 }
@@ -22,7 +23,7 @@ interface SubscriberRow {
 
 export interface MailingRecipient {
   accountId: number;
-  chatId: string;
+  chatId: string | null;
 }
 
 /**
@@ -33,6 +34,7 @@ export interface MailingRecipient {
  * второй администратору показывают отдельным числом.
  */
 export interface MailingAudienceMember {
+  pushEnabled?: boolean;
   accountId: number;
   chatId: string | null;
 }
@@ -79,7 +81,7 @@ export class MailingRecipientsService {
 
     const rows = await this.query<RecipientRow>(
       'a."id" AS "accountId", a."telegramChatId"::text AS "chatId"',
-      'AND a."telegramChatId" IS NOT NULL',
+      '',
       mailing,
       restrictTo,
     );
@@ -151,7 +153,8 @@ export class MailingRecipientsService {
 
     const rows = await this.accounts.query<AudienceRow[]>(
       `
-      SELECT a."id" AS "accountId", a."telegramChatId"::text AS "chatId"
+      SELECT a."id" AS "accountId", a."telegramChatId"::text AS "chatId",
+        EXISTS(SELECT 1 FROM push_subscription p WHERE p."userId" = u.id) AS "pushEnabled"
       FROM "account" a
       JOIN "user" u ON u."username" = COALESCE(a."telegramUsername", a."username")
       JOIN "role" r ON r."code" = u."role"
@@ -165,6 +168,7 @@ export class MailingRecipientsService {
     return rows.map((row) => ({
       accountId: Number(row.accountId),
       chatId: row.chatId,
+      pushEnabled: row.pushEnabled,
     }));
   }
 

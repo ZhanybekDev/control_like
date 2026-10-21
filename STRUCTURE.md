@@ -2,9 +2,29 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-09-30
+**Последнее обновление:** 2026-10-21
 
 ---
+
+## Telegram → Web Push (2026-10-21)
+
+- `backend/src/notifications/notification-channel.service.ts` — общий выбор Telegram → Web Push,
+  существующие шаблоны/расписания и Telegram-диалоги не перенесены
+- `backend/src/notifications/web-push.service.ts` — сохранённый транспорт Web Push, проверка приоритета,
+  привязка браузера, транзакционный агрегат всех подписок; GET `/api/push/state`
+- `backend/src/migrations/1792440000000-AddPushAccountState.ts` — user.notifications_enabled +
+  push_subscription.browserBinding, без удаления существующих подписок
+- `frontend/src/features/enable-web-push/ui/web-push-prompt.tsx` — первое предложение RU/KY,
+  синхронизация вне колокольчика; `frontend/public/sw.js` — проверка владельца и cookie при закрытой вкладке
+- `frontend/src/shared/api/web-push.ts` — owner/epoch в Cache API, Web Locks для показа и
+  мутаций подписки/сессии; регрессионные гонки в `web-push-races.test.ts`
+- `backend/src/notifications/notifications.service.ts` — полный текст external_message в существующей
+  таблице notification, вне колокольчика; личный GET `/api/notifications/messages/:id` в контроллере
+- `frontend/src/pages/notification-message/` — `/messages/:id`, полный текст только своему получателю
+- `frontend/src/pages/post-reminder/` — `/posts/:id`, пост для обычного сотрудника без прав мониторинга;
+  существующий read API, без административных действий; новые ключи RU/KY notifications.message
+- `WEB_PUSH.md` — эксплуатация, совместимость, проверки и ограничения; новые SQL/unit/worker-тесты рядом с кодом
+
 
 ## Документация проекта
 

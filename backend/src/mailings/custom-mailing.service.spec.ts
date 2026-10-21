@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   BadRequestException,
   ConflictException,
@@ -6,7 +7,6 @@ import {
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { FindOperator } from 'typeorm';
-import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CustomMailingService } from './custom-mailing.service';
 import { CustomMailing } from './entities/custom-mailing.entity';
 import { MailingRecipientsService } from './mailing-recipients.service';
@@ -54,7 +54,11 @@ describe('CustomMailingService', () => {
     delete: jest.Mock;
   };
   let recipients: { audienceFor: jest.Mock };
-  let sender: { isConfigured: jest.Mock; sendReminders: jest.Mock };
+  let sender: {
+    isConfigured: jest.Mock;
+    sendReminders: jest.Mock;
+    canReach: jest.Mock;
+  };
 
   beforeEach(async () => {
     repo = {
@@ -67,6 +71,10 @@ describe('CustomMailingService', () => {
     };
     recipients = { audienceFor: jest.fn().mockResolvedValue([]) };
     sender = {
+      canReach: jest.fn(
+        (person: { chatId: string | null; pushEnabled?: boolean }) =>
+          person.chatId !== null || person.pushEnabled === true,
+      ),
       isConfigured: jest.fn().mockReturnValue(true),
       sendReminders: jest.fn().mockResolvedValue({ sent: 2, failed: 0 }),
     };
@@ -76,7 +84,7 @@ describe('CustomMailingService', () => {
         CustomMailingService,
         { provide: getRepositoryToken(CustomMailing), useValue: repo },
         { provide: MailingRecipientsService, useValue: recipients },
-        { provide: TELEGRAM_SENDER, useValue: sender },
+        { provide: NotificationChannelService, useValue: sender },
       ],
     }).compile();
 
@@ -184,8 +192,18 @@ describe('CustomMailingService', () => {
       const sent = await service.sendNow(1);
 
       expect(sender.sendReminders).toHaveBeenCalledWith([
-        { chatId: '100', text: 'Завтра в 10:00 собрание в актовом зале' },
-        { chatId: '200', text: 'Завтра в 10:00 собрание в актовом зале' },
+        {
+          accountId: 1,
+          chatId: '100',
+          text: 'Завтра в 10:00 собрание в актовом зале',
+          title: 'Собрание',
+        },
+        {
+          accountId: 2,
+          chatId: '200',
+          text: 'Завтра в 10:00 собрание в актовом зале',
+          title: 'Собрание',
+        },
       ]);
       expect(sent.status).toBe('sent');
       expect(sent.sentCount).toBe(2);
@@ -208,6 +226,20 @@ describe('CustomMailingService', () => {
       expect(sent.audienceCount).toBe(3);
       expect(sent.reachableCount).toBe(1);
       expect(sent.sentCount).toBe(1);
+    });
+
+    it('доставляет пользователю с Push без Telegram и учитывает его в доступных', async () => {
+      repo.findOneBy.mockResolvedValue(mailing());
+      recipients.audienceFor.mockResolvedValue([
+        { accountId: 3, chatId: null, pushEnabled: true },
+      ]);
+      sender.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
+      const sent = await service.sendNow(1);
+      expect(sent.reachableCount).toBe(1);
+      expect(sent.sentCount).toBe(1);
+      expect(sender.sendReminders).toHaveBeenCalledWith([
+        expect.objectContaining({ accountId: 3, chatId: null }),
+      ]);
     });
 
     it('без получателей отвечает отказом и не трогает статус', async () => {
@@ -442,5 +474,26 @@ describe('CustomMailingService', () => {
 
       await expect(service.cancel(1)).rejects.toBeInstanceOf(ConflictException);
     });
+  });
+  it('частичная доставка фиксируется как завершённая и не отправляется заново', async () => {
+    const record = mailing();
+    repo.findOneBy.mockResolvedValue(record);
+    recipients.audienceFor.mockResolvedValue([
+      { accountId: 1, chatId: '100' },
+      { accountId: 2, chatId: null, pushEnabled: true },
+      { accountId: 3, chatId: '300' },
+    ]);
+    sender.sendReminders.mockResolvedValue({ sent: 2, failed: 1 });
+    const result = await service.sendNow(1);
+    expect(result).toMatchObject({
+      status: 'sent',
+      sentCount: 2,
+      failedCount: 1,
+    });
+    repo.findOneBy.mockResolvedValue({ ...record, status: 'sent' });
+    await expect(service.sendNow(1)).rejects.toThrow(
+      'Эта рассылка уже отправлена',
+    );
+    expect(sender.sendReminders).toHaveBeenCalledTimes(1);
   });
 });

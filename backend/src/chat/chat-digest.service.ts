@@ -1,3 +1,7 @@
+import {
+  NotificationChannelService,
+  type ChannelRecipient,
+} from '../notifications/notification-channel.service';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { chatTexts } from '../common/i18n/chat-texts';
@@ -6,11 +10,6 @@ import {
   type DigestRow,
 } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
-import {
-  TELEGRAM_SENDER,
-  type TelegramReminderRecipient,
-  type TelegramSender,
-} from '../telegram/telegram-sender';
 import { ChatDirectoryService } from './chat-directory.service';
 import { ChatConfig } from './chat.config';
 
@@ -31,7 +30,8 @@ export class ChatDigestService {
     private readonly realtime: RealtimeService,
     private readonly directory: ChatDirectoryService,
     private readonly config: ChatConfig,
-    @Inject(TELEGRAM_SENDER) private readonly telegram: TelegramSender,
+    @Inject(NotificationChannelService)
+    private readonly telegram: NotificationChannelService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -57,7 +57,7 @@ export class ChatDigestService {
       byUser.set(row.userId, [...(byUser.get(row.userId) ?? []), row]);
     }
 
-    const recipients: TelegramReminderRecipient[] = [];
+    const recipients: ChannelRecipient[] = [];
     for (const [userId, own] of byUser) {
       const person = await this.directory.person(userId);
       if (!person || person.telegramChatId === null) {
@@ -66,9 +66,10 @@ export class ChatDigestService {
         );
         continue;
       }
-      recipients.push(
-        this.digestFor(person.telegramChatId, person.language, own),
-      );
+      recipients.push({
+        ...this.digestFor(person.telegramChatId, person.language, own),
+        userId,
+      });
     }
     if (recipients.length === 0) return;
     if (!this.telegram.isConfigured()) {
@@ -89,7 +90,7 @@ export class ChatDigestService {
     chatId: string,
     language: string,
     rows: DigestRow[],
-  ): TelegramReminderRecipient {
+  ): ChannelRecipient {
     const texts = chatTexts(language);
     const total = rows.reduce((sum, row) => sum + row.count, 0);
     const lines = [...rows]
@@ -103,6 +104,8 @@ export class ChatDigestService {
     const button = this.config.telegramButton(texts.OPEN_BUTTON, newest.link);
     return {
       chatId,
+      link: newest.link,
+      tag: `digest-${rows.map((row) => row.id).join('-')}`,
       text: [texts.digestTitle(total), ...lines].join('\n\n'),
       ...(button ? { button } : {}),
     };

@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
@@ -68,6 +69,10 @@ describe('TelegramCommandsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TelegramCommandsService,
+        {
+          provide: NotificationChannelService,
+          useValue: { reachableAccountIds: () => Promise.resolve(new Set()) },
+        },
         { provide: AccountsService, useValue: accountsService },
         { provide: LikesService, useValue: likesService },
         { provide: MonitoringService, useValue: monitoringService },

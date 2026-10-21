@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   BadRequestException,
   ForbiddenException,
@@ -10,10 +11,7 @@ import { Cabinet } from '../cabinets/cabinet.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Task } from '../tasks/task.entity';
 import { TasksService } from '../tasks/tasks.service';
-import {
-  TELEGRAM_SENDER,
-  type TelegramReminderRecipient,
-} from '../telegram/telegram-sender';
+import { type TelegramReminderRecipient } from '../telegram/telegram-sender';
 import { ChatAccessService, type SeatedPerson } from './chat-access.service';
 import {
   ChatDirectoryService,
@@ -181,7 +179,7 @@ describe('ChatTasksService', () => {
         { provide: TasksService, useValue: tasks },
         { provide: NotificationsService, useValue: notifications },
         { provide: ChatConfig, useValue: config },
-        { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: NotificationChannelService, useValue: telegram },
         { provide: getDataSourceToken(), useValue: db },
         { provide: getRepositoryToken(ChatMessage), useValue: messages },
         { provide: getRepositoryToken(ChatRoom), useValue: rooms },

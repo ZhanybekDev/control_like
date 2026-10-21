@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   ForbiddenException,
   HttpException,
@@ -12,7 +13,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
-import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { OrgNudge } from './entities/org-nudge.entity';
 import { OrgMetricsService } from './org-metrics.service';
 import { OrgNudgeService } from './org-nudge.service';
@@ -110,7 +110,7 @@ describe('OrgNudgeService', () => {
         OrgNudgeService,
         { provide: getRepositoryToken(OrgNudge), useValue: nudges },
         { provide: getRepositoryToken(Account), useValue: accounts },
-        { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: NotificationChannelService, useValue: telegram },
         { provide: OrgService, useValue: org },
         { provide: OrgMetricsService, useValue: metrics },
         { provide: AccountsService, useValue: accountsService },
@@ -232,20 +232,13 @@ describe('OrgNudgeService', () => {
     expect(telegram.sendReminders).not.toHaveBeenCalled();
   });
 
-  // 422, а не 404: сотрудник есть, просто он не нажимал /start у бота, и
-  // чинится это им самим.
-  it('should_say_plainly_when_the_recipient_has_no_telegram', async () => {
+  it('should_delegate_to_push_when_the_recipient_has_no_telegram', async () => {
     accounts.findOne.mockResolvedValue({ ...RECIPIENT, telegramChatId: null });
 
-    const failure = await service
-      .nudge(RECIPIENT.id, actor(), NOW)
-      .catch((error: unknown) => error);
-
-    expect(failure).toBeInstanceOf(UnprocessableEntityException);
-    expect((failure as UnprocessableEntityException).message).toContain(
-      'Telegram',
-    );
-    expect(nudges.save).not.toHaveBeenCalled();
+    await service.nudge(RECIPIENT.id, actor(), NOW);
+    expect(telegram.sendReminders).toHaveBeenCalledWith([
+      expect.objectContaining({ accountId: RECIPIENT.id, chatId: null }),
+    ]);
   });
 
   it('should_refuse_when_the_bot_has_no_token', async () => {
@@ -277,7 +270,7 @@ describe('OrgNudgeService', () => {
           OrgNudgeService,
           { provide: getRepositoryToken(OrgNudge), useValue: nudges },
           { provide: getRepositoryToken(Account), useValue: accounts },
-          { provide: TELEGRAM_SENDER, useValue: telegram },
+          { provide: NotificationChannelService, useValue: telegram },
           { provide: OrgService, useValue: org },
           { provide: OrgMetricsService, useValue: metrics },
           { provide: AccountsService, useValue: accountsService },

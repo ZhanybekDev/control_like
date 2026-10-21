@@ -1,3 +1,4 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
@@ -10,10 +11,7 @@ import { AccountsService } from '../accounts/accounts.service';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import { Account } from '../accounts/entities/account.entity';
-import {
-  TELEGRAM_SENDER,
-  type TelegramReminderRecipient,
-} from '../telegram/telegram-sender';
+import { type TelegramReminderRecipient } from '../telegram/telegram-sender';
 import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { renderTemplate } from '../mailings/template';
@@ -81,6 +79,16 @@ describe('MonitoringService', () => {
   const accounts = { findAll: jest.fn() };
   const settings = { get: jest.fn() };
   const telegram = {
+    reachableAccountIds: jest.fn(async (ids: number[]) => {
+      const all = (await accounts.findAll()) as Account[];
+      return new Set(
+        all
+          .filter(
+            (account) => ids.includes(account.id) && account.telegramChatId,
+          )
+          .map((account) => account.id),
+      );
+    }),
     isConfigured: jest.fn(),
     sendReminders: jest.fn(),
   };
@@ -115,7 +123,7 @@ describe('MonitoringService', () => {
         { provide: InstagramService, useValue: instagram },
         { provide: AccountsService, useValue: accounts },
         { provide: SettingsService, useValue: settings },
-        { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: NotificationChannelService, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
       ],
@@ -595,7 +603,7 @@ describe('MonitoringService', () => {
     const calls = telegram.sendReminders.mock
       .calls as TelegramReminderRecipient[][][];
     const recipients = calls[0][0];
-    expect(recipients.map((r) => r.chatId)).toEqual(['111', '222']);
+    expect(recipients.map((r) => r.chatId)).toEqual(['111', '222', null]);
     expect(recipients[0].text).toContain('Alice');
     expect(recipients[0].text).toContain(POST_URL);
   });

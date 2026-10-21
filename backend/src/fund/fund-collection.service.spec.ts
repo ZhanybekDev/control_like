@@ -1,3 +1,7 @@
+import {
+  type ChannelRecipient,
+  NotificationChannelService,
+} from '../notifications/notification-channel.service';
 import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -5,7 +9,6 @@ import { Account } from '../accounts/entities/account.entity';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import {
-  TELEGRAM_SENDER,
   type TelegramPhotoRecipient,
   type TelegramReminderRecipient,
 } from '../telegram/telegram-sender';
@@ -162,12 +165,31 @@ describe('FundCollectionService', () => {
           useValue: { listForPeriod: () => Promise.resolve(paid) },
         },
         {
-          provide: TELEGRAM_SENDER,
+          provide: NotificationChannelService,
           useValue: {
             isConfigured: () => telegramConfigured,
-            sendReminders: (list: TelegramReminderRecipient[]) => {
-              texts.push(...list);
-              return Promise.resolve({ sent: list.length, failed: 0 });
+            reachableAccountIds: (ids: number[]) =>
+              Promise.resolve(
+                new Set(
+                  accounts
+                    .filter(
+                      (account) =>
+                        ids.includes(account.id) && account.telegramChatId,
+                    )
+                    .map((account) => account.id),
+                ),
+              ),
+            sendReminders: (list: ChannelRecipient[]) => {
+              texts.push(...(list as TelegramReminderRecipient[]));
+              photos.push(
+                ...list
+                  .filter((item) => item.photo)
+                  .map((item) => ({ chatId: item.chatId!, ...item.photo! })),
+              );
+              return Promise.resolve({
+                sent: list.length + list.filter((item) => item.photo).length,
+                failed: 0,
+              });
             },
             sendPhotos: (list: TelegramPhotoRecipient[]) => {
               photos.push(...list);

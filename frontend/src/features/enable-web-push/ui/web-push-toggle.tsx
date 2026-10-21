@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PushPermissionDenied } from '@/shared/api'
+import { PushPermissionDenied, PushRegistrationTimeout } from '@/shared/api'
 import { Switch } from '@/shared/ui'
 import { useWebPush } from '../model/use-web-push'
 
@@ -16,9 +16,7 @@ export function WebPushToggle() {
   if (push.state === 'unavailable') return null
 
   const hint =
-    push.state === 'denied'
-      ? t('notifications.push.denied')
-      : t('notifications.push.hint')
+    push.state === 'denied' ? t('notifications.push.denied') : t('notifications.push.hint')
   const error = push.error
   return (
     <div className="space-y-1 px-1 py-0.5">
@@ -38,7 +36,9 @@ export function WebPushToggle() {
         <p role="alert" className="text-xs text-destructive">
           {error instanceof PushPermissionDenied
             ? t('notifications.push.notAllowed')
-            : t('notifications.push.failed', { message: error.message })}
+            : error instanceof PushRegistrationTimeout
+              ? t('notifications.push.timeout')
+              : t('notifications.push.failed', { message: error.message })}
         </p>
       ) : null}
     </div>

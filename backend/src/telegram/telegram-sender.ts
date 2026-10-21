@@ -22,6 +22,7 @@ export type TelegramButton =
 export interface TelegramReminderResult {
   sent: number;
   failed: number;
+  failures?: { chatId: string; definite: boolean }[];
 }
 
 export interface TelegramPhotoRecipient {
@@ -39,10 +40,12 @@ export interface TelegramSender {
   // Sends each reminder sequentially (throttled) and reports the tally.
   sendReminders(
     recipients: TelegramReminderRecipient[],
+    reportFailures?: boolean,
   ): Promise<TelegramReminderResult>;
   // Same throttling, but for image messages (e.g. a payment QR).
   sendPhotos(
     recipients: TelegramPhotoRecipient[],
+    reportFailures?: boolean,
   ): Promise<TelegramReminderResult>;
 }
 

@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Post,
@@ -20,6 +21,15 @@ import { NotificationsService } from './notifications.service';
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
+
+  @Get('messages/:id')
+  @Header('Cache-Control', 'no-store')
+  message(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.notifications.externalMessage(user.id, id);
+  }
 
   @Get()
   list(

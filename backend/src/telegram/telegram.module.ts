@@ -1,3 +1,4 @@
+import { NotificationsModule } from '../notifications/notifications.module';
 import { Module } from '@nestjs/common';
 import { AccountsModule } from '../accounts/accounts.module';
 import { KpdModule } from '../kpd/kpd.module';
@@ -14,6 +15,7 @@ import { TelegramController } from './telegram.controller';
 
 @Module({
   imports: [
+    NotificationsModule,
     AccountsModule,
     KpdModule,
     FundModule,

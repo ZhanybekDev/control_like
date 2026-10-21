@@ -1,9 +1,9 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Test } from '@nestjs/testing';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { MailingSchedulesService } from '../mailings/mailing-schedules.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { SettingsService } from '../settings/settings.service';
-import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import {
   KpdScheduleService,
   KPD_REMINDER_SENT_KEY,
@@ -49,7 +49,7 @@ describe('KpdScheduleService', () => {
       providers: [
         KpdScheduleService,
         { provide: KpdService, useValue: kpd },
-        { provide: TELEGRAM_SENDER, useValue: sender },
+        { provide: NotificationChannelService, useValue: sender },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
         { provide: SettingsService, useValue: settings },
@@ -63,7 +63,7 @@ describe('KpdScheduleService', () => {
   it('напоминает тем, кто сегодня не написал', async () => {
     expect(await service.remindAboutKpd(TUESDAY)).toBe(1);
     expect(sender.sendReminders).toHaveBeenCalledWith([
-      { chatId: '100', text: 'Напишите КПД' },
+      { accountId: 7, chatId: '100', text: 'Напишите КПД', link: '/activity' },
     ]);
   });
 

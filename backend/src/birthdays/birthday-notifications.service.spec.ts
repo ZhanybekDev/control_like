@@ -1,10 +1,10 @@
+import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { SettingsService } from '../settings/settings.service';
 import {
-  TELEGRAM_SENDER,
   type TelegramReminderRecipient,
   type TelegramSender,
 } from '../telegram/telegram-sender';
@@ -125,7 +125,7 @@ describe('BirthdayNotificationsService', () => {
             },
           },
         },
-        { provide: TELEGRAM_SENDER, useValue: telegram },
+        { provide: NotificationChannelService, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
         { provide: MailingSchedulesService, useValue: mailingSchedules },
@@ -244,7 +244,7 @@ describe('BirthdayNotificationsService', () => {
     expect(sent.map((r) => r.chatId)).toEqual(['100']);
   });
 
-  it('should skip people who never started the bot', async () => {
+  it('should include active colleagues without Telegram for browser delivery', async () => {
     accounts = [
       account({ id: 1, birthDate: '1990-07-31' }),
       account({ id: 2, telegramChatId: null }),
@@ -252,7 +252,9 @@ describe('BirthdayNotificationsService', () => {
 
     await service.notifyForToday(JULY_31);
 
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([
+      expect.objectContaining({ accountId: 2, chatId: null }),
+    ]);
   });
 
   it('should ignore deactivated celebrants and deactivated colleagues', async () => {

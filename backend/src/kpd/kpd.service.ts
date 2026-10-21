@@ -172,7 +172,6 @@ export class KpdService {
     const query = this.accounts
       .createQueryBuilder('account')
       .where('account."isActive" = true')
-      .andWhere('account."telegramChatId" IS NOT NULL')
       .andWhere(
         `NOT EXISTS (
           SELECT 1 FROM "daily_report" r
