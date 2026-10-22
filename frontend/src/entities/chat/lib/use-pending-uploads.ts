@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { apiDeleteOnPageExit } from '@/shared/api'
 import { compressImageForChat, convertHeicToJpeg, isHeic } from '@/shared/lib'
 import { chatApi } from '../api/chat-api'
 import type { AttachmentView, UploadAs } from '../model/types'
 import { UploadCancelled, UploadFailed, uploadFile } from './upload'
 
-export type PendingStatus = 'uploading' | 'ready' | 'failed'
+export type PendingStatus = 'hashing' | 'uploading' | 'ready' | 'failed'
 export type PendingShape = 'image' | 'video' | 'file'
 
 export interface PendingUpload {
@@ -68,6 +69,7 @@ let nextKey = 0
  * ждёт суточной уборки.
  */
 export function usePendingUploads() {
+  const { t } = useTranslation()
   const [items, setItems] = useState<PendingUpload[]>([])
   const drafts = useRef(new Map<string, ServerDraft>())
   const previews = useRef(new Map<string, string>())
@@ -150,6 +152,7 @@ export function usePendingUploads() {
           : decoded
         const attachment = await uploadFile(file, file.name || 'file', as, {
           signal,
+          onPhase: (status) => patch(key, { status, progress: 0 }),
           onStarted: (id) => {
             draft.id = id
           },
@@ -170,13 +173,15 @@ export function usePendingUploads() {
         patch(key, {
           status: 'failed',
           error:
-            error instanceof UploadFailed && error.reason === 'server'
-              ? error.message
-              : null,
+            error instanceof UploadFailed && error.reason === 'hash'
+              ? t('chat.composer.hashFailed')
+              : error instanceof UploadFailed && error.reason === 'server'
+                ? error.message
+                : null,
         })
       }
     },
-    [patch],
+    [patch, t],
   )
 
   const add = useCallback(
@@ -206,7 +211,7 @@ export function usePendingUploads() {
             shape,
             previewUrl,
             progress: 0,
-            status: 'uploading',
+            status: 'hashing',
             attachment: null,
             error: null,
           },
@@ -268,7 +273,7 @@ export function usePendingUploads() {
     hold,
     release,
     take,
-    busy: items.some((item) => item.status === 'uploading'),
+    busy: items.some((item) => item.status === 'uploading' || item.status === 'hashing'),
     ready: items.filter((item) => item.status === 'ready'),
   }
 }

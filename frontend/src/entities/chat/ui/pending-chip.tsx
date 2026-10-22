@@ -7,7 +7,8 @@ import type { PendingUpload } from '../lib/use-pending-uploads'
 export function PendingChip({ item, onRemove }: { item: PendingUpload; onRemove: () => void }) {
   const { t } = useTranslation()
   const failed = item.status === 'failed'
-  const uploading = item.status === 'uploading'
+  const hashing = item.status === 'hashing'
+  const uploading = item.status === 'uploading' || hashing
   return (
     <li
       aria-label={item.name}
@@ -29,10 +30,11 @@ export function PendingChip({ item, onRemove }: { item: PendingUpload; onRemove:
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-medium">{item.name}</span>
+        {hashing && <span className="block text-[10px] text-muted-foreground">{t('chat.composer.hashingFile')}</span>}
         {uploading ? (
           <span
             role="progressbar"
-            aria-label={t('chat.composer.uploadingFile', { name: item.name })}
+            aria-label={hashing ? t('chat.composer.hashingFile') : t('chat.composer.uploadingFile', { name: item.name })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(item.progress * 100)}

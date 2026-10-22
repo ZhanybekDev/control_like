@@ -1,3 +1,37 @@
+# Предварительная проверка вложений — Redis — 2026-10-22 — завершено
+
+- Ветка feature/chat-upload-preflight от main d7e4ac0. 2026-10-22 владелец разрешил
+  деплой: commit/push/PR/merge выполняются для штатной выкатки main через Actions.
+- Уточнение пользователя выполнено: временный хеш в Redis, TTL 24ч по userId/uploadId;
+  колонка и миграция удалены до публикации, собственное пустое локальное применение
+  отменено. Entity и схема PostgreSQL не меняются.
+- Старый клиент имеет явное sha256:null, потеря/истечение не разрешает пропуск сверки:
+  410 с повторным выбором файла; отказ/повреждение Redis — 503. Token поколения
+  защищает новую загрузку от позднего DEL. Готовые файлы и отмена Redis не требуют.
+- Добавлены Redis в dev/prod compose и CI, @redis/client, REDIS_URL в примеры и локальный
+  backend/.env; новые настройки ограничены адресом. Без внешнего Redis-порта в production.
+- Сохранены все условия: SHA-256 после подготовки, Worker/прогресс/отмена RU/KY,
+  ACL в SQL + ready/fileId, атомарная ссылка с блокировкой файла от GC,
+  идемпотентные start/complete, серверная сверка до обработки, mismatch без остатков,
+  без challenge/версии обработки/параллельной загрузки; Logger метрики/encoding comment.
+- Self-review: start блокирует ту же строку, что complete, исключая ложный 410 от очистки.
+- Пройдены backend 112 suites/1383 теста, frontend 152/1061, оба lint/build; 10 прежних
+  frontend warnings. PostgreSQL EXPLAIN 50 000 строк, реальные Redis TTL/гонки/ошибки.
+- Chrome production build + реальные PostgreSQL/MinIO/Redis: фото/видео/документ,
+  повтор без PUT, права/Brotli/mismatch, Worker cancel 150 МиБ/отказ; Redis stop/restart:
+  503/410 без обхода проверки, вход/чаты/готовые вложения/отмена работают, UI-ошибка истечения.
+  После фикса self-review успех и отказ пройдены повторно.
+- Вне локальной проверки: Safari/iOS/Telegram WebView и production-домен. При первом
+  выкатывании прежние незавершённые загрузки без Redis-ключа потребуется выбрать заново.
+- Релиз в работе: main актуальна, GitHub WRITE доступен, SSH не нужен; добавлена
+  проверка SET/GET/TTL Redis из backend после health, проверены успех и отказ.
+  Осталось: commit/push/PR, CI, merge, Actions deploy и production smoke.
+- Отчёт docs/CHAT_UPLOAD_PREFLIGHT.md; артефакты /tmp/nod-upload-redis.
+- Свои 3 сотрудника/кабинета, 12 вложений и 5 файлов удалены; host-серверы и
+  postgres/minio/redis проекта nod остановлены. Соседний SKUD продолжает работать.
+
+---
+
 # PROGRESS — Chat read badge (fix/chat-read-badge, 2026-10-21)
 
 - Запрос: обновиться с основной ветки и исправить непрочитанные сообщения/зависший бейдж

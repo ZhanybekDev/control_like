@@ -211,6 +211,11 @@ export interface UploadTicket {
   partCount: number
 }
 
+export type StartUploadResult = (UploadTicket & { status?: 'need_upload' }) | {
+  status: 'attached'
+  attachment: AttachmentView
+}
+
 // --- события сокета ---
 
 export interface RoomRef {

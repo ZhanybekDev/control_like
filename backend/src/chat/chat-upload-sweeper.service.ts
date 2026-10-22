@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, LessThan, Repository } from 'typeorm';
 import { StorageService } from '../storage/storage.service';
 import { ChatFilesService } from './chat-files.service';
+import { UPLOAD_DRAFT_TTL_SECONDS } from './upload-expectations.service';
 import { ChatUploadService } from './chat-upload.service';
 import {
   ChatAttachment,
@@ -11,7 +12,7 @@ import {
 } from './entities/chat-attachment.entity';
 
 // Сутки — с запасом на черновик, брошенный вечером и отправленный утром.
-const ABANDONED_AFTER_MS = 24 * 60 * 60 * 1000;
+const ABANDONED_AFTER_MS = UPLOAD_DRAFT_TTL_SECONDS * 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

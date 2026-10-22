@@ -13,7 +13,8 @@ git push ──► GitHub Actions (.github/workflows/deploy.yml)
                └─ deploy    только main, после зелёных backend и frontend:
                             раннер НА СЕРВЕРЕ → rsync кода в ~/control_like
                             → scripts/server-release.sh (docker compose up -d --build,
-                              ждёт /api/health = 200 до 60 с, иначе печатает лог backend)
+                              ждёт /api/health = 200 до 60 с, проверяет Redis SET/GET/TTL
+                              из backend, иначе завершает выкатку ошибкой)
 ```
 
 - **Ветки** проверяются, но не выкатываются. Выкатывает только `main`.

@@ -1266,6 +1266,8 @@
       "cancelEdit": "Отменить правку",
       "removeFile": "Убрать {{name}}",
       "uploadingFile": "Загрузка {{name}}",
+      "hashFailed": "Не удалось проверить файл. Прикрепите его заново.",
+      "hashingFile": "Проверка файла",
       "uploadReady": "Готово",
       "uploadFailed": "Не загрузился",
       "uploadNetwork": "связь оборвалась — прикрепите файл ещё раз"
