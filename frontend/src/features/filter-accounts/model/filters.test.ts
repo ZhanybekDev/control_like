@@ -30,6 +30,7 @@ function account(
     telegramChatId: null,
     phone: '+996509311322',
     isActive: true,
+    isContractor: false,
     isSubscribed: null,
     subscriptionCheckedAt: null,
     createdAt: '',

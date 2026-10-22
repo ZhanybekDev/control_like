@@ -9,6 +9,7 @@ import {
   Input,
   Label,
   PrefixedInput,
+  Switch,
   UserAvatar,
 } from '@/shared/ui'
 import { CabinetSelect, cabinetIdOf, cabinetValueOf } from '@/entities/cabinet'
@@ -26,6 +27,7 @@ import {
   isValidBirthDate,
   normalizeBirthDate,
   MAX_IMAGE_INPUT_BYTES,
+  CENTRAL_OFFICE_PSSI_NAME,
   isHeic,
   prepareImageForUpload,
 } from '@/shared/lib'
@@ -49,7 +51,6 @@ function updateErrorMessage(error: Error | null, t: TFunction): string | null {
   }
   return error.message
 }
-
 export function EditAccountRow({
   account,
   onDone,
@@ -135,6 +136,7 @@ export function EditAccountRow({
   const [pin, setPin] = useState(account.pin ?? '')
   const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
   const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
+  const [isContractor, setIsContractor] = useState(account.isContractor)
   const [secondedTo, setSecondedTo] = useState(account.secondedTo ?? '')
   const [secondedFrom, setSecondedFrom] = useState(account.secondedFrom ?? '')
   const [secondedUntil, setSecondedUntil] = useState(account.secondedUntil ?? '')
@@ -193,6 +195,8 @@ export function EditAccountRow({
           pin: pin.trim() ? normalizePin(pin) : undefined,
           birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
           phone: normalizeKgPhone(phone),
+          isContractor:
+            pssiName === CENTRAL_OFFICE_PSSI_NAME ? isContractor : false,
           // `null` снимает командировку, а не «оставить как было»: пустые поля
           // на форме — это и есть команда вернуть человека в свой район.
           secondedTo: secondedTo.trim() || null,
@@ -319,6 +323,25 @@ export function EditAccountRow({
           ariaLabel={t('fields.position')}
         />
       </div>
+
+      {pssiName === CENTRAL_OFFICE_PSSI_NAME ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+          <div className="space-y-0.5">
+            <Label htmlFor={`contractor-${account.id}`}>
+              {t('accounts.contractor.label')}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {t('accounts.contractor.hint')}
+            </p>
+          </div>
+          <Switch
+            id={`contractor-${account.id}`}
+            checked={isContractor}
+            onCheckedChange={setIsContractor}
+            aria-label={t('accounts.contractor.label')}
+          />
+        </div>
+      ) : null}
 
       <div className="space-y-1.5">
         <Label htmlFor={`cabinet-${account.id}`}>{t('cabinets.field')}</Label>

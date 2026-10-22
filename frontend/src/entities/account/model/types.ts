@@ -51,6 +51,9 @@ export interface Account {
   telegramChatId: string | null
   phone: string
   isActive: boolean
+  // Работает ли сотрудник по контракту. Для всех карточек поле обязательно;
+  // база задаёт false по умолчанию.
+  isContractor: boolean
   // Role of the account's app-login. Present on the list endpoint (defaults to
   // 'user' when there's no login); absent on create/update responses.
   role?: AccountRole
@@ -94,6 +97,7 @@ export interface CreateAccountPayload {
   telegramUsername?: string | null
   phone: string
   isActive?: boolean
+  isContractor?: boolean
   // Командировка. `null` — не пропуск, а команда: им её снимают.
   secondedTo?: string | null
   secondedFrom?: string | null

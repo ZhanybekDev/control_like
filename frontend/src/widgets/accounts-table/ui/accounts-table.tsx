@@ -174,8 +174,15 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                         account={account}
                         className="size-9 text-xs"
                       />
-                      <span className="min-w-0 truncate font-medium">
-                        {account.fullName || `@${account.username}`}
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="truncate font-medium">
+                          {account.fullName || `@${account.username}`}
+                        </span>
+                        {account.isContractor ? (
+                          <Badge variant="outline" className="font-normal">
+                            {t('accounts.contractor.badge')}
+                          </Badge>
+                        ) : null}
                       </span>
                     </button>
                   </TableCell>

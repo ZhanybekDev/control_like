@@ -67,6 +67,7 @@ const account: Account = {
   telegramChatId: null,
   phone: "+996509311322",
   isActive: true,
+  isContractor: false,
   isSubscribed: null,
   subscriptionCheckedAt: null,
   createdAt: "2026-01-01T00:00:00.000Z",
@@ -121,6 +122,44 @@ describe("EditAccountRow", () => {
       phone: "+996509311322",
     });
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the contractor flag selected by an administrator", async () => {
+    const contractorAccount = {
+      ...account,
+      isContractor: false,
+    } as Account & { isContractor: boolean };
+    const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(
+      async () => jsonResponse({ ...contractorAccount, isContractor: true }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(
+      <EditAccountRow account={contractorAccount} onDone={() => {}} />,
+    );
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("switch", { name: "Контрактник" }));
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
+
+    const patch = fetchMock.mock.calls.find(([, options]) => options?.method === "PATCH");
+    if (!patch) throw new Error("no PATCH request was made");
+    expect(JSON.parse(patch[1]?.body as string)).toMatchObject({
+      isContractor: true,
+    });
+  });
+
+  it("does not offer the contractor flag outside the central office", () => {
+    renderWithProviders(
+      <EditAccountRow
+        account={{ ...account, pssiName: "ПССИ Нарын" }}
+        onDone={() => {}}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("switch", { name: "Контрактник" }),
+    ).not.toBeInTheDocument();
   });
 
   it("lets a legacy account (no PIN / birth date) save a login change", async () => {

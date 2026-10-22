@@ -64,6 +64,7 @@ const account: Account = {
   telegramChatId: null,
   phone: "+996700000000",
   isActive: true,
+  isContractor: false,
   role: "user",
   isSubscribed: null,
   subscriptionCheckedAt: null,

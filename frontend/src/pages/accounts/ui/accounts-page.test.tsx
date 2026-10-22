@@ -253,4 +253,50 @@ describe("AccountsPage", () => {
     expect(await screen.findByText("Осмонов Осмон")).toBeInTheDocument();
     expect(screen.getByText("Откомандирован")).toBeInTheDocument();
   });
+
+  it("marks contractors in the employee table", async () => {
+    const accounts = [
+      {
+        id: 1,
+        username: "contractor",
+        fullName: "Контрактный Сотрудник",
+        pssiName: CENTRAL_OFFICE_PSSI_NAME,
+        position: "Специалист",
+        phone: "+996509311322",
+        isActive: true,
+        isContractor: true,
+        createdAt: "",
+        updatedAt: "",
+      },
+      {
+        id: 2,
+        username: "staff",
+        fullName: "Штатный Сотрудник",
+        pssiName: CENTRAL_OFFICE_PSSI_NAME,
+        position: "Специалист",
+        phone: "+996509311322",
+        isActive: true,
+        isContractor: false,
+        createdAt: "",
+        updatedAt: "",
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/auth/me")
+          ? jsonResponse(adminUser)
+          : jsonResponse(accounts),
+      ),
+    );
+
+    renderWithProviders(<AccountsPage />);
+
+    const contractorRow = (await screen.findByText("Контрактный Сотрудник")).closest("tr");
+    const staffRow = screen.getByText("Штатный Сотрудник").closest("tr");
+    expect(contractorRow).not.toBeNull();
+    expect(staffRow).not.toBeNull();
+    expect(within(contractorRow as HTMLElement).getByText("Контрактник")).toBeInTheDocument();
+    expect(within(staffRow as HTMLElement).queryByText("Контрактник")).not.toBeInTheDocument();
+  });
 });

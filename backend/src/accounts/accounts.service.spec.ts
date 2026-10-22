@@ -55,6 +55,7 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   telegramChatId: null,
   phone: '+996509311322',
   isActive: true,
+  isContractor: false,
   isSubscribed: null,
   subscriptionCheckedAt: null,
   createdAt: new Date(),
@@ -272,6 +273,7 @@ describe('AccountsService', () => {
           telegramUsername: null,
           phone: '+996509311322',
           isActive: true,
+          isContractor: false,
         }),
       );
       // Без должности человек в дереве не стоит — и ни к какой не прикреплён.
@@ -279,6 +281,18 @@ describe('AccountsService', () => {
         expect.objectContaining({ positionId: null }),
       );
       expect(result.username).toBe('john.doe');
+    });
+
+    it('should_reject_a_contractor_outside_the_central_office', async () => {
+      await expect(
+        service.create({
+          username: 'district.contractor',
+          phone: '+996509311322',
+          pssiName: 'ПССИ Нарын',
+          isContractor: true,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.create).not.toHaveBeenCalled();
     });
 
     it('should_persist_pssi_pin_and_birth_date_when_provided', async () => {
@@ -715,6 +729,42 @@ describe('AccountsService', () => {
 
       expect(result.fullName).toBe('John Doe');
       expect(result.isActive).toBe(false);
+    });
+
+    it('should_update_the_contractor_flag_when_provided', async () => {
+      const account = buildAccount();
+      repository.findOne.mockResolvedValueOnce(account);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.update(1, {
+        isContractor: true,
+      });
+
+      expect(result).toHaveProperty('isContractor', true);
+    });
+
+    it('should_reject_a_contractor_outside_the_central_office', async () => {
+      const account = buildAccount({ pssiName: 'ПССИ Нарын' });
+      repository.findOne.mockResolvedValueOnce(account);
+
+      await expect(
+        service.update(1, { isContractor: true }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_clear_the_flag_when_a_contractor_moves_to_a_district', async () => {
+      const account = buildAccount({ isContractor: true });
+      repository.findOne.mockResolvedValueOnce(account);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.update(1, { pssiName: 'ПССИ Нарын' });
+
+      expect(result.isContractor).toBe(false);
     });
 
     // Перевод в другое подразделение или на другую должность — это переезд

@@ -80,6 +80,10 @@ export class UpdateAccountDto extends SecondmentFieldsDto {
   @IsBoolean()
   isActive?: boolean;
 
+  @IsOptional()
+  @IsBoolean()
+  isContractor?: boolean;
+
   // Кабинет, где сидит сотрудник; null — снять с кабинета (и с чата).
   @IsOptional()
   @IsInt()

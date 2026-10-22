@@ -19,6 +19,7 @@ function account(overrides: Partial<Account> & { id: number }): Account {
     telegramChatId: null,
     phone: "+996700000000",
     isActive: true,
+    isContractor: false,
     isSubscribed: null,
     subscriptionCheckedAt: null,
     createdAt: "",

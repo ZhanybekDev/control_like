@@ -334,6 +334,12 @@ export class AccountsService {
 
   async create(dto: CreateAccountDto): Promise<Account> {
     const username = this.normalizeUsername(dto.username);
+    const pssiName = dto.pssiName ?? DEFAULT_PSSI_NAME;
+    if (dto.isContractor === true && pssiName !== DEFAULT_PSSI_NAME) {
+      throw new BadRequestException(
+        'Контрактником может быть только сотрудник Центрального аппарата',
+      );
+    }
     await this.assertUsernameIsFree(username);
     if (dto.pin) {
       await this.assertPinIsFree(dto.pin);
@@ -345,13 +351,14 @@ export class AccountsService {
     const account = this.accountsRepository.create({
       username,
       fullName: dto.fullName ?? null,
-      pssiName: dto.pssiName ?? DEFAULT_PSSI_NAME,
+      pssiName,
       position: dto.position ?? null,
       pin: dto.pin ?? null,
       birthDate: dto.birthDate ?? null,
       telegramUsername: dto.telegramUsername ?? null,
       phone: dto.phone,
       isActive: dto.isActive ?? true,
+      isContractor: dto.isContractor ?? false,
       cabinetId: dto.cabinetId ?? null,
     });
     // Сотрудника заводят и уже откомандированным — принять поля и потерять их
@@ -732,6 +739,16 @@ export class AccountsService {
     }
     if (dto.isActive !== undefined) {
       account.isActive = dto.isActive;
+    }
+    if (dto.isContractor === true && account.pssiName !== DEFAULT_PSSI_NAME) {
+      throw new BadRequestException(
+        'Контрактником может быть только сотрудник Центрального аппарата',
+      );
+    }
+    if (account.pssiName !== DEFAULT_PSSI_NAME) {
+      account.isContractor = false;
+    } else if (dto.isContractor !== undefined) {
+      account.isContractor = dto.isContractor;
     }
     const previousCabinet = account.cabinetId;
     if (dto.cabinetId !== undefined) {
