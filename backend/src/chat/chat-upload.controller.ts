@@ -28,7 +28,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { StorageService, type StoredObject } from '../storage/storage.service';
 import { ChatUploadService } from './chat-upload.service';
 import type { AttachmentView } from './dto/chat.views';
-import { StartUploadDto, type UploadTicket } from './dto/upload.inputs';
+import { StartUploadDto, type StartUploadResult } from './dto/upload.inputs';
 import type { ChatFile, StoredEncoding } from './entities/chat-file.entity';
 
 const VARIANTS = ['original', 'thumb', 'poster'] as const;
@@ -81,7 +81,7 @@ export class ChatUploadController {
   start(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: StartUploadDto,
-  ): Promise<UploadTicket> {
+  ): Promise<StartUploadResult> {
     return this.uploads.start(user.id, dto);
   }
 

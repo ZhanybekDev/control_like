@@ -2,9 +2,31 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-10-21
+**Последнее обновление:** 2026-10-22
 
 ---
+
+## Предварительная проверка вложений — 2026-10-22
+
+- `backend/src/chat/chat-upload.service.ts` — совместимый start с ACL-проверкой
+  source hash и повторов, блокировка готового файла, сверка/очистка при complete
+- `backend/src/chat/dto/upload.inputs.ts`, `chat-upload.controller.ts` — необязательные
+  sourceSha256/uploadId, ответ attached либо существующий multipart ticket
+- `backend/src/chat/upload-expectations.service.ts` — ожидаемый хеш в Redis, TTL 24ч,
+  явный legacy-null, 410/503, token поколения и условное удаление после COMMIT
+- `backend/src/chat/upload-expectations.redis.spec.ts` — настоящий Redis: TTL, изоляция,
+  истечение/повреждение/отказ и поздняя очистка; entity и миграции не меняются
+- `docker-compose.yml`, `docker-compose.dev.yml`, `.github/workflows/deploy.yml` — Redis
+  8.10.2-alpine; REDIS_URL в обоих env.example, @redis/client в backend package/lock
+- `backend/src/chat/upload-preflight.sql.spec.ts` — PostgreSQL ACL, идемпотентность,
+  блокировка файла, неизменность схемы, EXPLAIN на 50 000 строк
+- `frontend/src/entities/chat/lib/hash-blob.ts`, `hash.worker.ts`, `hash-file.ts` —
+  инкрементальный SHA-256 в Worker, прогресс и завершение при отмене/ошибке
+- `frontend/src/entities/chat/lib/upload.ts`, `use-pending-uploads.ts`,
+  `ui/pending-chip.tsx` — ожидание хеша, проверка перед отправкой, фаза/ошибка RU/KY
+- `docs/CHAT_UPLOAD_PREFLIGHT.md` — протокол, права, совместимость, проверки, ограничения
+- `.Codex/research/chat-upload-preflight.md` — исследование вариантов хеширования
+
 
 ## Telegram → Web Push (2026-10-21)
 

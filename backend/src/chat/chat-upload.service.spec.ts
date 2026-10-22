@@ -1,10 +1,14 @@
 import {
   BadRequestException,
   ConflictException,
+  GoneException,
+  ServiceUnavailableException,
   NotFoundException,
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
+import { Readable } from 'node:stream';
+import { createHash } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { StorageService } from '../storage/storage.service';
@@ -12,6 +16,7 @@ import { AttachmentProcessingService } from './attachment-processing.service';
 import { ChatAccessService } from './chat-access.service';
 import { ChatUploadService, attachmentKindFor } from './chat-upload.service';
 import { ChatConfig } from './chat.config';
+import { UploadExpectationsService } from './upload-expectations.service';
 import { ChatAttachment } from './entities/chat-attachment.entity';
 
 const MB = 1024 * 1024;
@@ -71,6 +76,9 @@ describe('ChatUploadService', () => {
   };
   const config = { maxFileBytes: 200 * MB, partBytes: 5 * MB };
   const storage = {
+    get: jest.fn(() =>
+      Promise.resolve({ body: Readable.from([Buffer.alloc(12 * MB)]) }),
+    ),
     createMultipart: jest.fn(() => Promise.resolve('up-1')),
     uploadPart: jest.fn(() => Promise.resolve()),
     listParts: jest.fn(),
@@ -79,13 +87,40 @@ describe('ChatUploadService', () => {
     deleteMany: jest.fn(() => Promise.resolve()),
   };
   const processing = { enqueue: jest.fn() };
+  const expectations = {
+    remember: jest.fn(() => Promise.resolve({ sha256: null, token: 'test' })),
+    require: jest.fn(() =>
+      Promise.resolve({ sha256: null as string | null, token: 'test' }),
+    ),
+    forCleanup: jest.fn(() => Promise.resolve(null)),
+    forget: jest.fn(() => Promise.resolve()),
+  };
   const attachments = {
+    existsBy: jest.fn(() => Promise.resolve(false)),
     insert: jest.fn(() => Promise.resolve()),
     findOne: jest.fn(),
     update: jest.fn(() => Promise.resolve({ affected: 1 })),
     delete: jest.fn(() => Promise.resolve({ affected: 1 })),
   };
-  const db = { query: jest.fn() };
+  const manager = {
+    query: jest.fn(),
+    create: jest.fn((_entity, row: object) => row),
+    findOne: attachments.findOne,
+    findOneByOrFail: jest.fn(),
+    insert: jest.fn((_entity, row: object) => attachments.insert(row)),
+    update: jest.fn((_entity, criteria: object, row: object) =>
+      attachments.update(criteria, row),
+    ),
+    delete: jest.fn((_entity, criteria: object) =>
+      attachments.delete(criteria),
+    ),
+  };
+  const db = {
+    query: jest.fn(),
+    transaction: jest.fn((work: (m: typeof manager) => unknown) =>
+      work(manager),
+    ),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -96,6 +131,7 @@ describe('ChatUploadService', () => {
         { provide: ChatConfig, useValue: config },
         { provide: StorageService, useValue: storage },
         { provide: AttachmentProcessingService, useValue: processing },
+        { provide: UploadExpectationsService, useValue: expectations },
         { provide: getDataSourceToken(), useValue: db },
         { provide: getRepositoryToken(ChatAttachment), useValue: attachments },
       ],
@@ -116,6 +152,24 @@ describe('ChatUploadService', () => {
       expect(storage.createMultipart).not.toHaveBeenCalled();
     });
 
+    it('should_abort_multipart_if_the_attachment_cannot_be_persisted', async () => {
+      attachments.insert.mockRejectedValueOnce(
+        new Error('database write failed'),
+      );
+      await expect(
+        service.start(ME.userId, {
+          as: 'file',
+          name: 'a.txt',
+          size: 3,
+          mime: 'text/plain',
+        }),
+      ).rejects.toThrow('database write failed');
+      expect(storage.abortMultipart).toHaveBeenCalledWith(
+        expect.stringContaining('chat/uploads/'),
+        'up-1',
+      );
+    });
+
     it('should_split_the_file_into_parts_of_the_configured_size', async () => {
       const ticket = await service.start(ME.userId, {
         as: 'media',
@@ -123,6 +177,7 @@ describe('ChatUploadService', () => {
         size: 12 * MB,
         mime: 'video/mp4',
       });
+      if (!('id' in ticket)) throw new Error('Expected upload ticket');
       expect(ticket.partSize).toBe(5 * MB);
       expect(ticket.partCount).toBe(3);
       expect(storage.createMultipart).toHaveBeenCalledWith(
@@ -184,6 +239,21 @@ describe('ChatUploadService', () => {
       { PartNumber: 3, Size: 2 * MB },
     ];
 
+    it.each([
+      new GoneException('expired'),
+      new ServiceUnavailableException('redis down'),
+    ])(
+      'should_not_assemble_or_process_without_a_trusted_upload_expectation: %s',
+      async (error) => {
+        attachments.findOne.mockResolvedValueOnce(attachment());
+        expectations.require.mockRejectedValueOnce(error);
+        await expect(service.complete(ME.userId, 'a1')).rejects.toBe(error);
+        expect(storage.listParts).not.toHaveBeenCalled();
+        expect(storage.completeMultipart).not.toHaveBeenCalled();
+        expect(processing.enqueue).not.toHaveBeenCalled();
+      },
+    );
+
     it('should_400_when_s3_has_not_received_every_part', async () => {
       attachments.findOne.mockResolvedValueOnce(attachment());
       storage.listParts.mockResolvedValueOnce(allParts.slice(0, 2));
@@ -218,14 +288,73 @@ describe('ChatUploadService', () => {
       );
     });
 
-    it('should_409_when_a_parallel_complete_finished_the_upload_first', async () => {
-      attachments.findOne.mockResolvedValueOnce(attachment());
-      storage.listParts.mockResolvedValueOnce(allParts);
-      attachments.update.mockResolvedValueOnce({ affected: 0 });
-      await expect(service.complete(ME.userId, 'a1')).rejects.toBeInstanceOf(
-        ConflictException,
+    it('should_return_the_existing_result_on_a_complete_retry', async () => {
+      attachments.findOne.mockResolvedValueOnce(
+        attachment({ status: 'processing', s3UploadId: null }),
       );
+      expect((await service.complete(ME.userId, 'a1')).status).toBe(
+        'processing',
+      );
+      expect(storage.completeMultipart).not.toHaveBeenCalled();
+    });
+
+    it('should_remove_the_attachment_and_stored_source_when_the_claimed_hash_is_wrong', async () => {
+      expectations.require.mockResolvedValueOnce({
+        sha256: '0'.repeat(64),
+        token: 'test',
+      });
+      attachments.findOne.mockResolvedValueOnce(
+        attachment({
+          size: 3,
+          partCount: 1,
+        }),
+      );
+      storage.listParts.mockResolvedValueOnce([{ PartNumber: 1, Size: 3 }]);
+      storage.get.mockResolvedValueOnce({
+        body: Readable.from([Buffer.from('abc')]),
+      });
+      await expect(service.complete(ME.userId, 'a1')).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(storage.deleteMany).toHaveBeenCalledWith(['chat/uploads/a1']);
+      expect(attachments.delete).toHaveBeenCalledWith({ id: 'a1' });
       expect(processing.enqueue).not.toHaveBeenCalled();
+      expect(attachments.update).not.toHaveBeenCalled();
+    });
+
+    it('should_accept_only_the_hash_of_received_bytes_before_processing', async () => {
+      const hash = createHash('sha256').update('abc').digest('hex');
+      expectations.require.mockResolvedValueOnce({
+        sha256: hash,
+        token: 'test',
+      });
+      attachments.findOne.mockResolvedValueOnce(
+        attachment({
+          size: 3,
+          partCount: 1,
+        }),
+      );
+      storage.listParts.mockResolvedValueOnce([{ PartNumber: 1, Size: 3 }]);
+      storage.get.mockResolvedValueOnce({
+        body: Readable.from([Buffer.from('abc')]),
+      });
+      await service.complete(ME.userId, 'a1');
+      expect(attachments.update).toHaveBeenCalledWith(
+        { id: 'a1' },
+        expect.objectContaining({ sourceSha256: hash }),
+      );
+      expect(processing.enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('should_resume_after_s3_completed_but_database_commit_was_interrupted', async () => {
+      attachments.findOne.mockResolvedValueOnce(attachment());
+      storage.listParts.mockRejectedValueOnce(
+        Object.assign(new Error('gone'), { name: 'NoSuchUpload' }),
+      );
+      expect((await service.complete(ME.userId, 'a1')).status).toBe(
+        'processing',
+      );
+      expect(storage.completeMultipart).not.toHaveBeenCalled();
     });
   });
 

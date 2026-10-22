@@ -56,6 +56,20 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8.10.2-alpine
+    restart: unless-stopped
+    # Только временное состояние загрузок. При потере записи требуется новая загрузка.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -76,6 +90,7 @@ services:
       DB_USERNAME: postgres
       DB_PASSWORD: test
       DB_DATABASE: control_like
+      REDIS_URL: redis://redis:6379
       WHATSAPP_ENABLED: "false"
       S3_ENDPOINT: http://minio:9000
       S3_REGION: us-east-1
@@ -100,6 +115,8 @@ services:
       postgres:
         condition: service_healthy
       minio:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   frontend:

@@ -31,13 +31,44 @@ echo "→ Жду, пока бэкенд ответит…"
 for _ in $(seq 1 "$HEALTH_ATTEMPTS"); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)
   if [ "$code" = "200" ]; then
-    echo "✅ Бэкенд отвечает: https://ssi-dev.com"
-    exit 0
+    break
   fi
   sleep "$HEALTH_INTERVAL_S"
 done
 
-echo "❌ Бэкенд не ответил за $((HEALTH_ATTEMPTS * HEALTH_INTERVAL_S)) с — приложение не поднялось." >&2
-echo "   Последние строки лога backend:" >&2
-docker compose logs backend --tail "$LOG_LINES_ON_FAILURE" >&2
-exit 1
+if [ "$code" != "200" ]; then
+  echo "❌ Бэкенд не ответил за $((HEALTH_ATTEMPTS * HEALTH_INTERVAL_S)) с — приложение не поднялось." >&2
+  echo "   Последние строки лога backend:" >&2
+  docker compose logs backend --tail "$LOG_LINES_ON_FAILURE" >&2
+  exit 1
+fi
+
+echo "→ Проверяю временное хранилище загрузок из backend…"
+docker compose exec -T backend node <<'NODE'
+const { createClient } = require('@redis/client');
+const { randomUUID } = require('node:crypto');
+if (!process.env.REDIS_URL) throw new Error('REDIS_URL не задан');
+const client = createClient({
+  url: process.env.REDIS_URL,
+  disableOfflineQueue: true,
+  socket: { connectTimeout: 5000, reconnectStrategy: false },
+});
+client.on('error', (error) => console.error('Redis:', error.message));
+(async () => {
+  try {
+    await client.connect();
+    const commands = client.withCommandOptions({ timeout: 5000 });
+    const key = `health:chat-upload:${randomUUID()}`;
+    if (await commands.set(key, 'ok', { EX: 30, NX: true }) !== 'OK' ||
+        await commands.get(key) !== 'ok' || await commands.ttl(key) <= 0) {
+      throw new Error('Redis: запись, чтение или TTL не прошли проверку');
+    }
+    await commands.del(key);
+    console.log('Redis: запись, чтение и TTL работают');
+  } finally {
+    if (client.isOpen) client.destroy();
+  }
+})().catch((error) => { console.error(error.message); process.exitCode = 1; });
+NODE
+
+echo "✅ Бэкенд и Redis отвечают: https://ssi-dev.com"

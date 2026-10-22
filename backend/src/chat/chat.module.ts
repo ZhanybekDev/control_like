@@ -22,6 +22,7 @@ import { ChatNotifyService } from './chat-notify.service';
 import { ChatTasksService } from './chat-tasks.service';
 import { ChatUploadController } from './chat-upload.controller';
 import { ChatUploadSweeper } from './chat-upload-sweeper.service';
+import { UploadExpectationsService } from './upload-expectations.service';
 import { ChatUploadService } from './chat-upload.service';
 import { ChatViewsService } from './chat-views.service';
 import { ChatConfig } from './chat.config';
@@ -67,6 +68,7 @@ import { ChatRoom } from './entities/chat-room.entity';
     ChatTasksService,
     ChatFilesService,
     ChatUploadService,
+    UploadExpectationsService,
     ChatUploadSweeper,
     AttachmentProcessingService,
     ChatGateway,

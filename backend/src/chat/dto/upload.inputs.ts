@@ -2,11 +2,15 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsOptional,
   IsString,
+  IsUUID,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
 import { TrimmedString } from '../../common/validation';
+import type { AttachmentView } from './chat.views';
 
 /**
  * Как человек отправляет файл: «фото или видео» (покажется в треде картинкой)
@@ -19,6 +23,15 @@ const MAX_NAME = 255;
 const MAX_MIME = 200;
 
 export class StartUploadDto {
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  sourceSha256?: string;
+
+  /** Повтор запроса с тем же id не создаёт второй черновик. */
+  @IsOptional()
+  @IsUUID('4')
+  uploadId?: string;
+
   @IsIn(UPLOAD_AS)
   as: UploadAs;
 
@@ -45,3 +58,7 @@ export interface UploadTicket {
   partSize: number;
   partCount: number;
 }
+
+export type StartUploadResult =
+  | (UploadTicket & { status?: 'need_upload' })
+  | { status: 'attached'; attachment: AttachmentView };

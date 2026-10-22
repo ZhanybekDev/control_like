@@ -1,4 +1,6 @@
 import { ApiError, apiUrl } from '@/shared/api'
+import { uuidV4 } from '@/shared/lib/uuid'
+import { hashFile } from './hash-file'
 import { chatApi } from '../api/chat-api'
 import type { AttachmentView, UploadAs } from '../model/types'
 
@@ -20,9 +22,9 @@ export class UploadCancelled extends Error {
  * без неё (`network`) это обрыв связи, и формулировку подставляет интерфейс.
  */
 export class UploadFailed extends Error {
-  readonly reason: 'network' | 'server'
+  readonly reason: 'network' | 'server' | 'hash'
 
-  constructor(reason: 'network' | 'server', message: string) {
+  constructor(reason: 'network' | 'server' | 'hash', message: string) {
     super(message)
     this.name = 'UploadFailed'
     this.reason = reason
@@ -30,6 +32,7 @@ export class UploadFailed extends Error {
 }
 
 interface UploadOptions {
+  onPhase?: (phase: 'hashing' | 'uploading') => void
   onProgress?: (fraction: number) => void
   /** Сервер завёл загрузку — её id нужен, чтобы убрать её, если страницу закроют. */
   onStarted?: (id: string) => void
@@ -89,16 +92,35 @@ export async function uploadFile(
 ): Promise<AttachmentView> {
   const signal = options.signal ?? new AbortController().signal
   let ticket
+  let hashing = true
   try {
+    options.onPhase?.('hashing')
+    const sourceSha256 = await hashFile(file, signal, options.onProgress)
+    if (signal.aborted) throw new UploadCancelled()
+    hashing = false
     ticket = await chatApi.startUpload({
+      uploadId: uuidV4(),
+      sourceSha256,
       as,
       name,
       size: file.size,
       mime: file.type || 'application/octet-stream',
     })
   } catch (error) {
+    if (signal.aborted) throw new UploadCancelled()
+    if (hashing) throw new UploadFailed('hash', error instanceof Error ? error.message : String(error))
     throw toUploadFailed(error)
   }
+  if (ticket.status === 'attached') {
+    options.onStarted?.(ticket.attachment.id)
+    if (signal.aborted) {
+      void chatApi.cancelUpload(ticket.attachment.id).catch(() => undefined)
+      throw new UploadCancelled()
+    }
+    return ticket.attachment
+  }
+  options.onPhase?.('uploading')
+  options.onProgress?.(0)
   const { id, partSize, partCount } = ticket
   options.onStarted?.(id)
   const loaded = new Array<number>(partCount).fill(0)

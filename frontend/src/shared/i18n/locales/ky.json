@@ -1238,6 +1238,8 @@
       "cancelEdit": "Оңдоону жокко чыгаруу",
       "removeFile": "{{name}} алып салуу",
       "uploadingFile": "{{name}} жүктөлүүдө",
+      "hashFailed": "Файлды текшерүү мүмкүн болгон жок. Аны кайра тиркеңиз.",
+      "hashingFile": "Файл текшерилүүдө",
       "uploadReady": "Даяр",
       "uploadFailed": "Жүктөлгөн жок",
       "uploadNetwork": "байланыш үзүлдү — файлды кайра тиркеңиз"

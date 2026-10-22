@@ -16,7 +16,7 @@ import type {
   SendPayload,
   SendTaskPayload,
   UploadAs,
-  UploadTicket,
+  StartUploadResult,
 } from '../model/types'
 
 export type AttachmentVariant = 'original' | 'thumb' | 'poster'
@@ -92,8 +92,8 @@ export const chatApi = {
   readers: (id: number, signal?: AbortSignal) =>
     apiGet<ReaderView[]>(`/chat/messages/${id}/readers`, { signal }),
 
-  startUpload: (payload: { as: UploadAs; name: string; size: number; mime: string }) =>
-    apiPost<UploadTicket>('/chat/uploads', payload),
+  startUpload: (payload: { as: UploadAs; name: string; size: number; mime: string; sourceSha256?: string; uploadId?: string }) =>
+    apiPost<StartUploadResult>('/chat/uploads', payload),
   completeUpload: (id: string) =>
     apiPost<AttachmentView>(`/chat/uploads/${id}/complete`, {}),
   cancelUpload: (id: string) => apiDelete(`/chat/uploads/${id}`),
