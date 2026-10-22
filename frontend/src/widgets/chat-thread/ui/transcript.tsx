@@ -131,9 +131,11 @@ export const Transcript = memo(function Transcript({
     onSelect: context.actions.onSelectMessages,
   })
 
-  const latest = useRef({ items, hasOlder, loadingOlder, onLoadOlder, onVisibleSeqChange })
-  useEffect(() => {
-    latest.current = { items, hasOlder, loadingOlder, onLoadOlder, onVisibleSeqChange }
+  const latest = useRef({ items, hasOlder, loadingOlder, onLoadOlder, onVisibleSeqChange, settled })
+  // Расчёт видимого ниже выполняется в layout effect: он должен видеть
+  // сообщения текущего render, включая только что пришедшее по сокету.
+  useLayoutEffect(() => {
+    latest.current = { items, hasOlder, loadingOlder, onLoadOlder, onVisibleSeqChange, settled }
   })
 
   // Помощники читают только ref'ы — один экземпляр на всю жизнь ленты.
@@ -146,7 +148,10 @@ export const Transcript = memo(function Transcript({
     const handle = list.current
     const frame = viewport.current
     const { items: current, onVisibleSeqChange: report } = latest.current
-    if (!handle || !frame || current.length === 0) return
+    if (
+      !latest.current.settled || !handle || !frame ||
+      handle.viewportSize <= 0 || current.length === 0
+    ) return
     if (handle.scrollSize <= handle.viewportSize) {
       const last = current[current.length - 1]
       report(last.messages[last.messages.length - 1].seq)
@@ -235,7 +240,7 @@ export const Transcript = memo(function Transcript({
     if (lastId === null) return
     if (atBottom.current) pinToBottom()
     reportVisible()
-  }, [lastId, pinToBottom, reportVisible])
+  }, [lastId, settled, pinToBottom, reportVisible])
 
   // Первый показ — сразу внизу. Пока виртуализатор меряет строки, лента скрыта
   // и прижимается к низу каждый кадр: иначе мелькнуло бы начало страницы, а
@@ -273,13 +278,21 @@ export const Transcript = memo(function Transcript({
     const element = content.current
     const frame = viewport.current
     if (!element || !frame) return
+    let visibilityFrame = 0
     const observer = new ResizeObserver(() => {
       if (atBottom.current) pinToBottom()
+      // Виртуализатор тоже измеряется через ResizeObserver: читаем диапазон
+      // после применения его новых размеров, включая экранную клавиатуру.
+      cancelAnimationFrame(visibilityFrame)
+      visibilityFrame = requestAnimationFrame(reportVisible)
     })
     observer.observe(element)
     observer.observe(frame)
-    return () => observer.disconnect()
-  }, [hasMessages, pinToBottom])
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(visibilityFrame)
+    }
+  }, [hasMessages, pinToBottom, reportVisible])
 
   useEffect(() => {
     if (loadingOlder) return
