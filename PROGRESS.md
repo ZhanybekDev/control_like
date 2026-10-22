@@ -21,11 +21,17 @@
   повтор без PUT, права/Brotli/mismatch, Worker cancel 150 МиБ/отказ; Redis stop/restart:
   503/410 без обхода проверки, вход/чаты/готовые вложения/отмена работают, UI-ошибка истечения.
   После фикса self-review успех и отказ пройдены повторно.
-- Вне локальной проверки: Safari/iOS/Telegram WebView и production-домен. При первом
+- Вне локальной проверки: Safari/iOS/Telegram WebView и полный цикл загрузки в production. При первом
   выкатывании прежние незавершённые загрузки без Redis-ключа потребуется выбрать заново.
-- Релиз в работе: main актуальна, GitHub WRITE доступен, SSH не нужен; добавлена
-  проверка SET/GET/TTL Redis из backend после health, проверены успех и отказ.
-  Осталось: commit/push/PR, CI, merge, Actions deploy и production smoke.
+- Релиз: feature-коммит e9f475c, PR #8 слит в main (e7f2282). CI ветки
+  39745554257 и main 39755456451 зелёные, production deploy успешен.
+  Redis healthy; release script подтвердил SET/GET/TTL из backend.
+- Production smoke: Главная открывается, main-BuO7cxaD.js соответствует новой сборке,
+  /api/health показывает status=ok/service=control-like-backend. Прямое открытие
+  Worker-файла заблокировано браузером (ERR_BLOCKED_BY_CLIENT), его содержимое
+  отдельно не сверено. Полный цикл новой загрузки проверен локально, не в production.
+  Временная вкладка закрыта; пользовательские данные и личные файлы сохранены.
+- Осталось: обязательных шагов нет; реальные Safari/iOS/Telegram WebView — вне проверки.
 - Отчёт docs/CHAT_UPLOAD_PREFLIGHT.md; артефакты /tmp/nod-upload-redis.
 - Свои 3 сотрудника/кабинета, 12 вложений и 5 файлов удалены; host-серверы и
   postgres/minio/redis проекта nod остановлены. Соседний SKUD продолжает работать.

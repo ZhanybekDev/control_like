@@ -2,9 +2,14 @@
 
 ## Дедупликация до загрузки — 2026-10-22
 
-Ветка feature/chat-upload-preflight от main d7e4ac0, реализация завершена,
-2026-10-22 владелец разрешил деплой. Выполняется публикация через commit/push/PR/merge
-и штатный Actions main; до завершения конвейера выкатка не подтверждена.
+Ветка feature/chat-upload-preflight от main d7e4ac0, реализация завершена.
+2026-10-22 по разрешению владельца опубликован commit e9f475c; PR #8 слит в main
+(e7f2282). CI ветки 39745554257 и main 39755456451 успешны. Production-деплой
+39755456451 завершён: Redis healthy, SET/GET/TTL из backend работают. В браузере
+ssi-dev.com открывает Главную с новой сборкой main-BuO7cxaD.js, /api/health отвечает
+status=ok/service=control-like-backend. Production-файлы и пользовательские данные
+при проверке не менялись. Прямое открытие hash.worker-tDDFIVaL.js браузер заблокировал
+(ERR_BLOCKED_BY_CLIENT), отдельная сверка содержимого Worker в production не подтверждена.
 Клиент после подготовки медиа считает SHA-256 чанками 2 МиБ в Worker (@noble/hashes
 2.4), ждёт проверки, затем загружает только при need_upload. Совместимый POST
 chat/uploads принимает sourceSha256/uploadId; attached создаёт свой ready attachment
@@ -47,7 +52,8 @@ Chrome production build + MinIO/PostgreSQL/Redis: документ, подгот
 отмена на 150 МиБ и отказ Worker, без pageerror. Остановка/перезапуск Redis: 503/410
 без fail-open, вход/чаты/готовое вложение/отмена работают; Chrome показывает ошибку
 истечения и удаляет неудачный черновик. После self-review повторно пройдён успех и отказ.
-Safari/iOS/Telegram WebView/production-домен ещё не проверены. Complete дополнительно
+Safari/iOS/Telegram WebView и полный цикл новой загрузки в production ещё не проверены;
+production smoke Главной/health/новой сборки и Redis пройден. Complete дополнительно
 читает MinIO перед обработкой. Спецификация: docs/CHAT_UPLOAD_PREFLIGHT.md.
 Артефакты /tmp/nod-upload-redis, предыдущие /tmp/nod-upload-preflight.
 Свои 3 сотрудника/кабинета, 12 вложений и 5 файлов удалены; локальные серверы и

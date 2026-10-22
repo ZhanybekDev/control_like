@@ -1,6 +1,7 @@
 # Предварительная проверка вложений чата
 
-Согласованное поведение от 2026-10-22. Реализация в `feature/chat-upload-preflight`.
+Согласованное поведение от 2026-10-22. Реализация из `feature/chat-upload-preflight`
+слита в main (e7f2282, PR #8) и выложена в production.
 
 Клиент после существующей подготовки фото/HEIC вычисляет SHA-256 именно отправляемого
 Blob в отдельном Worker, чанками по 2 МиБ. Хеширование завершается до загрузки.
@@ -101,7 +102,8 @@ Redis 8.10.2-alpine добавлен в docker-compose.yml, docker-compose.dev.y
 Единственная новая backend-зависимость — @redis/client 6.3.0, без runtime-зависимостей.
 REDIS_URL описан в обоих env.example; compose задаёт redis://redis:6379 автоматически.
 Для host backend используется redis://127.0.0.1:56379. Перед backend запускается Redis
-с healthcheck. 2026-10-22 владелец разрешил деплой; результат конвейера фиксируется в PROGRESS.md.
+с healthcheck. 2026-10-22 по разрешению владельца выложено через Actions main;
+результат конвейера фиксируется в PROGRESS.md.
 
 События существующего Logger:
 `chat_upload_preflight` с `outcome=attached|need_upload`, `savedBytes`;
@@ -132,7 +134,12 @@ REDIS_URL описан в обоих env.example; compose задаёт redis://r
 
 На реальных Safari/iOS/Telegram WebView и production-домене эта новая загрузка ещё
 не проверялась. Старые фотографии и существующие сценарии не требуют конвертации.
-Выкладка выполняется штатным конвейером main после зелёного CI.
+Выкладка 2026-10-22 завершена штатным конвейером main после зелёного CI:
+[Actions 39755456451](https://github.com/ZhanybekDev/control_like/actions/runs/39755456451),
+[PR #8](https://github.com/ZhanybekDev/control_like/pull/8), merge commit e7f2282.
+На production подтверждены Redis healthy и SET/GET/TTL из backend, Главная с новым
+main-BuO7cxaD.js и health status=ok. Прямое открытие Worker-файла браузер заблокировал
+(ERR_BLOCKED_BY_CLIENT); отдельная сверка его содержимого на production не выполнена.
 server-release.sh дополнительно проверяет SET/GET/TTL из backend и удаляет
 собственный временный ключ health:chat-upload:<uuid> (TTL 30 с). Локальные артефакты: `/tmp/nod-upload-redis`, исходные проверки `/tmp/nod-upload-preflight`.
 
