@@ -14,7 +14,12 @@
 - [x] Свои backend/Vite/Chrome и postgres/minio остановлены; SKUD продолжает работать
 - 2026-10-22: владелец разрешил обновление main, коммит и push фикса чата
 - [x] Перед push main повторно обновлена; 16 регрессионных тестов, frontend lint/build прошли
-- PR/merge/деплой для фикса чата не запрашивались
+- 2026-10-22: владелец отдельно разрешил деплой
+- [x] CI ветки 39722226129 зелёный; PR #7 слит в main (bde2e465)
+- [x] Production Actions 39722685764: backend/frontend/deploy успешны; выпущен bde2e465
+- [x] ssi-dev.com: health=200; сайт и /app отдают realtime-bridge-UREJFHuN.js, SHA совпадает с проверенной сборкой
+- [x] Chrome: Главная открывается после обновления; /api/chat/rooms без сессии возвращает 401
+- [x] Локальная main обновлена, посторонние локальные файлы сохранены
 
 ---
 # PROGRESS — Telegram → Web Push (feature/web-push-telegram-priority)
