@@ -6,6 +6,7 @@ export {
   useOrgRoots,
   useOrgMetrics,
   useOrgUnplaced,
+  useOrgSecondments,
 } from './model/queries'
 export {
   useSetParent,
@@ -19,6 +20,8 @@ export type {
   OrgUnplaced,
   CreatePositionPayload,
   OrgNodeMetrics,
+  OrgSecondment,
+  ProjectedOrgNode,
   TaskCount,
   NudgeResult,
 } from './model/types'
@@ -29,3 +32,4 @@ export {
   hierarchyConflict,
   type NudgeTooEarly,
 } from './lib/nudge-error'
+export { projectSecondments } from './lib/project-secondments'

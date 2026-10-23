@@ -4,6 +4,7 @@ import type {
   NudgeResult,
   OrgNode,
   OrgNodeMetrics,
+  OrgSecondment,
   OrgUnplaced,
 } from '../model/types'
 
@@ -12,18 +13,32 @@ export const orgApi = {
   tree: (signal?: AbortSignal): Promise<OrgNode[]> =>
     apiGet<OrgNode[]>('/org/tree', { signal }),
   /** Подчинённые должности узла; `null` — корни дерева. */
-  children: (parentId: number | null, signal?: AbortSignal): Promise<OrgNode[]> =>
+  children: (
+    parentId: number | null,
+    signal?: AbortSignal,
+  ): Promise<OrgNode[]> =>
     apiGet<OrgNode[]>(
-      parentId === null ? '/org/children' : `/org/children?parentId=${parentId}`,
+      parentId === null
+        ? '/org/children'
+        : `/org/children?parentId=${parentId}`,
+      { signal },
+    ),
+  secondments: (
+    month?: string,
+    signal?: AbortSignal,
+  ): Promise<OrgSecondment[]> =>
+    apiGet<OrgSecondment[]>(
+      `/org/secondments${month === undefined ? '' : `?month=${month}`}`,
       { signal },
     ),
   metrics: (
     nodeIds: readonly number[],
     month: string,
     signal?: AbortSignal,
+    includeSecondments = false,
   ): Promise<OrgNodeMetrics[]> =>
     apiGet<OrgNodeMetrics[]>(
-      `/org/metrics?nodeIds=${nodeIds.join(',')}&month=${month}`,
+      `/org/metrics?nodeIds=${nodeIds.join(',')}&month=${month}${includeSecondments ? '&includeSecondments=true' : ''}`,
       { signal },
     ),
   /** Сотрудники без должности — кадровику, чтобы дерево не казалось полным. */

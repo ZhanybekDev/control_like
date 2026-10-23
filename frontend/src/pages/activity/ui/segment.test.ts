@@ -62,6 +62,21 @@ describe('countByStatus', () => {
 describe('applyFilters', () => {
   const all = [writes, silent, unlinked, partial]
 
+  it('находит командированного в обоих районах, не дублирует общую сводку', () => {
+    const seconded = row({pssiName: 'Центральный аппарат', homePssiName: 'ПССИ Свердловского района', secondedTo: 'Центральный аппарат', reports: 5})
+    for (const pssi of ['all', 'ПССИ Свердловского района', 'Центральный аппарат']) {
+      expect(applyFilters([seconded], {status: 'all', pssi, search: ''})).toEqual([seconded])
+    }
+    expect(pssiOptions([seconded])).toEqual(['ПССИ Свердловского района', 'Центральный аппарат'])
+  })
+
+  it('фильтрует место командировки вместе с районом, состоянием и поиском', () => {
+    const seconded = row({fullName: 'Аида', pssiName: 'ПССИ Свердловского района', secondedTo: 'Центральный аппарат', reports: 5})
+    const filters = {status: 'writes' as const, pssi: seconded.pssiName, search: 'аид', secondedTo: 'Центральный аппарат'}
+    expect(applyFilters([seconded, writes], filters)).toEqual([seconded])
+    expect(applyFilters([seconded], {...filters, secondedTo: 'ПССИ Ош'})).toEqual([])
+  })
+
   it('без фильтров отдаёт всех', () => {
     expect(applyFilters(all, { status: 'all', pssi: 'all', search: '' })).toHaveLength(4)
   })

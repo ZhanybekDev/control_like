@@ -6,6 +6,7 @@ export interface AccountsFiltersControls {
   filters: AccountsFilters
   setSubdivision: (subdivision: string) => void
   setPosition: (position: string) => void
+  setSecondedTo: (secondedTo: string) => void
 }
 
 /**
@@ -33,5 +34,11 @@ export function useAccountsFilters(): AccountsFiltersControls {
     )
   }, [])
 
-  return { filters, setSubdivision, setPosition }
+  const setSecondedTo = useCallback((secondedTo: string) => {
+    setFilters((prev) =>
+      prev.secondedTo === secondedTo ? prev : { ...prev, secondedTo },
+    )
+  }, [])
+
+  return { filters, setSubdivision, setPosition, setSecondedTo }
 }

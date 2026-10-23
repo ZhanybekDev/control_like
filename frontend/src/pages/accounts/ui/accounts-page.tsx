@@ -24,7 +24,7 @@ export function AccountsPage() {
   const { t } = useTranslation()
   const { data: accounts } = useAccounts()
   const isAdmin = useHasPermission('accounts.manage')
-  const { filters, setSubdivision, setPosition } = useAccountsFilters()
+  const { filters, setSubdivision, setPosition, setSecondedTo } = useAccountsFilters()
 
   // Счётчик в шапке считает по фильтрам слева, но без поиска: поиск живёт в
   // таблице и своё число показывает сам, в подписи пагинации.
@@ -50,6 +50,7 @@ export function AccountsPage() {
           filters={filters}
           onSubdivisionChange={setSubdivision}
           onPositionChange={setPosition}
+          onSecondedToChange={setSecondedTo}
         />
 
         <Card className="min-w-0 flex-1">

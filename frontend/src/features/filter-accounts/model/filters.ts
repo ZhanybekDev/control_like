@@ -1,4 +1,8 @@
-import { effectiveSubdivision, type Account } from '@/entities/account'
+import {
+  isSeconded,
+  relatedSubdivisions,
+  type Account,
+} from '@/entities/account'
 import { CENTRAL_OFFICE_PSSI_NAME } from '@/shared/lib'
 import {
   ALL_POSITIONS,
@@ -17,22 +21,28 @@ export interface FilterOption {
 export const DEFAULT_ACCOUNTS_FILTERS: AccountsFilters = {
   subdivision: CENTRAL_OFFICE_PSSI_NAME,
   position: ALL_POSITIONS,
+  secondedTo: ALL_SUBDIVISIONS,
 }
 
 const byLabel = (a: FilterOption, b: FilterOption): number =>
   a.label.localeCompare(b.label, 'ru')
 
-const positionKey = (account: Account): string => account.position ?? NO_POSITION
+const positionKey = (account: Account): string =>
+  account.position ?? NO_POSITION
 
 export function matchesAccountFilters(
   account: Account,
   filters: AccountsFilters,
 ): boolean {
-  // Район фактический: кадровик, отбирая «ПССИ Нарын», ищет тех, кто работает
-  // там сейчас, а не тех, за кем район числится.
   if (
     filters.subdivision !== ALL_SUBDIVISIONS &&
-    effectiveSubdivision(account) !== filters.subdivision
+    !relatedSubdivisions(account).includes(filters.subdivision)
+  ) {
+    return false
+  }
+  if (
+    filters.secondedTo !== ALL_SUBDIVISIONS &&
+    (!isSeconded(account) || account.secondedTo !== filters.secondedTo)
   ) {
     return false
   }
@@ -64,8 +74,18 @@ export function buildSubdivisionOptions(
   // Подписи приходят снаружи: подсчёт не знает языка интерфейса, а «Все районы»
   // на кыргызском — другое слово.
   allLabel: string,
+  secondedTo: string = ALL_SUBDIVISIONS,
 ): FilterOption[] {
-  const counts = countBy(accounts.map((account) => effectiveSubdivision(account)))
+  const matching = accounts.filter((account) =>
+    matchesAccountFilters(account, {
+      subdivision: ALL_SUBDIVISIONS,
+      position: ALL_POSITIONS,
+      secondedTo,
+    }),
+  )
+  const counts = countBy(
+    matching.flatMap((account) => relatedSubdivisions(account)),
+  )
   const values = new Set(counts.keys())
   values.add(CENTRAL_OFFICE_PSSI_NAME)
   if (selected !== ALL_SUBDIVISIONS) values.add(selected)
@@ -78,7 +98,7 @@ export function buildSubdivisionOptions(
     {
       value: ALL_SUBDIVISIONS,
       label: allLabel,
-      count: accounts.length,
+      count: matching.length,
     },
     ...options,
   ]
@@ -98,11 +118,14 @@ export function buildPositionOptions(
   subdivision: string,
   selected: string,
   labels: { all: string; none: string },
+  secondedTo: string = ALL_SUBDIVISIONS,
 ): FilterOption[] {
-  const inSubdivision = accounts.filter(
-    (account) =>
-      subdivision === ALL_SUBDIVISIONS ||
-      effectiveSubdivision(account) === subdivision,
+  const inSubdivision = accounts.filter((account) =>
+    matchesAccountFilters(account, {
+      subdivision,
+      position: ALL_POSITIONS,
+      secondedTo,
+    }),
   )
   const counts = countBy(inSubdivision.map(positionKey))
 
@@ -131,5 +154,24 @@ export function buildPositionOptions(
           },
         ]
       : []),
+  ]
+}
+
+export function buildSecondmentOptions(
+  accounts: readonly Account[],
+  selected: string,
+  allLabel: string,
+): FilterOption[] {
+  const destinations = accounts.flatMap((account) =>
+    isSeconded(account) && account.secondedTo ? [account.secondedTo] : [],
+  )
+  const counts = countBy(destinations)
+  const values = new Set(counts.keys())
+  if (selected !== ALL_SUBDIVISIONS) values.add(selected)
+  return [
+    { value: ALL_SUBDIVISIONS, label: allLabel, count: accounts.length },
+    ...[...values]
+      .map((value) => ({ value, label: value, count: counts.get(value) ?? 0 }))
+      .sort(byLabel),
   ]
 }

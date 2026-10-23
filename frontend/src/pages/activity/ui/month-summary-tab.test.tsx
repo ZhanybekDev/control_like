@@ -15,6 +15,11 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
 });
 
 describe("sortRows", () => {
+  it("сортирует по отображаемому родному подразделению", () => {
+    const seconded = row({accountId: 11, pssiName: 'А', homePssiName: 'Я', secondedTo: 'А'});
+    const resident = row({accountId: 12, pssiName: 'Б'});
+    expect(sortRows([seconded, resident], 'pssiName', false).map(item => item.accountId)).toEqual([12, 11]);
+  });
   const rows = [
     row({ accountId: 1, fullName: "Борис", reports: 12 }),
     row({ accountId: 2, fullName: "Аида", reports: 20 }),

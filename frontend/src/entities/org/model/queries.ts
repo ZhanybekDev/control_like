@@ -1,14 +1,31 @@
 import { useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import { orgApi } from '../api/org-api'
-import type { OrgNode, OrgNodeMetrics, OrgUnplaced } from './types'
+import type {
+  OrgNode,
+  OrgNodeMetrics,
+  OrgUnplaced,
+  OrgSecondment,
+} from './types'
 
 export const orgKeys = {
   all: ['org'] as const,
   tree: () => [...orgKeys.all, 'tree'] as const,
   children: (parentId: number | null) =>
     [...orgKeys.all, 'children', parentId] as const,
-  metrics: (month: string, nodeIds: readonly number[]) =>
-    [...orgKeys.all, 'metrics', month, [...nodeIds].sort((a, b) => a - b)] as const,
+  metrics: (
+    month: string,
+    nodeIds: readonly number[],
+    includeSecondments = false,
+  ) =>
+    [
+      ...orgKeys.all,
+      'metrics',
+      month,
+      [...nodeIds].sort((a, b) => a - b),
+      includeSecondments,
+    ] as const,
+  secondments: (month?: string) =>
+    [...orgKeys.all, 'secondments', month ?? 'today'] as const,
   unplaced: () => [...orgKeys.all, 'unplaced'] as const,
 }
 
@@ -37,6 +54,13 @@ export function useOrgTree(enabled = true) {
     queryKey: orgKeys.tree(),
     queryFn: ({ signal }) => orgApi.tree(signal),
     enabled,
+  })
+}
+
+export function useOrgSecondments(month?: string) {
+  return useQuery<OrgSecondment[]>({
+    queryKey: orgKeys.secondments(month),
+    queryFn: ({ signal }) => orgApi.secondments(month, signal),
   })
 }
 
@@ -71,10 +95,12 @@ export function useOrgMetrics(
   nodeIds: readonly number[],
   month: string,
   enabled = true,
+  includeSecondments = false,
 ) {
   return useQuery<OrgNodeMetrics[]>({
-    queryKey: orgKeys.metrics(month, nodeIds),
-    queryFn: ({ signal }) => orgApi.metrics(nodeIds, month, signal),
+    queryKey: orgKeys.metrics(month, nodeIds, includeSecondments),
+    queryFn: ({ signal }) =>
+      orgApi.metrics(nodeIds, month, signal, includeSecondments),
     enabled: enabled && nodeIds.length > 0,
     // Метрики держатся дольше общего умолчания: раскрытие уровня меняет набор
     // узлов, и без этого каждое нажатие било бы в сервер заново.

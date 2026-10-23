@@ -27,6 +27,7 @@ export interface TaskCount {
  * видна в типах, а не держится на приведении.
  */
 export interface OrgCardData {
+  projection?: 'secondment' | 'secondment-group'
   id: number
   title: string
   pssiName: string
@@ -40,6 +41,8 @@ export interface OrgCardHolder {
   username: string | null
   /** Подразделение человека на сегодня — может отличаться от подразделения должности. */
   pssiName: string
+  homePssiName?: string
+  secondedTo?: string | null
   roleName: string | null
   hasAvatar: boolean
   updatedAt: string

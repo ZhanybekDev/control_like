@@ -1,3 +1,4 @@
+import { secondmentCtes } from './org-secondments.sql';
 import { effectiveSubdivisionSqlPositional } from '../accounts/lib/secondment.sql';
 
 /**
@@ -56,6 +57,7 @@ function holderOf(): string {
         'fullName', a."fullName",
         'username', CASE WHEN a."showsInstagram" THEN a."username" ELSE NULL END,
         'pssiName', ${effectiveSubdivisionSqlPositional('a', 1)},
+        'homePssiName', a."pssiName",
         'isActive', a."isActive",
         'hasAvatar', (a."avatarMime" IS NOT NULL),
         'updatedAt', a."updatedAt",
@@ -184,7 +186,8 @@ export const ANCESTORS_SQL = `
  * Считаются и выключенные держатели: задача, выданная человеку в этом месяце,
  * не перестаёт быть работой отдела оттого, что он уволился.
  */
-export const SUBTREE_TASK_METRICS_SQL = `
+function subtreeTaskMetrics(includeSecondments: boolean): string {
+  return `
   WITH RECURSIVE sub AS (
     SELECT p."id" AS "rootId", p."id" AS "nodeId"
     FROM "org_position" p
@@ -194,6 +197,21 @@ export const SUBTREE_TASK_METRICS_SQL = `
     FROM sub s
     JOIN "org_position" c ON c."parentId" = s."nodeId"
   ) CYCLE "nodeId" SET "isCycle" USING "cyclePath",
+  ${includeSecondments ? `${secondmentCtes(5, 6)},` : ''}
+  members AS (
+    SELECT s."rootId", a."id" AS "accountId"
+    FROM sub s JOIN "account" a ON a."positionId" = s."nodeId"
+    WHERE NOT s."isCycle"
+    ${
+      includeSecondments
+        ? `UNION
+    SELECT s."rootId", a."id"
+    FROM sub s JOIN unit_entries e ON e."id" = s."nodeId"
+    JOIN seconded a ON a."secondedTo" = e."pssiName"
+    WHERE NOT s."isCycle"`
+        : ''
+    }
+  ),
   stats AS (
     SELECT a."positionId",
            count(t."id")::int AS "total",
@@ -218,14 +236,14 @@ export const SUBTREE_TASK_METRICS_SQL = `
            count(DISTINCT t."id")::int AS "subtreeTotal",
            count(DISTINCT t."id") FILTER (WHERE t."status" = $4)::int
              AS "subtreeDone"
-    FROM sub s
-    LEFT JOIN "account" a ON a."positionId" = s."nodeId"
+    FROM (SELECT DISTINCT "rootId" FROM sub WHERE NOT "isCycle") s
+    LEFT JOIN members m ON m."rootId" = s."rootId"
+    LEFT JOIN "account" a ON a."id" = m."accountId"
     LEFT ${LOGIN_JOIN}
     LEFT JOIN "task" t
       ON t."assigneeId" = u."id"
      AND t."createdAt" >= $2
      AND t."createdAt" < $3
-    WHERE NOT s."isCycle"
     GROUP BY s."rootId"
   )
   SELECT tt."positionId",
@@ -236,6 +254,10 @@ export const SUBTREE_TASK_METRICS_SQL = `
   FROM totals tt
   LEFT JOIN stats own ON own."positionId" = tt."positionId"
 `;
+}
+
+export const SUBTREE_TASK_METRICS_SQL = subtreeTaskMetrics(false);
+export const SECONDMENT_TASK_METRICS_SQL = subtreeTaskMetrics(true);
 
 /**
  * Замок на всё дерево должностей до конца транзакции.

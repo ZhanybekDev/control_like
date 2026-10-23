@@ -3,6 +3,8 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
   IsInt,
+  IsIn,
+  IsOptional,
   Matches,
   Max,
   Min,
@@ -40,6 +42,10 @@ const asIntArray = ({ value }: { value: unknown }): unknown => {
 };
 
 export class OrgMetricsQuery {
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeSecondments?: string;
+
   /** Узлы, по которым нужны метрики, через запятую: `?nodeIds=3,7,11`. */
   @Transform(asIntArray)
   @ArrayNotEmpty({ message: 'nodeIds не может быть пустым' })

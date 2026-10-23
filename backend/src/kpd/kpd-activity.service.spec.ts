@@ -82,6 +82,52 @@ describe('KpdActivityService', () => {
   });
 
   describe('dayReport', () => {
+    it.each([
+      ['2026-07-06', '2026-07-06', true],
+      ['2026-07-01', null, true],
+      ['2026-07-07', null, false],
+      ['2026-07-01', '2026-07-05', false],
+    ])(
+      'сохраняет оба района на дату КПД: %s — %s',
+      async (from, until, active) => {
+        accounts.find.mockResolvedValue([
+          staff({
+            pssiName: 'ПССИ Свердловского района',
+            secondedTo: 'Центральный аппарат',
+            secondedFrom: from,
+            secondedUntil: until,
+          }),
+        ]);
+        reports.find.mockResolvedValue([report()]);
+        const result = await service.dayReport(DAY);
+        expect(result.entries).toHaveLength(1);
+        expect(result.entries[0]).toMatchObject({
+          accountId: 7,
+          pssiName: active
+            ? 'Центральный аппарат'
+            : 'ПССИ Свердловского района',
+          homePssiName: 'ПССИ Свердловского района',
+          secondedTo: active ? 'Центральный аппарат' : null,
+        });
+      },
+    );
+
+    it('передаёт командировку и для не сдавшего КПД, не создавая вторую строку', async () => {
+      accounts.find.mockResolvedValue([
+        staff({
+          secondedTo: 'ПССИ Нарын',
+          secondedFrom: DAY,
+        }),
+      ]);
+      const result = await service.dayReport(DAY);
+      expect(result.missing).toHaveLength(1);
+      expect(result.missing[0]).toMatchObject({
+        pssiName: 'ПССИ Нарын',
+        homePssiName: 'Центральный аппарат',
+        secondedTo: 'ПССИ Нарын',
+      });
+    });
+
     it('делит команду на написавших и не написавших', async () => {
       accounts.find.mockResolvedValue([
         staff({ id: 7, fullName: 'Иван Иванов' }),
@@ -246,6 +292,52 @@ describe('KpdActivityService', () => {
   });
 
   describe('monthSummary', () => {
+    it('не выдаёт будущую командировку за работу принимающему району в текущем месяце', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-07-06T06:00:00Z'));
+      try {
+        accounts.find.mockResolvedValue([
+          staff({
+            secondedTo: 'ПССИ Нарын',
+            secondedFrom: '2026-07-10',
+            secondedUntil: '2026-07-20',
+          }),
+        ]);
+        const { rows } = await service.monthSummary('2026-07');
+        expect(rows[0].secondedTo).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it.each([
+      ['2026-07-10', '2026-07-20', true],
+      ['2026-06-01', '2026-07-01', true],
+      ['2026-07-31', null, true],
+      ['2026-08-01', null, false],
+      ['2026-06-01', '2026-06-30', false],
+      ['2026-07-20', '2026-07-10', false],
+    ])(
+      'учитывает пересечение командировки %s — %s с месяцем',
+      async (from, until, active) => {
+        accounts.find.mockResolvedValue([
+          staff({
+            pssiName: 'ПССИ Свердловского района',
+            secondedTo: 'Центральный аппарат',
+            secondedFrom: from,
+            secondedUntil: until,
+          }),
+        ]);
+        qb.getRawMany.mockResolvedValue([{ accountId: 7, reports: 12 }]);
+        const result = await service.monthSummary('2026-07');
+        expect(result.rows).toHaveLength(1);
+        expect(result.rows[0]).toMatchObject({
+          homePssiName: 'ПССИ Свердловского района',
+          secondedTo: active ? 'Центральный аппарат' : null,
+          reports: 12,
+        });
+      },
+    );
+
     it('считает дни с КПД по сотрудникам', async () => {
       accounts.find.mockResolvedValue([staff({ id: 7 }), staff({ id: 8 })]);
       qb.getRawMany.mockResolvedValue([{ accountId: 7, reports: 12 }]);

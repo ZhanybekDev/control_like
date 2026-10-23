@@ -4,6 +4,9 @@ import { Link } from 'react-router-dom'
 import { GitBranchPlus, Trash2 } from 'lucide-react'
 import {
   hierarchyConflict,
+  useOrgSecondments,
+  projectSecondments,
+  type ProjectedOrgNode,
   useDeletePosition,
   useOrgUnplaced,
   type OrgNode,
@@ -54,24 +57,34 @@ export function StructureTree({ nodes }: { nodes: readonly OrgNode[] }) {
   const remove = useDeletePosition()
   const { data: unplaced } = useOrgUnplaced(canManage)
 
-  const treeNodes = useMemo<OrgTreeNode<OrgNode>[]>(
+  const secondments = useOrgSecondments()
+  const projected = useMemo(
     () =>
-      nodes.map((node) => ({
+      projectSecondments(nodes, secondments.data ?? [], {
+        group: t('org.secondmentGroup'),
+        unplaced: t('org.noPosition'),
+      }),
+    [nodes, secondments.data, t],
+  )
+
+  const treeNodes = useMemo<OrgTreeNode<ProjectedOrgNode>[]>(
+    () =>
+      projected.map((node) => ({
         id: node.id,
         parentId: node.parentId,
         data: node,
         childCount: node.childCount,
       })),
-    [nodes],
+    [projected],
   )
 
-  const actions = useMemo<OrgNodeAction<OrgNode>[]>(
+  const actions = useMemo<OrgNodeAction<ProjectedOrgNode>[]>(
     () => [
       {
         id: 'change-parent',
         icon: GitBranchPlus,
         label: () => t('changeParent.action'),
-        isVisible: () => canManage,
+        isVisible: (state) => canManage && state.data.projection === undefined,
         run: (state) => {
           setEditing(state.data)
           // Диалог живёт своей жизнью: сам по себе он не «выполняется», и
@@ -87,7 +100,10 @@ export function StructureTree({ nodes }: { nodes: readonly OrgNode[] }) {
         // Удалить можно только вакантную и без подчинённых — так же решает и
         // сервер; пункт, который заведомо откажет, только сбивает с толку.
         isVisible: (state) =>
-          canManage && state.data.holder === null && !state.hasChildren,
+          canManage &&
+          state.data.projection === undefined &&
+          state.data.holder === null &&
+          !nodes.some((node) => node.parentId === state.node.id),
         confirm: (state) => ({
           title: t('deletePosition.confirmTitle'),
           description: t('deletePosition.confirmBody', {
@@ -115,11 +131,11 @@ export function StructureTree({ nodes }: { nodes: readonly OrgNode[] }) {
         },
       },
     ],
-    [canManage, remove, t, toast],
+    [canManage, nodes, remove, t, toast],
   )
 
   const contacts = useCallback(
-    (_context: OrgNodeContext<OrgNode>, holder: OrgCardHolder) => (
+    (_context: OrgNodeContext<ProjectedOrgNode>, holder: OrgCardHolder) => (
       <ContactLines accountId={holder.id} />
     ),
     [],
@@ -147,7 +163,12 @@ export function StructureTree({ nodes }: { nodes: readonly OrgNode[] }) {
         </p>
       ) : null}
 
-      <OrgTree<OrgNode>
+      {secondments.error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {secondments.error.message}
+        </p>
+      ) : null}
+      <OrgTree<ProjectedOrgNode>
         nodes={treeNodes}
         ariaLabel={t('org.title')}
         mode={canManage ? 'editable' : 'readonly'}

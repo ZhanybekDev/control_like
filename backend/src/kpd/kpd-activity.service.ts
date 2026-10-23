@@ -13,11 +13,7 @@ import { isWeekendDay, workDateOf } from './work-date';
 
 const TASK_STATUS_ACCEPTED = 'Принято';
 
-export interface ActivityRow {
-  accountId: number;
-  fullName: string;
-  /** ПССИ / подразделение: по нему делится список, когда людей сотни. */
-  pssiName: string;
+export interface ActivityRow extends DayPerson {
   /**
    * Привязан ли Telegram. Без него сотрудник физически не может отметиться, поэтому
    * «не записал» и «не подключён» — разные состояния: за первым идут, второе решается
@@ -48,11 +44,8 @@ export interface ReportRow {
 }
 
 /** Запись ленты: сданный КПД вместе с обстоятельствами дня. */
-export interface DayEntry {
+export interface DayEntry extends DayPerson {
   reportId: number;
-  accountId: number;
-  fullName: string;
-  pssiName: string;
   report: string;
   reportFormat: 'text' | 'doc';
   editedByAdmin: boolean;
@@ -61,7 +54,12 @@ export interface DayEntry {
 export interface DayPerson {
   accountId: number;
   fullName: string;
+  /** Фактическое подразделение на дату/конец периода — прежний контракт API. */
   pssiName: string;
+  /** Родное подразделение; командировка не меняет штатную принадлежность. */
+  homePssiName: string;
+  /** Место командировки в выбранный день или за выбранный месяц. */
+  secondedTo: string | null;
 }
 
 export interface DayReport {
@@ -202,17 +200,13 @@ export class KpdActivityService {
     const reportStats = await this.reportStats(period);
     const taskStats = await this.taskStats(period);
     const proposalStats = await this.proposalStats(period);
-
-    // Подразделение в сводке — то, где человек работал в конце этого месяца:
-    // сводку открывают за прошедший период, и «сегодня» о нём ничего не говорит.
-    const onDate = this.dayKey(new Date(period.end.getTime() - DAY_MS));
+    const today = workDateOf(new Date());
+    const lastDay = period.lastDay < today ? period.lastDay : today;
 
     const rows = accounts.map((account) => {
       const tasks = taskStats.get(account.id);
       return {
-        accountId: account.id,
-        fullName: account.fullName ?? account.username,
-        pssiName: effectiveSubdivision(account, onDate),
+        ...this.personOf(account, period.firstDay, lastDay),
         linked: account.telegramChatId !== null,
         reports: reportStats.get(account.id) ?? 0,
         tasksAccepted: tasks?.accepted ?? 0,
@@ -269,12 +263,6 @@ export class KpdActivityService {
     const byId = new Map(staff.map((account) => [account.id, account]));
     const exemptFromKpd = await this.accountsExemptFromKpd(staff);
 
-    const personOf = (account: Account): DayPerson => ({
-      accountId: account.id,
-      fullName: account.fullName ?? account.username,
-      pssiName: effectiveSubdivision(account, day),
-    });
-
     const entries: DayEntry[] = [];
     for (const report of reports) {
       const account = byId.get(report.accountId);
@@ -284,7 +272,7 @@ export class KpdActivityService {
 
       entries.push({
         reportId: report.id,
-        ...personOf(account),
+        ...this.personOf(account, day, day),
         report: report.report,
         reportFormat: report.reportFormat,
         editedByAdmin: report.editedByAdmin,
@@ -301,11 +289,36 @@ export class KpdActivityService {
         (account) => !wrote.has(account.id) && !exemptFromKpd.has(account.id),
       )
       .map((account) => ({
-        ...personOf(account),
+        ...this.personOf(account, day, day),
         linked: account.telegramChatId !== null,
       }));
 
     return { day: period.title, entries, missing };
+  }
+
+  private personOf(
+    account: Account,
+    firstDay: string,
+    lastDay: string,
+  ): DayPerson {
+    const { secondedTo, secondedFrom, secondedUntil } = account;
+    // В месяце достаточно пересечения сроков: перевод, завершившийся в середине
+    // месяца, не должен исчезать из отчёта принимающего подразделения.
+    const seconded =
+      firstDay <= lastDay &&
+      secondedTo != null &&
+      secondedFrom != null &&
+      secondedFrom <= lastDay &&
+      (secondedUntil == null ||
+        (secondedUntil >= firstDay && secondedUntil >= secondedFrom));
+
+    return {
+      accountId: account.id,
+      fullName: account.fullName ?? account.username,
+      pssiName: effectiveSubdivision(account, lastDay),
+      homePssiName: account.pssiName,
+      secondedTo: seconded ? secondedTo : null,
+    };
   }
 
   /**

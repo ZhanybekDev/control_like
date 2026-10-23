@@ -18,7 +18,8 @@ import { CreatePositionDto } from './dto/create-position.dto';
 import type { NudgeResponse } from './dto/nudge-response.dto';
 import { OrgChildrenQuery } from './dto/org-children.query';
 import { OrgMetricsQuery, type OrgNodeMetrics } from './dto/org-metrics.query';
-import type { OrgNode, OrgUnplaced } from './dto/org-node.dto';
+import type { OrgNode, OrgUnplaced, OrgSecondment } from './dto/org-node.dto';
+import { OrgSecondmentsQuery } from './dto/org-secondments.query';
 import { SetParentDto } from './dto/set-parent.dto';
 import { OrgMetricsService } from './org-metrics.service';
 import { OrgNudgeService } from './org-nudge.service';
@@ -53,6 +54,14 @@ export class OrgController {
     return this.org.tree(canSeeRole(actor));
   }
 
+  @Get('secondments')
+  secondments(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Query() query: OrgSecondmentsQuery,
+  ): Promise<OrgSecondment[]> {
+    return this.org.secondments(query.month, actor);
+  }
+
   /** Подчинённые должности узла; без `parentId` — корни дерева. */
   @Get('children')
   children(
@@ -71,7 +80,11 @@ export class OrgController {
   @RequirePermission('org.view')
   @Get('metrics')
   metricsFor(@Query() query: OrgMetricsQuery): Promise<OrgNodeMetrics[]> {
-    return this.metrics.forNodes(query.nodeIds, query.month);
+    return this.metrics.forNodes(
+      query.nodeIds,
+      query.month,
+      query.includeSecondments === 'true',
+    );
   }
 
   /**

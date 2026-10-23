@@ -25,6 +25,7 @@ export {
   useRefreshAccountSubscription,
 } from './model/mutations'
 export { AccountAvatar } from './ui/account-avatar'
+export { SecondmentDetails } from './ui/secondment-details'
 export {
   effectiveSubdivision,
   isSeconded,

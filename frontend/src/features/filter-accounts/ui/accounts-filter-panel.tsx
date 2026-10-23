@@ -11,7 +11,11 @@ import {
   Skeleton,
 } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
-import { buildPositionOptions, buildSubdivisionOptions } from '../model/filters'
+import {
+  buildPositionOptions,
+  buildSecondmentOptions,
+  buildSubdivisionOptions,
+} from '../model/filters'
 import type { AccountsFilters } from '../model/types'
 
 /**
@@ -72,16 +76,19 @@ export function AccountsFilterPanel({
   filters,
   onSubdivisionChange,
   onPositionChange,
+  onSecondedToChange,
   className,
 }: {
   filters: AccountsFilters
   onSubdivisionChange: (subdivision: string) => void
   onPositionChange: (position: string) => void
+  onSecondedToChange: (secondedTo: string) => void
   className?: string
 }) {
   const { t } = useTranslation()
   const { data: accounts, isLoading, isError } = useAccounts()
   const subdivisionId = useId()
+  const secondedToId = useId()
   const positionGroup = useId()
   const list = useMemo(() => accounts ?? [], [accounts])
 
@@ -91,6 +98,7 @@ export function AccountsFilterPanel({
         list,
         filters.subdivision,
         t('accounts.filters.allSubdivisions'),
+        filters.secondedTo,
       ).map((option) => ({
         value: option.value,
         label: option.label,
@@ -98,15 +106,30 @@ export function AccountsFilterPanel({
         // название района, и число в ней мешало бы искать по набранному тексту.
         hint: t('accounts.filters.peopleCount', { count: option.count }),
       })),
-    [list, filters.subdivision, t],
+    [list, filters.subdivision, filters.secondedTo, t],
   )
   const positionOptions = useMemo(
     () =>
-      buildPositionOptions(list, filters.subdivision, filters.position, {
-        all: t('accounts.filters.allPositions'),
-        none: t('accounts.filters.noPosition'),
-      }),
-    [list, filters.subdivision, filters.position, t],
+      buildPositionOptions(
+        list,
+        filters.subdivision,
+        filters.position,
+        {
+          all: t('accounts.filters.allPositions'),
+          none: t('accounts.filters.noPosition'),
+        },
+        filters.secondedTo,
+      ),
+    [list, filters.subdivision, filters.position, filters.secondedTo, t],
+  )
+  const secondmentOptions = useMemo(
+    () =>
+      buildSecondmentOptions(
+        list,
+        filters.secondedTo,
+        t('secondment.allDestinations'),
+      ),
+    [list, filters.secondedTo, t],
   )
 
   return (
@@ -125,7 +148,9 @@ export function AccountsFilterPanel({
         ) : null}
 
         <div className="space-y-2">
-          <Label htmlFor={subdivisionId}>{t('accounts.filters.subdivision')}</Label>
+          <Label htmlFor={subdivisionId}>
+            {t('accounts.filters.subdivision')}
+          </Label>
           <SearchableSelect
             id={subdivisionId}
             value={filters.subdivision}
@@ -136,6 +161,26 @@ export function AccountsFilterPanel({
             // подпись незаполненного поля обязаны совпадать.
             placeholder={t('accounts.filters.allSubdivisions')}
             searchPlaceholder={t('accounts.filters.searchSubdivision')}
+            loading={isLoading}
+          />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor={secondedToId}>
+            {t('secondment.filterDestination')}
+          </Label>
+          <SearchableSelect
+            id={secondedToId}
+            value={filters.secondedTo}
+            onChange={onSecondedToChange}
+            options={secondmentOptions.map((option) => ({
+              value: option.value,
+              label: option.label,
+              hint: t('accounts.filters.peopleCount', { count: option.count }),
+            }))}
+            ariaLabel={t('secondment.filterDestination')}
+            placeholder={t('secondment.allDestinations')}
+            searchPlaceholder={t('secondment.searchDestination')}
             loading={isLoading}
           />
         </div>

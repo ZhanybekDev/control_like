@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { SearchableSelect } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { fetchActivity, fetchEmployeeCard, type ActivityRow } from '../api/activity-api'
 import { EmployeeCardPanel } from './employee-card-panel'
@@ -10,11 +9,13 @@ import { PAGE_SIZES, paginate } from './paginate'
 import {
   applyFilters,
   countByStatus,
-  pssiOptions,
+  homeSubdivisionOf,
   STATUS_TITLES,
   statusOf,
   type Status,
 } from './segment'
+import { SubdivisionFilters } from './subdivision-filters'
+import { KpdSubdivision } from './kpd-subdivision'
 
 type SortKey = 'fullName' | 'pssiName' | 'reports'
 
@@ -58,6 +59,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<Status | 'all'>('all')
   const [pssi, setPssi] = useState<string>('all')
+  const [secondedTo, setSecondedTo] = useState('all')
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
     key: 'fullName',
@@ -82,12 +84,12 @@ export function MonthSummaryTab({ month }: { month: string }) {
   const counts = countByStatus(all)
   // Счётчики на плашках считаются по выбранному ПССИ, но без фильтра по состоянию —
   // иначе «Не пишут» показывала бы своё же число и перестала быть навигацией.
-  const withinPssi = applyFilters(all, { status: 'all', pssi, search })
+  const withinPssi = applyFilters(all, { status: 'all', pssi, search, secondedTo })
   const countsWithinPssi = countByStatus(withinPssi)
 
   // Фильтры и сортировка применяются ко ВСЕМ сотрудникам, а не к видимой странице: иначе
   // «кто не пишет» отвечало бы только про текущие 25 строк.
-  const filtered = sortRows(applyFilters(all, { status, pssi, search }), sort.key, sort.desc)
+  const filtered = sortRows(applyFilters(all, { status, pssi, search, secondedTo }), sort.key, sort.desc)
   const view = paginate(filtered, page, pageSize)
 
   const reset = () => setPage(1)
@@ -110,7 +112,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
 
       {summary.isSuccess && (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
+          <div className="mb-4 flex flex-wrap items-end gap-2">
             <StatusChip
               label={t('activity.summary.all')}
               count={withinPssi.length}
@@ -134,19 +136,18 @@ export function MonthSummaryTab({ month }: { month: string }) {
               />
             ))}
 
-            <SearchableSelect
-              className="w-full sm:w-56"
-              ariaLabel={t('activity.summary.filterPssi')}
-              value={pssi}
-              onChange={(value) => {
+            <SubdivisionFilters
+              people={all}
+              pssi={pssi}
+              secondedTo={secondedTo}
+              onPssiChange={(value) => {
                 setPssi(value)
                 reset()
               }}
-              searchPlaceholder={t('activity.summary.searchPssi')}
-              options={[
-                { value: 'all', label: `Все ПССИ (${all.length})` },
-                ...pssiOptions(all).map((name) => ({ value: name, label: name })),
-              ]}
+              onSecondedToChange={(value) => {
+                setSecondedTo(value)
+                reset()
+              }}
             />
 
             <input
@@ -243,7 +244,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2 text-muted-foreground">{row.pssiName}</td>
+                        <td className="px-3 py-2 text-muted-foreground"><KpdSubdivision person={row} /></td>
                         {/* Ноль выделен: месяц без единого КПД — это то, ради
                             чего сводку и открывают. */}
                         <td
@@ -346,9 +347,8 @@ function StatusChip({
 
 export function sortRows(rows: ActivityRow[], key: SortKey, desc: boolean): ActivityRow[] {
   const sorted = [...rows].sort((left, right) => {
-    if (key === 'fullName' || key === 'pssiName') {
-      return left[key].localeCompare(right[key], 'ru')
-    }
+    if (key === 'fullName') return left.fullName.localeCompare(right.fullName, 'ru')
+    if (key === 'pssiName') return homeSubdivisionOf(left).localeCompare(homeSubdivisionOf(right), 'ru')
     return Number(left[key]) - Number(right[key])
   })
   return desc ? sorted.reverse() : sorted

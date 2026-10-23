@@ -15,17 +15,42 @@ const ACCOUNTS = [
 // Панель — управляемая: состояние ей даёт хук, он же его и сохраняет. Проверять
 // их вместе имеет смысл именно поэтому: «запомнил выбор» — это их общий контракт.
 function Harness() {
-  const { filters, setSubdivision, setPosition } = useAccountsFilters();
+  const { filters, setSubdivision, setPosition, setSecondedTo } = useAccountsFilters();
   return (
     <AccountsFilterPanel
       filters={filters}
       onSubdivisionChange={setSubdivision}
       onPositionChange={setPosition}
+      onSecondedToChange={setSecondedTo}
     />
   );
 }
 
 describe("AccountsFilterPanel", () => {
+  it("сохраняет район и должность из прежнего формата настроек", async () => {
+    localStorage.setItem('control-like:accounts-filters', JSON.stringify({subdivision: 'ПССИ Нарын', position: 'Специалист'}));
+    renderWithProviders(<Harness />);
+    await screen.findByText('Все направления');
+    expect(await screen.findByLabelText('Район (ПССИ)')).toHaveTextContent('ПССИ Нарын');
+    expect(screen.getByLabelText('Куда откомандирован')).toHaveTextContent('Все направления');
+    expect(screen.getByRole('radio', {name: /Специалист/})).toBeChecked();
+  });
+
+  it("запоминает назначение, сохраняя фильтр родного района", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
+      {...ACCOUNTS[0], secondedTo: 'ПССИ Нарын', secondedFrom: '2000-01-01', secondedUntil: null},
+    ]), {status: 200, headers: {'Content-Type': 'application/json'}})));
+    const first = renderWithProviders(<Harness />);
+    const user = userEvent.setup();
+    await screen.findByText('Все направления');
+    await pickOption(user, screen.getByLabelText('Куда откомандирован'), /^ПССИ Нарын/);
+    expect(screen.getByLabelText('Район (ПССИ)')).toHaveTextContent(CENTRAL_OFFICE_PSSI_NAME);
+    expect(screen.getByRole('radio', {name: /Все должности 1/})).toBeChecked();
+    first.unmount();
+    renderWithProviders(<Harness />);
+    expect(screen.getByLabelText('Куда откомандирован')).toHaveTextContent('ПССИ Нарын');
+    expect(screen.getByLabelText('Район (ПССИ)')).toHaveTextContent(CENTRAL_OFFICE_PSSI_NAME);
+  });
   beforeEach(() => {
     localStorage.clear();
     vi.stubGlobal(

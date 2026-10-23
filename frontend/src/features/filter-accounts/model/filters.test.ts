@@ -4,6 +4,7 @@ import type { Account } from '@/entities/account'
 import {
   buildPositionOptions,
   buildSubdivisionOptions,
+  buildSecondmentOptions,
   matchesAccountFilters,
 } from './filters'
 
@@ -47,33 +48,33 @@ const ACCOUNTS: Account[] = [
 
 describe('matchesAccountFilters', () => {
   it('should_keep_everyone_when_no_subdivision_and_no_position_is_picked', () => {
-    const filters = { subdivision: ALL_SUBDIVISIONS, position: ALL_POSITIONS }
+    const filters = { secondedTo: ALL_SUBDIVISIONS, subdivision: ALL_SUBDIVISIONS, position: ALL_POSITIONS }
     expect(ACCOUNTS.filter((a) => matchesAccountFilters(a, filters))).toHaveLength(4)
   })
 
   it('should_keep_only_the_picked_subdivision', () => {
-    const filters = { subdivision: 'ПССИ Нарын', position: ALL_POSITIONS }
+    const filters = { secondedTo: ALL_SUBDIVISIONS, subdivision: 'ПССИ Нарын', position: ALL_POSITIONS }
     expect(
       ACCOUNTS.filter((a) => matchesAccountFilters(a, filters)).map((a) => a.id),
     ).toEqual([3, 4])
   })
 
   it('should_keep_only_the_picked_position', () => {
-    const filters = { subdivision: ALL_SUBDIVISIONS, position: 'Специалист' }
+    const filters = { secondedTo: ALL_SUBDIVISIONS, subdivision: ALL_SUBDIVISIONS, position: 'Специалист' }
     expect(
       ACCOUNTS.filter((a) => matchesAccountFilters(a, filters)).map((a) => a.id),
     ).toEqual([1, 3])
   })
 
   it('should_narrow_by_subdivision_and_position_together', () => {
-    const filters = { subdivision: 'ПССИ Нарын', position: 'Специалист' }
+    const filters = { secondedTo: ALL_SUBDIVISIONS, subdivision: 'ПССИ Нарын', position: 'Специалист' }
     expect(
       ACCOUNTS.filter((a) => matchesAccountFilters(a, filters)).map((a) => a.id),
     ).toEqual([3])
   })
 
   it('should_match_an_account_without_a_position_by_the_no_position_option', () => {
-    const filters = { subdivision: ALL_SUBDIVISIONS, position: NO_POSITION }
+    const filters = { secondedTo: ALL_SUBDIVISIONS, subdivision: ALL_SUBDIVISIONS, position: NO_POSITION }
     expect(
       ACCOUNTS.filter((a) => matchesAccountFilters(a, filters)).map((a) => a.id),
     ).toEqual([4])
@@ -91,34 +92,65 @@ describe('откомандированные', () => {
   it('фильтр по району находит того, кто работает там по командировке', () => {
     // Кадровик, отбирая район, ищет тех, кто работает там сейчас, а не тех, за
     // кем район числится.
-    const filters = { subdivision: 'ПССИ Нарын', position: ALL_POSITIONS }
+    const filters = { secondedTo: ALL_SUBDIVISIONS, subdivision: 'ПССИ Нарын', position: ALL_POSITIONS }
     expect(matchesAccountFilters(seconded, filters)).toBe(true)
   })
 
-  it('и не находит его в районе, откуда он уехал', () => {
+  it('сохраняет его и в родном районе', () => {
     const filters = {
+      secondedTo: ALL_SUBDIVISIONS,
       subdivision: CENTRAL_OFFICE_PSSI_NAME,
       position: ALL_POSITIONS,
     }
-    expect(matchesAccountFilters(seconded, filters)).toBe(false)
+    expect(matchesAccountFilters(seconded, filters)).toBe(true)
   })
 
   it('после срока командировки он снова в своём районе', () => {
     const returned = { ...seconded, secondedUntil: '2000-02-01' }
     const filters = {
+      secondedTo: ALL_SUBDIVISIONS,
       subdivision: CENTRAL_OFFICE_PSSI_NAME,
       position: ALL_POSITIONS,
     }
     expect(matchesAccountFilters(returned, filters)).toBe(true)
   })
 
-  it('счётчик района считает его по фактическому месту', () => {
+  it('счётчики двух районов включают его, общий счётчик считает один раз', () => {
     const options = buildSubdivisionOptions(
       [...ACCOUNTS, seconded],
       ALL_SUBDIVISIONS,
       ALL_SUBDIVISIONS_LABEL,
     )
     expect(options.find((o) => o.value === 'ПССИ Нарын')?.count).toBe(3)
+    expect(options.find((o) => o.value === CENTRAL_OFFICE_PSSI_NAME)?.count).toBe(3)
+    expect(options[0].count).toBe(5)
+  })
+
+  it('совмещает родной район и место командировки', () => {
+    expect(matchesAccountFilters(seconded, {
+      subdivision: CENTRAL_OFFICE_PSSI_NAME,
+      position: ALL_POSITIONS,
+      secondedTo: 'ПССИ Нарын',
+    })).toBe(true)
+    expect(matchesAccountFilters({ ...seconded, secondedUntil: '2000-02-01' }, {
+      subdivision: ALL_SUBDIVISIONS,
+      position: ALL_POSITIONS,
+      secondedTo: 'ПССИ Нарын',
+    })).toBe(false)
+    expect(matchesAccountFilters({ ...seconded, secondedFrom: '2099-01-01' }, {
+      subdivision: ALL_SUBDIVISIONS,
+      position: ALL_POSITIONS,
+      secondedTo: 'ПССИ Нарын',
+    })).toBe(false)
+  })
+
+  it('направления содержат только действующие командировки и сохраняют выбранный пустой вариант', () => {
+    const options = buildSecondmentOptions([
+      ...ACCOUNTS, seconded,
+      { ...seconded, id: 6, secondedUntil: '2000-02-01', secondedTo: 'ПССИ Ош' },
+    ], 'ПССИ Ош', 'Все направления')
+    expect(options).toContainEqual({value: 'ПССИ Нарын', label: 'ПССИ Нарын', count: 1})
+    expect(options).toContainEqual({value: 'ПССИ Ош', label: 'ПССИ Ош', count: 0})
   })
 })
 

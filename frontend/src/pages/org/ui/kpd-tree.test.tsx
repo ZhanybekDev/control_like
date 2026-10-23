@@ -45,7 +45,8 @@ function stubApi(): void {
       if (path.endsWith('/auth/me')) return jsonResponse(sessionFixture())
       if (path.includes('/org/metrics')) return jsonResponse([])
       if (path.endsWith('/org/children')) return jsonResponse([DIRECTOR])
-      if (path.includes('/org/children?parentId=1')) return jsonResponse([DEPUTY])
+      if (path.includes('/org/children?parentId=1'))
+        return jsonResponse([DEPUTY])
       if (path.includes('/org/children?parentId=2')) {
         return jsonResponse([SPECIALIST])
       }
@@ -108,7 +109,9 @@ describe('KpdTree', () => {
         }
         // Заместитель «подчиняет» себе директора — кольцо 1 → 2 → 1.
         if (path.includes('/org/children?parentId=2')) {
-          return jsonResponse([position(1, 2, 'Директор', 1, holder(10, 'Директор Д.'))])
+          return jsonResponse([
+            position(1, 2, 'Директор', 1, holder(10, 'Директор Д.')),
+          ])
         }
         return jsonResponse([])
       }),
@@ -142,4 +145,76 @@ describe('KpdTree', () => {
     expect(item('Заместитель')).toHaveAttribute('aria-level', '2')
     expect(item('Специалист')).toHaveAttribute('aria-level', '3')
   })
+})
+
+it('shows a secondment in both branches, with metrics, without querying virtual positions', async () => {
+  const user = userEvent.setup()
+  const fetcher = vi.fn(async (url: string) => {
+    const path = String(url)
+    if (path.endsWith('/auth/me')) return jsonResponse(sessionFixture())
+    if (path.includes('/org/secondments'))
+      return jsonResponse([
+        {
+          sourcePositionId: 1,
+          targetPositionId: 2,
+          positionTitle: 'Специалист',
+          homePssiName: 'Свердловский',
+          secondedTo: 'Центральный аппарат',
+          holder: {
+            ...holder(10, 'Директор Д.'),
+            pssiName: 'Центральный аппарат',
+          },
+          metrics: { done: 1, total: 2 },
+        },
+      ])
+    if (path.includes('/org/metrics'))
+      return jsonResponse([
+        {
+          positionId: 1,
+          own: { done: 1, total: 2 },
+          subtree: { done: 1, total: 2 },
+        },
+        {
+          positionId: 2,
+          own: { done: 0, total: 0 },
+          subtree: { done: 1, total: 2 },
+        },
+      ])
+    if (path.endsWith('/org/children'))
+      return jsonResponse([
+        {
+          ...DIRECTOR,
+          childCount: 0,
+          holder: { ...DIRECTOR.holder!, homePssiName: 'Свердловский' },
+        },
+        { ...DEPUTY, parentId: null, childCount: 0 },
+      ])
+    return jsonResponse([])
+  })
+  vi.stubGlobal('fetch', fetcher)
+  renderTree()
+  expect(
+    await screen.findByText('Откомандирован в: Центральный аппарат'),
+  ).toBeInTheDocument()
+  await user.click(await screen.findByText('Зам З.'))
+  await user.click(await screen.findByText('Временное место работы'))
+  expect(
+    await screen.findByText('Прикомандирован из: Свердловский'),
+  ).toBeInTheDocument()
+  expect(screen.getAllByText('Директор Д.')).toHaveLength(2)
+  expect(
+    fetcher.mock.calls.every(
+      ([url]) => !String(url).match(/(?:parentId=|nodeIds=)-/),
+    ),
+  ).toBe(true)
+  expect(
+    fetcher.mock.calls.some(([url]) =>
+      String(url).includes('includeSecondments=true'),
+    ),
+  ).toBe(true)
+  await user.click(screen.getByText('Зам З.'))
+  expect(
+    screen.queryByText('Прикомандирован из: Свердловский'),
+  ).not.toBeInTheDocument()
+  vi.unstubAllGlobals()
 })

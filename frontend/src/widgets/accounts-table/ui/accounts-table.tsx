@@ -23,8 +23,8 @@ import {
 import { formatBirthDate } from '@/shared/lib'
 import {
   AccountAvatar,
-  effectiveSubdivision,
   isSeconded,
+  SecondmentDetails,
   useAccounts,
   type Account,
 } from '@/entities/account'
@@ -44,6 +44,7 @@ function matchesQuery(account: Account, query: string): boolean {
     account.username,
     account.fullName,
     account.pssiName,
+    account.secondedTo,
     account.position,
     account.phone,
     account.telegramUsername,
@@ -187,31 +188,17 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                     </button>
                   </TableCell>
                   <TableCell className="whitespace-normal">
-                    {effectiveSubdivision(account) || '—'}
-                    {/* Командировка называется прямо в строке: иначе кадровик,
-                        отобравший район, не поймёт, почему человек оказался не
-                        там, где числится. */}
                     {isSeconded(account) ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Badge
-                            variant="secondary"
-                            className="ml-2 font-normal"
-                          >
-                            <Plane className="size-3" />
-                            {t('secondment.badge')}
-                          </Badge>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {t('secondment.homeIs', { name: account.pssiName })}
-                          {account.secondedUntil
-                            ? t('secondment.untilTooltip', {
-                                date: formatBirthDate(account.secondedUntil),
-                              })
-                            : t('secondment.noEndTooltip')}
-                        </TooltipContent>
-                      </Tooltip>
-                    ) : null}
+                      <div className="space-y-1.5">
+                        <Badge variant="secondary" className="font-normal">
+                          <Plane className="size-3" />
+                          {t('secondment.badge')}
+                        </Badge>
+                        <SecondmentDetails account={account} showOrigin />
+                      </div>
+                    ) : (
+                      account.pssiName || '—'
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-normal">
                     {account.position || '—'}

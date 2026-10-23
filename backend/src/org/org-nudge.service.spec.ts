@@ -212,12 +212,13 @@ describe('OrgNudgeService', () => {
 
   // Направление руководителя — поддерево его должности, а не он сам: метрики
   // спрашиваются по должности, чтобы смена человека на ней ничего не ломала.
-  it('should_measure_the_subtree_of_the_recipient_position', async () => {
+  it('should_measure_the_recipient_subtree_including_temporary_members', async () => {
     await service.nudge(RECIPIENT.id, actor(), NOW);
 
     expect(metrics.forNodes).toHaveBeenCalledWith(
       [RECIPIENT.positionId],
       expect.any(String),
+      true,
     );
   });
 

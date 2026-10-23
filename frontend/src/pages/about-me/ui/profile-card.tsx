@@ -4,7 +4,7 @@ import { Pencil } from 'lucide-react'
 import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
 import { formatBirthDate, formatPinForDisplay } from '@/shared/lib'
-import { isSeconded, type Account } from '@/entities/account'
+import { isSeconded, SecondmentDetails, type Account } from '@/entities/account'
 import {
   EditMyProfileDialog,
   InstagramVisibilitySwitch,
@@ -47,16 +47,8 @@ export function ProfileCard({
 
         <Field label={t('profile.pssiName')}>{account.pssiName}</Field>
 
-        <Field label={t('secondment.title')}>
-          {isSeconded(account)
-            ? `${account.secondedTo}${
-                account.secondedUntil
-                  ? t('secondment.untilSuffix', {
-                      date: formatBirthDate(account.secondedUntil),
-                    })
-                  : t('secondment.noEndSuffix')
-              }`
-            : DASH}
+        <Field label={t('secondment.secondedTo')}>
+          {isSeconded(account) ? <SecondmentDetails account={account} /> : DASH}
         </Field>
 
         <Field label={t('profile.position')}>{account.position || DASH}</Field>
