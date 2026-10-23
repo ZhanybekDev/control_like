@@ -155,3 +155,21 @@ describe("ConfigOptionSelect", () => {
     expect(screen.queryByLabelText("Поиск…")).not.toBeInTheDocument();
   });
 });
+
+describe('separate regions in employee subdivision select', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('shows the region as a group heading while only a concrete PSSI can be selected', async () => {
+    stubList([
+      { id: 1, category: 'subdivision', value: 'Аламүдүн ПССИ', regionId: 1, region: { id: 1, name: 'Чуйская область' } },
+      { id: 2, category: 'subdivision', value: 'Центральный аппарат', regionId: null },
+    ]);
+    const onChange = vi.fn();
+    renderWithProviders(<ConfigOptionSelect category="subdivision" value="" onChange={onChange} ariaLabel="Подразделение" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('combobox', { name: 'Подразделение' }));
+    expect(screen.getByText('Чуйская область')).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Чуйская область' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'Аламудун ПССИ' }));
+    expect(onChange).toHaveBeenCalledWith('Аламүдүн ПССИ');
+  });
+});

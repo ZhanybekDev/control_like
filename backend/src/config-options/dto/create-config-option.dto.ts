@@ -1,5 +1,13 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { CONFIG_CATEGORIES } from '../entities/config-option.entity';
 import type { ConfigCategory } from '../entities/config-option.entity';
 
@@ -9,6 +17,11 @@ const trim = ({ value }: { value: unknown }): unknown =>
 export class CreateConfigOptionDto {
   @IsIn(CONFIG_CATEGORIES)
   category: ConfigCategory;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  regionId?: number | null;
 
   @Transform(trim)
   @IsString()

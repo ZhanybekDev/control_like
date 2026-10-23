@@ -1,9 +1,10 @@
+import { Fragment } from 'react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, TriangleAlert } from 'lucide-react'
 import { Button, DatePicker, Input, Textarea, TimePicker } from '@/shared/ui'
 import { APP_TIME_ZONE } from '@/shared/lib/datetime'
-import { useConfigOptions } from '@/entities/config-option'
+import { useSubdivisionHierarchy, subdivisionOptions, useConfigOptions } from '@/entities/config-option'
 import { useRoles } from '@/entities/role'
 import type {
   Mailing,
@@ -96,17 +97,18 @@ export function MailingForm({
   const { t } = useTranslation()
   const roles = useRoles()
   const options = useConfigOptions()
+  const hierarchy = useSubdivisionHierarchy()
   const [draft, setDraft] = useState<Draft>(() => draftOf(mailing))
   const [scheduled, setScheduled] = useState(
     mailing !== null && mailing.scheduledAt !== null,
   )
 
   const subdivisions = useMemo(
-    () =>
-      (options.data ?? [])
-        .filter((option) => option.category === 'subdivision')
-        .map((option) => option.value),
-    [options.data],
+    () => hierarchy.data?.some((row) => row.regionId != null)
+      ? subdivisionOptions(hierarchy.data, t('subdivisions.unassigned'))
+      : (options.data ?? []).filter((option) => option.category === 'subdivision')
+        .map((option) => ({ value: option.value, label: option.value, group: undefined })),
+    [options.data, hierarchy.data, t],
   )
 
   const audienceEmpty =
@@ -227,9 +229,10 @@ export function MailingForm({
               <p className="text-xs font-medium text-muted-foreground">
                 {t('configuration.subdivisions')}
               </p>
-              {subdivisions.map((value) => (
+              {subdivisions.map(({ value, group }, index) => (
+                <Fragment key={value}>
+                {group !== undefined && (index === 0 || subdivisions[index - 1].group !== group) ? <p className="pt-2 text-xs font-medium text-muted-foreground">{group}</p> : null}
                 <label
-                  key={value}
                   className="flex cursor-pointer items-center gap-2 text-sm"
                 >
                   <input
@@ -246,6 +249,7 @@ export function MailingForm({
                   />
                   {value}
                 </label>
+                </Fragment>
               ))}
             </div>
           </div>

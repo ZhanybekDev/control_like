@@ -1,3 +1,4 @@
+import type { ConfigOption } from '@/entities/config-option'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -35,9 +36,11 @@ import { KpdSubdivision } from './kpd-subdivision'
  */
 export function DayFeed({
   report,
+  subdivisions,
   isPending,
   isError,
 }: {
+  subdivisions?: ConfigOption[]
   report: DayReport | undefined
   isPending: boolean
   isError: boolean
@@ -74,6 +77,7 @@ export function DayFeed({
     <div className="space-y-4 p-4">
       <div className="flex flex-wrap gap-2">
         <SubdivisionFilters
+          hierarchy={subdivisions}
           people={[...report.entries, ...report.missing]}
           pssi={pssi}
           secondedTo={secondedTo}

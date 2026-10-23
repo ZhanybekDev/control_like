@@ -2,7 +2,33 @@
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-10-22
+**Последнее обновление:** 2026-10-23
+
+---
+
+## Области и ПССИ — 2026-10-23
+
+- `backend/src/config-options/entities/subdivision-region.entity.ts` — отдельная
+  таблица областей; ConfigOption.regionId — nullable FK. Прежние ID/записи ПССИ
+- `dto/subdivision-region.dto.ts`, `subdivision-regions.controller.ts` — CRUD
+  /subdivision-regions; configuration.manage на записи, публичные названия
+- `config-options.service.ts` — оба справочника, атомарная привязка/удаление и
+  прежний GET /config-options с region; `subdivision-lock.ts` — общий замок
+- `backend/src/migrations/1792773182000-SubdivisionHierarchy.ts` — новая таблица
+  областей + regionId/FK/index/CHECK, без переноса/переписывания старых ПССИ
+- `subdivision-hierarchy.sql.spec.ts` — настоящий PostgreSQL, сохранность строк,
+  picklist без областей, FK/гонки/rename/up-down; controller.spec — права маршрутов
+- `frontend/src/features/manage-config-options/ui/subdivisions-editor.tsx` —
+  таблица ПССИ/область; `regions-editor.tsx` — отдельные CRUD/формы областей
+- `pages/configuration/ui/configuration-page.tsx` — редактор внутри существующей
+  карточки DashboardTile «Подразделения», deep link ?subdivisions=1
+- `pages/org/ui/subdivisions-graph.tsx` — общий граф областей и ПССИ на OrgTree,
+  отрицательные ID областей только для вида; ссылка открывает карточку конфигурации
+- `entities/config-option/model/` — раздельные query keys, типы/CRUD областей и
+  PSSI regionId, helper группировки. ConfigOptionSelect выбирает только ПССИ
+- `widgets/org-tree` — необязательный layout=canvas; прочие деревья адаптивные
+- Группировка форм/фильтров/RU/KY и тесты: область не selectable option.
+  Сервисы/бизнес-поля сотрудников, заявок, должностей и рассылок не меняются
 
 ---
 

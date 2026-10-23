@@ -16,8 +16,9 @@ export function useCreateConfigOption() {
 
 export function useUpdateConfigOption() {
   const qc = useQueryClient()
-  return useMutation<ConfigOption, Error, { id: number; value: string }>({
-    mutationFn: ({ id, value }) => configOptionsApi.update(id, value),
+  return useMutation<ConfigOption, Error, { id: number; value: string; regionId?: number | null }>({
+    mutationFn: ({ id, value, regionId }) => configOptionsApi.update(id, value, regionId),
+    // Both list and graph read this same configuration query.
     onSuccess: () => qc.invalidateQueries({ queryKey: configOptionKeys.all }),
   })
 }
@@ -28,4 +29,24 @@ export function useDeleteConfigOption() {
     mutationFn: (id) => configOptionsApi.remove(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: configOptionKeys.all }),
   })
+}
+
+function useRegionMutation<T>(mutationFn: (payload: T) => Promise<unknown>) {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn, onSuccess: async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: configOptionKeys.regions }),
+      qc.invalidateQueries({ queryKey: configOptionKeys.all }),
+    ])
+  } })
+}
+
+export function useCreateSubdivisionRegion() {
+  return useRegionMutation((name: string) => configOptionsApi.createRegion(name))
+}
+export function useUpdateSubdivisionRegion() {
+  return useRegionMutation(({ id, name }: { id: number; name: string }) => configOptionsApi.updateRegion(id, name))
+}
+export function useDeleteSubdivisionRegion() {
+  return useRegionMutation((id: number) => configOptionsApi.removeRegion(id))
 }

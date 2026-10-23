@@ -1,3 +1,4 @@
+import { useSubdivisionHierarchy } from '@/entities/config-option'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -16,6 +17,7 @@ import { DayFeed } from './day-feed'
  */
 export function DayTab({ month }: { month: string }) {
   const { t } = useTranslation()
+  const hierarchy = useSubdivisionHierarchy()
   const [picked, setPicked] = useState<string | null>(null)
 
   const days = useQuery({
@@ -84,6 +86,7 @@ export function DayTab({ month }: { month: string }) {
           />
         ) : (
           <DayFeed
+            subdivisions={hierarchy.data}
             report={report.data}
             isPending={report.isPending}
             isError={report.isError}

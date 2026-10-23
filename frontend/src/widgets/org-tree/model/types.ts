@@ -173,6 +173,8 @@ export interface OrgBreadcrumbContext<T> {
 }
 
 export interface OrgTreeProps<T> {
+  /** Force a graph canvas on narrow screens; existing employee trees stay responsive. */
+  layout?: 'responsive' | 'canvas'
   /** Плоский список загруженных узлов — дерево строится внутри. */
   nodes: readonly OrgTreeNode<T>[]
   mode?: OrgTreeMode

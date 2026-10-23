@@ -1,6 +1,7 @@
 import { SearchableSelect } from '@/shared/ui'
 import { useTranslation } from 'react-i18next'
 import { pssiDisplayName } from '@/shared/lib'
+import { subdivisionOptions } from '../model/subdivisions'
 import { useConfigOptions } from '../model/queries'
 import type { ConfigCategory } from '../model/types'
 
@@ -35,11 +36,13 @@ export function ConfigOptionSelect({
   const { t } = useTranslation()
   const { data, isLoading, isError } = useConfigOptions()
 
-  const options = (data ?? [])
-    .filter((option) => option.category === category)
-    .map((option) => option.value)
-  const values =
-    value && !options.includes(value) ? [value, ...options] : options
+  const rows = (data ?? []).filter((option) => option.category === category)
+  const options = category === 'subdivision' && rows.some((row) => row.regionId != null)
+    ? subdivisionOptions(rows, t('subdivisions.unassigned'))
+    : rows.map((row) => ({ value: row.value, label: row.value }))
+  const values = value && !options.some((option) => option.value === value)
+    ? [{ value, label: value }, ...options]
+    : options
 
   return (
     <SearchableSelect
@@ -52,8 +55,8 @@ export function ConfigOptionSelect({
       invalid={invalid}
       loading={isLoading}
       options={values.map((option) => ({
-        value: option,
-        label: category === 'subdivision' ? pssiDisplayName(option) : option,
+        ...option,
+        label: category === 'subdivision' ? pssiDisplayName(option.value) : option.label,
       }))}
       placeholder={isError ? 'Не удалось загрузить список' : placeholder}
       searchPlaceholder={t('ui.select.search')}
