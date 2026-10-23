@@ -8,8 +8,9 @@
 В origin/main появились 878c834/a347d03: нормализация ПССИ и миграция179274.
 Новая миграция перенумерована1792773182000 после опубликованной.
 
-- [ ] Коммит фичи, merge origin/main с сохранением исправлений нормализации
-- [ ] Повтор lint/build/tests после merge и live success path
+- [x] Коммит 7a707c0 и merge 31717bd; нормализация из origin/main сохранена
+- [x] Повтор backend 117/1425, frontend156/1094, оба lint/build; autofix diff пустой.
+  Live public registration: область не option, нормализованный ПССИ выбирается; errors=[]
 - [ ] Push/PR/зелёный CI, merge main и штатный production deployment
 - [ ] Production health, новая сборка/API/миграция и сохранность прежних ПССИ
 
