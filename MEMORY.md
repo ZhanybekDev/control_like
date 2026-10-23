@@ -1,3 +1,21 @@
+## Выкатка командировок и КПД — 2026-10-23
+
+По разрешению владельца main обновлена, реализация опубликована коммитом
+05dc33f. PR #9 слит в main: f97e15a. CI ветки 39897922121 и CI/CD main
+39898210304 успешны, включая production deploy. Локально повторены backend
+115 suites / 1412 tests и frontend 154 / 1079, оба lint/build; 10 прежних
+frontend warnings. Реализация совпадает с ранее проверенным live diff.
+
+Production: /api/health=200/status=ok; main-B-fVyFR8.js совпадает с локальной
+сборкой и содержит новое API/фильтры. /api/org/secondments без входа =401
+(до выкатки =404). Release подтвердил Redis SET/GET/TTL из backend. Python
+urllib получил 403, повтор curl прошёл. Закрытые пользовательские сценарии
+проверялись локально; персональные данные production не менялись.
+Новых env/миграций/зависимостей нет. Личные файлы не публиковались, поднятые
+для тестов postgres/redis nod остановлены, skud-photos не тронут.
+PR: https://github.com/ZhanybekDev/control_like/pull/9
+Deploy: https://github.com/ZhanybekDev/control_like/actions/runs/39898210304
+
 ## Оргдеревья и командировки — уточнение «везде» (2026-10-22)
 
 Пользователь уточнил: сотрудник нужен у обоих районов во всех представлениях,

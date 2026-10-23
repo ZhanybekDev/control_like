@@ -1,4 +1,4 @@
-# Выкатка командировок — 2026-10-23 — в работе
+# Выкатка командировок — 2026-10-23 — завершено
 
 - Разрешено владельцем: обновление основной ветки, коммит, push и production-деплой
 - [x] git-update: main актуальна (e249cfc), автосохранение/возврат без конфликтов;
@@ -9,8 +9,21 @@
 - Личные .claude/launch.json, AGENTS.md, KEYS.md и .agents/ не публикуются
 - [x] Повторные локальные backend 115/1412 и frontend 154/1079, оба lint/build;
   реализация побайтно соответствует ранее проверенному diff, 10 прежних UI warnings
-- [ ] Feature commit, push и зелёный CI ветки
-- [ ] PR/merge в main для штатной выкатки, успешный deploy и production smoke
+- [x] Feature commit 05dc33f (Bvivg из git config), push; PR #9 создан
+- [x] CI ветки 39897922121: backend/frontend успешны
+- [x] PR #9 слит в main (f97e15a), production workflow 39898210304 запущен
+- [x] CI/CD main 39898210304: backend/frontend/deploy успешны; код f97e15a
+- [x] Production: /api/health=200, service=control-like-backend; вместо
+  main-MrV_3i4R.js отдается main-B-fVyFR8.js, совпадающий с локальной сборкой;
+  в JS присутствуют /org/secondments, includeSecondments, homePssiName и фильтры
+- [x] Новый /api/org/secondments без сессии отвечает 401 (до выкатки — 404)
+- [x] Лог production release: Redis SET/GET/TTL работают, backend отвечает
+- Внешний smoke через Python urllib получил 403; curl успешно подтвердил
+  health, новую сборку и 401. Персональные production-данные не изменялись;
+  полный сценарий под учётной записью проверен локально, не в production
+- [x] Личные файлы сохранены, временные postgres/redis nod остановлены,
+  чужой skud-photos не тронут; новых env/миграций/зависимостей нет
+- Осталось: обязательных шагов нет. Итоги выкатки публикуются docs-only [skip ci]
 - Артефакты /tmp/nod-secondment-release
 
 ---
