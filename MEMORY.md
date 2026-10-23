@@ -1,3 +1,18 @@
+## Поиск пользователей по области опубликован без деплоя — 2026-10-23
+
+По запросу владельца выполнены commit/push/merge в main без выкатки.
+Feature-коммит2798379, PR #11: https://github.com/ZhanybekDev/control_like/pull/11
+CI39996705459 успешен: backend/frontend прошли, deploy пропущен для feature-ветки.
+Merge в main df7fde5 содержит [skip ci]. Для этого SHA запусков workflow нет;
+production по-прежнему отдаёт /assets/main-zae_639n.js, как перед публикацией.
+Workflow, production env и данные не менялись. Следующий обычный выпуск
+по-прежнему управляется существующим CI/CD.
+Локальная main обновлена, перезапущены только backend/frontend своего nod stack;
+все пять сервисов работают, health200. Личные файлы исключены из Git.
+Итог документации публикуется отдельным docs-коммитом с [skip ci].
+
+---
+
 ## Область в поиске пользователей — 2026-10-23
 
 Ветка feature/accounts-region-filter от актуальной origin/main bc55358.
