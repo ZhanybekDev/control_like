@@ -25,15 +25,29 @@ export function useCreateAccount() {
   const qc = useQueryClient()
   return useMutation<Account, Error, CreateAccountPayload>({
     mutationFn: (payload) => accountsApi.create(payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: accountKeys.all }),
+        qc.invalidateQueries({ queryKey: ['org'] }),
+        qc.invalidateQueries({ queryKey: ['activity'] }),
+      ]),
   })
 }
 
 export function useUpdateAccount() {
   const qc = useQueryClient()
-  return useMutation<Account, Error, { id: number; payload: UpdateAccountPayload }>({
+  return useMutation<
+    Account,
+    Error,
+    { id: number; payload: UpdateAccountPayload }
+  >({
     mutationFn: ({ id, payload }) => accountsApi.update(id, payload),
-    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: accountKeys.all }),
+        qc.invalidateQueries({ queryKey: ['org'] }),
+        qc.invalidateQueries({ queryKey: ['activity'] }),
+      ]),
   })
 }
 
@@ -89,7 +103,12 @@ export function useDeleteAccount() {
   const qc = useQueryClient()
   return useMutation<void, Error, number>({
     mutationFn: (id) => accountsApi.remove(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: accountKeys.all }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: accountKeys.all }),
+        qc.invalidateQueries({ queryKey: ['org'] }),
+        qc.invalidateQueries({ queryKey: ['activity'] }),
+      ]),
   })
 }
 
@@ -101,9 +120,7 @@ export function useRefreshAccountSubscription() {
     mutationFn: (id) => accountsApi.refreshSubscription(id),
     onSuccess: (updated) => {
       qc.setQueryData<Account[]>(accountKeys.list(), (prev) =>
-        prev?.map((account) =>
-          account.id === updated.id ? updated : account,
-        ),
+        prev?.map((account) => (account.id === updated.id ? updated : account)),
       )
     },
   })

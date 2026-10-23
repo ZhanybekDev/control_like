@@ -21,4 +21,6 @@ export interface AccountsFilters {
   subdivision: string
   /** Должность, `NO_POSITION` или `ALL_POSITIONS`. */
   position: string
+  /** Принимающее подразделение или ALL_SUBDIVISIONS — без ограничения. */
+  secondedTo: string
 }

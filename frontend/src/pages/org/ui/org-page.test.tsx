@@ -39,6 +39,7 @@ function stubApi(permissions: string[] = []): ReturnType<typeof vi.fn> {
     if (path.endsWith('/auth/me')) {
       return jsonResponse(sessionFixture({ permissions }))
     }
+    if (path.includes('/org/secondments')) return jsonResponse([])
     if (path.includes('/org/metrics')) return jsonResponse([])
     if (path.includes('/org/unplaced')) return jsonResponse([])
     if (path.includes('/org/')) return jsonResponse([DIRECTOR])

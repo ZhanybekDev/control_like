@@ -38,6 +38,7 @@ export interface OrgHolder {
   /** Подразделение на сегодня: командировка уже учтена сервером. */
   pssiName: string;
   /** Выключенный сотрудник место не освобождает — показывается приглушённым. */
+  homePssiName?: string;
   isActive: boolean;
   hasAvatar: boolean;
   /** Метка кэша аватара: без неё браузер показывал бы прежнее фото после замены. */
@@ -51,4 +52,17 @@ export interface OrgUnplaced {
   id: number;
   fullName: string | null;
   pssiName: string;
+}
+
+/** Временное место работы; штатная должность остаётся прежней. */
+export interface OrgSecondment {
+  sourcePositionId: number | null;
+  /** null: у подразделения нет единственного входа в штатное дерево. */
+  targetPositionId: number | null;
+  positionTitle: string | null;
+  homePssiName: string;
+  secondedTo: string;
+  holder: OrgHolder;
+  /** Только org.view и только за запрошенный месяц; иначе null. */
+  metrics: { done: number; total: number } | null;
 }

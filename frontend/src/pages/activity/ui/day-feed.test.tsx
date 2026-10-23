@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { DayEntry, DayPerson, DayReport } from '../api/activity-api'
 import { DayFeed } from './day-feed'
+import { pickOption } from '@/shared/lib/test-utils'
 
 const entry = (overrides: Partial<DayEntry>): DayEntry => ({
   reportId: 1,
@@ -36,6 +37,32 @@ const show = (data: DayReport) =>
   render(<DayFeed report={data} isPending={false} isError={false} />)
 
 describe('DayFeed', () => {
+  it('показывает один КПД обоим районам с явной отметкой командировки', async () => {
+    const user = userEvent.setup()
+    show(report({entries: [entry({pssiName: 'Центральный аппарат', homePssiName: 'ПССИ Свердловского района', secondedTo: 'Центральный аппарат'})]}))
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    for (const district of ['ПССИ Свердловского района', 'Центральный аппарат']) {
+      await pickOption(user, screen.getByLabelText('Фильтр по ПССИ'), new RegExp(`^${district}$`))
+      expect(screen.getAllByRole('listitem')).toHaveLength(1)
+      expect(screen.getByText('Откомандирован в: Центральный аппарат')).toBeInTheDocument()
+    }
+  })
+
+  it('назначение ограничивает написавших и не написавших одновременно', async () => {
+    const user = userEvent.setup()
+    show(report({
+      entries: [
+        entry({pssiName: 'ПССИ Свердловского района', secondedTo: 'Центральный аппарат'}),
+        entry({reportId: 2, accountId: 9, fullName: 'Сотрудник дома'}),
+      ],
+      missing: [missing({secondedTo: 'Центральный аппарат'}), missing({accountId: 10, fullName: 'Другой без КПД'})],
+    }))
+    await pickOption(user, screen.getByLabelText('Куда откомандирован'), /^Центральный аппарат$/)
+    expect(screen.getByText('Иван Иванов')).toBeInTheDocument()
+    expect(screen.getByText('Марат Осмонов')).toBeInTheDocument()
+    expect(screen.queryByText('Сотрудник дома')).not.toBeInTheDocument()
+    expect(screen.queryByText('Другой без КПД')).not.toBeInTheDocument()
+  })
   it('should_show_who_wrote_what', () => {
     show(report({ entries: [entry({})] }))
 

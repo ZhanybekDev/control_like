@@ -6,6 +6,9 @@ import {
   orgChildrenQuery,
   orgKeys,
   useOrgMetrics,
+  useOrgSecondments,
+  projectSecondments,
+  type ProjectedOrgNode,
   type OrgHolder,
   type OrgNode,
 } from '@/entities/org'
@@ -49,6 +52,7 @@ export function KpdTree({ month }: { month: string }) {
   const queryClient = useQueryClient()
   const nudge = useNudge()
 
+  const secondments = useOrgSecondments(month)
   const roots = useQuery(orgChildrenQuery(null))
 
   /**
@@ -63,7 +67,10 @@ export function KpdTree({ month }: { month: string }) {
    */
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(new Set())
 
-  const expandedIds = useMemo(() => [...expanded], [expanded])
+  const expandedIds = useMemo(
+    () => [...expanded].filter((id) => id > 0),
+    [expanded],
+  )
 
   const childQueries = useQueries({
     queries: expandedIds.map((id) => orgChildrenQuery(id)),
@@ -73,7 +80,7 @@ export function KpdTree({ month }: { month: string }) {
   // уносит с собой всю ветку, хотя его внуки по-прежнему числятся раскрытыми
   // и их запросы живы: положи их в список без родителей — дерево сочло бы
   // их корнями и выстроило в один плоский столбец.
-  const nodes = useMemo(() => {
+  const physicalNodes = useMemo(() => {
     const loaded = new Map<number, readonly OrgNode[]>()
     expandedIds.forEach((id, index) => {
       const children = childQueries[index]?.data
@@ -94,11 +101,23 @@ export function KpdTree({ month }: { month: string }) {
     return reachable
   }, [roots.data, expandedIds, childQueries])
 
+  const nodes = useMemo(
+    () =>
+      projectSecondments(
+        physicalNodes,
+        secondments.data ?? [],
+        {
+          group: t('org.secondmentGroup'),
+          unplaced: t('org.noPosition'),
+        },
+        expanded,
+      ),
+    [physicalNodes, secondments.data, expanded, t],
+  )
+
   const loadingIds = useMemo(
     () =>
-      new Set(
-        expandedIds.filter((_, index) => childQueries[index]?.isPending),
-      ),
+      new Set(expandedIds.filter((_, index) => childQueries[index]?.isPending)),
     [expandedIds, childQueries],
   )
 
@@ -108,8 +127,12 @@ export function KpdTree({ month }: { month: string }) {
     [expandedIds, childQueries],
   )
 
-  const nodeIds = useMemo(() => nodes.map((node) => node.id), [nodes])
-  const { data: metrics } = useOrgMetrics(nodeIds, month)
+  const nodeIds = useMemo(
+    () => physicalNodes.map((node) => node.id),
+    [physicalNodes],
+  )
+  const metricsQuery = useOrgMetrics(nodeIds, month, true, true)
+  const metrics = metricsQuery.data
 
   const metricsById = useMemo(() => {
     const map = new Map<number, TaskCount>()
@@ -124,7 +147,7 @@ export function KpdTree({ month }: { month: string }) {
     return map
   }, [metrics])
 
-  const treeNodes = useMemo<OrgTreeNode<OrgNode>[]>(
+  const treeNodes = useMemo<OrgTreeNode<ProjectedOrgNode>[]>(
     () =>
       nodes.map((node) => ({
         id: node.id,
@@ -133,7 +156,10 @@ export function KpdTree({ month }: { month: string }) {
         childCount: node.childCount,
         // `null` — метрики ещё не приехали, и это не то же самое, что «ноль из
         // нуля»: узел должен остаться серым, а не позеленеть авансом.
-        metrics: metricsById.get(node.id) ?? null,
+        metrics:
+          node.projection === 'secondment'
+            ? node.metrics
+            : (metricsById.get(node.id) ?? null),
       })),
     [nodes, metricsById],
   )
@@ -152,7 +178,10 @@ export function KpdTree({ month }: { month: string }) {
             : {
                 ...node.holder,
                 // `null` — цифры ещё не приехали: строки в справке пока нет.
-                metrics: ownById.get(node.id) ?? null,
+                metrics:
+                  node.projection === 'secondment'
+                    ? node.metrics
+                    : (ownById.get(node.id) ?? null),
               },
       })
     }
@@ -161,19 +190,28 @@ export function KpdTree({ month }: { month: string }) {
 
   // Нужен ради «Повторить»: сам первый запрос делает useQueries по раскрытию.
   const reload = useCallback(
-    (id: number) =>
-      queryClient.refetchQueries({ queryKey: orgKeys.children(id) }),
+    async (id: number) => {
+      if (id > 0)
+        await queryClient.refetchQueries({ queryKey: orgKeys.children(id) })
+    },
     [queryClient],
   )
 
   const actions = useCallback(
-    (state: OrgNodeState<OrgNode>): OrgNodeAction<OrgNode>[] => {
+    (
+      state: OrgNodeState<ProjectedOrgNode>,
+    ): OrgNodeAction<ProjectedOrgNode>[] => {
       // Оповещать некого на вакантной должности и не о чем, когда закрыто всё:
       // кнопка, которая ничего не сообщает, только предлагает потревожить
       // человека зря.
       const holder = state.data.holder
       const value = state.node.metrics
-      if (holder === null || value == null || value.total <= value.done) {
+      if (
+        state.data.projection !== undefined ||
+        holder === null ||
+        value == null ||
+        value.total <= value.done
+      ) {
         return []
       }
 
@@ -212,27 +250,34 @@ export function KpdTree({ month }: { month: string }) {
   )
 
   const contacts = useCallback(
-    (_context: OrgNodeContext<OrgNode>, holder: OrgCardHolder) => (
+    (_context: OrgNodeContext<ProjectedOrgNode>, holder: OrgCardHolder) => (
       <ContactLines accountId={holder.id} />
     ),
     [],
   )
 
   return (
-    <OrgTree<OrgNode>
-      nodes={treeNodes}
-      ariaLabel={t('org.kpdTitle')}
-      mode="readonly"
-      expandedIds={expanded}
-      onExpandedChange={setExpanded}
-      onLoadChildren={reload}
-      loadingIds={loadingIds}
-      errorIds={errorIds}
-      thresholds={KPD_THRESHOLDS}
-      labelOf={(node) => node.data.title}
-      cardOf={(node) => cards.get(node.id) ?? node.data}
-      actions={actions}
-      renderExtraDetails={contacts}
-    />
+    <>
+      {roots.error || secondments.error || metricsQuery.error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {(roots.error ?? secondments.error ?? metricsQuery.error)?.message}
+        </p>
+      ) : null}
+      <OrgTree<ProjectedOrgNode>
+        nodes={treeNodes}
+        ariaLabel={t('org.kpdTitle')}
+        mode="readonly"
+        expandedIds={expanded}
+        onExpandedChange={setExpanded}
+        onLoadChildren={reload}
+        loadingIds={loadingIds}
+        errorIds={errorIds}
+        thresholds={KPD_THRESHOLDS}
+        labelOf={(node) => node.data.title}
+        cardOf={(node) => cards.get(node.id) ?? node.data}
+        actions={actions}
+        renderExtraDetails={contacts}
+      />
+    </>
   )
 }

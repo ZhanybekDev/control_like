@@ -6,6 +6,49 @@
 
 ---
 
+## КПД у обоих подразделений — 2026-10-22
+
+- `backend/src/kpd/kpd-activity.service.ts` — homePssiName и secondedTo рядом
+  с прежним фактическим pssiName; дата дня/пересечение месяца без дублей
+- `backend/src/kpd/kpd-admin.controller.ts` и новый `.spec.ts` — CSV с родным
+  подразделением и назначением; экранирование, одна строка на сотрудника
+- `frontend/src/pages/activity/ui/subdivision-filters.tsx` — общие подписанные
+  фильтры района/назначения ленты и сводки; `kpd-subdivision.tsx` — явная пометка
+- `pages/activity/ui/segment.ts` — принадлежность обоим районам, фильтр назначения
+  и чтение родного подразделения с совместимостью прежних ответов
+- `features/filter-accounts/model/` и `ui/accounts-filter-panel.tsx` — дополнительный
+  сохранённый secondedTo, отбор по двум районам и согласованные счётчики
+- `backend/src/org/org-secondments.sql.ts`, `dto/org-secondments.query.ts` —
+  временные назначения по дню/месяцу, публичный holder и серверная проверка
+  видимости роли/метрик; `OrgService.secondments`, GET `/org/secondments`
+- `backend/src/org/org.sql.ts`, `org-metrics.service.ts`, `month-range.ts` —
+  совместимый includeSecondments, членство обоих подразделений и DISTINCT задач;
+  `org-nudge.service.ts` берёт тот же состав для счётчика оповещения
+- `frontend/src/entities/org/lib/project-secondments.ts` — временные группы/люди,
+  отдельные ID представления; штатная должность и её поддерево не перемещаются
+- `pages/org/ui/structure-tree.tsx`, `kpd-tree.tsx` — проекция обоих видов,
+  ленивая загрузка только реальных ID; `widgets/org-tree/ui/org-node-card.tsx` —
+  явные отметки назначения/происхождения и временная группа без статуса вакансии
+- `org-secondments.sql.spec.ts` — реальный PostgreSQL; `org-secondments.spec.ts`
+  — даты/авторизация; `project-secondments.test.ts`, `structure-tree.test.tsx`,
+  расширенный `kpd-tree.test.tsx` — проекция/ленивая загрузка/штатные действия
+- Схема БД, зависимости, права и штатное дерево должностей прежние
+
+---
+
+## Откомандирование — отображение (2026-10-22)
+
+- `frontend/src/entities/account/ui/secondment-details.tsx` — место и срок
+  действующей командировки; showOrigin добавляет родное подразделение и стрелку
+- `widgets/accounts-table/ui/accounts-table.tsx` показывает направление целиком;
+  `features/account-details/ui/account-details-dialog.tsx` и
+  `pages/about-me/ui/profile-card.tsx` — только принимающее подразделение и срок,
+  поскольку родное уже указано отдельным полем
+- Подписи направления/срока — в `shared/i18n/locales/ru.json` и `ky.json`;
+  API, схема БД и бизнес-правило командировки прежние
+
+---
+
 ## Предварительная проверка вложений — 2026-10-22
 
 - `backend/src/chat/chat-upload.service.ts` — совместимый start с ACL-проверкой

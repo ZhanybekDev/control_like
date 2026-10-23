@@ -108,6 +108,8 @@ export class KpdAdminController {
       'Задач принято',
       'Задач всего',
       'Предложений',
+      'Родное подразделение',
+      'Откомандирован в',
     ];
     const lines = [header.join(CSV_DELIMITER)];
     for (const row of rows) {
@@ -120,6 +122,8 @@ export class KpdAdminController {
           row.tasksAccepted,
           row.tasksTotal,
           row.proposals,
+          csvSafe(row.homePssiName),
+          csvSafe(row.secondedTo ?? ''),
         ].join(CSV_DELIMITER),
       );
     }

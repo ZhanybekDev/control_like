@@ -33,6 +33,8 @@ export interface OrgHolder {
   updatedAt: string
   /** Название роли логина; `null` — спрашивающему её видеть не положено. */
   roleName: string | null
+  homePssiName?: string
+  secondedTo?: string | null
 }
 
 /** Сотрудник, которого в дереве нет: должность в карточке не проставлена. */
@@ -67,4 +69,19 @@ export interface OrgNodeMetrics {
 export interface NudgeResult {
   sentAt: string
   nextAllowedAt: string
+}
+
+export interface OrgSecondment {
+  sourcePositionId: number | null
+  targetPositionId: number | null
+  positionTitle: string | null
+  homePssiName: string
+  secondedTo: string
+  holder: OrgHolder
+  metrics: TaskCount | null
+}
+
+export interface ProjectedOrgNode extends OrgNode {
+  projection?: 'secondment' | 'secondment-group'
+  metrics?: TaskCount | null
 }

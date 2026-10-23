@@ -157,6 +157,7 @@ export class OrgNudgeService {
     const [metrics] = await this.metrics.forNodes(
       [recipient.positionId],
       todayIsoInAppZone(now).slice(0, 7),
+      true,
     );
     const text = nudgeText(recipient.language)({
       recipientName: recipient.fullName ?? 'коллега',

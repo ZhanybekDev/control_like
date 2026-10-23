@@ -3,8 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { OrgNodeMetrics } from './dto/org-metrics.query';
 import { OrgPosition } from './entities/org-position.entity';
-import { monthRange } from './month-range';
-import { SUBTREE_TASK_METRICS_SQL, TASK_STATUS_ACCEPTED } from './org.sql';
+import { monthRange, secondmentPeriod } from './month-range';
+import {
+  SECONDMENT_TASK_METRICS_SQL,
+  SUBTREE_TASK_METRICS_SQL,
+  TASK_STATUS_ACCEPTED,
+} from './org.sql';
 
 interface MetricsRow {
   positionId: number;
@@ -43,13 +47,26 @@ export class OrgMetricsService {
   async forNodes(
     nodeIds: readonly number[],
     month: string,
+    includeSecondments = false,
   ): Promise<OrgNodeMetrics[]> {
     if (nodeIds.length === 0) return [];
     const { start, end } = monthRange(month);
 
+    const period = secondmentPeriod(month);
     const rows = await this.positions.query<MetricsRow[]>(
-      SUBTREE_TASK_METRICS_SQL,
-      [[...nodeIds], start, end, TASK_STATUS_ACCEPTED],
+      includeSecondments
+        ? SECONDMENT_TASK_METRICS_SQL
+        : SUBTREE_TASK_METRICS_SQL,
+      includeSecondments
+        ? [
+            [...nodeIds],
+            start,
+            end,
+            TASK_STATUS_ACCEPTED,
+            period.first,
+            period.last,
+          ]
+        : [[...nodeIds], start, end, TASK_STATUS_ACCEPTED],
     );
 
     const byId = new Map(rows.map((row) => [Number(row.positionId), row]));

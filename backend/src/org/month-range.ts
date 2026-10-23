@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { APP_TIME_ZONE, instantFromZoned } from '../common/time.constants';
+import {
+  APP_TIME_ZONE,
+  instantFromZoned,
+  todayIsoInAppZone,
+} from '../common/time.constants';
 import { MONTH_PATTERN } from './dto/org-metrics.query';
 
 export interface MonthRange {
@@ -36,4 +40,16 @@ export function monthRange(month: string): MonthRange {
     start: instantFromZoned(`${month}-01`, '00:00', APP_TIME_ZONE),
     end: instantFromZoned(`${nextMonth}-01`, '00:00', APP_TIME_ZONE),
   };
+}
+
+/** В текущем месяце будущая командировка ещё не является местом работы. */
+export function secondmentPeriod(month?: string): {
+  first: string;
+  last: string;
+} {
+  const today = todayIsoInAppZone();
+  if (month === undefined) return { first: today, last: today };
+  const { end } = monthRange(month);
+  const lastDay = todayIsoInAppZone(new Date(end.getTime() - 1));
+  return { first: `${month}-01`, last: lastDay < today ? lastDay : today };
 }

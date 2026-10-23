@@ -244,10 +244,8 @@ describe("AccountsPage", () => {
 
     renderWithProviders(<AccountsPage />);
 
-    // Умолчание фильтра — центральный аппарат, а работает он в Нарыне.
-    await waitFor(() =>
-      expect(screen.queryByText("Осмонов Осмон")).not.toBeInTheDocument(),
-    );
+    // Сотрудник остаётся виден своему району и принимающему.
+    expect(await screen.findByText("Осмонов Осмон")).toBeInTheDocument();
 
     await pickOption(userEvent.setup(), screen.getByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
     expect(await screen.findByText("Осмонов Осмон")).toBeInTheDocument();

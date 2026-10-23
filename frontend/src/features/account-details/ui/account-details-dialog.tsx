@@ -22,6 +22,7 @@ import { ViewAccountPassword } from '@/entities/account-password'
 import {
   AccountAvatar,
   isSeconded,
+  SecondmentDetails,
   type Account,
   type DirectoryEntry,
 } from '@/entities/account'
@@ -172,12 +173,7 @@ export function AccountDetailsDialog({
             <Row label={t('fields.pssiName')}>{full.pssiName || '—'}</Row>
             {isSeconded(full) ? (
               <Row label={t('secondment.secondedTo')}>
-                {full.secondedTo}
-                {full.secondedUntil
-                  ? t('secondment.untilSuffix', {
-                      date: formatBirthDate(full.secondedUntil),
-                    })
-                  : t('secondment.noEndSuffix')}
+                <SecondmentDetails account={full} />
               </Row>
             ) : null}
             <Row label={t('fields.position')}>{full.position || '—'}</Row>

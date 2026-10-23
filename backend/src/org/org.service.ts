@@ -11,7 +11,7 @@ import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { todayIsoInAppZone } from '../common/time.constants';
 import type { CreatePositionDto } from './dto/create-position.dto';
-import type { OrgNode, OrgUnplaced } from './dto/org-node.dto';
+import type { OrgNode, OrgUnplaced, OrgSecondment } from './dto/org-node.dto';
 import { OrgPosition } from './entities/org-position.entity';
 import {
   ALL_NODES_SQL,
@@ -22,6 +22,9 @@ import {
   NODE_BY_ID_SQL,
   UNPLACED_SQL,
 } from './org.sql';
+import { monthRange, secondmentPeriod } from './month-range';
+import { ORG_SECONDMENTS_SQL } from './org-secondments.sql';
+import { TASK_STATUS_ACCEPTED } from './org.sql';
 import { positionKey } from './position-resolver';
 
 /**
@@ -58,6 +61,26 @@ export class OrgService {
     @InjectRepository(Account)
     private readonly accounts: Repository<Account>,
   ) {}
+
+  async secondments(
+    month: string | undefined,
+    actor: AuthenticatedUser,
+  ): Promise<OrgSecondment[]> {
+    const { first, last } = secondmentPeriod(month);
+    const range = month === undefined ? null : monthRange(month);
+    const withMetrics =
+      range !== null &&
+      (actor.isSuperuser || actor.permissions.includes('org.view'));
+    return this.positions.query<OrgSecondment[]>(ORG_SECONDMENTS_SQL, [
+      first,
+      last,
+      canSeeRole(actor),
+      range?.start ?? null,
+      range?.end ?? null,
+      withMetrics,
+      TASK_STATUS_ACCEPTED,
+    ]);
+  }
 
   /**
    * Всё дерево разом — плоским списком, собирает его клиент.

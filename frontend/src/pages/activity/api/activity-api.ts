@@ -1,9 +1,17 @@
 import { apiGet } from '@/shared/api'
 
-export interface ActivityRow {
+export interface SubdivisionInfo {
+  /** Фактическое подразделение на дату/конец периода. */
+  pssiName: string
+  /** Родное подразделение. Старые ответы содержат только pssiName. */
+  homePssiName?: string
+  /** Командировка в выбранный день/месяц. Старые ответы этого поля не содержат. */
+  secondedTo?: string | null
+}
+
+export interface ActivityRow extends SubdivisionInfo {
   accountId: number
   fullName: string
-  pssiName: string
   /** Привязан ли Telegram: без него сотрудник не получит напоминания. */
   linked: boolean
   /** Дней с написанным КПД за месяц. */
@@ -52,20 +60,16 @@ export function activityCsvUrl(month: string): string {
 }
 
 /** Запись ленты: чей это КПД и что в нём написано. */
-export interface DayEntry {
+export interface DayEntry extends DayPerson {
   reportId: number
-  accountId: number
-  fullName: string
-  pssiName: string
   report: string
   reportFormat: 'text' | 'doc'
   editedByAdmin: boolean
 }
 
-export interface DayPerson {
+export interface DayPerson extends SubdivisionInfo {
   accountId: number
   fullName: string
-  pssiName: string
 }
 
 export interface DayReport {

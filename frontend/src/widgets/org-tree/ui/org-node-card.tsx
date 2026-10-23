@@ -150,6 +150,7 @@ export function OrgHolderDetails({
   holder,
   title,
   unit,
+  homeUnit,
   children,
 }: {
   holder: OrgCardHolder
@@ -157,6 +158,7 @@ export function OrgHolderDetails({
   title: string
   /** Подразделение должности. */
   unit: string
+  homeUnit?: string
   /** Дополнительные пары `<dt>` / `<dd>` от страницы. */
   children?: ReactNode
 }) {
@@ -177,10 +179,22 @@ export function OrgHolderDetails({
         <dd>{title}</dd>
         <dt className="text-muted-foreground">{t('org.subdivision')}</dt>
         <dd>{unit}</dd>
-        {holder.pssiName !== unit ? (
+        {homeUnit ? (
+          <>
+            <dt className="text-muted-foreground">
+              {t('org.homeSubdivision')}
+            </dt>
+            <dd>{homeUnit}</dd>
+          </>
+        ) : null}
+        {(
+          holder.secondedTo !== undefined
+            ? holder.secondedTo !== null && holder.secondedTo !== unit
+            : holder.pssiName !== unit
+        ) ? (
           <>
             <dt className="text-muted-foreground">{t('org.secondedTo')}</dt>
-            <dd>{holder.pssiName}</dd>
+            <dd>{holder.secondedTo ?? holder.pssiName}</dd>
           </>
         ) : null}
         {holder.roleName ? (
@@ -260,7 +274,16 @@ function HolderRow({
             }}
             className="size-7 shrink-0 text-[11px]"
           />
-          <p className="min-w-0 flex-1 truncate text-sm font-medium">{name}</p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{name}</p>
+            {holder.secondedTo ? (
+              <p className="text-xs text-muted-foreground break-words">
+                {position.projection === 'secondment'
+                  ? t('org.secondedFrom', { unit: holder.homePssiName })
+                  : `${t('secondment.secondedTo')}: ${holder.secondedTo}`}
+              </p>
+            ) : null}
+          </div>
           {actions}
         </div>
       </HoverCardTrigger>
@@ -269,6 +292,11 @@ function HolderRow({
           holder={holder}
           title={position.title}
           unit={position.pssiName}
+          homeUnit={
+            position.projection === 'secondment'
+              ? holder.homePssiName
+              : undefined
+          }
         >
           {extra}
         </OrgHolderDetails>
@@ -363,7 +391,11 @@ export function OrgNodeCard<T>({
         </span>
       </div>
 
-      {holder === null ? (
+      {holder === null && position.projection === 'secondment-group' ? (
+        <p className="px-1.5 py-1 text-sm text-muted-foreground">
+          {t('org.temporaryMembers')}
+        </p>
+      ) : holder === null ? (
         <div className="flex items-center gap-2 rounded-lg px-1.5 py-0.5">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-dashed border-muted-foreground/40 text-muted-foreground">
             <UserRound className="size-4" aria-hidden />
@@ -391,12 +423,7 @@ export function OrgNodeCard<T>({
       {loading ? <Skeleton className="h-7 w-full" /> : null}
 
       {loadError ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={retry}
-        >
+        <Button variant="outline" size="sm" className="w-full" onClick={retry}>
           <RotateCw />
           {t('org.retry')}
         </Button>

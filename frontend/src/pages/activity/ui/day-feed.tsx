@@ -18,6 +18,9 @@ import {
 } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import type { DayEntry, DayPerson, DayReport } from '../api/activity-api'
+import { matchesSubdivision } from './segment'
+import { SubdivisionFilters } from './subdivision-filters'
+import { KpdSubdivision } from './kpd-subdivision'
 
 /**
  * Лента КПД за день — карточки с текстом, листаются вбок.
@@ -43,6 +46,8 @@ export function DayFeed({
   // Открытый отчёт — один на всю ленту: диалог на каждую карточку означал бы
   // полсотни смонтированных диалогов ради одного видимого.
   const [opened, setOpened] = useState<DayEntry | null>(null)
+  const [pssi, setPssi] = useState('all')
+  const [secondedTo, setSecondedTo] = useState('all')
 
   if (isPending) {
     return (
@@ -62,15 +67,29 @@ export function DayFeed({
     )
   }
 
+  const entries = report.entries.filter((entry) => matchesSubdivision(entry, pssi, secondedTo))
+  const missing = report.missing.filter((person) => matchesSubdivision(person, pssi, secondedTo))
+
   return (
     <div className="space-y-4 p-4">
-      {report.entries.length === 0 ? (
+      <div className="flex flex-wrap gap-2">
+        <SubdivisionFilters
+          people={[...report.entries, ...report.missing]}
+          pssi={pssi}
+          secondedTo={secondedTo}
+          onPssiChange={setPssi}
+          onSecondedToChange={setSecondedTo}
+        />
+      </div>
+      {entries.length === 0 ? (
         <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          {t('activity.vEtotDenKpd')}
+          {pssi === 'all' && secondedTo === 'all'
+            ? t('activity.vEtotDenKpd')
+            : t('activity.noReportsForFilters')}
         </p>
       ) : (
         <CardRail>
-          {report.entries.map((entry) => (
+          {entries.map((entry) => (
             <ReportCard
               key={`report-${entry.reportId}`}
               person={entry}
@@ -88,7 +107,7 @@ export function DayFeed({
         </CardRail>
       )}
 
-      <MissingBlock people={report.missing} />
+      <MissingBlock people={missing} />
 
       <ReportDialog entry={opened} onClose={() => setOpened(null)} />
     </div>
@@ -124,7 +143,7 @@ function ReportDialog({
               <DialogTitle>{entry.fullName}</DialogTitle>
             </DialogHeader>
             <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
-              <span>{entry.pssiName}</span>
+              <KpdSubdivision person={entry} />
               {entry.editedByAdmin ? <span>{t('activity.editedByAdmin')}</span> : null}
             </p>
             <ReportBody
@@ -248,7 +267,7 @@ function ReportCard({
         <div className="flex min-h-0 flex-1 flex-col gap-1 p-3 text-left">
           <span className="font-medium">{person.fullName}</span>
           <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-            <span>{person.pssiName}</span>
+            <KpdSubdivision person={person} />
             {editedByAdmin ? <span>{t('activity.editedByAdmin')}</span> : null}
           </span>
           <div className="relative mt-1 min-h-0 flex-1">
@@ -329,7 +348,7 @@ function MissingBlock({
             key={person.accountId}
             variant={person.linked ? 'secondary' : 'destructive'}
             className={cn(
-              'max-w-full',
+              'max-w-full flex-wrap justify-start',
               person.linked &&
                 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
             )}
@@ -341,6 +360,11 @@ function MissingBlock({
           >
             {!person.linked && <MessageCircleOff aria-hidden />}
             <span className="truncate">{person.fullName}</span>
+            {person.secondedTo ? (
+              <span className="whitespace-normal text-xs font-normal">
+                {t('secondment.secondedTo')}: {person.secondedTo}
+              </span>
+            ) : null}
             {!person.linked && (
               <span className="sr-only">— {t('activity.noTelegram')}</span>
             )}
