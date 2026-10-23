@@ -11,13 +11,14 @@ import {
   PageContainer,
   currentMonthValue,
 } from '@/shared/ui'
+import { SubdivisionsGraph } from './subdivisions-graph'
 import { KpdTree } from './kpd-tree'
 import { StructureTree } from './structure-tree'
 import { OrgViewPicker, type OrgViewOption } from './view-picker'
 
 const DEFAULT_VIEW = 'structure'
 
-type OrgViewId = 'structure' | 'kpd'
+type OrgViewId = 'structure' | 'kpd' | 'subdivisions'
 
 /**
  * Оргструктура — два взгляда на одно дерево.
@@ -66,6 +67,7 @@ export function OrgPage() {
         hint: t('org.views.kpdHint'),
       })
     }
+    list.push({ id: 'subdivisions', label: t('subdivisions.title'), hint: t('subdivisions.viewHint') })
     return list
   }, [seesMetrics, t])
 
@@ -136,7 +138,7 @@ export function OrgPage() {
         ) : null
       }
     >
-      {view === 'kpd' ? <KpdTree month={month} /> : wholeTree}
+      {view === 'subdivisions' ? <SubdivisionsGraph /> : view === 'kpd' ? <KpdTree month={month} /> : wholeTree}
 
       {canAdd ? (
         <AddPositionDialog

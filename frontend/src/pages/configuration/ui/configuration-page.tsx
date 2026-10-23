@@ -6,7 +6,7 @@ import { useConfigOptions } from '@/entities/config-option'
 import { useProposals } from '@/entities/proposal'
 import { useCabinets } from '@/entities/cabinet'
 import { CabinetsEditor } from '@/features/manage-cabinets'
-import { ConfigCategoryEditor } from '@/features/manage-config-options'
+import { ConfigCategoryEditor, SubdivisionsEditor } from '@/features/manage-config-options'
 import { ProposalsReview } from '@/features/manage-proposals'
 
 function ConfigurationTiles() {
@@ -15,9 +15,7 @@ function ConfigurationTiles() {
   const proposals = useProposals()
   const cabinets = useCabinets()
   const options = data ?? []
-  const subdivisionCount = options.filter(
-    (option) => option.category === 'subdivision',
-  ).length
+  const subdivisionCount = options.filter((option) => option.category === 'subdivision').length
   const positionCount = options.filter(
     (option) => option.category === 'position',
   ).length
@@ -31,15 +29,12 @@ function ConfigurationTiles() {
         icon={Building2}
         title={t('configuration.subdivisions')}
         summary={<TileMetric value={subdivisionCount} label={t('configuration.options')} />}
-        modalTitle={t('configuration.subdivisionsFull')}
+        modalTitle={t('configuration.subdivisions')}
+        param="subdivisions"
+        wide
       >
-        <ConfigCategoryEditor
-          category="subdivision"
-          title={t('configuration.subdivisionsFull')}
-          addPlaceholder={t('configuration.newSubdivision')}
-        />
+        <SubdivisionsEditor />
       </DashboardTile>
-
       <DashboardTile
         icon={Briefcase}
         title={t('configuration.positions')}

@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigOptionsService } from './config-options.service';
@@ -12,6 +16,14 @@ describe('ConfigOptionsService', () => {
     create: jest.fn((data: Partial<ConfigOption>) => data),
     save: jest.fn((data: ConfigOption) => Promise.resolve({ id: 1, ...data })),
     delete: jest.fn(),
+    manager: {
+      transaction: jest.fn((run: (manager: unknown) => unknown) =>
+        run({
+          query: jest.fn(),
+          getRepository: () => repo,
+        }),
+      ),
+    },
   };
 
   beforeEach(async () => {
@@ -30,12 +42,25 @@ describe('ConfigOptionsService', () => {
       repo.find.mockResolvedValue([]);
       await service.findAll();
       expect(repo.find).toHaveBeenCalledWith({
+        relations: { region: true },
         order: { category: 'ASC', value: 'ASC' },
       });
     });
   });
 
   describe('create', () => {
+    it('rejects hierarchy metadata on other configuration categories', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await expect(
+        service.create({
+          category: 'position',
+          value: 'Inspector',
+          regionId: 1,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repo.save).not.toHaveBeenCalled();
+    });
+
     it('should_trim_and_persist_a_new_option', async () => {
       repo.findOne.mockResolvedValue(null);
       await service.create({ category: 'position', value: '  Инспектор  ' });

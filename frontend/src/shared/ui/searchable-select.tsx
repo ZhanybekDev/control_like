@@ -1,5 +1,6 @@
 import {
   useEffect,
+  Fragment,
   useId,
   useMemo,
   useRef,
@@ -18,6 +19,7 @@ export interface SearchableSelectOption {
   // Вторая строка в пункте — должность, ПССИ и прочее, что помогает различить
   // однофамильцев. Ищется наравне с подписью.
   hint?: string
+  group?: string
 }
 
 /**
@@ -38,6 +40,7 @@ const VIEWPORT_MARGIN = 12
 // поле поиска и вертикальные отступы списка с рамками.
 const OPTION_HEIGHT = 36
 const OPTION_HINT_HEIGHT = 16
+const GROUP_HEADER_HEIGHT = 28
 const SEARCH_HEIGHT = 37
 const PANEL_CHROME = 10
 
@@ -63,8 +66,9 @@ function estimatePanelHeight(
   hasSearch: boolean,
 ): number {
   const rows = options.reduce(
-    (sum, option) =>
-      sum + OPTION_HEIGHT + (option.hint === undefined ? 0 : OPTION_HINT_HEIGHT),
+    (sum, option, index) =>
+      sum + OPTION_HEIGHT + (option.hint === undefined ? 0 : OPTION_HINT_HEIGHT) +
+      (option.group !== undefined && (index === 0 || options[index - 1].group !== option.group) ? GROUP_HEADER_HEIGHT : 0),
     0,
   )
   return (
@@ -234,7 +238,7 @@ export function SearchableSelect({
   const listRef = useRef<HTMLUListElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
 
-  const showSearch = options.length >= SEARCH_MIN_OPTIONS
+  const showSearch = options.length >= SEARCH_MIN_OPTIONS || options.some((option) => option.group !== undefined)
   const neededHeight = estimatePanelHeight(options, showSearch)
 
   const filtered = useMemo(() => {
@@ -243,7 +247,8 @@ export function SearchableSelect({
     return options.filter(
       (option) =>
         fold(option.label).includes(needle) ||
-        (option.hint !== undefined && fold(option.hint).includes(needle)),
+        (option.hint !== undefined && fold(option.hint).includes(needle)) ||
+        (option.group !== undefined && fold(option.group).includes(needle)),
     )
   }, [options, query])
 
@@ -437,8 +442,11 @@ export function SearchableSelect({
           filtered.map((option, index) => {
             const isSelected = option.value === value
             return (
+              <Fragment key={option.value}>
+              {option.group !== undefined && (index === 0 || filtered[index - 1].group !== option.group) ? (
+                <li role="presentation" className="px-3 pb-1 pt-2 text-xs font-medium text-muted-foreground">{option.group}</li>
+              ) : null}
               <li
-                key={option.value}
                 role="option"
                 aria-selected={isSelected}
                 data-active={index === activeIndex}
@@ -467,6 +475,7 @@ export function SearchableSelect({
                   ) : null}
                 </span>
               </li>
+              </Fragment>
             )
           })
         )}

@@ -10,13 +10,21 @@ export type ConfigCategory =
   | 'vacancy'
   | 'shift'
 
+export interface SubdivisionRegion {
+  id: number
+  name: string
+}
+
 export interface ConfigOption {
   id: number
   category: ConfigCategory
   value: string
+  regionId?: number | null
+  region?: SubdivisionRegion | null
 }
 
 export interface CreateConfigOptionPayload {
   category: ConfigCategory
   value: string
+  regionId?: number | null
 }

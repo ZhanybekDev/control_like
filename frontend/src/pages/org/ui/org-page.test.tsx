@@ -68,9 +68,8 @@ describe('OrgPage', () => {
     vi.restoreAllMocks()
   })
 
-  // Выбирать не из чего: сотруднику без прав доступен один вид, и кнопка
-  // предлагала бы ему ровно то, на что он и так смотрит.
-  it('should_hide_the_picker_when_there_is_only_one_view', async () => {
+  // Географический справочник доступен всем, метрики — только по праву org.view.
+  it('should_offer_structure_and_subdivisions_without_metrics_permission', async () => {
     stubApi()
     renderPage('/org')
 
@@ -82,7 +81,7 @@ describe('OrgPage', () => {
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: 'Структура' }),
-    ).not.toBeInTheDocument()
+    ).toBeInTheDocument()
   })
 
   // Ссылкой на вид делятся, и открыться она обязана тем, чем названа.
@@ -163,10 +162,10 @@ describe('OrgPage', () => {
     // Меню — на карточке человека, и названо оно его именем.
     expect(await picker('Действия: Айгуль Курманалиева')).toBeInTheDocument()
     expect(await picker('Добавить должность')).toBeInTheDocument()
-    // Вид по-прежнему один, и выбирать не из чего.
+    // Право на должности не закрывает географический справочник.
     expect(
       screen.queryByRole('button', { name: 'Структура' }),
-    ).not.toBeInTheDocument()
+    ).toBeInTheDocument()
   })
 
   // Без права структура только смотрится: ни меню на карточке, ни кнопки.

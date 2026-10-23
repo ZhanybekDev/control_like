@@ -78,7 +78,8 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
   const canvas = useRef<HTMLDivElement>(null)
   const { register, elements } = useNodeRegistry()
   const bindViewport = usePanelHeight(viewport)
-  const onCanvas = useMediaQuery(CANVAS_MEDIA_QUERY)
+  const wideScreen = useMediaQuery(CANVAS_MEDIA_QUERY)
+  const onCanvas = props.layout === 'canvas' || wideScreen
   // Полотно есть только вместе с деревом: до первого узла показана заглушка,
   // и окна с холстом в разметке нет.
   const layoutEnabled = onCanvas && api.shape.byId.size > 0

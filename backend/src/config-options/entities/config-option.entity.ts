@@ -2,9 +2,13 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   Unique,
 } from 'typeorm';
+import { SubdivisionRegion } from './subdivision-region.entity';
 
 // The controlled-vocabulary fields backed by editable option lists:
 // 'subdivision' → «Подразделение»  (account.pssiName),
@@ -18,9 +22,7 @@ import {
 export const CONFIG_CATEGORIES = ['subdivision', 'position', 'city'] as const;
 export type ConfigCategory = (typeof CONFIG_CATEGORIES)[number];
 
-// One pickable option for a registration/edit-form dropdown. Options are a
-// picklist, not a foreign key: editing or deleting one changes only what future
-// forms offer — accounts that already stored a value keep it untouched.
+// Hierarchy extends the same picklist records; IDs and stored values stay intact.
 @Entity('config_option')
 @Unique('UQ_config_option_category_value', ['category', 'value'])
 export class ConfigOption {
@@ -32,6 +34,17 @@ export class ConfigOption {
 
   @Column({ type: 'varchar' })
   value: string;
+
+  @Index('IDX_config_option_region')
+  @Column({ type: 'int', nullable: true })
+  regionId: number | null;
+
+  @ManyToOne(() => SubdivisionRegion, { onDelete: 'RESTRICT' })
+  @JoinColumn({
+    name: 'regionId',
+    foreignKeyConstraintName: 'FK_config_option_region',
+  })
+  region: SubdivisionRegion | null;
 
   @CreateDateColumn()
   createdAt: Date;

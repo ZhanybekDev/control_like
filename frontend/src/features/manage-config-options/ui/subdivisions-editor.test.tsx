@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/shared/lib/test-utils'
+import { SubdivisionsEditor } from './subdivisions-editor'
+import type { ConfigOption, SubdivisionRegion } from '@/entities/config-option'
+
+const access = vi.hoisted(() => ({ manage: true }))
+vi.mock('@/entities/session', () => ({ useHasPermission: (right: string) => right === 'configuration.manage' && access.manage }))
+let rows: ConfigOption[]
+let regions: SubdivisionRegion[]
+let writes: { url: string; method: string; body: unknown }[]
+beforeEach(() => {
+  access.manage = true
+  writes = []
+  regions = [{ id: 1, name: 'Чуйская область' }]
+  rows = [
+    { id: 1, category: 'subdivision', value: 'Аламудунский район', regionId: 1, region: regions[0] },
+    { id: 3, category: 'subdivision', value: 'Центральный аппарат', regionId: null },
+  ]
+  vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
+    const path = String(url)
+    const regionRequest = path.includes('subdivision-regions')
+    const method = init?.method ?? 'GET'
+    if (method === 'GET') return new Response(JSON.stringify(regionRequest ? regions : rows))
+    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+    writes.push({ url: path, method, body })
+    if (method === 'DELETE') return new Response(JSON.stringify({ message: 'Область используется подразделениями' }), { status: 409 })
+    if (regionRequest) {
+      const region = { id: 5, name: String(body.name) }
+      regions.push(region)
+      return new Response(JSON.stringify(region), { status: 201 })
+    }
+    const id = method === 'PATCH' ? Number(path.split('/').at(-1)) : 5
+    const row = { ...rows.find((item) => item.id === id), ...body, id, region: regions.find((region) => region.id === body.regionId) ?? null } as ConfigOption
+    if (method === 'PATCH') rows = rows.map((item) => item.id === id ? row : item)
+    else rows.push(row)
+    return new Response(JSON.stringify(row), { status: 201 })
+  }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('separate region and PSSI management', () => {
+  it('finds PSSI by its region and shows regions in a separate list', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SubdivisionsEditor />)
+    await screen.findByText('Аламудунский район')
+    await user.type(screen.getByLabelText('Поиск по подразделению или области'), 'чуйская')
+    expect(screen.getByText('Аламудунский район')).toBeInTheDocument()
+    expect(screen.queryByText('Центральный аппарат')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Области' })).getByText('Чуйская область')).toBeInTheDocument()
+  })
+  it('creates PSSI with regionId from regions, never another PSSI as its parent', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SubdivisionsEditor />)
+    await screen.findByText('Аламудунский район')
+    await user.click(screen.getByRole('button', { name: 'Добавить подразделение' }))
+    const dialog = screen.getByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Название', { exact: true }), 'Сокулукский район')
+    await user.click(within(dialog).getByRole('combobox', { name: 'Область' }))
+    expect(screen.queryByRole('option', { name: 'Аламудунский район' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Чуйская область' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
+    expect(await screen.findByText('Сокулукский район')).toBeInTheDocument()
+    expect(writes).toContainEqual({ url: '/api/config-options', method: 'POST', body: { category: 'subdivision', value: 'Сокулукский район', regionId: 1 } })
+  })
+  it('updates the same existing PSSI row when its area is cleared', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SubdivisionsEditor />)
+    await user.click(await screen.findByRole('button', { name: 'Изменить «Аламудунский район»' }))
+    await user.click(screen.getByRole('combobox', { name: 'Область' }))
+    await user.click(screen.getByRole('option', { name: 'Без области' }))
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: null } })
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ id: 1, value: 'Аламудунский район', regionId: null })
+  })
+  it('creates a region through its own endpoint without adding it to PSSI rows', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SubdivisionsEditor />)
+    await user.click(await screen.findByRole('button', { name: 'Добавить область' }))
+    await user.type(screen.getByRole('textbox', { name: 'Название' }), 'Таласская область')
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+    expect(await screen.findByText('Таласская область')).toBeInTheDocument()
+    expect(writes).toContainEqual({ url: '/api/subdivision-regions', method: 'POST', body: { name: 'Таласская область' } })
+    expect(rows.map((row) => row.value)).not.toContain('Таласская область')
+    expect(screen.queryByRole('row', { name: /Таласская/ })).not.toBeInTheDocument()
+  })
+  it('shows a used-region refusal and keeps the region and its PSSI', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SubdivisionsEditor />)
+    await user.click(await screen.findByRole('button', { name: 'Удалить область «Чуйская область»' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Область используется')
+    expect(screen.getByText('Аламудунский район')).toBeInTheDocument()
+  })
+  it('allows reading without granting configuration actions', async () => {
+    access.manage = false
+    renderWithProviders(<SubdivisionsEditor />)
+    expect(await screen.findByText('Аламудунский район')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Добавить|Изменить|Удалить/ })).not.toBeInTheDocument()
+  })
+})

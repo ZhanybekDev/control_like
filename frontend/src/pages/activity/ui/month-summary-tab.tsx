@@ -1,3 +1,4 @@
+import { useSubdivisionHierarchy } from '@/entities/config-option'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
@@ -57,6 +58,7 @@ const STATUS_STYLES: Record<Status, string> = {
  */
 export function MonthSummaryTab({ month }: { month: string }) {
   const { t } = useTranslation()
+  const hierarchy = useSubdivisionHierarchy()
   const [status, setStatus] = useState<Status | 'all'>('all')
   const [pssi, setPssi] = useState<string>('all')
   const [secondedTo, setSecondedTo] = useState('all')
@@ -137,6 +139,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
             ))}
 
             <SubdivisionFilters
+              hierarchy={hierarchy.data}
               people={all}
               pssi={pssi}
               secondedTo={secondedTo}

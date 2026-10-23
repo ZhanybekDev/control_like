@@ -1,3 +1,4 @@
+import { type ConfigOption, groupSubdivisionOptions } from '@/entities/config-option'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Label, SearchableSelect } from '@/shared/ui'
@@ -6,11 +7,13 @@ import { pssiOptions } from './segment'
 
 export function SubdivisionFilters({
   people,
+  hierarchy = [],
   pssi,
   secondedTo,
   onPssiChange,
   onSecondedToChange,
 }: {
+  hierarchy?: ConfigOption[]
   people: readonly SubdivisionInfo[]
   pssi: string
   secondedTo: string
@@ -39,7 +42,7 @@ export function SubdivisionFilters({
           value={pssi}
           onChange={onPssiChange}
           searchPlaceholder={t('activity.summary.searchPssi')}
-          options={[
+          options={groupSubdivisionOptions([
             {
               value: 'all',
               label: t('activity.summary.allPssi', { count: people.length }),
@@ -47,7 +50,7 @@ export function SubdivisionFilters({
             ...[...subdivisions]
               .sort(byName)
               .map((name) => ({ value: name, label: name })),
-          ]}
+          ], hierarchy, t('subdivisions.unassigned'))}
         />
       </div>
       <div className="w-full space-y-1.5 sm:w-56">
@@ -61,12 +64,12 @@ export function SubdivisionFilters({
           value={secondedTo}
           onChange={onSecondedToChange}
           searchPlaceholder={t('secondment.searchDestination')}
-          options={[
+          options={groupSubdivisionOptions([
             { value: 'all', label: t('secondment.allDestinations') },
             ...[...destinations]
               .sort(byName)
               .map((name) => ({ value: name, label: name })),
-          ]}
+          ], hierarchy, t('subdivisions.unassigned'))}
         />
       </div>
     </>

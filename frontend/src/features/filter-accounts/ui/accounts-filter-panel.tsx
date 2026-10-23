@@ -1,3 +1,4 @@
+import { useSubdivisionHierarchy, groupSubdivisionOptions } from '@/entities/config-option'
 import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
@@ -86,6 +87,7 @@ export function AccountsFilterPanel({
   className?: string
 }) {
   const { t } = useTranslation()
+  const hierarchy = useSubdivisionHierarchy()
   const { data: accounts, isLoading, isError } = useAccounts()
   const subdivisionId = useId()
   const secondedToId = useId()
@@ -155,7 +157,7 @@ export function AccountsFilterPanel({
             id={subdivisionId}
             value={filters.subdivision}
             onChange={onSubdivisionChange}
-            options={subdivisionOptions}
+            options={groupSubdivisionOptions(subdivisionOptions, hierarchy.data ?? [], t('subdivisions.unassigned'))}
             ariaLabel={t('accounts.filters.subdivisionAria')}
             // Пустое значение — это и есть «все районы»: подпись пункта и
             // подпись незаполненного поля обязаны совпадать.
@@ -173,11 +175,11 @@ export function AccountsFilterPanel({
             id={secondedToId}
             value={filters.secondedTo}
             onChange={onSecondedToChange}
-            options={secondmentOptions.map((option) => ({
+            options={groupSubdivisionOptions(secondmentOptions.map((option) => ({
               value: option.value,
               label: option.label,
               hint: t('accounts.filters.peopleCount', { count: option.count }),
-            }))}
+            })), hierarchy.data ?? [], t('subdivisions.unassigned'))}
             ariaLabel={t('secondment.filterDestination')}
             placeholder={t('secondment.allDestinations')}
             searchPlaceholder={t('secondment.searchDestination')}
