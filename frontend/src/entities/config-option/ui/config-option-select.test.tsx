@@ -8,6 +8,11 @@ const OPTIONS = [
   { id: 1, category: "subdivision", value: "Аппарат" },
   { id: 2, category: "subdivision", value: "Отдел" },
   { id: 3, category: "position", value: "Инспектор" },
+  {
+    id: 4,
+    category: "subdivision",
+    value: "Чүй облусунун Аламүдүн райондук САКБмү",
+  },
 ];
 
 function stubList(body: unknown = OPTIONS) {
@@ -84,6 +89,28 @@ describe("ConfigOptionSelect", () => {
     expect(onChange).toHaveBeenCalledWith("Отдел");
   });
 
+  it("should_show_subdivision_names_with_russian_alphabet_analogues", async () => {
+    stubList();
+    const onChange = vi.fn();
+    renderWithProviders(
+      <ConfigOptionSelect
+        category="subdivision"
+        value=""
+        onChange={onChange}
+        ariaLabel="Подразделение"
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Подразделение"));
+    await user.click(
+      screen.getByRole("option", {
+        name: "Чуй облусунун Аламудун райондук САКБму",
+      }),
+    );
+
+    expect(onChange).toHaveBeenCalledWith("Чүй облусунун Аламүдүн райондук САКБмү");
+  });
+
   it("should_show_a_search_box_once_the_list_grows_long", async () => {
     // Порог, а не всегда: строка поиска над тремя пунктами — лишний элемент
     // управления на пути к цели.
@@ -133,7 +160,7 @@ describe('separate regions in employee subdivision select', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('shows the region as a group heading while only a concrete PSSI can be selected', async () => {
     stubList([
-      { id: 1, category: 'subdivision', value: 'Аламудунское ПССИ', regionId: 1, region: { id: 1, name: 'Чуйская область' } },
+      { id: 1, category: 'subdivision', value: 'Аламүдүн ПССИ', regionId: 1, region: { id: 1, name: 'Чуйская область' } },
       { id: 2, category: 'subdivision', value: 'Центральный аппарат', regionId: null },
     ]);
     const onChange = vi.fn();
@@ -142,7 +169,7 @@ describe('separate regions in employee subdivision select', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Подразделение' }));
     expect(screen.getByText('Чуйская область')).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Чуйская область' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('option', { name: 'Аламудунское ПССИ' }));
-    expect(onChange).toHaveBeenCalledWith('Аламудунское ПССИ');
+    await user.click(screen.getByRole('option', { name: 'Аламудун ПССИ' }));
+    expect(onChange).toHaveBeenCalledWith('Аламүдүн ПССИ');
   });
 });

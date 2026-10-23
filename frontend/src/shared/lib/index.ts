@@ -55,7 +55,7 @@ export {
   compressImageForChat,
 } from './image'
 export { pluralDays } from './plural'
-export { CENTRAL_OFFICE_PSSI_NAME } from './pssi'
+export { CENTRAL_OFFICE_PSSI_NAME, pssiDisplayName } from './pssi'
 export {
   formatDayMonth,
   monthNames,

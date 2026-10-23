@@ -3,7 +3,7 @@ import {
   relatedSubdivisions,
   type Account,
 } from '@/entities/account'
-import { CENTRAL_OFFICE_PSSI_NAME } from '@/shared/lib'
+import { CENTRAL_OFFICE_PSSI_NAME, pssiDisplayName } from '@/shared/lib'
 import {
   ALL_POSITIONS,
   ALL_SUBDIVISIONS,
@@ -30,19 +30,28 @@ const byLabel = (a: FilterOption, b: FilterOption): number =>
 const positionKey = (account: Account): string =>
   account.position ?? NO_POSITION
 
+const subdivisionKey = (value: string): string => pssiDisplayName(value)
+
+const isSameSubdivision = (left: string, right: string): boolean =>
+  subdivisionKey(left) === subdivisionKey(right)
+
 export function matchesAccountFilters(
   account: Account,
   filters: AccountsFilters,
 ): boolean {
   if (
     filters.subdivision !== ALL_SUBDIVISIONS &&
-    !relatedSubdivisions(account).includes(filters.subdivision)
+    !relatedSubdivisions(account).some((subdivision) =>
+      isSameSubdivision(subdivision, filters.subdivision),
+    )
   ) {
     return false
   }
   if (
     filters.secondedTo !== ALL_SUBDIVISIONS &&
-    (!isSeconded(account) || account.secondedTo !== filters.secondedTo)
+    (!isSeconded(account) ||
+      !account.secondedTo ||
+      !isSameSubdivision(account.secondedTo, filters.secondedTo))
   ) {
     return false
   }
@@ -70,6 +79,7 @@ function countBy(values: readonly string[]): Map<string, number> {
  */
 export function buildSubdivisionOptions(
   accounts: readonly Account[],
+  configuredSubdivisions: readonly string[],
   selected: string,
   // Подписи приходят снаружи: подсчёт не знает языка интерфейса, а «Все районы»
   // на кыргызском — другое слово.
@@ -84,14 +94,22 @@ export function buildSubdivisionOptions(
     }),
   )
   const counts = countBy(
-    matching.flatMap((account) => relatedSubdivisions(account)),
+    matching
+      .flatMap((account) => relatedSubdivisions(account))
+      .map(subdivisionKey),
   )
-  const values = new Set(counts.keys())
+  // Configuration is the shared source for registration, account editing and
+  // this filter. Employee records provide counts, never new filter values.
+  const values = new Set(configuredSubdivisions)
   values.add(CENTRAL_OFFICE_PSSI_NAME)
   if (selected !== ALL_SUBDIVISIONS) values.add(selected)
 
   const options = [...values]
-    .map((value) => ({ value, label: value, count: counts.get(value) ?? 0 }))
+    .map((value) => ({
+      value,
+      label: pssiDisplayName(value),
+      count: counts.get(subdivisionKey(value)) ?? 0,
+    }))
     .sort(byLabel)
 
   return [

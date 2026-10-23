@@ -12,6 +12,7 @@ import {
   Skeleton,
 } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
+import { useConfigOptions } from '@/entities/config-option'
 import {
   buildPositionOptions,
   buildSecondmentOptions,
@@ -89,15 +90,24 @@ export function AccountsFilterPanel({
   const { t } = useTranslation()
   const hierarchy = useSubdivisionHierarchy()
   const { data: accounts, isLoading, isError } = useAccounts()
+  const configOptions = useConfigOptions()
   const subdivisionId = useId()
   const secondedToId = useId()
   const positionGroup = useId()
   const list = useMemo(() => accounts ?? [], [accounts])
+  const configuredSubdivisions = useMemo(
+    () =>
+      (configOptions.data ?? [])
+        .filter((option) => option.category === 'subdivision')
+        .map((option) => option.value),
+    [configOptions.data],
+  )
 
   const subdivisionOptions = useMemo(
     () =>
       buildSubdivisionOptions(
         list,
+        configuredSubdivisions,
         filters.subdivision,
         t('accounts.filters.allSubdivisions'),
         filters.secondedTo,
@@ -108,7 +118,13 @@ export function AccountsFilterPanel({
         // название района, и число в ней мешало бы искать по набранному тексту.
         hint: t('accounts.filters.peopleCount', { count: option.count }),
       })),
-    [list, filters.subdivision, filters.secondedTo, t],
+    [
+      list,
+      configuredSubdivisions,
+      filters.subdivision,
+      filters.secondedTo,
+      t,
+    ],
   )
   const positionOptions = useMemo(
     () =>
@@ -143,7 +159,7 @@ export function AccountsFilterPanel({
         {/* Список сотрудников не пришёл — сказать об этом прямо, а не рисовать
             панель с пустыми списками, по которой не понять, что фильтры не
             работают. */}
-        {isError ? (
+        {isError || configOptions.isError ? (
           <p className="text-sm text-destructive">
             {t('accounts.filters.loadFailed')}
           </p>
@@ -163,7 +179,7 @@ export function AccountsFilterPanel({
             // подпись незаполненного поля обязаны совпадать.
             placeholder={t('accounts.filters.allSubdivisions')}
             searchPlaceholder={t('accounts.filters.searchSubdivision')}
-            loading={isLoading}
+            loading={isLoading || configOptions.isLoading}
           />
         </div>
 
