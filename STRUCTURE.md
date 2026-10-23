@@ -6,6 +6,21 @@
 
 ---
 
+## Фильтр области в пользователях — 2026-10-23
+
+- `frontend/src/features/filter-accounts/model/filters.ts` — принадлежность области
+  по существующим связям ПССИ, родное подразделение и активное назначение,
+  нормализация названий, счётчики без дублей и общий предикат таблицы/панели
+- `model/types.ts`, `storage.ts`, `use-accounts-filters.ts` — сохранённый ID области,
+  совместимость прежних настроек, атомарный сброс района при смене области
+- `ui/accounts-filter-panel.tsx` — область и зависимый список районов, RU/KY;
+  `pages/accounts/ui/accounts-page.tsx` — согласованный счётчик;
+  `widgets/accounts-table/ui/accounts-table.tsx` — поиск по названию области
+- Проверки расширены в `filters.test.ts`, `accounts-filter-panel.test.tsx`,
+  `accounts-page.test.tsx`; backend, права и схема БД прежние
+
+---
+
 ## Области и ПССИ — 2026-10-23
 
 - `backend/src/config-options/entities/subdivision-region.entity.ts` — отдельная

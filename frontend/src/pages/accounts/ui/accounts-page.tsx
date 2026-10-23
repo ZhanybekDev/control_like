@@ -10,6 +10,7 @@ import {
   PageContainer,
 } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
+import { useSubdivisionHierarchy } from '@/entities/config-option'
 import { useHasPermission } from '@/entities/session'
 import { AddAccountDialog } from '@/features/add-account'
 import {
@@ -24,16 +25,17 @@ export function AccountsPage() {
   const { t } = useTranslation()
   const { data: accounts } = useAccounts()
   const isAdmin = useHasPermission('accounts.manage')
-  const { filters, setSubdivision, setPosition, setSecondedTo } = useAccountsFilters()
+  const hierarchy = useSubdivisionHierarchy()
+  const { filters, setRegion, setSubdivision, setPosition, setSecondedTo } = useAccountsFilters()
 
   // Счётчик в шапке считает по фильтрам слева, но без поиска: поиск живёт в
   // таблице и своё число показывает сам, в подписи пагинации.
   const visibleCount = useMemo(
     () =>
       (accounts ?? []).filter((account) =>
-        matchesAccountFilters(account, filters),
+        matchesAccountFilters(account, filters, hierarchy.data),
       ).length,
-    [accounts, filters],
+    [accounts, filters, hierarchy.data],
   )
 
   return (
@@ -48,6 +50,7 @@ export function AccountsPage() {
         <AccountsFilterPanel
           className="lg:sticky lg:top-[4.5rem] lg:w-64 lg:shrink-0"
           filters={filters}
+          onRegionChange={setRegion}
           onSubdivisionChange={setSubdivision}
           onPositionChange={setPosition}
           onSecondedToChange={setSecondedTo}

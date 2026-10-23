@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
 import { pickOption, renderWithProviders } from "@/shared/lib/test-utils";
 import { AccountsFilterPanel } from "./accounts-filter-panel";
@@ -51,10 +51,11 @@ const ACCOUNTS = [
 // Панель — управляемая: состояние ей даёт хук, он же его и сохраняет. Проверять
 // их вместе имеет смысл именно поэтому: «запомнил выбор» — это их общий контракт.
 function Harness() {
-  const { filters, setSubdivision, setPosition, setSecondedTo } = useAccountsFilters();
+  const { filters, setRegion, setSubdivision, setPosition, setSecondedTo } = useAccountsFilters();
   return (
     <AccountsFilterPanel
       filters={filters}
+      onRegionChange={setRegion}
       onSubdivisionChange={setSubdivision}
       onPositionChange={setPosition}
       onSecondedToChange={setSecondedTo}
@@ -63,6 +64,23 @@ function Harness() {
 }
 
 describe("AccountsFilterPanel", () => {
+  it('сбрасывает район при выборе области и сохраняет область при перезаходе', async () => {
+    const first = renderWithProviders(<Harness />)
+    const user = userEvent.setup()
+    await pickOption(user, await screen.findByLabelText('Область'), /^Нарынская область/)
+    expect(screen.getByLabelText('Район (ПССИ)')).toHaveTextContent('Все районы')
+    expect(screen.getByRole('radio', { name: /Специалист 1/ })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Директор 0/ })).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Район (ПССИ)'))
+    expect(screen.getByRole('option', { name: /^ПССИ Нарын/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: new RegExp(CENTRAL_OFFICE_PSSI_NAME) })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    first.unmount()
+    renderWithProviders(<Harness />)
+    await waitFor(() => expect(screen.getByLabelText('Область')).toHaveTextContent('Нарынская область'))
+    expect(screen.getByLabelText('Район (ПССИ)')).toHaveTextContent('Все районы')
+  })
+
   it("сохраняет район и должность из прежнего формата настроек", async () => {
     localStorage.setItem('control-like:accounts-filters', JSON.stringify({subdivision: 'ПССИ Нарын', position: 'Специалист'}));
     renderWithProviders(<Harness />);
@@ -70,6 +88,7 @@ describe("AccountsFilterPanel", () => {
     expect(await screen.findByLabelText('Район (ПССИ)')).toHaveTextContent('ПССИ Нарын');
     expect(screen.getByLabelText('Куда откомандирован')).toHaveTextContent('Все направления');
     expect(screen.getByRole('radio', {name: /Специалист/})).toBeChecked();
+    expect(screen.getByLabelText('Область')).toHaveTextContent('Все области');
   });
 
   it("запоминает назначение, сохраняя фильтр родного района", async () => {
@@ -98,7 +117,7 @@ describe("AccountsFilterPanel", () => {
               String(input).endsWith("/config-options")
                 ? [
                     { id: 1, category: "subdivision", value: CENTRAL_OFFICE_PSSI_NAME },
-                    { id: 2, category: "subdivision", value: "ПССИ Нарын" },
+                    { id: 2, category: "subdivision", value: "ПССИ Нарын", regionId: 7, region: {id: 7, name: "Нарынская область"} },
                   ]
                 : ACCOUNTS,
             ),

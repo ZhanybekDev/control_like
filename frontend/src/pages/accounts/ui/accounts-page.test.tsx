@@ -17,6 +17,39 @@ function jsonResponse(body: unknown, status = 200): Response {
 const adminUser = sessionFixture({ isSuperuser: true, role: "admin", roleName: "Администратор" });
 
 describe("AccountsPage", () => {
+  it('фильтрует по области и ищет её название, отсутствующее в названии ПССИ', async () => {
+    const accounts = [
+      { id: 1, username: 'central', fullName: 'В центре', pssiName: CENTRAL_OFFICE_PSSI_NAME },
+      { id: 2, username: 'naryn', fullName: 'В Нарыне', pssiName: 'ПССИ Нарын' },
+      { id: 3, username: 'chuy', fullName: 'В Чуйской', pssiName: 'Чүй облусунун Жайыл райондук САКБмү' },
+    ].map((row) => ({ ...row, position: 'Специалист', phone: '+996509311322', isActive: true, createdAt: '', updatedAt: '' }))
+    const subdivisions = [
+      { id: 1, category: 'subdivision', value: 'ПССИ Нарын', regionId: 7, region: {id: 7, name: 'Нарынская область'} },
+      { id: 2, category: 'subdivision', value: 'Чуй облусунун Жайыл райондук САКБмү', regionId: 8, region: {id: 8, name: 'Чуйская область'} },
+    ]
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      jsonResponse(String(url).endsWith('/auth/me') ? adminUser : String(url).endsWith('/config-options') ? subdivisions : accounts),
+    ))
+    renderWithProviders(<AccountsPage />)
+    const user = userEvent.setup()
+    expect(await screen.findByText('В центре')).toBeInTheDocument()
+    await pickOption(user, screen.getByLabelText('Область'), /^Нарынская область/)
+    expect(await screen.findByText('В Нарыне')).toBeInTheDocument()
+    expect(screen.queryByText('В центре')).not.toBeInTheDocument()
+    expect(screen.queryByText('В Чуйской')).not.toBeInTheDocument()
+    expect(screen.getByText('Список').parentElement).toHaveTextContent('1')
+
+    await user.type(screen.getByLabelText('Поиск по пользователям'), 'Чуйская область')
+    expect(screen.getByText('Ничего не найдено по заданным фильтрам.')).toBeInTheDocument()
+    await pickOption(user, screen.getByLabelText('Область'), /^Все области/)
+    expect(await screen.findByText('В Чуйской')).toBeInTheDocument()
+    expect(screen.queryByText('В Нарыне')).not.toBeInTheDocument()
+    expect(screen.queryByText('В центре')).not.toBeInTheDocument()
+    await user.clear(screen.getByLabelText('Поиск по пользователям'))
+    expect(await screen.findByText('В Нарыне')).toBeInTheDocument()
+    expect(screen.getByText('В центре')).toBeInTheDocument()
+  })
+
   // Фильтры слева переживают перезаход — без очистки выбор утекал бы из теста
   // в тест.
   beforeEach(() => localStorage.clear());

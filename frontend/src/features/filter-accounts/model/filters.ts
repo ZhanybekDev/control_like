@@ -4,8 +4,10 @@ import {
   type Account,
 } from '@/entities/account'
 import { CENTRAL_OFFICE_PSSI_NAME, pssiDisplayName } from '@/shared/lib'
+import type { ConfigOption, SubdivisionRegion } from '@/entities/config-option'
 import {
   ALL_POSITIONS,
+  ALL_REGIONS,
   ALL_SUBDIVISIONS,
   NO_POSITION,
   type AccountsFilters,
@@ -19,6 +21,7 @@ export interface FilterOption {
 }
 
 export const DEFAULT_ACCOUNTS_FILTERS: AccountsFilters = {
+  region: ALL_REGIONS,
   subdivision: CENTRAL_OFFICE_PSSI_NAME,
   position: ALL_POSITIONS,
   secondedTo: ALL_SUBDIVISIONS,
@@ -35,10 +38,33 @@ const subdivisionKey = (value: string): string => pssiDisplayName(value)
 const isSameSubdivision = (left: string, right: string): boolean =>
   subdivisionKey(left) === subdivisionKey(right)
 
+export function accountRegions(
+  account: Account,
+  subdivisions: readonly ConfigOption[],
+): SubdivisionRegion[] {
+  const names = new Set(relatedSubdivisions(account).map(subdivisionKey))
+  return subdivisions.flatMap((option) =>
+    option.category === 'subdivision' &&
+    option.region &&
+    names.has(subdivisionKey(option.value))
+      ? [option.region]
+      : [],
+  )
+}
+
 export function matchesAccountFilters(
   account: Account,
   filters: AccountsFilters,
+  subdivisions: readonly ConfigOption[] = [],
 ): boolean {
+  if (
+    filters.region !== ALL_REGIONS &&
+    !accountRegions(account, subdivisions).some(
+      (region) => String(region.id) === filters.region,
+    )
+  ) {
+    return false
+  }
   if (
     filters.subdivision !== ALL_SUBDIVISIONS &&
     !relatedSubdivisions(account).some((subdivision) =>
@@ -69,6 +95,39 @@ function countBy(values: readonly string[]): Map<string, number> {
   return counts
 }
 
+export function buildRegionOptions(
+  accounts: readonly Account[],
+  subdivisions: readonly ConfigOption[],
+  allLabel: string,
+  secondedTo: string = ALL_SUBDIVISIONS,
+): FilterOption[] {
+  const matching = accounts.filter((account) =>
+    matchesAccountFilters(account, {
+      ...DEFAULT_ACCOUNTS_FILTERS,
+      subdivision: ALL_SUBDIVISIONS,
+      secondedTo,
+    }),
+  )
+  const counts = countBy(
+    matching.flatMap((account) => [
+      ...new Set(accountRegions(account, subdivisions).map((region) => String(region.id))),
+    ]),
+  )
+  const regions = new Map(
+    subdivisions.flatMap((option) =>
+      option.category === 'subdivision' && option.region
+        ? [[String(option.region.id), option.region] as const]
+        : [],
+    ),
+  )
+  return [
+    { value: ALL_REGIONS, label: allLabel, count: matching.length },
+    ...[...regions]
+      .map(([value, region]) => ({ value, label: region.name, count: counts.get(value) ?? 0 }))
+      .sort(byLabel),
+  ]
+}
+
 /**
  * Варианты для селекта «Район»: «Все районы», затем районы по алфавиту.
  *
@@ -88,6 +147,7 @@ export function buildSubdivisionOptions(
 ): FilterOption[] {
   const matching = accounts.filter((account) =>
     matchesAccountFilters(account, {
+      region: ALL_REGIONS,
       subdivision: ALL_SUBDIVISIONS,
       position: ALL_POSITIONS,
       secondedTo,
@@ -137,13 +197,15 @@ export function buildPositionOptions(
   selected: string,
   labels: { all: string; none: string },
   secondedTo: string = ALL_SUBDIVISIONS,
+  region: string = ALL_REGIONS,
+  subdivisions: readonly ConfigOption[] = [],
 ): FilterOption[] {
   const inSubdivision = accounts.filter((account) =>
-    matchesAccountFilters(account, {
-      subdivision,
-      position: ALL_POSITIONS,
-      secondedTo,
-    }),
+    matchesAccountFilters(
+      account,
+      { region, subdivision, position: ALL_POSITIONS, secondedTo },
+      subdivisions,
+    ),
   )
   const counts = countBy(inSubdivision.map(positionKey))
 
@@ -179,15 +241,28 @@ export function buildSecondmentOptions(
   accounts: readonly Account[],
   selected: string,
   allLabel: string,
+  region: string = ALL_REGIONS,
+  subdivisions: readonly ConfigOption[] = [],
 ): FilterOption[] {
-  const destinations = accounts.flatMap((account) =>
+  const matching = accounts.filter((account) =>
+    matchesAccountFilters(account, {
+      ...DEFAULT_ACCOUNTS_FILTERS,
+      subdivision: ALL_SUBDIVISIONS,
+      region,
+    }, subdivisions),
+  )
+  const destinations = matching.flatMap((account) =>
     isSeconded(account) && account.secondedTo ? [account.secondedTo] : [],
   )
   const counts = countBy(destinations)
-  const values = new Set(counts.keys())
+  const values = new Set(
+    accounts.flatMap((account) =>
+      isSeconded(account) && account.secondedTo ? [account.secondedTo] : [],
+    ),
+  )
   if (selected !== ALL_SUBDIVISIONS) values.add(selected)
   return [
-    { value: ALL_SUBDIVISIONS, label: allLabel, count: accounts.length },
+    { value: ALL_SUBDIVISIONS, label: allLabel, count: matching.length },
     ...[...values]
       .map((value) => ({ value, label: value, count: counts.get(value) ?? 0 }))
       .sort(byLabel),

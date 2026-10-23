@@ -3,8 +3,8 @@ import type { AccountsFilters } from './types'
 
 const STORAGE_KEY = 'control-like:accounts-filters'
 
-type StoredFilters = Omit<AccountsFilters, 'secondedTo'> &
-  Partial<Pick<AccountsFilters, 'secondedTo'>>
+type StoredFilters = Omit<AccountsFilters, 'secondedTo' | 'region'> &
+  Partial<Pick<AccountsFilters, 'secondedTo' | 'region'>>
 
 function isFilters(value: unknown): value is StoredFilters {
   if (typeof value !== 'object' || value === null) return false
@@ -12,6 +12,7 @@ function isFilters(value: unknown): value is StoredFilters {
   return (
     typeof candidate.subdivision === 'string' &&
     typeof candidate.position === 'string' &&
+    (candidate.region === undefined || typeof candidate.region === 'string') &&
     (candidate.secondedTo === undefined ||
       typeof candidate.secondedTo === 'string')
   )
@@ -39,6 +40,7 @@ export function loadAccountsFilters(): AccountsFilters {
       ? {
           subdivision: parsed.subdivision,
           position: parsed.position,
+          region: parsed.region ?? DEFAULT_ACCOUNTS_FILTERS.region,
           // Сохранённый до появления нового фильтра выбор района не теряется.
           secondedTo: parsed.secondedTo ?? DEFAULT_ACCOUNTS_FILTERS.secondedTo,
         }

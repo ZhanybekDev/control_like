@@ -29,16 +29,25 @@ import {
   type Account,
 } from '@/entities/account'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
+import {
+  useSubdivisionHierarchy,
+  type ConfigOption,
+} from '@/entities/config-option'
 import { AccountDetailsDialog } from '@/features/account-details'
 import { EditAccountDialog } from '@/features/edit-account'
 import { DeleteAccountButton } from '@/features/delete-account'
 import { AccountRoleSelect } from '@/features/manage-users'
 import {
   matchesAccountFilters,
+  accountRegions,
   type AccountsFilters,
 } from '@/features/filter-accounts'
 
-function matchesQuery(account: Account, query: string): boolean {
+function matchesQuery(
+  account: Account,
+  query: string,
+  subdivisions: readonly ConfigOption[],
+): boolean {
   if (!query) return true
   const haystack = [
     account.username,
@@ -49,6 +58,7 @@ function matchesQuery(account: Account, query: string): boolean {
     account.phone,
     account.telegramUsername,
     account.pin,
+    ...accountRegions(account, subdivisions).map((region) => region.name),
   ]
     .filter(Boolean)
     .join(' ')
@@ -65,6 +75,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   // +1 — колонка с номером строки.
   const columnCount = (isAdmin ? 6 : 4) + 1
   const { data: accounts, isLoading } = useAccounts()
+  const hierarchy = useSubdivisionHierarchy()
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
@@ -84,9 +95,10 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
     if (!accounts) return []
     return accounts.filter(
       (account) =>
-        matchesAccountFilters(account, filters) && matchesQuery(account, query),
+        matchesAccountFilters(account, filters, hierarchy.data) &&
+        matchesQuery(account, query, hierarchy.data ?? []),
     )
-  }, [accounts, filters, query])
+  }, [accounts, filters, query, hierarchy.data])
 
   // A query change collapses the view back to the first page so the user never
   // lands on an out-of-range page with nothing on it.
