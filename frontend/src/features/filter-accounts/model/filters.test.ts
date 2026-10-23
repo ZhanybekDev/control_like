@@ -47,6 +47,21 @@ const ACCOUNTS: Account[] = [
 ]
 
 describe('matchesAccountFilters', () => {
+  it('should_match_legacy_kyrgyz_letters_to_the_russian_alphabet_filter_value', () => {
+    const legacyAccount = account(
+      5,
+      'Чүй облусунун Жайыл райондук САКБмү',
+      'Специалист',
+    )
+    const filters = {
+      secondedTo: ALL_SUBDIVISIONS,
+      subdivision: 'Чуй облусунун Жайыл райондук САКБмү',
+      position: ALL_POSITIONS,
+    }
+
+    expect(matchesAccountFilters(legacyAccount, filters)).toBe(true)
+  })
+
   it('should_keep_everyone_when_no_subdivision_and_no_position_is_picked', () => {
     const filters = {
       secondedTo: ALL_SUBDIVISIONS,
@@ -170,6 +185,28 @@ describe('откомандированные', () => {
 })
 
 describe('buildSubdivisionOptions', () => {
+  it('should_count_legacy_chuy_accounts_under_the_configured_subdivision', () => {
+    const legacyAccount = account(
+      5,
+      'Чүй облусунун Жайыл райондук САКБмү',
+      'Специалист',
+    )
+    const configured = 'Чуй облусунун Жайыл райондук САКБмү'
+
+    const options = buildSubdivisionOptions(
+      [legacyAccount],
+      [configured],
+      ALL_SUBDIVISIONS,
+      ALL_SUBDIVISIONS_LABEL,
+    )
+
+    expect(options.find((option) => option.value === configured)).toEqual({
+      value: configured,
+      label: 'Чуй облусунун Жайыл райондук САКБму',
+      count: 1,
+    })
+  })
+
   it('should_offer_configured_subdivisions_even_when_they_have_no_employees', () => {
     const options = buildSubdivisionOptions(
       ACCOUNTS,
