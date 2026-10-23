@@ -7,9 +7,45 @@ import { AccountsFilterPanel } from "./accounts-filter-panel";
 import { useAccountsFilters } from "../model/use-accounts-filters";
 
 const ACCOUNTS = [
-  { id: 1, username: "a", fullName: "Первый", pssiName: CENTRAL_OFFICE_PSSI_NAME, position: "Специалист", phone: "+996509311322", isActive: true, isSubscribed: null, subscriptionCheckedAt: null, createdAt: "", updatedAt: "" },
-  { id: 2, username: "b", fullName: "Второй", pssiName: CENTRAL_OFFICE_PSSI_NAME, position: "Директор", phone: "+996509311322", isActive: true, isSubscribed: null, subscriptionCheckedAt: null, createdAt: "", updatedAt: "" },
-  { id: 3, username: "c", fullName: "Третий", pssiName: "ПССИ Нарын", position: "Специалист", phone: "+996509311322", isActive: true, isSubscribed: null, subscriptionCheckedAt: null, createdAt: "", updatedAt: "" },
+  {
+    id: 1,
+    username: "a",
+    fullName: "Первый",
+    pssiName: CENTRAL_OFFICE_PSSI_NAME,
+    position: "Специалист",
+    phone: "+996509311322",
+    isActive: true,
+    isSubscribed: null,
+    subscriptionCheckedAt: null,
+    createdAt: "",
+    updatedAt: "",
+  },
+  {
+    id: 2,
+    username: "b",
+    fullName: "Второй",
+    pssiName: CENTRAL_OFFICE_PSSI_NAME,
+    position: "Директор",
+    phone: "+996509311322",
+    isActive: true,
+    isSubscribed: null,
+    subscriptionCheckedAt: null,
+    createdAt: "",
+    updatedAt: "",
+  },
+  {
+    id: 3,
+    username: "c",
+    fullName: "Третий",
+    pssiName: "ПССИ Нарын",
+    position: "Специалист",
+    phone: "+996509311322",
+    isActive: true,
+    isSubscribed: null,
+    subscriptionCheckedAt: null,
+    createdAt: "",
+    updatedAt: "",
+  },
 ];
 
 // Панель — управляемая: состояние ей даёт хук, он же его и сохраняет. Проверять
@@ -56,11 +92,21 @@ describe("AccountsFilterPanel", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
-        async () =>
-          new Response(JSON.stringify(ACCOUNTS), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
+        async (input: RequestInfo | URL) =>
+          new Response(
+            JSON.stringify(
+              String(input).endsWith("/config-options")
+                ? [
+                    { id: 1, category: "subdivision", value: CENTRAL_OFFICE_PSSI_NAME },
+                    { id: 2, category: "subdivision", value: "ПССИ Нарын" },
+                  ]
+                : ACCOUNTS,
+            ),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
       ),
     );
   });

@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
-import {
-  pickDate,
-  pickOption,
-  renderWithProviders,
-  sessionFixture,
-} from "@/shared/lib/test-utils";
+import { pickDate, pickOption, renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { AccountsPage } from "./accounts-page";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -238,7 +233,16 @@ describe("AccountsPage", () => {
       vi.fn(async (url: string) =>
         String(url).endsWith("/auth/me")
           ? jsonResponse(adminUser)
-          : jsonResponse([seconded]),
+          : String(url).endsWith("/config-options")
+            ? jsonResponse([
+                {
+                  id: 1,
+                  category: "subdivision",
+                  value: CENTRAL_OFFICE_PSSI_NAME,
+                },
+                { id: 2, category: "subdivision", value: "ПССИ Нарын" },
+              ])
+            : jsonResponse([seconded]),
       ),
     );
 

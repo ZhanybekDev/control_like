@@ -8,6 +8,11 @@ const OPTIONS = [
   { id: 1, category: "subdivision", value: "Аппарат" },
   { id: 2, category: "subdivision", value: "Отдел" },
   { id: 3, category: "position", value: "Инспектор" },
+  {
+    id: 4,
+    category: "subdivision",
+    value: "Чүй облусунун Аламүдүн райондук САКБмү",
+  },
 ];
 
 function stubList(body: unknown = OPTIONS) {
@@ -82,6 +87,28 @@ describe("ConfigOptionSelect", () => {
     await user.click(screen.getByRole("option", { name: "Отдел" }));
 
     expect(onChange).toHaveBeenCalledWith("Отдел");
+  });
+
+  it("should_show_subdivision_names_with_russian_alphabet_analogues", async () => {
+    stubList();
+    const onChange = vi.fn();
+    renderWithProviders(
+      <ConfigOptionSelect
+        category="subdivision"
+        value=""
+        onChange={onChange}
+        ariaLabel="Подразделение"
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByLabelText("Подразделение"));
+    await user.click(
+      screen.getByRole("option", {
+        name: "Чуй облусунун Аламудун райондук САКБму",
+      }),
+    );
+
+    expect(onChange).toHaveBeenCalledWith("Чүй облусунун Аламүдүн райондук САКБмү");
   });
 
   it("should_show_a_search_box_once_the_list_grows_long", async () => {
