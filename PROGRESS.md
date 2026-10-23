@@ -11,8 +11,15 @@
 - [x] Коммит 7a707c0 и merge 31717bd; нормализация из origin/main сохранена
 - [x] Повтор backend 117/1425, frontend156/1094, оба lint/build; autofix diff пустой.
   Live public registration: область не option, нормализованный ПССИ выбирается; errors=[]
-- [ ] Push/PR/зелёный CI, merge main и штатный production deployment
-- [ ] Production health, новая сборка/API/миграция и сохранность прежних ПССИ
+- [x] Push 94a84e3, PR #10; CI ветки39988659261 успешен, LinuxNode24 10/64
+- [x] PR #10 слит в main9aa9b7e; localmain обновлён, свой devstack перезапущен
+- [x] Production workflow39991574106: backend/frontend/deploy успешны, код9aa9b7e
+- [x] Production health200, новый GET/subdivision-regions200=[], regionId/region в API
+- [x] Снимок до/после: все108 config_option, включая64 ПССИ, сохранили
+  id/category/value/createdAt; добавлены только новые поля, области пустые
+- [x] Production JS main-zae_639n.js вместо main-CqC-AA7Y.js, новый API в сборке
+- [x] Localmain синхронизирована; перезапущен только nod devstack, health200
+- [x] Итог записан в документацию [skip ci], повторный деплой для неё не требуется
 
 - [x] Снята только локальная неопубликованная self-parent схема; исходные ПССИ целы
 - [x] subdivision_region + regionId/FK/index/CHECK, без переноса прежних записей

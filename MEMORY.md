@@ -1,3 +1,34 @@
+## Выкатка областей и ПССИ — 2026-10-23
+
+По разрешению владельца выполнены commit/push/PR/merge/deploy. PR #10 слит
+в main9aa9b7e. CI ветки39988659261 успешен; CI/CD main39991574106 прошёл,
+включая production deploy на self-hosted runner. Автор коммитов — Bvivg из git config.
+Личные .claude/launch.json, .agents/, AGENTS.md, KEYS.md не публиковались.
+
+Перед слиянием учтены актуальные878c834/a347d03 из main: конфигурация и
+нормализация названий в фильтрах/селектах сохранены. Новая миграция перенумерована
+1792773182000 после опубликованной179274; локальные записи ещё неопубликованной
+миграции переименованы, данные не переносились. Проверено повторно backend
+117 suites/1425 tests, frontend156 files/1094 tests; оба lint/build; LinuxNode24
+10 files/64 профильных теста; CI проверил всю цепочку миграций на пустой PostgreSQL17.
+После merge IAB registration: ПССИ нормализуется для показа и остаётся выбираемым,
+область не selectable option; errors=[]. Тестовые записи удалены.
+
+Production после деплоя: health200/statusok, GET/subdivision-regions200=[];
+GET/config-options возвращает regionId/region. Все108 прежних config_option,
+включая64 ПССИ, совпадают по id/category/value/createdAt со снимком до выкатки.
+Сборка main-zae_639n.js заменила main-CqC-AA7Y.js и содержит новый API областей.
+Области и привязки создаются через карточку конфигурации, автоматического заполнения нет.
+
+Локальная main обновлена, только контейнеры backend/frontend проекта nod
+пересозданы после смены ветки; Telegram — тестовый @ssi_gp_test_bot, health200.
+Production env/зависимости прежние. Итоги документации публикуются [skip ci].
+PR: https://github.com/ZhanybekDev/control_like/pull/10
+Deploy: https://github.com/ZhanybekDev/control_like/actions/runs/39991574106
+Артефакты: /tmp/nod-regions-production-verification.json и /tmp/nod-regions-ship-*.log.
+
+---
+
 ## Области отдельно от ПССИ — 2026-10-23
 
 feature/subdivision-hierarchy от main bec752d, commit/push/deploy не запрошены.
@@ -23,7 +54,7 @@ feature/subdivision-hierarchy от main bec752d, commit/push/deploy не зап�
   ID только для отображения, ПССИ — с исходными положительными. Коллизии ID двух
   таблиц покрыты тестом. Поиск/раскрытие/zoom/pan, layout=canvas и RU/KY
 - Скрипт переноса, self-parent и group/unit прежних вариантов исключены.
-  Области/связи заполняются через интерфейс. Production никогда не менялся
+  Области/связи заполняются через интерфейс. До разрешения ship/deploy production не менялся
 
 Прежняя неопубликованная self-parent схема снята только на control_like и
 control_like_test при пустых связях. Все 111 существующих config_option,
