@@ -6,6 +6,8 @@
  */
 export const ALL_SUBDIVISIONS = ''
 
+export const ALL_REGIONS = ''
+
 /** То же для селекта «Должность». */
 export const ALL_POSITIONS = ''
 
@@ -17,6 +19,8 @@ export const ALL_POSITIONS = ''
 export const NO_POSITION = '__none__'
 
 export interface AccountsFilters {
+  /** ID области или ALL_REGIONS. */
+  region: string
   /** Название ПССИ или `ALL_SUBDIVISIONS`. */
   subdivision: string
   /** Должность, `NO_POSITION` или `ALL_POSITIONS`. */

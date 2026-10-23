@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { loadAccountsFilters, saveAccountsFilters } from './storage'
 import type { AccountsFilters } from './types'
+import { ALL_SUBDIVISIONS } from './types'
 
 export interface AccountsFiltersControls {
   filters: AccountsFilters
+  setRegion: (region: string) => void
   setSubdivision: (subdivision: string) => void
   setPosition: (position: string) => void
   setSecondedTo: (secondedTo: string) => void
@@ -21,6 +23,14 @@ export function useAccountsFilters(): AccountsFiltersControls {
   useEffect(() => {
     saveAccountsFilters(filters)
   }, [filters])
+
+  const setRegion = useCallback((region: string) => {
+    setFilters((prev) =>
+      prev.region === region
+        ? prev
+        : { ...prev, region, subdivision: ALL_SUBDIVISIONS },
+    )
+  }, [])
 
   const setSubdivision = useCallback((subdivision: string) => {
     setFilters((prev) =>
@@ -40,5 +50,5 @@ export function useAccountsFilters(): AccountsFiltersControls {
     )
   }, [])
 
-  return { filters, setSubdivision, setPosition, setSecondedTo }
+  return { filters, setRegion, setSubdivision, setPosition, setSecondedTo }
 }
