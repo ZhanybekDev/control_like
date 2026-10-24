@@ -1,4 +1,11 @@
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import {
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { TrimmedString, WhenPresent } from '../../common/validation';
 
 export const MAX_CABINET_NUMBER = 20;
@@ -16,6 +23,11 @@ export class CreateCabinetDto {
   @IsNotEmpty()
   @MaxLength(MAX_CABINET_NAME)
   name: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  parentId?: number | null;
 }
 
 export class UpdateCabinetDto {
@@ -32,6 +44,11 @@ export class UpdateCabinetDto {
   @IsNotEmpty()
   @MaxLength(MAX_CABINET_NAME)
   name?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  parentId?: number | null;
 }
 
 export interface CabinetResponse {
@@ -40,4 +57,5 @@ export interface CabinetResponse {
   name: string;
   /** Сколько сотрудников сидит в кабинете — видно, кого затронет правка. */
   memberCount: number;
+  parentId: number | null;
 }

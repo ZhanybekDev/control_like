@@ -1,15 +1,19 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Pencil, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
-import { Button, ConfirmDialog, Input } from '@/shared/ui'
+import { Button, ConfirmDialog, Input, SearchableSelect } from '@/shared/ui'
 import {
   cabinetLabel,
+  cabinetIdOf,
+  cabinetValueOf,
   type Cabinet,
   useCabinets,
   useCreateCabinet,
   useDeleteCabinet,
   useUpdateCabinet,
 } from '@/entities/cabinet'
+
+import { CabinetAudit } from './cabinet-audit'
 
 const MAX_NUMBER = 20
 const MAX_NAME = 120
@@ -28,18 +32,25 @@ export function CabinetsEditor() {
 
   const [number, setNumber] = useState('')
   const [name, setName] = useState('')
-  const [editing, setEditing] = useState<{ id: number; number: string; name: string } | null>(null)
+  const [parentId, setParentId] = useState<number | null>(null)
+  const [editing, setEditing] = useState<{
+    id: number
+    number: string
+    name: string
+    parentId: number | null
+  } | null>(null)
   const [deleting, setDeleting] = useState<Cabinet | null>(null)
 
   function onAdd(event: FormEvent) {
     event.preventDefault()
     if (!number.trim() || !name.trim()) return
     create.mutate(
-      { number: number.trim(), name: name.trim() },
+      { number: number.trim(), name: name.trim(), parentId },
       {
         onSuccess: () => {
           setNumber('')
           setName('')
+          setParentId(null)
         },
       },
     )
@@ -51,9 +62,35 @@ export function CabinetsEditor() {
     update.mutate(
       {
         id: editing.id,
-        payload: { number: editing.number.trim(), name: editing.name.trim() },
+        payload: {
+          number: editing.number.trim(),
+          name: editing.name.trim(),
+          parentId: editing.parentId,
+        },
       },
       { onSuccess: () => setEditing(null) },
+    )
+  }
+
+  function parentSelect(
+    value: number | null,
+    onChange: (id: number | null) => void,
+    excluded?: number,
+  ) {
+    return (
+      <SearchableSelect
+        value={cabinetValueOf(value)}
+        onChange={(v) => onChange(cabinetIdOf(v))}
+        ariaLabel={t('cabinets.parent')}
+        searchPlaceholder={t('cabinets.search')}
+        emptyMessage={t('cabinets.nothingFound')}
+        options={[
+          { value: 'none', label: t('cabinets.parentNone') },
+          ...(data ?? [])
+            .filter((c) => c.id !== excluded)
+            .map((c) => ({ value: String(c.id), label: cabinetLabel(t, c) })),
+        ]}
+      />
     )
   }
 
@@ -72,7 +109,7 @@ export function CabinetsEditor() {
           {(data ?? []).map((cabinet) =>
             editing?.id === cabinet.id ? (
               <li key={cabinet.id}>
-                <form onSubmit={onSave} className="flex items-center gap-2 py-1.5">
+                <form onSubmit={onSave} className="flex flex-wrap items-center gap-2 py-1.5">
                   <Input
                     className="w-24 shrink-0"
                     value={editing.number}
@@ -87,6 +124,11 @@ export function CabinetsEditor() {
                     aria-label={t('cabinets.name')}
                     onChange={(event) => setEditing({ ...editing, name: event.target.value })}
                   />
+                  {parentSelect(
+                    editing.parentId,
+                    (parentId) => setEditing({ ...editing, parentId }),
+                    editing.id,
+                  )}
                   <Button type="submit" size="sm" disabled={update.isPending}>
                     {t('common.save')}
                   </Button>
@@ -107,11 +149,21 @@ export function CabinetsEditor() {
                 className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 hover:bg-muted/40"
               >
                 <span className="min-w-0">
-                  <span className="block text-sm font-medium">
-                    {cabinetLabel(t, cabinet)}
-                  </span>
+                  <span className="block text-sm font-medium">{cabinetLabel(t, cabinet)}</span>
                   <span className="block text-xs text-muted-foreground">
                     {t('cabinets.members', { count: cabinet.memberCount })}
+                    {cabinet.parentId != null && (
+                      <span className="block">
+                        {t('cabinets.parent')}:{' '}
+                        {cabinetLabel(
+                          t,
+                          data?.find((c) => c.id === cabinet.parentId) ?? {
+                            number: String(cabinet.parentId),
+                            name: '',
+                          },
+                        )}
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
@@ -119,7 +171,12 @@ export function CabinetsEditor() {
                     size="icon"
                     variant="ghost"
                     onClick={() =>
-                      setEditing({ id: cabinet.id, number: cabinet.number, name: cabinet.name })
+                      setEditing({
+                        id: cabinet.id,
+                        number: cabinet.number,
+                        name: cabinet.name,
+                        parentId: cabinet.parentId ?? null,
+                      })
                     }
                     aria-label={t('cabinets.edit', { number: cabinet.number })}
                   >
@@ -147,7 +204,10 @@ export function CabinetsEditor() {
         </ul>
       )}
 
-      <form onSubmit={onAdd} className="flex items-center gap-2 border-t border-border/60 pt-3">
+      <form
+        onSubmit={onAdd}
+        className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3"
+      >
         <Input
           className="w-24 shrink-0"
           value={number}
@@ -163,6 +223,7 @@ export function CabinetsEditor() {
           aria-label={t('cabinets.name')}
           onChange={(event) => setName(event.target.value)}
         />
+        {parentSelect(parentId, setParentId)}
         <Button type="submit" disabled={create.isPending || !number.trim() || !name.trim()}>
           <Plus />
           {t('common.add')}
@@ -175,6 +236,8 @@ export function CabinetsEditor() {
           {listError.message}
         </p>
       ) : null}
+
+      <CabinetAudit />
 
       <ConfirmDialog
         open={deleting !== null}

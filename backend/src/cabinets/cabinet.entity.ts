@@ -24,6 +24,9 @@ export class Cabinet {
   @Column({ type: 'varchar', length: 120 })
   name: string;
 
+  @Column({ type: 'int', nullable: true })
+  parentId: number | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 

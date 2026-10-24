@@ -45,6 +45,7 @@ type MockRepository = {
 const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   id: 1,
   username: 'john',
+  cabinetId: null,
   fullName: null,
   pssiName: 'Центральный аппарат',
   position: null,
@@ -83,11 +84,17 @@ describe('AccountsService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    let persisted: Account;
     repository = {
       create: jest.fn(),
-      save: jest.fn(),
+      save: jest.fn((row: Account) => Promise.resolve(row)),
       find: jest.fn(),
-      findOne: jest.fn(),
+      findOne: jest.fn(async () => {
+        const saved = (await repository.save.mock.results.at(-1)?.value) as
+          | Account
+          | undefined;
+        return saved ? { ...saved, cabinetId: saved.cabinetId ?? null } : null;
+      }),
       remove: jest.fn(),
       // Подбор места и запись карточки идут одной транзакцией. Менеджер здесь
       // — те же моки: проверки на `repository.save` и `positions` остаются в
@@ -96,8 +103,28 @@ describe('AccountsService', () => {
         transaction: jest.fn((run: (manager: unknown) => unknown) =>
           run({
             getRepository: () => positions,
-            save: (_entity: unknown, row: unknown) =>
-              repository.save(row) as Promise<Account>,
+            query: jest.fn(() => Promise.resolve([])),
+            exists: () => Promise.resolve(true),
+            findOne: () =>
+              repository.findOne.mock.calls.length
+                ? (repository.findOne.mock.results.at(-1)
+                    ?.value as Promise<Account>)
+                : (repository.findOne() as Promise<Account>),
+            findOneByOrFail: () => Promise.resolve(persisted),
+            remove: (row: Account) =>
+              repository.remove(row) as Promise<Account>,
+            save: async (_entity: unknown, row: Account) => {
+              const saved = (await repository.save(row)) as Account;
+              persisted = {
+                ...row,
+                ...saved,
+                cabinetId:
+                  row.cabinetId === undefined
+                    ? (saved.cabinetId ?? null)
+                    : row.cabinetId,
+              };
+              return saved;
+            },
           }),
         ),
       },
@@ -1222,7 +1249,10 @@ describe('AccountsService', () => {
       await service.setMyAvatar('john_tg', Buffer.from([1, 2]), 'image/jpeg');
 
       expect(account.avatarMime).toBe('image/jpeg');
-      expect(repository.save).toHaveBeenCalledWith(account);
+      expect(repository.save).toHaveBeenCalledWith({
+        ...account,
+        cabinetId: undefined,
+      });
     });
 
     it('should_clear_the_photo_of_the_account_behind_the_login', async () => {

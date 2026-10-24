@@ -9,7 +9,11 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { MiniAppScope } from '../auth/decorators/miniapp-scope.decorator';
+import type { AuthenticatedUser } from '../auth/auth.types';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { CabinetsService } from './cabinets.service';
 import {
@@ -26,14 +30,28 @@ export class CabinetsController {
   constructor(private readonly cabinets: CabinetsService) {}
 
   @Get()
+  @MiniAppScope()
   list(): Promise<CabinetResponse[]> {
     return this.cabinets.list();
   }
 
+  @Get('audit')
+  @RequirePermission('configuration.manage')
+  audit(
+    @Query('beforeId', new ParseIntPipe({ optional: true })) beforeId?: number,
+  ): Promise<unknown[]> {
+    return this.cabinets.audit(
+      beforeId === undefined ? undefined : String(beforeId),
+    );
+  }
+
   @Post()
   @RequirePermission('configuration.manage')
-  create(@Body() dto: CreateCabinetDto): Promise<CabinetResponse> {
-    return this.cabinets.create(dto);
+  create(
+    @Body() dto: CreateCabinetDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<CabinetResponse> {
+    return this.cabinets.create(dto, actor);
   }
 
   @Patch(':id')
@@ -41,14 +59,18 @@ export class CabinetsController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCabinetDto,
+    @CurrentUser() actor: AuthenticatedUser,
   ): Promise<CabinetResponse> {
-    return this.cabinets.update(id, dto);
+    return this.cabinets.update(id, dto, actor);
   }
 
   @Delete(':id')
   @RequirePermission('configuration.manage')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-    return this.cabinets.remove(id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<void> {
+    return this.cabinets.remove(id, actor);
   }
 }
