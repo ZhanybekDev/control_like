@@ -99,6 +99,7 @@ export function MessageComposer({
   onCancelContext,
   onSent,
   onCreateTask,
+  observedRoomId,
 }: {
   peer: number
   roomId: number
@@ -109,10 +110,11 @@ export function MessageComposer({
   onSent: () => void
   /** Кнопка «Задача» — открыть отправку задачи в этот кабинет. */
   onCreateTask?: () => void
+  observedRoomId?: number
 }) {
   const { t } = useTranslation()
-  const send = useSendMessage(peer)
-  const edit = useEditMessage(peer)
+  const send = useSendMessage(peer, observedRoomId)
+  const edit = useEditMessage(peer, observedRoomId)
   const input = useRef<HTMLTextAreaElement>(null)
   const mediaInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -148,12 +150,11 @@ export function MessageComposer({
   const pending = send.isPending || edit.isPending
   const hasUploads = uploads.items.length > 0
   const canSend = editing
-    ? !pending &&
-      (context.bodyOptional || draft.trim() !== '') &&
-      draft.trim() !== context.body
+    ? !pending && (context.bodyOptional || draft.trim() !== '') && draft.trim() !== context.body
     : !pending && !uploads.busy && (draft.trim() !== '' || uploads.ready.length > 0)
 
   function notifyTyping(value: string) {
+    if (observedRoomId !== undefined) return
     if (value.trim() === '') return
     const now = Date.now()
     if (now - lastTyping.current < TYPING_THROTTLE_MS) return
@@ -253,7 +254,10 @@ export function MessageComposer({
       ) : null}
 
       {hasUploads && !editing ? (
-        <ul aria-label={t('chat.composer.attachments')} className="mb-2 flex gap-2 overflow-x-auto pb-1">
+        <ul
+          aria-label={t('chat.composer.attachments')}
+          className="mb-2 flex gap-2 overflow-x-auto pb-1"
+        >
           {uploads.items.map((item) => (
             <PendingChip key={item.key} item={item} onRemove={() => uploads.remove(item.key)} />
           ))}

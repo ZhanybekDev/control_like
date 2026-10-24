@@ -180,6 +180,7 @@ export function RouterProvider() {
           <Route path="/tasks/:id" element={<TaskPage />} />
           <Route path="/chats" element={<ChatsPage />} />
           <Route path="/chats/:cabinet" element={<ChatsPage />} />
+          <Route path="/chats/observed/:observedRoomId" element={<ChatsPage />} />
           {/* Дни рождения видит любой авторизованный — не admin-only. */}
           <Route path="/calendar" element={<CalendarPage />} />
           <Route

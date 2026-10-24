@@ -30,6 +30,7 @@ import { ChatUploadService } from './chat-upload.service';
 import type { AttachmentView } from './dto/chat.views';
 import { StartUploadDto, type StartUploadResult } from './dto/upload.inputs';
 import type { ChatFile, StoredEncoding } from './entities/chat-file.entity';
+import type { ChatAttachment } from './entities/chat-attachment.entity';
 
 const VARIANTS = ['original', 'thumb', 'poster'] as const;
 type Variant = (typeof VARIANTS)[number];
@@ -139,6 +140,49 @@ export class ChatUploadController {
       throw new NotFoundException('Нет такого вида файла');
     }
     const attachment = await this.uploads.readable(user.id, id);
+    await this.sendAttachment(
+      attachment,
+      variant,
+      download,
+      request,
+      response,
+      CACHE_CONTROL,
+    );
+  }
+
+  @Get('observed-rooms/:roomId/attachments/:id/:variant')
+  async downloadObserved(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('roomId', ParseIntPipe) roomId: number,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('variant') variant: string,
+    @Query('download') download: string | undefined,
+    @Req() request: Request,
+    @Res() response: Response,
+  ): Promise<void> {
+    response.setHeader('Cache-Control', 'private, no-store');
+    if (!VARIANTS.includes(variant as Variant))
+      throw new NotFoundException('Нет такого вида файла');
+    const attachment = await this.uploads.readableObserved(user.id, roomId, id);
+    await this.sendAttachment(
+      attachment,
+      variant,
+      download,
+      request,
+      response,
+      'private, no-store',
+    );
+  }
+
+  private async sendAttachment(
+    attachment: ChatAttachment,
+    variant: string,
+    download: string | undefined,
+    request: Request,
+    response: Response,
+    cacheControl: string,
+  ): Promise<void> {
+    const id = attachment.id;
     const file = attachment.file;
     if (attachment.status !== 'ready' || !file) {
       throw new NotFoundException(
@@ -158,7 +202,7 @@ export class ChatUploadController {
     const inline =
       variant !== 'original' ||
       (attachment.kind !== 'file' && download === undefined);
-    response.setHeader('Cache-Control', CACHE_CONTROL);
+    response.setHeader('Cache-Control', cacheControl);
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Security-Policy', FILE_CSP);
     response.setHeader(

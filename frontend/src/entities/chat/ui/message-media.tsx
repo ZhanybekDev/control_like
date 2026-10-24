@@ -4,7 +4,7 @@ import { AlertTriangle, Download, FileText, Loader2, Play } from 'lucide-react'
 import { useIntlLocale } from '@/shared/i18n'
 import { cn } from '@/shared/lib'
 import { CheckOverlay } from '@/shared/ui'
-import { attachmentUrl } from '../api/chat-api'
+import { useAttachmentUrl } from '../model/attachment-scope'
 import { formatBytes, formatDuration } from '../lib/content'
 import type { AttachmentView } from '../model/types'
 
@@ -69,6 +69,7 @@ export function MediaTile({
   /** Плитка альбома заполняет ячейку сетки, одиночная — держит пропорции. */
   fill?: boolean
 }) {
+  const attachmentUrl = useAttachmentUrl()
   const { t } = useTranslation()
   const box = mediaBoxSize(attachment.width, attachment.height)
   const ready = attachment.status === 'ready'
@@ -166,6 +167,7 @@ export function MediaAlbum({
   /** Идёт выбор сообщений — у каждой плитки альбома своя отметка. */
   picking?: AttachmentPicking
 }) {
+  const attachmentUrl = useAttachmentUrl()
   if (attachments.length === 1) {
     const [only] = attachments
     if (only.kind === 'video' && only.status === 'ready') {
@@ -239,6 +241,7 @@ export function FileCard({
   attachment: AttachmentView
   mine: boolean
 }) {
+  const attachmentUrl = useAttachmentUrl()
   const { t } = useTranslation()
   const locale = useIntlLocale()
   const ready = attachment.status === 'ready'

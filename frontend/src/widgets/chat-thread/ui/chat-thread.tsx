@@ -13,7 +13,7 @@ import { reportFocus, useRealtimeConnected } from '@/shared/api'
 import { cn, shortPersonName, useAttention } from '@/shared/lib'
 import { useIntlLocale } from '@/shared/i18n'
 import { Button, ConfirmDialog, Input, useCopyText, useToast } from '@/shared/ui'
-import { cabinetLabel } from '@/entities/cabinet'
+import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import {
   attachmentUrl,
   copyImageToClipboard,
@@ -88,6 +88,7 @@ export function ChatThread({ peer }: { peer: number }) {
   const { toast } = useToast()
   const copyText = useCopyText()
   const me = useChatMe()
+  const allCabinets = useCabinets()
   const room = useRoom(peer)
   const history = useHistory(peer)
   // Кто сидит в кабинете собеседника — под его названием в шапке.
@@ -154,13 +155,13 @@ export function ChatThread({ peer }: { peer: number }) {
   }, [visibleSeq, myReadSeq, attentive])
 
   const cabinets = useMemo(() => {
-    const map = new Map<number, CabinetRef>()
+    const map = new Map<number, CabinetRef>((allCabinets.data ?? []).map(c => [c.id, c]))
     if (room.data) {
       map.set(room.data.me.id, room.data.me)
       map.set(room.data.peer.id, room.data.peer)
     }
     return map
-  }, [room.data])
+  }, [room.data, allCabinets.data])
 
   // Переход к сообщению (цитата, результат поиска) — через состояние, а сам
   // поиск по ленте — в эффекте: ему нужна лента (ref) и подгрузка старых
@@ -428,6 +429,14 @@ export function ChatThread({ peer }: { peer: number }) {
           <Info />
         </Button>
       </header>
+
+      {me.data?.observationEnabled && (room.data?.observers?.length ?? 0) > 0 && (
+        <p className="border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
+          {t('chat.observed.visibleTo', {
+            cabinets: room.data?.observers?.map(c => cabinetLabel(t, c)).join(', '),
+          })}
+        </p>
+      )}
 
       {searching ? (
         <div className="shrink-0 border-b border-border/70 bg-background">

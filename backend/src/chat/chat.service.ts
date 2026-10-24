@@ -8,12 +8,17 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { Cabinet } from '../cabinets/cabinet.entity';
+import { LOCK_CABINET_TREE_SHARED_SQL } from '../cabinets/cabinet-access-audit';
 import { compareCabinetNumbers } from '../cabinets/cabinets.service';
 import { isUniqueViolation } from '../common/db.constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ServerEvent } from '../realtime/realtime.events';
-import { ChatAccessService, type SeatedPerson } from './chat-access.service';
+import {
+  ChatAccessService,
+  isMember,
+  type SeatedPerson,
+} from './chat-access.service';
 import {
   ACCOUNT_OF_USER,
   ChatDirectoryService,
@@ -27,6 +32,7 @@ import {
 } from './chat-views.service';
 import {
   DEFAULT_HISTORY_PAGE,
+  MAX_FORWARD_TARGETS,
   type EditMessageDto,
   type ForwardMessagesDto,
   type HistoryQuery,
@@ -145,7 +151,11 @@ export class ChatService {
       person.cabinetId === null
         ? null
         : await this.cabinets.findOne({ where: { id: person.cabinetId } });
-    return { userId, cabinet: cabinet ? toCabinetRef(cabinet) : null };
+    return {
+      userId,
+      cabinet: cabinet ? toCabinetRef(cabinet) : null,
+      observationEnabled: this.access.observation.enabled,
+    };
   }
 
   /**
@@ -240,6 +250,7 @@ export class ChatService {
       roomId: room.id,
       me: toCabinetRef(byId.get(actor.cabinetId) as Cabinet),
       peer: toCabinetRef(byId.get(peerCabinetId) as Cabinet),
+      observers: await this.access.observation.observers(room.id),
       myReadSeq: myCursor?.lastReadSeq ?? 0,
       peerReadSeq,
     };
@@ -259,6 +270,13 @@ export class ChatService {
   ): Promise<HistoryPage> {
     const actor = await this.access.seated(userId);
     const room = await this.access.roomWith(actor, peerCabinetId);
+    return this.historyForRoom(room, query);
+  }
+
+  async historyForRoom(
+    room: ChatRoom,
+    query: HistoryQuery,
+  ): Promise<HistoryPage> {
     const limit = query.limit ?? DEFAULT_HISTORY_PAGE;
 
     const qb = this.messages
@@ -292,33 +310,64 @@ export class ChatService {
     peerCabinetId: number,
     dto: SendMessageDto,
   ): Promise<MessageView> {
-    const actor = await this.access.seated(userId);
-    const room = await this.access.roomWith(actor, peerCabinetId);
+    return this.sendToTarget(userId, { peerCabinetId }, dto);
+  }
 
-    const existing = await this.messages.findOne({
-      where: {
-        roomId: room.id,
-        authorId: actor.userId,
-        clientId: dto.clientId,
-      },
-    });
-    if (existing) return this.views.one(existing);
+  async sendObserved(
+    userId: number,
+    roomId: number,
+    dto: SendMessageDto,
+  ): Promise<MessageView> {
+    return this.sendToTarget(userId, { roomId }, dto);
+  }
 
-    const body = (dto.body ?? '').trim();
-    const attachmentIds = dto.attachmentIds ?? [];
-    const attachments = await this.ownUnsentAttachments(actor, attachmentIds);
-    const kind = messageKindFor(attachments);
-    if (kind === 'text' && body === '') {
-      throw new BadRequestException('Пустое сообщение не отправить');
-    }
-    if (dto.replyToId !== undefined) {
-      await this.assertInRoom(dto.replyToId, room.id);
-    }
-
-    let message: ChatMessage;
+  private async sendToTarget(
+    userId: number,
+    target: { peerCabinetId: number } | { roomId: number },
+    dto: SendMessageDto,
+  ): Promise<MessageView> {
+    const resolve = async (manager?: EntityManager) => {
+      const actor = await this.access.seated(userId, manager);
+      const room =
+        'roomId' in target
+          ? await this.access.observedRoom(userId, target.roomId, manager)
+          : await this.access.roomWith(actor, target.peerCabinetId, manager);
+      return { actor, room };
+    };
+    let result: {
+      actor: SeatedPerson;
+      room: ChatRoom;
+      message: ChatMessage;
+      created: boolean;
+    };
     try {
-      message = await this.db.transaction(async (manager) => {
-        const saved = await this.insertMessage(manager, room, {
+      result = await this.db.transaction(async (manager) => {
+        if ('roomId' in target)
+          await manager.query(LOCK_CABINET_TREE_SHARED_SQL);
+        // При унаследованной записи свежие кабинет/дерево читаются после замка,
+        // а смена связи/пересадка ждёт окончания этой же транзакции записи.
+        const { actor, room } = await resolve(manager);
+        const existing = await manager.getRepository(ChatMessage).findOne({
+          where: {
+            roomId: room.id,
+            authorId: actor.userId,
+            clientId: dto.clientId,
+          },
+        });
+        if (existing) return { actor, room, message: existing, created: false };
+        const body = (dto.body ?? '').trim();
+        const attachmentIds = dto.attachmentIds ?? [];
+        const attachments = await this.ownUnsentAttachments(
+          actor,
+          attachmentIds,
+          manager,
+        );
+        const kind = messageKindFor(attachments);
+        if (kind === 'text' && body === '')
+          throw new BadRequestException('Пустое сообщение не отправить');
+        if (dto.replyToId !== undefined)
+          await this.assertInRoom(dto.replyToId, room.id, manager);
+        const message = await this.insertMessage(manager, room, {
           authorId: actor.userId,
           authorCabinetId: actor.cabinetId,
           clientId: dto.clientId,
@@ -328,16 +377,17 @@ export class ChatService {
         });
         await this.bindAttachments(
           manager,
-          saved.id,
+          message.id,
           actor.userId,
           attachmentIds,
         );
-        await this.advanceCursor(manager, room.id, actor.userId, saved.seq);
-        return saved;
+        if (isMember(room, actor.cabinetId))
+          await this.advanceCursor(manager, room.id, actor.userId, message.seq);
+        return { actor, room, message, created: true };
       });
     } catch (error) {
-      // Повтор отправки обогнал первую попытку — вернуть записанное ею.
       if (!isUniqueViolation(error)) throw error;
+      const { actor, room } = await resolve();
       const winner = await this.messages.findOneOrFail({
         where: {
           roomId: room.id,
@@ -347,9 +397,10 @@ export class ChatService {
       });
       return this.views.one(winner);
     }
-
-    const view = await this.published(room, message);
-    this.announceRead(room, actor, message.seq);
+    if (!result.created) return this.views.one(result.message);
+    const view = await this.published(result.room, result.message);
+    if (isMember(result.room, result.actor.cabinetId))
+      this.announceRead(result.room, result.actor, result.message.seq);
     return view;
   }
 
@@ -357,44 +408,63 @@ export class ChatService {
     userId: number,
     messageId: number,
     dto: EditMessageDto,
+    observedRoomId?: number,
   ): Promise<MessageView> {
-    const actor = await this.access.seated(userId);
-    const { room, message } = await this.access.message(actor, messageId);
-    this.assertOwnLive(actor, message, 'Править можно только свои сообщения');
-    if (
-      !EDITABLE_KINDS.includes(message.kind) ||
-      message.forwardedFromId !== null
-    ) {
-      throw new BadRequestException('Это сообщение не редактируется');
-    }
-    const body = dto.body.trim();
-    if (message.kind === 'text' && body === '') {
-      throw new BadRequestException(
-        'Пустым сообщение не сохранить — удалите его, если оно больше не нужно',
+    const result = await this.db.transaction(async (manager) => {
+      if (observedRoomId !== undefined)
+        await manager.query(LOCK_CABINET_TREE_SHARED_SQL);
+      const actor = await this.access.seated(userId, manager);
+      const { room, message } = await this.access.message(
+        actor,
+        messageId,
+        observedRoomId,
+        manager,
       );
-    }
-    if (body === message.body) return this.views.one(message);
-
-    message.body = body;
-    message.editedAt = new Date();
-    await this.messages.save(message);
-    return this.updated(room, message);
+      this.assertOwnLive(actor, message, 'Править можно только свои сообщения');
+      if (
+        !EDITABLE_KINDS.includes(message.kind) ||
+        message.forwardedFromId !== null
+      ) {
+        throw new BadRequestException('Это сообщение не редактируется');
+      }
+      const body = dto.body.trim();
+      if (message.kind === 'text' && body === '')
+        throw new BadRequestException(
+          'Пустым сообщение не сохранить — удалите его, если оно больше не нужно',
+        );
+      if (body === message.body) return { room, message, changed: false };
+      message.body = body;
+      message.editedAt = new Date();
+      await manager.save(message);
+      return { room, message, changed: true };
+    });
+    return result.changed
+      ? this.updated(result.room, result.message)
+      : this.views.one(result.message);
   }
 
-  /**
-   * Удалённое сообщение теряет и текст, и вложения. Сами загрузки остаются,
-   * пока их показывает другое сообщение (пересланное). Без ссылок их вместе
-   * с файлами уберёт почасовая уборка, и место на диске освободится.
-   */
-  async remove(userId: number, messageId: number): Promise<void> {
-    const actor = await this.access.seated(userId);
-    const { room, message } = await this.access.message(actor, messageId);
-    this.assertOwnLive(actor, message, 'Удалить можно только свои сообщения');
-    message.deletedAt = new Date();
-    message.body = '';
-    await this.db.transaction(async (manager) => {
+  /** Удаляется своё сообщение, общие файлы остаются у других ссылок. */
+  async remove(
+    userId: number,
+    messageId: number,
+    observedRoomId?: number,
+  ): Promise<void> {
+    const { room, message } = await this.db.transaction(async (manager) => {
+      if (observedRoomId !== undefined)
+        await manager.query(LOCK_CABINET_TREE_SHARED_SQL);
+      const actor = await this.access.seated(userId, manager);
+      const { room, message } = await this.access.message(
+        actor,
+        messageId,
+        observedRoomId,
+        manager,
+      );
+      this.assertOwnLive(actor, message, 'Удалить можно только свои сообщения');
+      message.deletedAt = new Date();
+      message.body = '';
       await manager.save(message);
       await manager.delete(ChatMessageAttachment, { messageId: message.id });
+      return { room, message };
     });
     await this.updated(room, message);
   }
@@ -417,136 +487,167 @@ export class ChatService {
   async forward(
     userId: number,
     dto: ForwardMessagesDto,
+    sourceRoomId?: number,
   ): Promise<{ forwarded: number }> {
-    const actor = await this.access.seated(userId);
-    const ids = [...new Set(dto.messageIds)];
-    const found = await Promise.all(
-      ids.map((id) => this.access.message(actor, id)),
-    );
-    if (new Set(found.map(({ room }) => room.id)).size > 1) {
-      throw new BadRequestException(
-        'Переслать разом можно сообщения одного чата',
+    const result = await this.db.transaction(async (manager) => {
+      if (sourceRoomId !== undefined || dto.observedRoomIds?.length)
+        await manager.query(LOCK_CABINET_TREE_SHARED_SQL);
+      const actor = await this.access.seated(userId, manager);
+      const ids = [...new Set(dto.messageIds)].sort((a, b) => a - b);
+      const found = await Promise.all(
+        ids.map((id) => this.access.message(actor, id, sourceRoomId, manager)),
       );
-    }
-    const sources = found
-      .map(({ message }) => message)
-      .sort((a, b) => a.seq - b.seq);
-    if (sources.some((m) => m.deletedAt !== null || m.kind === 'system')) {
-      throw new BadRequestException('Это сообщение не переслать');
-    }
-    const allLinks = await this.links.find({
-      where: { messageId: In(ids) },
-      relations: { attachment: true },
-      order: { position: 'ASC' },
-    });
-    // Вложение сверяется по связи с конкретным сообщением, а не по одному id:
-    // пересылка без копий кладёт ту же загрузку в несколько сообщений.
-    const parts = new Map<number, Set<string>>();
-    for (const part of dto.parts ?? []) {
-      if (!ids.includes(part.messageId) || parts.has(part.messageId)) {
+      if (new Set(found.map(({ room }) => room.id)).size > 1) {
         throw new BadRequestException(
-          'Часть вложений — из пересылаемого сообщения, одна на сообщение',
+          'Переслать разом можно сообщения одного чата',
         );
       }
-      const own = allLinks.filter((link) => link.messageId === part.messageId);
-      if (
-        part.attachmentIds.some(
-          (id) => !own.some((link) => link.attachmentId === id),
-        )
-      ) {
-        throw new BadRequestException('Такого вложения в сообщении нет');
+      const sources = found
+        .map(({ message }) => message)
+        .sort((a, b) => a.seq - b.seq);
+      if (sources.some((m) => m.deletedAt !== null || m.kind === 'system')) {
+        throw new BadRequestException('Это сообщение не переслать');
       }
-      parts.set(part.messageId, new Set(part.attachmentIds));
-    }
-    const linksOf = (messageId: number) => {
-      const own = allLinks.filter((link) => link.messageId === messageId);
-      const picked = parts.get(messageId);
-      return picked ? own.filter((link) => picked.has(link.attachmentId)) : own;
-    };
-    const sourceLinks = sources.flatMap((message) => linksOf(message.id));
-    if (sourceLinks.some((link) => link.attachment?.status !== 'ready')) {
-      throw new ConflictException(
-        'Файл ещё обрабатывается — перешлите, когда он будет готов',
-      );
-    }
-
-    const comment = (dto.comment ?? '').trim();
-    const targets = [...new Set(dto.peerCabinetIds)];
-    const rooms = await Promise.all(
-      targets.map((peer) => this.access.roomWith(actor, peer)),
-    );
-    for (const room of rooms) {
-      const copies = await this.db.transaction(async (manager) => {
-        // Источники держатся до конца транзакции: удали их автор сейчас, их
-        // загрузки остались бы без ссылок раньше, чем на них сошлются копии.
-        const locked = await manager.find(ChatMessage, {
-          where: { id: In(ids) },
-          lock: { mode: 'pessimistic_read' },
-        });
+      const allLinks = await manager.getRepository(ChatMessageAttachment).find({
+        where: { messageId: In(ids) },
+        relations: { attachment: true },
+        order: { position: 'ASC' },
+      });
+      // Вложение сверяется по связи с конкретным сообщением, а не по одному id:
+      // пересылка без копий кладёт ту же загрузку в несколько сообщений.
+      const parts = new Map<number, Set<string>>();
+      for (const part of dto.parts ?? []) {
+        if (!ids.includes(part.messageId) || parts.has(part.messageId)) {
+          throw new BadRequestException(
+            'Часть вложений — из пересылаемого сообщения, одна на сообщение',
+          );
+        }
+        const own = allLinks.filter(
+          (link) => link.messageId === part.messageId,
+        );
         if (
-          locked.length !== ids.length ||
-          locked.some((source) => source.deletedAt !== null)
+          part.attachmentIds.some(
+            (id) => !own.some((link) => link.attachmentId === id),
+          )
         ) {
-          throw new ConflictException('Сообщение удалено — переслать нечего');
+          throw new BadRequestException('Такого вложения в сообщении нет');
         }
-        const written: ChatMessage[] = [];
-        for (const message of sources) {
-          const links = linksOf(message.id);
-          // Часть альбома — новое сообщение из этих вложений: без подписи
-          // альбома и без карточки задачи, вид — по самим вложениям.
-          const partial = parts.has(message.id);
-          const copy = await this.insertMessage(manager, room, {
-            authorId: actor.userId,
-            authorCabinetId: actor.cabinetId,
-            clientId: randomUUID(),
-            kind: partial
-              ? messageKindFor(
-                  links.flatMap((link) =>
-                    link.attachment ? [link.attachment] : [],
-                  ),
-                )
-              : message.kind,
-            body: partial ? '' : message.body,
-            taskId: partial ? null : message.taskId,
-            forwardedFromId: message.id,
-            forwardOriginAuthorId:
-              message.forwardOriginAuthorId ?? message.authorId,
-            forwardOriginCabinetId:
-              message.forwardOriginCabinetId ?? message.authorCabinetId,
+        parts.set(part.messageId, new Set(part.attachmentIds));
+      }
+      const linksOf = (messageId: number) => {
+        const own = allLinks.filter((link) => link.messageId === messageId);
+        const picked = parts.get(messageId);
+        return picked
+          ? own.filter((link) => picked.has(link.attachmentId))
+          : own;
+      };
+      const sourceLinks = sources.flatMap((message) => linksOf(message.id));
+      if (sourceLinks.some((link) => link.attachment?.status !== 'ready')) {
+        throw new ConflictException(
+          'Файл ещё обрабатывается — перешлите, когда он будет готов',
+        );
+      }
+
+      const comment = (dto.comment ?? '').trim();
+      const targets = [...new Set(dto.peerCabinetIds)];
+      const inheritedTargets = [...new Set(dto.observedRoomIds ?? [])];
+      if (
+        targets.length + inheritedTargets.length === 0 ||
+        targets.length + inheritedTargets.length > MAX_FORWARD_TARGETS
+      ) {
+        throw new BadRequestException('Выберите от 1 до 50 переписок');
+      }
+      const inheritedRooms = await Promise.all(
+        inheritedTargets.map((id) =>
+          this.access.observedRoom(userId, id, manager),
+        ),
+      );
+      const directRooms = await Promise.all(
+        targets.map((peer) => this.access.roomWith(actor, peer, manager)),
+      );
+      const rooms = [
+        ...new Map(
+          [...directRooms, ...inheritedRooms].map((room) => [room.id, room]),
+        ).values(),
+      ].sort((a, b) => a.id - b.id);
+      const deliveries: { room: ChatRoom; copies: ChatMessage[] }[] = [];
+      for (const room of rooms) {
+        const copies = await (async () => {
+          // Источники держатся до конца транзакции: удали их автор сейчас, их
+          // загрузки остались бы без ссылок раньше, чем на них сошлются копии.
+          const locked = await manager.find(ChatMessage, {
+            where: { id: In(ids) },
+            lock: { mode: 'pessimistic_read' },
           });
-          if (links.length > 0) {
-            await manager.insert(
-              ChatMessageAttachment,
-              links.map((link, index) => ({
-                messageId: copy.id,
-                attachmentId: link.attachmentId,
-                position: partial ? index : link.position,
-              })),
-            );
+          if (
+            locked.length !== ids.length ||
+            locked.some((source) => source.deletedAt !== null)
+          ) {
+            throw new ConflictException('Сообщение удалено — переслать нечего');
           }
-          written.push(copy);
-        }
-        if (comment) {
-          written.push(
-            await this.insertMessage(manager, room, {
+          const written: ChatMessage[] = [];
+          for (const message of sources) {
+            const links = linksOf(message.id);
+            // Часть альбома — новое сообщение из этих вложений: без подписи
+            // альбома и без карточки задачи, вид — по самим вложениям.
+            const partial = parts.has(message.id);
+            const copy = await this.insertMessage(manager, room, {
               authorId: actor.userId,
               authorCabinetId: actor.cabinetId,
               clientId: randomUUID(),
-              kind: 'text',
-              body: comment,
-            }),
-          );
-        }
-        const last = written[written.length - 1];
-        await this.advanceCursor(manager, room.id, actor.userId, last.seq);
-        return written;
-      });
-      for (const copy of copies) {
-        await this.published(room, copy);
+              kind: partial
+                ? messageKindFor(
+                    links.flatMap((link) =>
+                      link.attachment ? [link.attachment] : [],
+                    ),
+                  )
+                : message.kind,
+              body: partial ? '' : message.body,
+              taskId: partial ? null : message.taskId,
+              forwardedFromId: message.id,
+              forwardOriginAuthorId:
+                message.forwardOriginAuthorId ?? message.authorId,
+              forwardOriginCabinetId:
+                message.forwardOriginCabinetId ?? message.authorCabinetId,
+            });
+            if (links.length > 0) {
+              await manager.insert(
+                ChatMessageAttachment,
+                links.map((link, index) => ({
+                  messageId: copy.id,
+                  attachmentId: link.attachmentId,
+                  position: partial ? index : link.position,
+                })),
+              );
+            }
+            written.push(copy);
+          }
+          if (comment) {
+            written.push(
+              await this.insertMessage(manager, room, {
+                authorId: actor.userId,
+                authorCabinetId: actor.cabinetId,
+                clientId: randomUUID(),
+                kind: 'text',
+                body: comment,
+              }),
+            );
+          }
+          const last = written[written.length - 1];
+          if (isMember(room, actor.cabinetId))
+            await this.advanceCursor(manager, room.id, actor.userId, last.seq);
+          return written;
+        })();
+        deliveries.push({ room, copies });
       }
-      this.announceRead(room, actor, copies[copies.length - 1].seq);
+      return { actor, deliveries };
+    });
+    for (const { room, copies } of result.deliveries) {
+      for (const copy of copies) await this.published(room, copy);
+      if (isMember(room, result.actor.cabinetId))
+        this.announceRead(room, result.actor, copies[copies.length - 1].seq);
     }
-    return { forwarded: rooms.length };
+    return { forwarded: result.deliveries.length };
   }
 
   async markRead(
@@ -577,6 +678,13 @@ export class ChatService {
   async readers(userId: number, messageId: number): Promise<ReaderView[]> {
     const actor = await this.access.seated(userId);
     const { room, message } = await this.access.message(actor, messageId);
+    return this.readersForMessage(room, message);
+  }
+
+  async readersForMessage(
+    room: ChatRoom,
+    message: ChatMessage,
+  ): Promise<ReaderView[]> {
     const rows = await this.db.query<{ userId: number; readAt: Date }[]>(
       `SELECT DISTINCT ON (m."userId") m."userId", m."readAt"
          FROM "chat_read_mark" m
@@ -608,6 +716,10 @@ export class ChatService {
   ): Promise<MessageView[]> {
     const actor = await this.access.seated(userId);
     const room = await this.access.roomWith(actor, peerCabinetId);
+    return this.searchForRoom(room, text);
+  }
+
+  async searchForRoom(room: ChatRoom, text: string): Promise<MessageView[]> {
     const rows = await this.messages
       .createQueryBuilder('m')
       .where('m.roomId = :roomId', { roomId: room.id })
@@ -633,6 +745,10 @@ export class ChatService {
   ): Promise<MediaPage> {
     const actor = await this.access.seated(userId);
     const room = await this.access.roomWith(actor, peerCabinetId);
+    return this.mediaForRoom(room, query);
+  }
+
+  async mediaForRoom(room: ChatRoom, query: MediaQuery): Promise<MediaPage> {
     const kinds = MEDIA_KINDS[query.section];
 
     const qb = this.messages
@@ -683,6 +799,13 @@ export class ChatService {
   ): Promise<RoomTasksPage> {
     const actor = await this.access.seated(userId);
     const room = await this.access.roomWith(actor, peerCabinetId);
+    return this.tasksForRoom(room, query);
+  }
+
+  async tasksForRoom(
+    room: ChatRoom,
+    query: RoomTasksQuery,
+  ): Promise<RoomTasksPage> {
     const kind: MessageKind = 'task';
 
     const qb = this.messages
@@ -729,7 +852,11 @@ export class ChatService {
   async members(userId: number, peerCabinetId: number): Promise<RoomMembers> {
     const actor = await this.access.seated(userId);
     await this.access.roomWith(actor, peerCabinetId);
-    const pair = [actor.cabinetId, peerCabinetId];
+    return this.membersForPair(actor.cabinetId, peerCabinetId);
+  }
+
+  async membersForPair(first: number, second: number): Promise<RoomMembers> {
+    const pair = [first, second];
     const [cabinets, members] = await Promise.all([
       this.cabinets.find({ where: { id: In(pair) } }),
       this.directory.members(pair),
@@ -751,7 +878,7 @@ export class ChatService {
           }),
         ),
     });
-    return { me: side(actor.cabinetId), peer: side(peerCabinetId) };
+    return { me: side(first), peer: side(second) };
   }
 
   /**
@@ -793,6 +920,7 @@ export class ChatService {
       ServerEvent.MessageNew,
       event,
     );
+    await this.access.observation.changed(room.id);
     void this.notify.messagePosted(room, view);
     return view;
   }
@@ -804,6 +932,7 @@ export class ChatService {
       ServerEvent.MessageUpdated,
       { room: roomRef(room), message: view } satisfies MessageEvent,
     );
+    await this.access.observation.changed(room.id);
     return view;
   }
 
@@ -861,12 +990,15 @@ export class ChatService {
   async ownUnsentAttachments(
     actor: SeatedPerson,
     ids: string[],
+    manager?: EntityManager,
   ): Promise<ChatAttachment[]> {
     if (new Set(ids).size !== ids.length) {
       throw new BadRequestException('Одно вложение указано дважды');
     }
     if (ids.length === 0) return [];
-    const found = await this.attachments.find({
+    const found = await (
+      manager ? manager.getRepository(ChatAttachment) : this.attachments
+    ).find({
       where: { id: In(ids), uploaderId: actor.userId, boundAt: IsNull() },
     });
     if (found.length !== ids.length) {
@@ -989,8 +1121,14 @@ export class ChatService {
     return row.seq === null ? 0 : Number(row.seq);
   }
 
-  private async assertInRoom(messageId: number, roomId: number): Promise<void> {
-    const target = await this.messages.findOne({ where: { id: messageId } });
+  private async assertInRoom(
+    messageId: number,
+    roomId: number,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const target = await (
+      manager ? manager.getRepository(ChatMessage) : this.messages
+    ).findOne({ where: { id: messageId } });
     if (!target || target.roomId !== roomId) {
       throw new BadRequestException(
         'Ответить можно только на сообщение этого треда',

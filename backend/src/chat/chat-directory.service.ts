@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { toLanguage, type Language } from '../common/language.constants';
 
 /**
@@ -48,7 +48,7 @@ interface PersonRow {
 // Если на один логин смотрят две карточки (Telegram-хэндл уникальным не
 // объявлен), берётся та, у которой есть кабинет, а среди них — старейшая:
 // выбор обязан быть одним и тем же при каждом запросе.
-const PERSON_SELECT = `
+export const PERSON_SELECT = `
   SELECT u.id AS "userId", u.username, a.id AS "accountId", a."fullName",
          a."cabinetId", a.language, (a."avatarMime" IS NOT NULL) AS "hasAvatar",
          a."telegramChatId"
@@ -86,8 +86,11 @@ export class ChatDirectoryService {
   constructor(@InjectDataSource() private readonly db: DataSource) {}
 
   /** Действующий логин с карточкой; null — логина нет или он отключён. */
-  async person(userId: number): Promise<ChatPerson | null> {
-    const rows = await this.db.query<PersonRow[]>(
+  async person(
+    userId: number,
+    manager?: EntityManager,
+  ): Promise<ChatPerson | null> {
+    const rows = await (manager ?? this.db).query<PersonRow[]>(
       `${PERSON_SELECT} WHERE u.id = $1 AND u."disabledAt" IS NULL`,
       [userId],
     );

@@ -37,11 +37,13 @@ export function TaskCard({
   viewerId,
   mine,
   className,
+  readOnly = false,
 }: {
   card: TaskCardView
   viewerId: number
   mine: boolean
   className?: string
+  readOnly?: boolean
 }) {
   const { t } = useTranslation()
   const locale = useIntlLocale()
@@ -89,7 +91,7 @@ export function TaskCard({
           </dd>
         </div>
       </dl>
-      <TaskStatusActions task={task} viewerId={viewerId} />
+      {!readOnly && <TaskStatusActions task={task} viewerId={viewerId} />}
       {/* Страница задачи есть и на сайте, и в Mini App — путь у них общий. */}
       <Link
         to={`/tasks/${card.id}`}

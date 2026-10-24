@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { announceObservedSessionChange } from '@/shared/config'
 import { runPushSessionChange, releasePushOnLogout } from '@/shared/api'
 import { sessionApi } from '../api/session-api'
 import { sessionKeys } from './queries'
@@ -7,10 +8,15 @@ import type { CompleteSetupPayload, LoginPayload, SessionUser } from './types'
 export function useLogin() {
   const qc = useQueryClient()
   return useMutation<SessionUser, Error, LoginPayload>({
-    mutationFn: (payload) => runPushSessionChange(() => sessionApi.login(payload)),
+    mutationFn: (payload) => {
+      announceObservedSessionChange()
+      return runPushSessionChange(() => sessionApi.login(payload))
+    },
     onSuccess: (user) => {
+      announceObservedSessionChange(true)
       qc.setQueryData(sessionKeys.me(), user)
     },
+    onError: () => announceObservedSessionChange(true),
   })
 }
 
@@ -40,6 +46,7 @@ export function useLogout() {
   return useMutation<{ success: boolean }, Error, void>({
     mutationFn: () =>
       runPushSessionChange(async () => {
+        announceObservedSessionChange()
         // Подписка на уведомления принадлежит браузеру, а не человеку: на общем
         // компьютере следующий вошедший получал бы чужие. Снимается до выхода,
         // но выход от неё не зависит.
@@ -51,6 +58,8 @@ export function useLogout() {
       // then mark the session as logged out without an extra round-trip.
       qc.removeQueries()
       qc.setQueryData(sessionKeys.me(), null)
+      announceObservedSessionChange(true)
     },
+    onError: () => announceObservedSessionChange(true),
   })
 }

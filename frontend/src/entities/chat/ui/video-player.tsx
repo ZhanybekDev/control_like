@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import MediaThemeMinimal from '@player.style/minimal/react'
 import { cn } from '@/shared/lib'
-import { attachmentUrl } from '../api/chat-api'
+import { useAttachmentUrl } from '../model/attachment-scope'
 import { registerPlayerTranslations } from '../lib/player-i18n'
 import type { AttachmentView } from '../model/types'
 
@@ -37,6 +37,7 @@ export function VideoPlayer({
   className?: string
   style?: CSSProperties
 }) {
+  const attachmentUrl = useAttachmentUrl()
   const video = useRef<HTMLVideoElement>(null)
 
   useEffect(() => {

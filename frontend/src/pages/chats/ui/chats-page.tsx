@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { DoorClosed, Loader2, MessagesSquare } from 'lucide-react'
 import { cn } from '@/shared/lib'
+import { useObservedAccessState } from '@/shared/config'
+import { Button } from '@/shared/ui'
 import { cabinetLabel } from '@/entities/cabinet'
-import { useChatMe, useChatSurface, useRooms, type ChatMe } from '@/entities/chat'
+import { useChatMe, useChatSurface, useRooms, useObservedRooms, type ChatMe } from '@/entities/chat'
 import { NewChatButton, RoomList } from '@/widgets/chat-room-list'
-import { ChatThread } from '@/widgets/chat-thread'
+import { ChatThread, ObservedThread } from '@/widgets/chat-thread'
 
 /**
  * Чаты кабинетов. На широком экране — список и тред рядом; на телефоне —
@@ -15,16 +17,19 @@ import { ChatThread } from '@/widgets/chat-thread'
  */
 export function ChatsPage() {
   const { t } = useTranslation()
-  const { cabinet: cabinetNumber = null } = useParams<{ cabinet: string }>()
+  const { cabinet: cabinetNumber = null, observedRoomId } = useParams<{
+    cabinet: string
+    observedRoomId: string
+  }>()
   const me = useChatMe()
+  const observation = useObservedAccessState()
+  const selected = cabinetNumber !== null || observedRoomId !== undefined
 
   const surface = useChatSurface()
   // На сайте страница занимает всю высоту под шапкой: отступы общего
   // контейнера здесь отменяются, у чата свои. В Telegram шапки нет — весь экран.
   const frame =
-    surface === 'telegram'
-      ? 'flex h-dvh'
-      : '-mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] sm:-mx-6'
+    surface === 'telegram' ? 'flex h-dvh' : '-mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] sm:-mx-6'
 
   if (me.isLoading) {
     return (
@@ -51,7 +56,7 @@ export function ChatsPage() {
       <aside
         className={cn(
           'flex w-full flex-col border-r border-border/70 md:w-80 md:shrink-0',
-          cabinetNumber !== null && 'hidden md:flex',
+          selected && 'hidden md:flex',
         )}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-border/70 py-3 pr-2 pl-4">
@@ -64,17 +69,76 @@ export function ChatsPage() {
           <NewChatButton />
         </div>
         <RoomList myCabinetId={me.data.cabinet.id} />
+        {me.data.observationEnabled && observation.ready && (
+          <ObservedRoomList key={observation.revision} userId={me.data.userId} />
+        )}
       </aside>
-      <div
-        className={cn('min-w-0 flex-1 flex-col', cabinetNumber === null ? 'hidden md:flex' : 'flex')}
-      >
-        {cabinetNumber === null ? (
+      <div className={cn('min-w-0 flex-1 flex-col', !selected ? 'hidden md:flex' : 'flex')}>
+        {observedRoomId !== undefined ? (
+          me.data.observationEnabled &&
+          observation.ready &&
+          !observation.deniedRooms.has(Number(observedRoomId)) &&
+          /^[1-9]\d*$/.test(observedRoomId) ? (
+            <ObservedThread
+              key={`${me.data.userId}:${observation.revision}:${observedRoomId}`}
+              userId={me.data.userId}
+              roomId={Number(observedRoomId)}
+            />
+          ) : (
+            <ThreadPlaceholder text={t('chat.observed.unavailable')} />
+          )
+        ) : cabinetNumber === null ? (
           <ThreadPlaceholder text={t('chat.pickThread')} />
         ) : (
           <ThreadByNumber number={cabinetNumber} me={me.data} />
         )}
       </div>
     </div>
+  )
+}
+
+function ObservedRoomList({ userId }: { userId: number }) {
+  const { t } = useTranslation()
+  const rooms = useObservedRooms(userId, true)
+  const distinct = new Map(
+    rooms.data?.pages.flatMap((p) => p.rooms).map((room) => [room.roomId, room]),
+  )
+  if (rooms.isSuccess && distinct.size === 0) return null
+  return (
+    <section
+      className="max-h-[45%] shrink-0 overflow-y-auto border-t px-2 py-3"
+      aria-label={t('chat.observed.title')}
+    >
+      <h2 className="px-2 pb-2 text-sm font-semibold">{t('chat.observed.title')}</h2>
+      {rooms.isLoading && <Loader2 className="mx-auto size-4 animate-spin" />}
+      {rooms.isError && (
+        <p role="alert" className="px-2 text-sm text-destructive">
+          {rooms.error.message}
+        </p>
+      )}
+      {Array.from(distinct.values()).map((room) => (
+        <Link
+          key={room.roomId}
+          to={`/chats/observed/${room.roomId}`}
+          className="block rounded-md px-2 py-2 text-sm hover:bg-muted"
+        >
+          <span className="block truncate">
+            {cabinetLabel(t, room.first)} ↔ {cabinetLabel(t, room.second)}
+          </span>
+          <span className="text-xs text-muted-foreground">{t('chat.observed.writable')}</span>
+        </Link>
+      ))}
+      {rooms.hasNextPage && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={rooms.isFetchingNextPage}
+          onClick={() => void rooms.fetchNextPage()}
+        >
+          {t('chat.info.loadMore')}
+        </Button>
+      )}
+    </section>
   )
 }
 

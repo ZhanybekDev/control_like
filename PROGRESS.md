@@ -1,3 +1,131 @@
+# Публикация и production deploy дочерних кабинетов — 2026-10-25
+
+Владелец разрешил деплой. GitHub/git SSH доступны, main совпадает с базой5885ee4.
+Личные .claude/launch.json, AGENTS.md, KEYS.md, .agents/ исключаются из публикации.
+План релиза: PR1 схема/CRUD/аудит, PR2 доступ/чат/UI, штатный CI/CD main.
+Tailscale SSH100.112.211.42 недоступен; проверяется LAN. Список runners GitHub
+недоступен этому аккаунту (404), чтение workflow/runs и repo доступно.
+Production health200 до начала. Новые обязательные env/secrets отсутствуют;
+флаг доступа по умолчаниюfalse, включение отдельно после проверки связей.
+
+- [ ] Два независимых коммита/PR, CI зелёный, merge main
+- [ ] Production workflow успешен, миграция/сохранность строк/health проверены
+- [ ] Флаг/связи проверены; финальная проверка фронта и существующих сценариев
+- [ ] Локальная main и документация актуальны, личные файлы сохранены
+
+---
+
+# Проверка настоящего Telegram Mini App — 2026-10-24 — завершена
+
+Владелец разрешил временный HTTPS-стенд и вошёл в Telegram Web. Проверка прошла
+через настоящую Telegram-подпись во фрейме, не через подставленный initData.
+Отдельная БД control_like_tg_webview_test (свежие миграции, 4 синтетических
+аккаунта), bucket tg-webview-test, Redis DB12, production Node/nginx-сборка.
+Контейнеры nod-tg-webview-backend/frontend, порт5186, временный cloudflared.
+Обычный nod-backend временно останавливался во избежание второго поллера тестового
+бота. Адрес/секреты/фикстуры хранились в /tmp/nod-tg-webview-20261024 (700/600).
+После проверки обычный backend и меню бота восстановлены, временные ресурсы
+убраны. Production и исходная БД не затронуты.
+
+2026-10-25 после прерывания перепроверены health200/guard401 и все5 сервисов nod;
+туннеля и временных контейнеров нет. Удаление оставшегося каталога с секретами
+доведено до конца; временной БД нет, исходных аккаунтов517/сообщений room27=3.
+Логи проверок сохранены в /tmp/nod-child-telegram-*.log.
+
+- [x] Реальный вход Telegram, дочерний список/скрытый чат с вышестоящим
+- [x] Отправка и правка собственного сообщения через Telegram cookie
+- [x] Клиентская вставка/загрузка/отправка синтетического фото из Mini App
+- [x] API загрузка/обработка фото/видео/документа; WebView превью/видео readyState4
+- [x] Cookie приходит из фрейма, Origin same-origin; чужой Origin403, hidden room404
+- [x] Найден production nginx301 на POST/uploads, точечный фикс без редиректа
+- [x] Найден Mini App GET/cabinets403; разрешён только GET списка, аудит/CRUD закрыты
+- [x] SQL/HTTP27 tests PASS, включая GET списка и отказ всех Mini App мутаций
+- [x] Обновлён backend стенда; полные backend118/1452, frontend159/1115, оба lint/build
+- [x] Forward обе стороны, повторный вход, HttpOnly/Secure/None/Partitioned cookie
+- [x] Scoped original+viewer, видео playback, HTTP doc10400 bytes, Range206/32bytes
+- [x] Revoke очищает viewer/draft/history, file/write404; restore с пустым полем
+- [x] Перепривязка и новый вход тестовым сотрудником: TG1 без observed, подпись шефаTG2
+- [x] Self-review/diff-check; туннель/контейнеры/БД/bucket5objects/Redis12/секреты удалены
+- [x] Обычный nod backend+меню восстановлены, health200/guard401, accounts517,
+  V4/cab58/room27/3 сообщения владельца сохранены. Отчёт/снимок/память актуальны
+
+Остаются непроверенными: системный file chooser и сохранение документа из
+Telegram Web (event автоматизации не появился), нативные Android/iOS.
+Клиентский upload через вставку, серверные download/Range и настоящее видео
+в Telegram Web проверены. Ни Git-публикации, ни production deploy не было.
+
+Предыдущая попытка до разрешения на запуск:
+
+Запрошена владельцем после итоговой проверки прав автора. Реальный WebView
+пока не проверен: read-only Bot API подтвердил локальный @ssi_gp_test_bot,
+MINIAPP_URL отсутствует, getChatMenuButton=commands, has_main_web_app=false.
+Локальный origin http://localhost:5175; активных ngrok/cloudflared нет,
+tailscale serve status --json={}. Уже готового HTTPS-стенда не обнаружено.
+Telegram установлен и запущен, но CUA не смог подключиться к его окну:
+ScreenCaptureKit -3811. Нужны HTTPS-адрес тестового стенда и рабочий доступ
+к Telegram UI. Публичный туннель не создавался, меню бота и конфигурация
+не менялись, production не затронут. Прежние API/web проверки остаются в силе.
+
+---
+
+# Шеф пишет в дочерние чаты — 2026-10-24 — локально завершено
+
+Read-only отменён владельцем. Обычные права автора подтверждены отдельно.
+Матрица прежняя, реальный author/cabinet, чужие сообщения403.
+Commit/push/PR/merge/deploy не запрошены. Флаг после проверки FALSE.
+
+- [x] Common send/reply/files/edit/delete/forward, scoped endpoints, canWrite:true
+- [x] Shared tree lock + единый manager/connection, свежие ACL/атомарность/дедупликация
+- [x] Composer/upload/selection/ПКМ/forward туда-обратно, подписи автора, RU/KY
+- [x] Уведомления сторонам/реальный кабинет автора; read marks сотрудников прежние
+- [x] SQL27: own/foreign, reply, idempotency, file binding, targets/source, revoke race,
+  pool1 без starvation; полный backend118/1452 и frontend159/1115
+- [x] Оба lint/build PASS, git diff --check; self-review и прежние success paths
+- [x] Live: reply/edit, ПКМ own/foreign, forward обе стороны, upload/file11400байт,
+  сотрудник видит реального шефа, revoke с черновиком/POST404/restore без draft
+- [x] Browser console errors=[]; тестовые3 users/accounts/3 cabs/2 rooms/file S3 удалены
+- [x] Предыдущие V4 cabinet58/room27/3 сообщения владельца сохранены, аудит сохранён
+- [x] План/отчёт/память/структура/исследование актуализированы под права автора
+
+Требуют устройства: Telegram WebView и мобильное видео; API scope проверен.
+Production включение после проверки матрицы/аудита и отдельного разрешения.
+
+---
+
+# История: первоначальная версия только для чтения — заменена текущей
+
+Владелец разрешил полный план, ветка feature/child-cabinets от origin/main5885ee4.
+Commit/push/PR/merge/deploy не запрошены и не выполнялись. Флаг на стенде FALSE.
+Актуальная спецификация .Codex/plans/child-cabinets.md, итог .Codex/reports/child-cabinets.md.
+
+- [x] parentId на прежних строках, FK/index/CHECK; миграция только локально
+- [x] Общий транзакционный замок, 409/cycles; аудит parent и member без FK/снимки,
+  защита stale cabinetId от avatar/Telegram/profile и остальных save
+- [x] Все сотрудники/вся история/вся глубина; исключение 2 от1↔3, 4 и соседняя ветка
+- [x] GET allowlist, room-scoped files/no-store/Range, прежние write/forward guards
+- [x] Флаг OFF; направленный user-room realtime со свежими ACL/shared lock,
+  ошибка инвалидации логируется и не прерывает прежние сценарии
+- [x] Конфигурация/журнал/read-only web+Mini App route, баннер, RU/KY
+- [x] Cache generation/cancel/remove/late responses, revoke/401/disconnect/logout/
+  смена аккаунта в2 вкладках, Mini App cookie exchange, pagehide/BFCache
+- [x] Backend118/1447, SQL22, frontend159/1110; lint/build обоих проектов PASS
+- [x] Допроверка ПКМ:8 профильных тестов, readonly без меню записи, participant
+  forwarding сохранён; новые2 regression tests без изменения production-кода
+- [x] Live IAB: RU/KY/config/audit/search/info, readonly DOM, прежний composer;
+  image/original/thumb/Range/ACL, revoke при открытом viewer, Socket.IO аудитория
+- [x] Live logout2 вкладки/account switch; flagOFF очищает историю, API404/own200
+- [x] Self-review: все маршруты, аудит/гонки, дубли аккаунтов, кэш, старые сценарии;
+  исправлены stale cabinet-room события, сбой инвалидации и Mini App cookie путь
+- [x] Временные5 users/accounts удалены, accounts517; тестовый файл/S3 удалены;
+  сохранены V4 cabinet58/room27/3 сообщения владельца и8 журналов тестовых связей
+- [x] MEMORY/STRUCTURE/план/исследование/отчёт обновлены, личные файлы не трогались
+
+Требуют настоящего устройства: Telegram WebView и видео/poster на мобильном.
+API с Mini App scope проверен. Production включение — после матрицы/аудита и
+отдельного разрешения; публикация по плану2 PR. Других обязательных работ локально нет.
+
+---
+
 # Поиск пользователей по области — 2026-10-23 — опубликовано без деплоя
 
 Ветка feature/accounts-region-filter от origin/main bc55358. Владелец разрешил

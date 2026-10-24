@@ -97,6 +97,7 @@ services:
       S3_ACCESS_KEY: nodminio
       S3_SECRET_KEY: nodminio-dev-secret
       S3_BUCKET: chat
+      CHAT_OBSERVATION_ENABLED: ${CHAT_OBSERVATION_ENABLED:-false}
       CHAT_MAX_FILE_MB: "200"
       CHAT_UPLOAD_PART_MB: "10"
       CHAT_TG_DIGEST_DELAY_MIN: "5"

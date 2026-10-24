@@ -107,6 +107,7 @@ interface PointedAt {
 const NOTHING_POINTED: PointedAt = { link: null, selection: '', attachment: null }
 
 interface MenuProps {
+  scopedReaders?: boolean
   message: ChatMessage
   mine: boolean
   own: boolean
@@ -149,6 +150,7 @@ function ActionItems({
   pointed,
   afterClose,
   onSelectText,
+  scopedReaders,
 }: MenuProps & {
   kit: MenuKit
   pointed: PointedAt
@@ -237,7 +239,11 @@ function ActionItems({
           {t(`chat.selectOne.${pointed.attachment.kind}`)}
         </Item>
       ) : null}
-      {mine && touchScreen ? (
+      {scopedReaders ? (
+        <Item className={MENU_ITEM} onSelect={() => afterClose(() => actions.onReaders(message.id))}>
+          <Eye />{t('chat.whoRead')}
+        </Item>
+      ) : mine && touchScreen ? (
         // Подменю на узком экране уходит за край: список открывается окном у
         // галочек сообщения, как по нажатию на них.
         <Item className={MENU_ITEM} onSelect={() => afterClose(() => actions.onReaders(message.id))}>
@@ -338,8 +344,9 @@ export function MessageMenuButton(props: MenuProps) {
 export function MessageContextMenu({
   children,
   disabled,
+  allowNativeSelection = false,
   ...props
-}: MenuProps & { children: ReactNode; disabled: boolean }) {
+}: MenuProps & { children: ReactNode; disabled: boolean; allowNativeSelection?: boolean }) {
   const afterClose = useAfterClose()
   const [pointed, setPointed] = useState<PointedAt>(NOTHING_POINTED)
   const touchScreen = useMediaQuery(TOUCH_SCREEN)
@@ -396,7 +403,7 @@ export function MessageContextMenu({
         asChild
         disabled={disabled || selectingText}
         onContextMenu={remember}
-        className={cn(!selectingText && MENU_OWNS_LONG_PRESS)}
+        className={cn(!selectingText && !allowNativeSelection && MENU_OWNS_LONG_PRESS)}
       >
         {children}
       </ContextMenuTrigger>

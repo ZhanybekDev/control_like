@@ -456,6 +456,27 @@ export class ChatUploadService {
     return attachment;
   }
 
+  async readableObserved(
+    userId: number,
+    roomId: number,
+    id: string,
+  ): Promise<ChatAttachment> {
+    await this.access.observedRoom(userId, roomId);
+    const attachment = await this.attachments
+      .createQueryBuilder('a')
+      .leftJoinAndSelect('a.file', 'file')
+      .where('a.id = :id', { id })
+      .andWhere(
+        `EXISTS (SELECT 1 FROM chat_message_attachment l
+        JOIN chat_message m ON m.id = l."messageId"
+        WHERE l."attachmentId" = a.id AND m."roomId" = :roomId AND m."deletedAt" IS NULL)`,
+        { roomId },
+      )
+      .getOne();
+    if (!attachment) throw new NotFoundException('Файл не найден');
+    return attachment;
+  }
+
   private async ownUploading(
     userId: number,
     id: string,

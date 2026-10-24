@@ -127,6 +127,7 @@ export interface RoomDetail {
   peer: CabinetRef;
   myReadSeq: number;
   peerReadSeq: number;
+  observers: CabinetRef[];
 }
 
 export interface HistoryPage {
@@ -137,6 +138,19 @@ export interface HistoryPage {
 export interface ChatMe {
   userId: number;
   cabinet: CabinetRef | null;
+  observationEnabled: boolean;
+}
+
+export interface ObservedRoom {
+  roomId: number;
+  first: CabinetRef;
+  second: CabinetRef;
+  canWrite: true;
+}
+
+export interface ObservedRoomsPage {
+  rooms: ObservedRoom[];
+  nextCursor: string | null;
 }
 
 export interface MemberView {
