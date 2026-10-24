@@ -1,3 +1,28 @@
+## Дочерние кабинеты опубликованы и выложены — 2026-10-25
+
+По запросу владельца выполнены commit/push/два PR/merge/deploy через штатный CI/CD.
+Отдельное решение владельца: «Выкатить, доступ пока выключен».
+CHAT_OBSERVATION_ENABLED не включали; default false, production .env не менялся.
+Включение только отдельным разрешением после проверки владельцем связей/журнала.
+
+PR #12 https://github.com/ZhanybekDev/control_like/pull/12 — схема/CRUD/аудит,
+6c12fdf → main 7139545; production workflow 40126587352 success.
+PR #13 https://github.com/ZhanybekDev/control_like/pull/13 — доступ/realtime/чат/UI,
+e2142f0 → main 349f9f4; production workflow 40127125278 success.
+Финальный CI: backend 118/1452, frontend 159/1115, оба lint/build PASS.
+Production backend/Redis health и запись/чтение/TTL успешны. Публично health 200,
+accounts/observed-rooms 401, POST /api/chat/uploads 401 без Location.
+Отдаётся /assets/main-C9j1W2n9.js (200); форма регистрации открыта в браузере,
+console errors=[]. SSH недоступен, пользователь не вошёл в production:
+закрытые экраны, runtime env и прямой снимок production БД не проверены.
+Сохранность прежних строк обеспечивается schema-only миграцией и SQL-тестами;
+не выдавать это за прямую сверку production БД. Native Telegram ограничения ниже
+остаются актуальны. Локальная main обновлена, перезапущены только nod backend/frontend,
+health 200, личные файлы исключены. Итог docs с [skip ci] без повторного деплоя.
+
+Ниже сохранена история реализации/проверок до публикации; её отметки «не
+публиковалось» и «production не менялся» относятся к указанным прошлым этапам.
+
 ## Проверка Telegram Mini App — 2026-10-24
 
 Владелец разрешил временный HTTPS-стенд и вошёл в Telegram Web. Фактический

@@ -1,17 +1,41 @@
-# Публикация и production deploy дочерних кабинетов — 2026-10-25
+# Публикация и production deploy дочерних кабинетов — 2026-10-25 — завершено
 
-Владелец разрешил деплой. GitHub/git SSH доступны, main совпадает с базой5885ee4.
-Личные .claude/launch.json, AGENTS.md, KEYS.md, .agents/ исключаются из публикации.
-План релиза: PR1 схема/CRUD/аудит, PR2 доступ/чат/UI, штатный CI/CD main.
-Tailscale SSH100.112.211.42 недоступен; проверяется LAN. Список runners GitHub
-недоступен этому аккаунту (404), чтение workflow/runs и repo доступно.
-Production health200 до начала. Новые обязательные env/secrets отсутствуют;
-флаг доступа по умолчаниюfalse, включение отдельно после проверки связей.
+Владелец разрешил деплой и отдельно выбрал «Выкатить, доступ пока выключен».
+CHAT_OBSERVATION_ENABLED не включали: новый флаг по умолчанию false,
+production .env и CI/CD не менялись. Проверка связей/журнала и включение —
+отдельное действие после разрешения владельца.
 
-- [ ] Два независимых коммита/PR, CI зелёный, merge main
-- [ ] Production workflow успешен, миграция/сохранность строк/health проверены
-- [ ] Флаг/связи проверены; финальная проверка фронта и существующих сценариев
-- [ ] Локальная main и документация актуальны, личные файлы сохранены
+PR1 https://github.com/ZhanybekDev/control_like/pull/12 — schema/CRUD/audit,
+коммит 6c12fdf, merge main 7139545. CI 40126277135 и production workflow
+40126587352 успешны. PR2 https://github.com/ZhanybekDev/control_like/pull/13 —
+доступ/чат/UI, коммит e2142f0, merge main 349f9f4. CI 40126328648 и 40126600055,
+финальный production workflow 40127125278 успешны (backend/frontend/deploy).
+Оба PR прикреплены к задаче. Backend 118 suites / 1452 tests; frontend
+159 files / 1115 tests; оба lint/build пройдены.
+
+Штатный server-release подтвердил backend и Redis (запись/чтение/TTL).
+Публичные HTTP-проверки после релиза: health 200; accounts/observed-rooms 401;
+POST /api/chat/uploads 401 без Location/прежнего 301. Новый JS
+/assets/main-C9j1W2n9.js возвращает 200; браузер загрузил именно эту сборку,
+форма регистрации видима, console errors=[]; данные не отправлялись.
+Python urllib отклонён Cloudflare 403/1010; curl проверки выше успешны.
+Один запрос корневой страницы curl завершился timeout; загрузка JS и браузерная
+загрузка формы после него прошли успешно.
+
+SSH по LAN/Tailscale недоступен; закрытые production-экраны, runtime-значение
+флага и снимок строк production БД отдельно не прочитаны. Авторизация владельцем
+во вкладке production login не выполнена. Миграция схемы сохраняет прежние
+строки/ID, проверена SQL/HTTP-тестами; штатный запуск с миграциями и health успешен.
+
+Локальная main 349f9f4 обновлена; служебный stash восстановлен и удалён,
+пересозданы только nod backend/frontend, local health 200. Lock-файлы прежние.
+Личные .claude/launch.json, AGENTS.md, KEYS.md и .agents/ сохранены и исключены
+из публикации. Итоговые документы публикуются с [skip ci], без повторного деплоя.
+
+- [x] Два независимых коммита/PR, CI зелёный, merge main
+- [x] Оба production workflow успешны; backend/Redis/HTTP health проверены
+- [x] Доступ не включён; новая сборка/публичная форма/guard/upload prefix проверены
+- [x] Локальная main и документация актуальны, личные файлы сохранены
 
 ---
 
