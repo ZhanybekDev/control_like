@@ -43,6 +43,8 @@ export interface MessageActions {
 }
 
 export interface BubbleContext {
+  readOnly?: boolean
+  inherited?: boolean
   selfId: number
   myCabinetId: number
   peerReadSeq: number
@@ -85,7 +87,7 @@ export function MessageBubble({
   const caption = message.body.trim()
   const visual = !deleted && message.kind === 'media'
   const read = mine && peerReadSeq >= message.seq
-  const swipe = useSwipeToReply(() => actions.onReply(message), !deleted && selection === null)
+  const swipe = useSwipeToReply(() => actions.onReply(message), !context.readOnly && !deleted && selection === null)
   const replyProgress = Math.min(swipe.shift / REPLY_AT_PX, 1)
   const cabinet =
     message.authorCabinetId === null ? undefined : cabinets.get(message.authorCabinetId)
@@ -126,7 +128,12 @@ export function MessageBubble({
     >
       {message.editedAt && !deleted ? <span>{t('chat.edited')}</span> : null}
       <time dateTime={message.createdAt}>{formatClock(message.createdAt, locale)}</time>
-      {mine ? (
+      {context.readOnly || context.inherited ? (
+        <button type="button" aria-label={t('chat.readersTitle')}
+          onClick={() => actions.onReaders(readersOf === message.id ? null : message.id)}>
+          {t('chat.readersTitle')}
+        </button>
+      ) : mine ? (
         <ReadersPopover
           messageId={message.id}
           cabinets={cabinets}
@@ -157,7 +164,9 @@ export function MessageBubble({
       own={own}
       cabinets={cabinets}
       actions={actions}
-      disabled={deleted || selection !== null}
+      disabled={context.readOnly || deleted || selection !== null}
+      allowNativeSelection={context.readOnly}
+      scopedReaders={context.inherited}
     >
       <div
         {...swipe.handlers}
@@ -313,7 +322,7 @@ export function MessageBubble({
                 {message.kind === 'task' ? (
                   message.task ? (
                     <div className="space-y-2">
-                      <TaskCard card={message.task} viewerId={selfId} mine={mine} />
+                      <TaskCard card={message.task} viewerId={selfId} mine={mine} readOnly={context.readOnly} />
                       {message.attachments.some((a) => a.kind === 'image' || a.kind === 'video') ? (
                         <MediaAlbum
                           attachments={message.attachments.filter(
@@ -372,13 +381,14 @@ export function MessageBubble({
             )}
           </article>
 
-          {deleted || selection !== null ? null : (
+          {context.readOnly || deleted || selection !== null ? null : (
             <MessageMenuButton
               message={message}
               mine={mine}
               own={own}
               cabinets={cabinets}
               actions={actions}
+              scopedReaders={context.inherited}
             />
           )}
         </div>

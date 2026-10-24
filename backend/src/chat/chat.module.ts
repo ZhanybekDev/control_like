@@ -35,6 +35,9 @@ import { ChatMessageAttachment } from './entities/chat-message-attachment.entity
 import { ChatMessage } from './entities/chat-message.entity';
 import { ChatReadCursor, ChatReadMark } from './entities/chat-read.entity';
 import { ChatRoom } from './entities/chat-room.entity';
+import { ChatObservationPolicy } from './chat-observation.policy';
+import { ChatObservedController } from './chat-observed.controller';
+import { ChatObservedService } from './chat-observed.service';
 
 @Module({
   imports: [
@@ -56,9 +59,11 @@ import { ChatRoom } from './entities/chat-room.entity';
     // Кнопка «Открыть» под сообщением бота ведёт в Mini App.
     MiniAppModule,
   ],
-  controllers: [ChatController, ChatUploadController],
+  controllers: [ChatController, ChatUploadController, ChatObservedController],
   providers: [
     ChatConfig,
+    ChatObservationPolicy,
+    ChatObservedService,
     ChatAccessService,
     ChatDirectoryService,
     ChatViewsService,

@@ -1,4 +1,5 @@
 import { apiPost } from '@/shared/api'
+import { announceObservedSessionChange } from '@/shared/config'
 import type { MiniAppSession } from '../model/session'
 
 /**
@@ -6,6 +7,11 @@ import type { MiniAppSession } from '../model/session'
  * что у сайта: сервер узнаёт человека по куке, а scope токена не пускает его
  * дальше КПД, заданий и чатов.
  */
-export function openMiniAppSession(initData: string): Promise<MiniAppSession> {
-  return apiPost<MiniAppSession>('/miniapp/session', { initData })
+export async function openMiniAppSession(initData: string): Promise<MiniAppSession> {
+  announceObservedSessionChange()
+  try {
+    return await apiPost<MiniAppSession>('/miniapp/session', { initData })
+  } finally {
+    announceObservedSessionChange(true)
+  }
 }

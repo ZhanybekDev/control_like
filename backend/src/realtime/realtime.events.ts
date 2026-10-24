@@ -11,6 +11,7 @@ export const ServerEvent = {
   Presence: 'presence',
   CabinetsChanged: 'cabinets:changed',
   AccessChanged: 'chat:access',
+  ObservedRoomChanged: 'chat:observed-room',
   TaskUpdated: 'task:updated',
   NotificationNew: 'notification:new',
   NotificationRead: 'notification:read',

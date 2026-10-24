@@ -82,7 +82,18 @@ export class ChatNotifyService {
     const pair = [room.cabinetLowId, room.cabinetHighId];
     const [recipients, cabinets] = await Promise.all([
       this.directory.seatedIn(pair),
-      this.cabinets.find({ where: { id: In(pair) } }),
+      this.cabinets.find({
+        where: {
+          id: In([
+            ...new Set([
+              ...pair,
+              ...(message.authorCabinetId === null
+                ? []
+                : [message.authorCabinetId]),
+            ]),
+          ]),
+        },
+      }),
     ]);
     const byId = new Map(cabinets.map((cabinet) => [cabinet.id, cabinet]));
     const authorCabinet =

@@ -5,8 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, type EntityManager } from 'typeorm';
 import { Cabinet } from '../cabinets/cabinet.entity';
+import { ChatObservationPolicy } from './chat-observation.policy';
 import {
   ChatDirectoryService,
   type ChatPerson,
@@ -38,10 +39,11 @@ export class ChatAccessService {
     private readonly messages: Repository<ChatMessage>,
     @InjectRepository(Cabinet)
     private readonly cabinets: Repository<Cabinet>,
+    readonly observation: ChatObservationPolicy,
   ) {}
 
-  async seated(userId: number): Promise<SeatedPerson> {
-    const person = await this.directory.person(userId);
+  async seated(userId: number, manager?: EntityManager): Promise<SeatedPerson> {
+    const person = await this.directory.person(userId, manager);
     if (!person) {
       throw new ForbiddenException('Логин отключён');
     }
@@ -58,13 +60,16 @@ export class ChatAccessService {
   async roomWith(
     actor: SeatedPerson,
     peerCabinetId: number,
+    manager?: EntityManager,
   ): Promise<ChatRoom> {
+    const cabinets = manager ? manager.getRepository(Cabinet) : this.cabinets;
+    const rooms = manager ? manager.getRepository(ChatRoom) : this.rooms;
     if (peerCabinetId === actor.cabinetId) {
       throw new BadRequestException(
         'Переписка идёт между разными кабинетами — внутри своего чата нет',
       );
     }
-    const peer = await this.cabinets.findOne({ where: { id: peerCabinetId } });
+    const peer = await cabinets.findOne({ where: { id: peerCabinetId } });
     if (!peer) {
       throw new NotFoundException(`Кабинет #${peerCabinetId} не найден`);
     }
@@ -73,18 +78,18 @@ export class ChatAccessService {
     // Сначала чтение: тред открывают на каждый запрос истории, поиска и
     // участников, а вставка-попытка тратила бы номер последовательности и
     // писала в WAL впустую. `orIgnore` ниже — только для гонки первого открытия.
-    const existing = await this.rooms.findOne({ where: pair });
+    const existing = await rooms.findOne({ where: pair });
     if (existing) {
       return existing;
     }
-    await this.rooms
+    await rooms
       .createQueryBuilder()
       .insert()
       .into(ChatRoom)
       .values({ ...pair })
       .orIgnore()
       .execute();
-    return this.rooms.findOneOrFail({ where: pair });
+    return rooms.findOneOrFail({ where: pair });
   }
 
   /**
@@ -105,16 +110,67 @@ export class ChatAccessService {
   async message(
     actor: SeatedPerson,
     messageId: number,
+    observedRoomId?: number,
+    manager?: EntityManager,
   ): Promise<{ room: ChatRoom; message: ChatMessage }> {
-    const message = await this.messages.findOne({ where: { id: messageId } });
+    const messages = manager
+      ? manager.getRepository(ChatMessage)
+      : this.messages;
+    const rooms = manager ? manager.getRepository(ChatRoom) : this.rooms;
+    if (observedRoomId !== undefined) {
+      const room = await this.observedRoom(
+        actor.userId,
+        observedRoomId,
+        manager,
+      );
+      const message = await messages.findOne({
+        where: { id: messageId, roomId: room.id },
+        ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+      });
+      if (!message) throw new NotFoundException('Сообщение не найдено');
+      return { room, message };
+    }
+    const message = await messages.findOne({
+      where: { id: messageId },
+      ...(manager ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
     if (!message) {
       throw new NotFoundException('Сообщение не найдено');
     }
-    const room = await this.rooms.findOne({ where: { id: message.roomId } });
+    const room = await rooms.findOne({ where: { id: message.roomId } });
+    if (
+      room &&
+      !isMember(room, actor.cabinetId) &&
+      (await this.observation.canObserve(actor.cabinetId, room.id, manager))
+    ) {
+      throw new ForbiddenException(
+        'Откройте переписку через дочерние кабинеты',
+      );
+    }
     if (!room || !isMember(room, actor.cabinetId)) {
       throw new NotFoundException('Сообщение не найдено');
     }
     return { room, message };
+  }
+
+  async observedRoom(
+    userId: number,
+    roomId: number,
+    manager?: EntityManager,
+  ): Promise<ChatRoom> {
+    const actor = await this.seated(userId, manager);
+    const room = await (
+      manager ? manager.getRepository(ChatRoom) : this.rooms
+    ).findOneBy({ id: roomId });
+    if (
+      !this.observation.enabled ||
+      !room ||
+      (!isMember(room, actor.cabinetId) &&
+        !(await this.observation.canObserve(actor.cabinetId, roomId, manager)))
+    ) {
+      throw new NotFoundException('Тред не найден');
+    }
+    return room;
   }
 }
 

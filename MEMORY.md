@@ -1,3 +1,77 @@
+## Проверка Telegram Mini App — 2026-10-24
+
+Владелец разрешил временный HTTPS-стенд и вошёл в Telegram Web. Фактический
+локальный бот — @ssi_gp_test_bot (getMe), а не старый из run-app skill.
+Настоящая Telegram-подпись: вход, дочерний список/матрица, send/edit/ПКМ,
+forward обе стороны, клиентская загрузка фото, preview/original/видео playback,
+cookie flags/Origin, revoke с viewer+draft и восстановление без draft, повторный
+вход другим синтетическим аккаунтом/подпись реального кабинета — проверены.
+HTTP document exact10400bytes, Range206/32bytes, scoped no-store. В Telegram Web
+системный chooser/download event не перехвачены: сохранение документа не подтверждено.
+Нативные Android/iOS не проверены; CUA macOS Telegram даёт ScreenCaptureKit -3811.
+
+Исправлены найденные дефекты: nginx upload prefix без конечного / (иначе start
+POST301 на HTTP/GET); @MiniAppScope только у GET/cabinets для авторов/forward.
+Журнал и POST/PATCH/DELETE даже admin Mini App403, SQL/HTTP regressions закреплены.
+Полные backend118/1452, frontend159/1115, оба lint/build и diff-check PASS.
+Изолированная БД/4 аккаунта, bucket/5 объектов, RedisDB12, временные контейнеры,
+cloudflared и секреты удалены. Меню тестового бота и обычный nod backend восстановлены.
+Health200, guard401, аккаунтов517; V4/cab58/room27/3 сообщения владельца сохранены.
+Обычный MINIAPP_URL по-прежнему пуст, флаг false. Production/Git не менялись.
+Подробности и screenshot: .Codex/reports/child-cabinets.md.
+
+## Дочерние кабинеты: обычные права автора — 2026-10-24
+
+ВАЖНО: новое указание владельца отменяет прежний read-only. Подтверждено:
+шеф пишет/отвечает/отправляет файлы/пересылает/меняет и удаляет СВОИ сообщения.
+Все сотрудники родительского кабинета имеют доступ по прежнему правилу;
+особую роль «шеф» не вводим. Ветка feature/child-cabinets от origin/main5885ee4.
+Commit/push/PR/merge/deploy не запрошены. Актуальны .Codex/plans/child-cabinets.md
+и .Codex/reports/child-cabinets.md; первоначальная версия только для чтения устарела.
+
+parentId на прежних cabinet, RESTRICT/index/CHECK;1792800000000 применена только
+локально. cabinet_access_audit без FK, связи+пересадки атомарны/CurrentUser/снимки,
+no-op без записи; общий exclusive advisory lock, фоновые save не перетирают cabinetId.
+Новых миграций/зависимостей для прав автора нет. История ретроактивная/вся глубина.
+Матрица V/A↔B: потомок среди endpoints, предков V среди них нет. Прямое участие
+приоритетно;2 не видит1↔3 в4→3→2→1,4 видит. Соседняя ветка через своего потомка.
+
+В /chat/observed-rooms добавлены POST :id/messages, PATCH/DELETE :id/messages/:messageId,
+POST :id/forward; canWrite:true. Common ChatService, shared tree lock, свежие ACL
+и запись на одном manager/connection. Автор и кабинет из session/account, не body.
+Edit/delete по authorId; source IDs/target rooms проверяются все, forward атомарен
+по всем назначениям с постоянным порядком блокировок, targets peer+observed <=50.
+Старые generic маршруты остаются участническими, scope не разрешает чужие IDs.
+
+Новый ObservedThread использует MessageComposer/uploads, обычный Bubble/ПКМ,
+selection/ForwardDialog; подпись «Дочерняя переписка». В normal thread карта
+кабинетов включает третьего автора-шефа; notification подпись тоже реальная.
+Уведомления только реальным сторонам, unread/bell/digest/read marks/typing/focus
+шефом не наследуются. Права/создание задач не расширены. Files ACL/no-store
+оригинал/превью/постер/Range прежние; generic upload/file rights не расширены.
+User-room realtime только roomId и канонические действующие пользователи/sharedlock.
+Кэш user/revision/roomId, revoke/401/disconnect/logout/account change/BFCache,
+BroadcastChannel, Mini App cookie exchange; запоздалые ответы не возвращаются,
+компонент с composer/draft/selection/viewer размонтируется при потере доступа.
+
+Финал: backend118/1452, SQL27, frontend159/1115, оба lint/build PASS,10 старых warnings.
+Live reply/edit/ПКМ own/foreign, forward туда/обратно, документ/скачивание11400байт,
+подпись шефа у сотрудника, revoke с черновиком/POST404/restore с пустым полем;
+старые multi-tab/logout/файлы/пагинация/матрица проверены. Console errors=[].
+Нативный мобильный WebView не проверен; настоящий Telegram Web проверен выше.
+Чтение не аудируется;
+скачанное не отозвать, DB cycle trigger опционален/не реализован. Tenant сущности нет.
+
+CHAT_OBSERVATION_ENABLED=false по умолчанию и после локальной проверки.
+Production enable отдельно после проверки владельцем связей/журнала; rollback
+false + restart всех backend. Публиковать отдельно PR1 schema/CRUD/audit и
+PR2 access/realtime/UI OFF. Production не трогали.
+Тестовые3 users/accounts/3 cabs/2 rooms/file S3 удалены; ранее5 тестовых тоже удалены.
+Сохранены V4 cabinet58/room27/3 сообщения владельца из предыдущей проверки,
+аудит тестовых связей сохранён. Исходных аккаунтов517, временных логинов нет.
+
+---
+
 ## Поиск пользователей по области опубликован без деплоя — 2026-10-23
 
 По запросу владельца выполнены commit/push/merge в main без выкатки.

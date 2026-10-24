@@ -6,7 +6,7 @@ import { renderWithProviders, stubFetchJson } from '@/shared/lib/test-utils'
 import type { ChatMessage } from '@/entities/chat'
 import { chatMessage } from '@/entities/chat/lib/test-fixtures'
 import { MessageContextMenu } from './message-actions-menu'
-import type { MessageActions } from './message-bubble'
+import { MessageBubble, type BubbleContext, type MessageActions } from './message-bubble'
 
 const BODY = 'Отчёт за сентябрь готов'
 const LONG_PRESS_CLASSES = ['pointer-coarse:select-none', 'pointer-coarse:[-webkit-touch-callout:none]']
@@ -128,7 +128,10 @@ describe('MessageContextMenu on a touch screen', () => {
 })
 
 describe('MessageContextMenu with a mouse', () => {
-  beforeEach(() => stubPointer(false))
+  beforeEach(() => {
+    vi.clearAllMocks()
+    stubPointer(false)
+  })
   afterEach(() => vi.restoreAllMocks())
 
   it('should_not_offer_select_text_because_mouse_selects_natively', async () => {
@@ -136,5 +139,63 @@ describe('MessageContextMenu with a mouse', () => {
     fireEvent.contextMenu(row)
     await screen.findByRole('menuitem', { name: 'Ответить' })
     expect(screen.queryByRole('menuitem', { name: 'Выделить текст' })).not.toBeInTheDocument()
+  })
+
+  it('does not open write actions on a read-only bubble, including messages written by this user', () => {
+    const context: BubbleContext = {
+      readOnly: true,
+      selfId: 1,
+      myCabinetId: 0,
+      peerReadSeq: 0,
+      cabinets: new Map(),
+      readersOf: null,
+      selection: null,
+      actions,
+    }
+    renderWithProviders(
+      <ToastProvider>
+        <MessageBubble
+          message={chatMessage({
+            id: 10,
+            body: BODY,
+            author: { userId: 1, name: 'Author', accountId: 1, hasAvatar: false },
+          })}
+          context={context}
+          first
+          flash={false}
+        />
+      </ToastProvider>,
+    )
+    fireEvent.contextMenu(screen.getByText(BODY))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Действия с сообщением' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Кто прочитал' })).toBeInTheDocument()
+  })
+
+  it('keeps forwarding from the existing participant context menu', async () => {
+    const row = renderMessage()
+    fireEvent.contextMenu(row)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('menuitem', { name: 'Переслать' }))
+    await waitFor(() => expect(actions.onForward).toHaveBeenCalled())
+  })
+
+  it.each([true, false])('gives inherited authors the usual menu, own=%s', async (own) => {
+    const message = chatMessage({ id: 30, body: BODY })
+    renderWithProviders(
+      <ToastProvider>
+        <MessageBubble message={message} first flash={false} context={{
+          inherited: true, selfId: own ? 5 : 2, myCabinetId: 3,
+          peerReadSeq: 0, cabinets: new Map(), readersOf: null, selection: null, actions,
+        }} />
+      </ToastProvider>,
+    )
+    fireEvent.contextMenu(screen.getByText(BODY))
+    expect(await screen.findByRole('menuitem', { name: 'Переслать' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Кто прочитал' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Изменить' }) !== null).toBe(own)
+    expect(screen.queryByRole('menuitem', { name: 'Удалить' }) !== null).toBe(own)
+    await userEvent.setup().click(screen.getByRole('menuitem', { name: 'Ответить' }))
+    await waitFor(() => expect(actions.onReply).toHaveBeenCalledWith(message))
   })
 })

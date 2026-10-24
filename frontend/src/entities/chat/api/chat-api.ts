@@ -54,6 +54,8 @@ export const chatApi = {
   },
   send: (peer: number, payload: SendPayload) =>
     apiPost<ChatMessage>(`/chat/rooms/${peer}/messages`, payload),
+  sendObserved: (roomId: number, payload: SendPayload) =>
+    apiPost<ChatMessage>(`/chat/observed-rooms/${roomId}/messages`, payload),
   sendTask: (peer: number, payload: SendTaskPayload) =>
     apiPost<ChatMessage>(`/chat/rooms/${peer}/tasks`, payload),
   sendTaskCard: (peer: number, payload: { clientId: string; taskId: number }) =>
@@ -86,9 +88,13 @@ export const chatApi = {
     apiGet<RoomMembers>(`/chat/rooms/${peer}/members`, { signal }),
   edit: (id: number, body: string) =>
     apiPatch<ChatMessage>(`/chat/messages/${id}`, { body }),
+  editObserved: (roomId: number, id: number, body: string) =>
+    apiPatch<ChatMessage>(`/chat/observed-rooms/${roomId}/messages/${id}`, { body }),
+  removeObserved: (roomId: number, id: number) =>
+    apiDelete(`/chat/observed-rooms/${roomId}/messages/${id}`),
   remove: (id: number) => apiDelete(`/chat/messages/${id}`),
-  forward: (request: ForwardPayload) =>
-    apiPost<{ forwarded: number }>('/chat/messages/forward', request),
+  forward: (request: ForwardPayload, sourceRoomId?: number) =>
+    apiPost<{ forwarded: number }>(sourceRoomId === undefined ? '/chat/messages/forward' : `/chat/observed-rooms/${sourceRoomId}/forward`, request),
   readers: (id: number, signal?: AbortSignal) =>
     apiGet<ReaderView[]>(`/chat/messages/${id}/readers`, { signal }),
 

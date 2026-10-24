@@ -1,12 +1,7 @@
 import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  connectRealtime,
-  disconnectRealtime,
-  realtimeSocket,
-  reportVisibility,
-} from '@/shared/api'
-import { useChatRealtime } from '@/entities/chat'
+import { connectRealtime, disconnectRealtime, realtimeSocket, reportVisibility } from '@/shared/api'
+import { useChatRealtime, useObservedRealtime } from '@/entities/chat'
 import { useNotificationRealtime } from '@/entities/notification'
 import { sessionKeys } from '@/entities/session'
 
@@ -18,6 +13,7 @@ import { sessionKeys } from '@/entities/session'
 export function RealtimeBridge() {
   const qc = useQueryClient()
   useChatRealtime()
+  useObservedRealtime()
   useNotificationRealtime()
 
   useEffect(() => {

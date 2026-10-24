@@ -125,7 +125,7 @@ export const Transcript = memo(function Transcript({
 
   useDragSelect({
     viewport,
-    enabled: hasMessages,
+    enabled: hasMessages && !context.readOnly,
     messages,
     selection: context.selection,
     onSelect: context.actions.onSelectMessages,

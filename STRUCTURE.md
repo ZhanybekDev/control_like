@@ -1,8 +1,43 @@
+## Дочерние кабинеты — 2026-10-24
+
+- `frontend/nginx.conf` — upload prefix без завершающего слеша: POST начала
+  загрузки не получает301/смену метода/HTTP URL за TLS-прокси.
+- `backend/src/cabinets/cabinets.controller.ts` — Mini App scope только на GET
+  списка кабинетов; журнал и CRUD остаются вне scope. Реальные HTTP regression tests.
+- `backend/src/cabinets/cabinet-access-audit.ts` — общий exclusive/shared advisory
+  lock и транзакционный журнал parent/membership без FK; cabinets/account CRUD.
+- `backend/src/migrations/1792800000000-ChildCabinets.ts` — parentId на тех же
+  cabinet, FK RESTRICT/CHECK/index и cabinet_access_audit со снимками.
+- `backend/src/chat/chat-observation.policy.ts` — флаг OFF, строгая рекурсивная
+  политика предков/потомков, актуальный user-room realtime без текста сообщений.
+- `chat-observed.service.ts`, `chat-observed.controller.ts` — GET и явные write маршруты,
+  keyset список комнат; ChatService/stream helper переиспользуются для чтения и записи.
+- `backend/src/cabinets/child-cabinets.sql.spec.ts` — изолированная PostgreSQL-схема,
+  настоящие миграции/конкуренция/аудит/доступ/пагинация и HTTP JWT/scope/guards.
+- `frontend/src/features/manage-cabinets/ui/cabinet-audit.tsx` — журнал в прежней
+  карточке кабинетов; cabinets-editor получает выбор родителя.
+- `frontend/src/entities/chat/model/{observed-queries.ts,use-observed-realtime.ts,
+  attachment-scope.tsx}` — отдельный cache/сигналы/контекст room-scoped файлов.
+- `frontend/src/shared/config/observed-access.ts` — generation, cancel/remove,
+  запрет одного треда, сообщения смены сессии между вкладками.
+- `frontend/src/widgets/chat-thread/ui/observed-thread.tsx` — лента с composer и правами автора,
+  поиск, info/media/files/tasks/readers, selection/ПКМ/forward; scoped файлы.
+- `chat.service.ts`/access/directory принимают один EntityManager для атомарного
+  inherited send/edit/delete/forward; shared tree lock и pool1 regression test.
+- `features/send-message`/chat mutations — необязательный inherited room target;
+  `features/forward-message` — peer/observed цели и source scope, без коллизий.
+- `frontend/src/pages/miniapp/api/session-api.ts` — обмен cookie тоже отзывает кэш;
+  два router файла открывают /chats/observed/:observedRoomId, RU/KY.
+- `.Codex/plans/child-cabinets.md` — согласованная спецификация со всеми ревью;
+  `.Codex/reports/child-cabinets.md` — проверки, ограничения и screenshot.
+
+---
+
 # STRUCTURE.md — Control Like
 
 Карта проекта. Обновляется при любом изменении структуры директорий, добавлении/удалении модулей, смене архитектурных границ.
 
-**Последнее обновление:** 2026-10-23
+**Последнее обновление:** 2026-10-24
 
 ---
 

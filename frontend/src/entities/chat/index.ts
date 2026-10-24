@@ -103,3 +103,7 @@ export { MediaViewer } from './ui/media-viewer'
 export { MessageText } from './ui/message-text'
 export { splitLinks } from './lib/split-links'
 export { PendingChip } from './ui/pending-chip'
+
+export { ObservedAttachmentScope } from './model/attachment-scope'
+export * from './model/observed-queries'
+export { useObservedRealtime } from './model/use-observed-realtime'

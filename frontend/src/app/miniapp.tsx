@@ -124,6 +124,7 @@ export function MiniApp() {
                     <Route path="/tasks/:id" element={<MiniAppTask />} />
                     <Route path="/chats" element={<ChatsPage />} />
                     <Route path="/chats/:cabinet" element={<ChatsPage />} />
+                    <Route path="/chats/observed/:observedRoomId" element={<ChatsPage />} />
                     {/* Ссылки на остальные страницы сайта (из тоста) здесь
                         некуда вести — на главный экран. */}
                     <Route path="*" element={<Navigate to={MINIAPP_HOME} replace />} />

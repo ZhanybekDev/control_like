@@ -99,6 +99,7 @@ export interface RoomSummary {
 }
 
 export interface RoomDetail {
+  observers?: CabinetRef[]
   roomId: number
   me: CabinetRef
   peer: CabinetRef
@@ -112,6 +113,7 @@ export interface HistoryPage {
 }
 
 export interface ChatMe {
+  observationEnabled?: boolean
   userId: number
   cabinet: CabinetRef | null
 }
@@ -180,6 +182,7 @@ export interface ForwardSource {
 
 export interface ForwardPayload extends ForwardSource {
   peerCabinetIds: number[]
+  observedRoomIds?: number[]
   /** Своё слово — отдельным сообщением сразу под пересланным. */
   comment?: string
 }

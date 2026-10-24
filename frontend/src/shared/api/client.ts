@@ -1,4 +1,4 @@
-import { ENV } from '@/shared/config'
+import { ENV, clearObservedAccess } from '@/shared/config'
 
 export class ApiError extends Error {
   readonly status: number
@@ -71,10 +71,10 @@ async function handleResponse<T>(response: Response): Promise<T> {
     // A 401 without a `code` is an expired app session (the IG-session 401
     // carries a code). Let the app clear the session and redirect to login.
     if (response.status === 401 && !hasCode(body)) {
+      clearObservedAccess()
       unauthorizedHandler?.()
     }
-    const message =
-      extractErrorMessage(body) ?? `Request failed with status ${response.status}`
+    const message = extractErrorMessage(body) ?? `Request failed with status ${response.status}`
     throw new ApiError(message, response.status, body)
   }
   return body as T

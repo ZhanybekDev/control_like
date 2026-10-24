@@ -107,6 +107,11 @@ describe('ChatService', () => {
   let service: ChatService;
 
   const access = {
+    observation: {
+      enabled: false,
+      changed: jest.fn(() => Promise.resolve()),
+      observers: jest.fn(() => Promise.resolve([])),
+    },
     seated: jest.fn(() => Promise.resolve(ME)),
     roomWith: jest.fn(() => Promise.resolve(ROOM)),
     message: jest.fn(),
@@ -144,6 +149,12 @@ describe('ChatService', () => {
     execute: jest.fn(() => Promise.resolve({ raw: [{ nextSeq: '9' }] })),
   };
   const manager = {
+    getRepository: (entity: unknown) => {
+      if (entity === ChatMessage) return messages;
+      if (entity === ChatAttachment) return attachments;
+      if (entity === ChatMessageAttachment) return links;
+      throw new Error('Unexpected repository in chat transaction');
+    },
     createQueryBuilder: () => builder,
     create: (_entity: unknown, data: Partial<ChatMessage>) => data,
     save: jest.fn((data: Partial<ChatMessage>) => {
@@ -194,7 +205,7 @@ describe('ChatService', () => {
       await expect(
         service.send(ME.userId, 3, { clientId: CLIENT_ID, body: 'Привет' }),
       ).resolves.toEqual({ id: 55 });
-      expect(db.transaction).not.toHaveBeenCalled();
+      expect(written).toHaveLength(0);
     });
 
     it('should_400_an_empty_text', async () => {
@@ -287,7 +298,7 @@ describe('ChatService', () => {
           attachmentIds: ['a1'],
         }),
       ).rejects.toBeInstanceOf(ConflictException);
-      expect(db.transaction).not.toHaveBeenCalled();
+      expect(written).toHaveLength(0);
     });
   });
 
@@ -325,7 +336,7 @@ describe('ChatService', () => {
         message: message({ kind: 'media', body: 'Подпись' }),
       });
       await service.edit(ME.userId, 70, { body: '' });
-      const [saved] = messages.save.mock.calls[0];
+      const [saved] = manager.save.mock.calls[0];
       expect(saved.body).toBe('');
       expect(saved.editedAt).toBeInstanceOf(Date);
     });
@@ -410,6 +421,9 @@ describe('ChatService', () => {
       });
       access.message.mockResolvedValueOnce({ room: ROOM, message: source });
       manager.find.mockResolvedValue([source]);
+      access.roomWith
+        .mockResolvedValueOnce({ ...ROOM, id: 10 })
+        .mockResolvedValueOnce({ ...ROOM, id: 12 });
       const result = await service.forward(ME.userId, to([10, 10, 12]));
       // Повтор кабинета в списке — одна пересылка, а не две.
       expect(result).toEqual({ forwarded: 2 });

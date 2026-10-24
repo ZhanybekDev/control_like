@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { In, Repository } from 'typeorm';
 import { RealtimeService } from '../realtime/realtime.service';
 import { ServerEvent } from '../realtime/realtime.events';
+import { ChatObservationPolicy } from './chat-observation.policy';
 import { StorageService } from '../storage/storage.service';
 import { AttachmentGoneError, ChatFilesService } from './chat-files.service';
 import { toAttachmentView } from './chat-views.service';
@@ -65,6 +66,7 @@ export class AttachmentProcessingService implements OnModuleInit {
     private readonly messages: Repository<ChatMessage>,
     @InjectRepository(ChatRoom)
     private readonly rooms: Repository<ChatRoom>,
+    private readonly observation: ChatObservationPolicy,
   ) {}
 
   /** Обработка, прерванная рестартом, продолжается — иначе файл завис бы навсегда. */
@@ -311,6 +313,7 @@ export class AttachmentProcessingService implements OnModuleInit {
           `Тред #${message.roomId} сообщения #${message.id} не найден`,
         );
       }
+      await this.observation.changed(room.id);
       this.realtime.toCabinets(
         [room.cabinetLowId, room.cabinetHighId],
         ServerEvent.AttachmentUpdated,

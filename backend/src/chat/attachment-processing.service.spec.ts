@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RealtimeService } from '../realtime/realtime.service';
+import { ChatObservationPolicy } from './chat-observation.policy';
 import { ServerEvent } from '../realtime/realtime.events';
 import { StorageService } from '../storage/storage.service';
 import { AttachmentProcessingService } from './attachment-processing.service';
@@ -72,6 +73,10 @@ describe('AttachmentProcessingService', () => {
     const module = await Test.createTestingModule({
       providers: [
         AttachmentProcessingService,
+        {
+          provide: ChatObservationPolicy,
+          useValue: { changed: jest.fn(() => Promise.resolve()) },
+        },
         { provide: StorageService, useValue: storage },
         { provide: ChatFilesService, useValue: files },
         { provide: RealtimeService, useValue: realtime },

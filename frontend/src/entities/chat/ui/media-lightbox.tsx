@@ -12,7 +12,7 @@ import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 import 'yet-another-react-lightbox/styles.css'
 import 'yet-another-react-lightbox/plugins/captions.css'
 import 'yet-another-react-lightbox/plugins/counter.css'
-import { attachmentUrl } from '../api/chat-api'
+import { useAttachmentUrl } from '../model/attachment-scope'
 import type { AttachmentView } from '../model/types'
 import { VideoPlayer } from './video-player'
 
@@ -57,6 +57,7 @@ export default function MediaLightbox({
   onIndexChange,
   onClose,
 }: MediaViewerProps) {
+  const attachmentUrl = useAttachmentUrl()
   const { t } = useTranslation()
 
   const slides = useMemo<Slide[]>(
@@ -79,7 +80,7 @@ export default function MediaLightbox({
               ...common,
             }
       }),
-    [items, caption],
+    [items, caption, attachmentUrl],
   )
 
   const labels = useMemo(

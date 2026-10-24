@@ -25,7 +25,7 @@ export const MAX_MESSAGE_CHARS = 4000;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 // Пересылка в каждый кабинет разом — это десятки тредов одним кликом; больше,
 // чем кабинетов в организации, не бывает.
-const MAX_FORWARD_TARGETS = 50;
+export const MAX_FORWARD_TARGETS = 50;
 // Выбор в треде — то, что видно на паре экранов; сотня с запасом.
 const MAX_FORWARD_MESSAGES = 100;
 const MAX_HISTORY_PAGE = 100;
@@ -134,10 +134,17 @@ export class ForwardMessagesDto {
   messageIds: number[];
 
   @IsArray()
-  @ArrayMinSize(1)
+  @ArrayMinSize(0)
   @ArrayMaxSize(MAX_FORWARD_TARGETS)
   @IsInt({ each: true })
   peerCabinetIds: number[];
+
+  @WhenPresent()
+  @IsArray()
+  @ArrayMaxSize(MAX_FORWARD_TARGETS)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  observedRoomIds?: number[];
 
   /**
    * Из каких сообщений переслать не всё, а часть вложений. Остальные из
