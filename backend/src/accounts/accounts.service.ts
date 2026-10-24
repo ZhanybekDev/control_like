@@ -28,6 +28,11 @@ import { loginUsernameOf } from '../common/login-username';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
 import {
+  LOCK_CABINET_TREE_SQL,
+  writeCabinetAudit,
+  type CabinetAuditActor,
+} from '../cabinets/cabinet-access-audit';
+import {
   CHAT_MEMBER_CHANGED,
   type ChatMemberChangedEvent,
 } from '../common/domain-events';
@@ -249,7 +254,7 @@ export class AccountsService {
     const account = await this.findOne(id);
     account.avatar = buffer;
     account.avatarMime = mime;
-    await this.accountsRepository.save(account);
+    await this.saveWithoutCabinet(account);
   }
 
   /**
@@ -285,7 +290,7 @@ export class AccountsService {
     const account = await this.findOne(id);
     account.avatar = null;
     account.avatarMime = null;
-    await this.accountsRepository.save(account);
+    await this.saveWithoutCabinet(account);
   }
 
   // Reads an account's avatar bytes for the serve endpoint; null when unset.
@@ -332,7 +337,10 @@ export class AccountsService {
     };
   }
 
-  async create(dto: CreateAccountDto): Promise<Account> {
+  async create(
+    dto: CreateAccountDto,
+    actor?: CabinetAuditActor,
+  ): Promise<Account> {
     const username = this.normalizeUsername(dto.username);
     const pssiName = dto.pssiName ?? DEFAULT_PSSI_NAME;
     if (dto.isContractor === true && pssiName !== DEFAULT_PSSI_NAME) {
@@ -365,7 +373,10 @@ export class AccountsService {
     // молча значило бы ответить «создан» на запрос, который выполнен наполовину.
     this.applySecondment(account, dto);
     // Новая карточка места ещё не занимает.
-    const saved = await this.saveOnPosition(account, null);
+    const saved = await this.saveOnPosition(account, null, {
+      actor,
+      operation: 'create',
+    });
     // Новый аккаунт — прежнего логина нет, переносить нечего.
     await this.ensureLogin(saved);
     if (saved.cabinetId !== null) {
@@ -651,7 +662,7 @@ export class AccountsService {
     account.telegramLinkTokenExpiresAt = new Date(
       now.getTime() + TELEGRAM_LINK_TOKEN_TTL_MS,
     );
-    await this.accountsRepository.save(account);
+    await this.saveWithoutCabinet(account);
     return account.telegramLinkToken;
   }
 
@@ -694,12 +705,16 @@ export class AccountsService {
     if (telegramUsername) {
       account.telegramUsername = normalizeTelegramUsername(telegramUsername);
     }
-    const saved = await this.accountsRepository.save(account);
+    const saved = await this.saveWithoutCabinet(account);
     await this.syncLogin(saved, previousLogin);
     return saved;
   }
 
-  async update(id: number, dto: UpdateAccountDto): Promise<Account> {
+  async update(
+    id: number,
+    dto: UpdateAccountDto,
+    actor?: CabinetAuditActor,
+  ): Promise<Account> {
     const account = await this.findOne(id);
     // Ключ логина считается ДО правок: и Telegram, и Instagram-логин входят в
     // него, поэтому смена любого из них должна переносить логин, а не плодить.
@@ -750,7 +765,6 @@ export class AccountsService {
     } else if (dto.isContractor !== undefined) {
       account.isContractor = dto.isContractor;
     }
-    const previousCabinet = account.cabinetId;
     if (dto.cabinetId !== undefined) {
       if (dto.cabinetId !== null) {
         await this.assertCabinetExists(dto.cabinetId);
@@ -759,9 +773,13 @@ export class AccountsService {
     }
     this.applySecondment(account, dto);
 
-    const saved = await this.saveOnPosition(account, held);
+    const saved = await this.saveOnPosition(
+      account,
+      held,
+      dto.cabinetId === undefined ? undefined : { actor, operation: 'update' },
+    );
     await this.syncLogin(saved, previousLogin);
-    if (saved.cabinetId !== previousCabinet) {
+    if (dto.cabinetId !== undefined) {
       this.announceChatMember(this.loginUsernameFor(saved));
     }
     return saved;
@@ -790,28 +808,77 @@ export class AccountsService {
   private async saveOnPosition(
     account: Account,
     held: HeldPosition | null,
+    audit?: {
+      actor: CabinetAuditActor | undefined;
+      operation: 'create' | 'update';
+    },
   ): Promise<Account> {
     try {
-      return await this.placeAndSave(account, held);
+      return await this.placeAndSave(account, held, audit);
     } catch (error) {
       if (!isSeatTaken(error)) throw error;
-      return this.placeAndSave(account, held);
+      return this.placeAndSave(account, held, audit);
     }
   }
 
   private placeAndSave(
     account: Account,
     held: HeldPosition | null,
+    audit?: {
+      actor: CabinetAuditActor | undefined;
+      operation: 'create' | 'update';
+    },
   ): Promise<Account> {
     return this.accountsRepository.manager.transaction(async (manager) => {
+      if (audit) await manager.query(LOCK_CABINET_TREE_SQL);
+      const previous =
+        audit?.operation === 'update' && account.id
+          ? await manager.findOne(Account, {
+              where: { id: account.id },
+              lock: { mode: 'pessimistic_write' },
+            })
+          : null;
+      if (audit?.operation === 'update' && !previous) {
+        throw new NotFoundException(`Account #${account.id} not found`);
+      }
+      if (
+        audit &&
+        account.cabinetId !== null &&
+        !(await manager.exists(Cabinet, { where: { id: account.cabinetId } }))
+      ) {
+        throw new BadRequestException('Кабинет не найден');
+      }
       account.positionId = await resolvePositionId(
         manager.getRepository(OrgPosition),
         held,
         account.pssiName,
         account.position,
       );
-      return manager.save(Account, account);
+      const saved = await manager.save(Account, {
+        ...account,
+        cabinetId: audit ? account.cabinetId : undefined,
+      });
+      if (audit)
+        await writeCabinetAudit(
+          manager,
+          audit.actor,
+          'membership',
+          {
+            id: saved.id,
+            username: account.username,
+            fullName: account.fullName,
+          },
+          previous?.cabinetId ?? null,
+          account.cabinetId,
+          audit.operation,
+        );
+      return manager.findOneByOrFail(Account, { id: saved.id });
     });
+  }
+
+  private async saveWithoutCabinet(account: Account): Promise<Account> {
+    await this.accountsRepository.save({ ...account, cabinetId: undefined });
+    return this.findOne(account.id);
   }
 
   // Удаление сотрудника обязано отзывать доступ: открытая сессия должна умереть,
@@ -819,14 +886,33 @@ export class AccountsService {
   // сессию держит логин (`user`), и JwtStrategy пускает, пока тот жив. Поэтому
   // логин отключается следом; удалить его нельзя — на него каскадом завязаны
   // задачи, в том числе выданные этим человеком ДРУГИМ (см. User.disabledAt).
-  async remove(id: number): Promise<void> {
-    const account = await this.findOne(id);
+  async remove(id: number, actor?: CabinetAuditActor): Promise<void> {
+    const account = await this.accountsRepository.manager.transaction(
+      async (manager) => {
+        await manager.query(LOCK_CABINET_TREE_SQL);
+        const account = await manager.findOne(Account, {
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!account) throw new NotFoundException(`Account #${id} not found`);
+        await this.users.assertNotOwnerByUsername(
+          this.loginUsernameFor(account),
+          'Удалить этого человека',
+        );
+        await writeCabinetAudit(
+          manager,
+          actor,
+          'membership',
+          { id, username: account.username, fullName: account.fullName },
+          account.cabinetId,
+          null,
+          'delete',
+        );
+        await manager.remove(account);
+        return account;
+      },
+    );
     const login = this.loginUsernameFor(account);
-    // Удаление сотрудника гасит его логин — для владельца это то же понижение,
-    // только другим путём: доступ пропал бы целиком.
-    await this.users.assertNotOwnerByUsername(login, 'Удалить этого человека');
-    await this.accountsRepository.remove(account);
-
     // Ключ логина — `telegramUsername ?? username`, а Telegram-хэндл уникальным
     // не объявлен: если на тот же логин смотрит ещё один живой аккаунт, отключать
     // нельзя — заперли бы другого человека.
@@ -853,7 +939,7 @@ export class AccountsService {
       account.username,
     );
     account.subscriptionCheckedAt = new Date();
-    return this.accountsRepository.save(account);
+    return this.saveWithoutCabinet(account);
   }
 
   private async assertUsernameIsFree(username: string): Promise<void> {

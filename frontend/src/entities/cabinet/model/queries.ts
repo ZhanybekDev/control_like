@@ -1,9 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { cabinetApi } from '../api/cabinet-api'
 import type { Cabinet, CabinetPayload } from './types'
 
 export const cabinetKeys = {
   all: ['cabinets'] as const,
+}
+
+export function useCabinetAudit(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: [...cabinetKeys.all, 'audit'],
+    queryFn: ({ pageParam, signal }) => cabinetApi.audit(pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => (page.length === 50 ? page.at(-1)?.id : undefined),
+    enabled,
+  })
 }
 
 export function useCabinets() {

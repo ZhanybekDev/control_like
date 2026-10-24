@@ -51,8 +51,11 @@ export class AccountsController {
 
   @RequirePermission('accounts.manage')
   @Post()
-  create(@Body() dto: CreateAccountDto): Promise<Account> {
-    return this.accountsService.create(dto);
+  create(
+    @Body() dto: CreateAccountDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<Account> {
+    return this.accountsService.create(dto, actor);
   }
 
   /**
@@ -161,8 +164,9 @@ export class AccountsController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateAccountDto,
+    @CurrentUser() actor: AuthenticatedUser,
   ): Promise<Account> {
-    return this.accountsService.update(id, dto);
+    return this.accountsService.update(id, dto, actor);
   }
 
   // Assigns a role to the person behind an account. Creates their login on first
@@ -232,7 +236,10 @@ export class AccountsController {
   @RequirePermission('accounts.manage')
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
-    return this.accountsService.remove(id);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<void> {
+    return this.accountsService.remove(id, actor);
   }
 }

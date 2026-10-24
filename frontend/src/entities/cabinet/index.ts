@@ -1,7 +1,8 @@
-export type { Cabinet, CabinetPayload } from './model/types'
+export type { Cabinet, CabinetPayload, CabinetAuditEntry } from './model/types'
 export {
   cabinetKeys,
   useCabinets,
+  useCabinetAudit,
   useCreateCabinet,
   useUpdateCabinet,
   useDeleteCabinet,

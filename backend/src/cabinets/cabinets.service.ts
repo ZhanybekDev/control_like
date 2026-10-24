@@ -10,6 +10,11 @@ import { isUniqueViolation } from '../common/db.constants';
 import { CABINETS_CHANGED } from '../common/domain-events';
 import { Cabinet } from './cabinet.entity';
 import { chatLink } from './chat-link';
+import {
+  LOCK_CABINET_TREE_SQL,
+  writeCabinetAudit,
+  type CabinetAuditActor,
+} from './cabinet-access-audit';
 import type {
   CabinetResponse,
   CreateCabinetDto,
@@ -36,6 +41,7 @@ export class CabinetsService {
       .select('cabinet.id', 'id')
       .addSelect('cabinet.number', 'number')
       .addSelect('cabinet.name', 'name')
+      .addSelect('cabinet.parentId', 'parentId')
       .addSelect('COUNT(account.id)::int', 'memberCount')
       .groupBy('cabinet.id')
       .getRawMany<CabinetResponse>();
@@ -50,26 +56,69 @@ export class CabinetsService {
     return cabinet;
   }
 
-  async create(dto: CreateCabinetDto): Promise<CabinetResponse> {
-    const saved = await this.saveUnique(
-      this.cabinets.create({ number: dto.number, name: dto.name }),
-    );
+  async create(
+    dto: CreateCabinetDto,
+    actor: CabinetAuditActor,
+  ): Promise<CabinetResponse> {
+    const saved = await this.cabinets.manager.transaction(async (manager) => {
+      await manager.query(LOCK_CABINET_TREE_SQL);
+      await this.validateParent(manager, null, dto.parentId ?? null);
+      const saved = await this.saveUnique(
+        this.cabinets.create({
+          number: dto.number,
+          name: dto.name,
+          parentId: dto.parentId ?? null,
+        }),
+        manager,
+      );
+      await writeCabinetAudit(
+        manager,
+        actor,
+        'parent',
+        { id: saved.id, number: saved.number, name: saved.name },
+        null,
+        saved.parentId,
+        'create',
+      );
+      return saved;
+    });
     this.events.emit(CABINETS_CHANGED);
     return {
       id: saved.id,
       number: saved.number,
       name: saved.name,
+      parentId: saved.parentId,
       memberCount: 0,
     };
   }
 
-  async update(id: number, dto: UpdateCabinetDto): Promise<CabinetResponse> {
-    const cabinet = await this.findOne(id);
-    const previousNumber = cabinet.number;
-    if (dto.number !== undefined) cabinet.number = dto.number;
-    if (dto.name !== undefined) cabinet.name = dto.name;
+  async update(
+    id: number,
+    dto: UpdateCabinetDto,
+    actor: CabinetAuditActor,
+  ): Promise<CabinetResponse> {
     const saved = await this.cabinets.manager.transaction(async (manager) => {
+      await manager.query(LOCK_CABINET_TREE_SQL);
+      const cabinet = await manager.findOneBy(Cabinet, { id });
+      if (!cabinet) throw new NotFoundException('Кабинет не найден');
+      const previousNumber = cabinet.number;
+      const previousParent = cabinet.parentId;
+      if (dto.parentId !== undefined) {
+        await this.validateParent(manager, id, dto.parentId);
+        cabinet.parentId = dto.parentId;
+      }
+      if (dto.number !== undefined) cabinet.number = dto.number;
+      if (dto.name !== undefined) cabinet.name = dto.name;
       const saved = await this.saveUnique(cabinet, manager);
+      await writeCabinetAudit(
+        manager,
+        actor,
+        'parent',
+        { id, number: saved.number, name: saved.name },
+        previousParent,
+        saved.parentId,
+        'update',
+      );
       if (saved.number !== previousNumber) {
         // Колокольчик ведёт в тред по номеру кабинета. Без переписи старые
         // уведомления вели бы в никуда, а после обмена номерами — в чужой тред.
@@ -91,6 +140,7 @@ export class CabinetsService {
       id: saved.id,
       number: saved.number,
       name: saved.name,
+      parentId: saved.parentId,
       memberCount,
     };
   }
@@ -103,9 +153,16 @@ export class CabinetsService {
    * кадровику называется причина, а не отдаётся голая ошибка ключа.
    * Открытые, но пустые треды удаляются вместе с кабинетом.
    */
-  async remove(id: number): Promise<void> {
-    await this.findOne(id);
+  async remove(id: number, actor: CabinetAuditActor): Promise<void> {
     await this.cabinets.manager.transaction(async (manager) => {
+      await manager.query(LOCK_CABINET_TREE_SQL);
+      const cabinet = await manager.findOneBy(Cabinet, { id });
+      if (!cabinet) throw new NotFoundException('Кабинет не найден');
+      if (await manager.exists(Cabinet, { where: { parentId: id } })) {
+        throw new ConflictException(
+          'У кабинета есть дочерние кабинеты — сначала измените их родителя',
+        );
+      }
       // Замки до подсчётов: иначе сотрудник, пересаженный сюда, или сообщение,
       // дописанное в тред между проверкой и DELETE, молча пропали бы в каскаде
       // (SET NULL / CASCADE). С замками такие записи либо дождутся нас и
@@ -144,9 +201,45 @@ export class CabinetsService {
         `DELETE FROM "chat_room" WHERE "cabinetLowId" = $1 OR "cabinetHighId" = $1`,
         [id],
       );
+      await writeCabinetAudit(
+        manager,
+        actor,
+        'parent',
+        { id, number: cabinet.number, name: cabinet.name },
+        cabinet.parentId,
+        null,
+        'delete',
+      );
       await manager.delete(Cabinet, { id });
     });
     this.events.emit(CABINETS_CHANGED);
+  }
+
+  async audit(beforeId?: string): Promise<unknown[]> {
+    return this.cabinets.query(
+      `SELECT * FROM cabinet_access_audit
+      WHERE ($1::bigint IS NULL OR id < $1::bigint) ORDER BY id DESC LIMIT 50`,
+      [beforeId ?? null],
+    );
+  }
+
+  private async validateParent(
+    manager: EntityManager,
+    id: number | null,
+    parentId: number | null,
+  ): Promise<void> {
+    if (parentId === null) return;
+    const parent = await manager.findOneBy(Cabinet, { id: parentId });
+    if (!parent) throw new NotFoundException('Родительский кабинет не найден');
+    const rows = await manager.query<{ id: number }[]>(
+      `WITH RECURSIVE ancestors AS (
+      SELECT id, "parentId" FROM cabinet WHERE id = $1
+      UNION ALL SELECT c.id, c."parentId" FROM cabinet c JOIN ancestors a ON c.id = a."parentId"
+    ) CYCLE id SET cycle USING path SELECT id FROM ancestors WHERE id = $2 OR cycle`,
+      [parentId, id],
+    );
+    if (rows.length)
+      throw new ConflictException('Кабинет не может быть собственным предком');
   }
 
   private async saveUnique(
