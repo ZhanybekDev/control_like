@@ -334,7 +334,7 @@ describe('AccountsService', () => {
         phone: '+996509311322',
         pssiName: 'УВД Чуйской области',
         position: 'Инспектор',
-        pin: '12345678901234',
+        pin: '20910200300383',
         birthDate: '1990-06-15',
       });
 
@@ -342,8 +342,8 @@ describe('AccountsService', () => {
         expect.objectContaining({
           pssiName: 'УВД Чуйской области',
           position: 'Инспектор',
-          pin: '12345678901234',
-          birthDate: '1990-06-15',
+          pin: '20910200300383',
+          birthDate: '2003-10-09',
         }),
       );
     });

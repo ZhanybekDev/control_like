@@ -25,6 +25,7 @@ import { isSeconded } from './lib/secondment';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
+import { birthDateFromPin } from '../common/pin.constants';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
 import {
@@ -576,8 +577,8 @@ export class AccountsService {
         await this.assertPinIsFree(dto.pin, account.id);
       }
       account.pin = dto.pin;
-    }
-    if (dto.birthDate !== undefined) {
+      account.birthDate = birthDateFromPin(dto.pin);
+    } else if (dto.birthDate !== undefined) {
       account.birthDate = dto.birthDate;
     }
     if (dto.phone !== undefined) {
