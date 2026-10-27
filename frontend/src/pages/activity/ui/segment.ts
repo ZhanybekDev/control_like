@@ -4,21 +4,16 @@ import type { ActivityRow, SubdivisionInfo } from '../api/activity-api'
 /**
  * Состояние сотрудника по КПД за период.
  *
- * Три состояния, а не два: «не подключён» — это не «не пишет». Без привязанного Telegram
- * человек физически не может отметиться, и требовать от него отчёт бессмысленно — вопрос
- * решается подключением. Смешать их значит гонять руководителя за теми, кто не может
- * выполнить.
+ * КПД можно сдавать через сайт без Telegram, поэтому учитываем только отчёты.
  */
-export type Status = 'writes' | 'silent' | 'unlinked'
+export type Status = 'writes' | 'silent'
 
-export const STATUS_TITLES: Record<Status, string> = {
-  writes: 'Пишут КПД',
-  silent: 'Не пишут',
-  unlinked: 'Не подключены',
+export const STATUS_LABEL_KEYS: Record<Status, string> = {
+  writes: 'activity.summary.writes',
+  silent: 'activity.summary.silent',
 }
 
 export function statusOf(row: ActivityRow): Status {
-  if (!row.linked) return 'unlinked'
   return row.reports > 0 ? 'writes' : 'silent'
 }
 
@@ -65,7 +60,7 @@ export function applyFilters(
 }
 
 export function countByStatus(rows: ActivityRow[]): Record<Status, number> {
-  const counts: Record<Status, number> = { writes: 0, silent: 0, unlinked: 0 }
+  const counts: Record<Status, number> = { writes: 0, silent: 0 }
   for (const row of rows) counts[statusOf(row)] += 1
   return counts
 }

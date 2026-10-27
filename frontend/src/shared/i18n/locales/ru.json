@@ -297,6 +297,8 @@
     },
     "summary": {
       "all": "Все",
+      "writes": "Есть КПД",
+      "silent": "Без КПД",
       "searchPssi": "Поиск по ПССИ",
       "searchName": "Поиск по имени",
       "filterPssi": "Фильтр по ПССИ",
@@ -321,11 +323,9 @@
     "sohraneno": "Сохранено.",
     "chitatPolnostyu": "Читать полностью",
     "editedByAdmin": "правил администратор",
-    "noKpdThatDay": "КПД за этот день нет",
-    "noKpdHint": "Эти сотрудники за день ничего не написали.",
-    "noTelegram": "нет Telegram",
-    "openReportOf": "Открыть КПД: {{name}}",
-    "unlinkedCount": "Красным — {{count}} без Telegram: напоминание до них не доходит."
+    "noKpdThatDay": "Не сдали КПД",
+    "noKpdHint": "Сотрудники без отчёта за выбранный день.",
+    "openReportOf": "Открыть КПД: {{name}}"
   },
   "contracts": {
     "title": "Контракты",

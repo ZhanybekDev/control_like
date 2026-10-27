@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
-  MessageCircleOff,
   TriangleAlert,
 } from 'lucide-react'
 import {
@@ -17,7 +16,6 @@ import {
   DialogTitle,
   ReportBody,
 } from '@/shared/ui'
-import { cn } from '@/shared/lib'
 import type { DayEntry, DayPerson, DayReport } from '../api/activity-api'
 import { matchesSubdivision } from './segment'
 import { SubdivisionFilters } from './subdivision-filters'
@@ -306,13 +304,8 @@ function ReportCard({
  * конкретного человека, приходится вчитываться в текст целиком. Бэдж даёт каждому
  * имени границу, и список сканируется взглядом.
  *
- * Цвет делит его на разные случаи. Красный — человека нет в Telegram,
- * напоминание до него физически не дойдёт: это чинит администратор. Зелёный —
- * человек в системе, бот до него достучался, значит вопрос к самому сотруднику.
- * Кого от КПД освободили, здесь нет вовсе (решение владельца, 30.09): его
- * молчание не недоработка. Цвет при этом не единственный носитель
- * признака: у красного есть иконка, подпись для читающих с экрана и счётчик над
- * списком — иначе блок был бы нечитаем для тех, кто этих цветов не различает.
+ * Привязка Telegram не влияет на сдачу КПД: все имена оформляются одинаково.
+ * Освобождённых от КПД сервер в этот список не включает.
  *
  * Бэджи намеренно НЕ список из `li`: карточки КПД выше — единственный список на
  * странице, и тест `should_keep_the_absent_out_of_the_card_list` охраняет именно
@@ -321,57 +314,38 @@ function ReportCard({
 function MissingBlock({
   people,
 }: {
-  people: (DayPerson & { linked: boolean })[]
+  people: DayPerson[]
 }) {
   const { t } = useTranslation()
   const headingId = useId()
   if (people.length === 0) return null
-
-  const unlinkedCount = people.filter((person) => !person.linked).length
 
   return (
     // Имя блока привязано к заголовку: секция без имени не считается областью, и
     // читающий с экрана не поймёт, где он находится.
     <section
       aria-labelledby={headingId}
-      className="rounded-md border border-dashed p-3"
+      className="rounded-lg border bg-muted/20 p-4"
     >
       <h3 id={headingId} className="text-sm font-medium">
         {t('activity.noKpdThatDay')}{' '}
         <span className="text-muted-foreground">({people.length})</span>
       </h3>
-      <p className="text-xs text-muted-foreground">{t('activity.noKpdHint')}</p>
-      {unlinkedCount > 0 && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {t('activity.unlinkedCount', { count: unlinkedCount })}
-        </p>
-      )}
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <p className="mt-1 text-xs text-muted-foreground">{t('activity.noKpdHint')}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
         {people.map((person) => (
           <Badge
             key={person.accountId}
-            variant={person.linked ? 'secondary' : 'destructive'}
-            className={cn(
-              'max-w-full flex-wrap justify-start',
-              person.linked &&
-                'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-            )}
-            title={
-              person.linked
-                ? person.pssiName
-                : `${person.pssiName} · ${t('activity.noTelegram')}`
-            }
+            variant="outline"
+            className="max-w-full flex-wrap justify-start gap-x-2 gap-y-1 bg-background px-2.5 py-1.5 font-normal"
+            title={person.pssiName}
           >
-            {!person.linked && <MessageCircleOff aria-hidden />}
             <span className="truncate">{person.fullName}</span>
             {person.secondedTo ? (
-              <span className="whitespace-normal text-xs font-normal">
+              <span className="whitespace-normal text-xs text-muted-foreground">
                 {t('secondment.secondedTo')}: {person.secondedTo}
               </span>
             ) : null}
-            {!person.linked && (
-              <span className="sr-only">— {t('activity.noTelegram')}</span>
-            )}
           </Badge>
         ))}
       </div>
