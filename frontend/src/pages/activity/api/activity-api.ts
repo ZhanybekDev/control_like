@@ -12,7 +12,7 @@ export interface SubdivisionInfo {
 export interface ActivityRow extends SubdivisionInfo {
   accountId: number
   fullName: string
-  /** Привязан ли Telegram: без него сотрудник не получит напоминания. */
+  /** Привязан ли Telegram. Не определяет наличие КПД. */
   linked: boolean
   /** Дней с написанным КПД за месяц. */
   reports: number
@@ -77,8 +77,7 @@ export interface DayReport {
   entries: DayEntry[]
   /**
    * Кто обязан сдавать КПД и за этот день его не сдал; освобождённых по роли
-   * сервер сюда не кладёт. `linked` — привязан ли Telegram: без него не дойдёт
-   * и напоминание.
+   * сервер сюда не кладёт. `linked` — привязан ли Telegram, независимо от сдачи КПД.
    */
   missing: (DayPerson & { linked: boolean })[]
 }

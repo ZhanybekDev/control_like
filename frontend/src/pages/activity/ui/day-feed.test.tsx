@@ -114,9 +114,7 @@ describe('DayFeed', () => {
     )
   })
 
-  // Без привязанного Telegram напоминание до человека физически не дойдёт: это
-  // чинит администратор, а не разговор с сотрудником.
-  it('should_mark_those_without_telegram_apart_from_the_rest', () => {
+  it('should_show_the_same_neutral_status_with_or_without_telegram', () => {
     show(
       report({
         missing: [
@@ -126,8 +124,15 @@ describe('DayFeed', () => {
       }),
     )
 
-    expect(screen.getByTitle(/нет Telegram/i)).toHaveTextContent('Марат Осмонов')
-    expect(screen.getByText(/без Telegram/i)).toBeInTheDocument()
+    const badges = screen.getAllByTitle('ПССИ Ош')
+    expect(badges).toHaveLength(2)
+    expect(badges[0].className).toBe(badges[1].className)
+    for (const badge of badges) {
+      expect(badge).toHaveClass('bg-background', 'text-foreground')
+      expect(badge.querySelector('svg')).toBeNull()
+    }
+    expect(screen.getByRole('region', { name: 'Не сдали КПД (2)' })).toBeInTheDocument()
+    expect(screen.queryByText(/Telegram/i)).not.toBeInTheDocument()
   })
 
   it('should_say_the_day_is_empty_when_nobody_wrote', () => {

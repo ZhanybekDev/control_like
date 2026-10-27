@@ -11,7 +11,7 @@ import {
   applyFilters,
   countByStatus,
   homeSubdivisionOf,
-  STATUS_TITLES,
+  STATUS_LABEL_KEYS,
   statusOf,
   type Status,
 } from './segment'
@@ -40,8 +40,7 @@ const COLUMNS: {
 
 const STATUS_STYLES: Record<Status, string> = {
   writes: 'border-transparent bg-muted',
-  silent: 'border-destructive/40 text-destructive',
-  unlinked: 'border-transparent bg-muted text-muted-foreground',
+  silent: 'border-border bg-muted/40 text-muted-foreground',
 }
 
 /**
@@ -83,9 +82,8 @@ export function MonthSummaryTab({ month }: { month: string }) {
   })
 
   const all = summary.data?.rows ?? []
-  const counts = countByStatus(all)
   // Счётчики на плашках считаются по выбранному ПССИ, но без фильтра по состоянию —
-  // иначе «Не пишут» показывала бы своё же число и перестала быть навигацией.
+  // иначе «Без КПД» показывала бы своё же число и перестала быть навигацией.
   const withinPssi = applyFilters(all, { status: 'all', pssi, search, secondedTo })
   const countsWithinPssi = countByStatus(withinPssi)
 
@@ -124,10 +122,10 @@ export function MonthSummaryTab({ month }: { month: string }) {
                 reset()
               }}
             />
-            {(['silent', 'writes', 'unlinked'] as const).map((key) => (
+            {(['silent', 'writes'] as const).map((key) => (
               <StatusChip
                 key={key}
-                label={STATUS_TITLES[key]}
+                label={t(STATUS_LABEL_KEYS[key])}
                 count={countsWithinPssi[key]}
                 active={status === key}
                 tone={STATUS_STYLES[key]}
@@ -164,13 +162,6 @@ export function MonthSummaryTab({ month }: { month: string }) {
               className="rounded-md border bg-background px-2 py-1 text-sm"
             />
           </div>
-
-          {counts.unlinked > 0 && (
-            <p className="mb-4 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-              {counts.unlinked} из {all.length} ещё не привязали Telegram — отметиться они
-              физически не могут. Это решается кнопкой «Старт» у бота, а не разговором про КПД.
-            </p>
-          )}
 
           {filtered.length === 0 ? (
             <p className="text-muted-foreground">{t('activity.summary.noMatches')}</p>
@@ -243,7 +234,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                                 STATUS_STYLES[statusOf(row)],
                               )}
                             >
-                              {STATUS_TITLES[statusOf(row)]}
+                              {t(STATUS_LABEL_KEYS[statusOf(row)])}
                             </span>
                           )}
                         </td>
@@ -253,7 +244,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
                         <td
                           className={cn(
                             'px-3 py-2 text-right tabular-nums',
-                            row.reports === 0 && 'font-semibold text-destructive',
+                            row.reports === 0 && 'font-semibold text-muted-foreground',
                           )}
                         >
                           {row.reports}

@@ -34,28 +34,25 @@ describe('statusOf', () => {
     expect(statusOf(partial)).toBe('writes')
   })
 
-  it('без привязанного Telegram — «не подключён», а не «не пишет»', () => {
-    // Разные состояния: за первым идут, второе решается подключением. Смешать их значит
-    // гонять руководителя за теми, кто физически не может отметиться.
-    expect(statusOf(unlinked)).toBe('unlinked')
+  it('без Telegram и отчётов — без КПД', () => {
+    expect(statusOf(unlinked)).toBe('silent')
   })
 
-  it('без Telegram остаётся «не подключён», даже если смен нет и быть не может', () => {
-    expect(statusOf(row({ linked: false, reports: 0 }))).toBe('unlinked')
+  it('сданный через сайт КПД учитывается без привязки Telegram', () => {
+    expect(statusOf(row({ linked: false, reports: 3 }))).toBe('writes')
   })
 })
 
 describe('countByStatus', () => {
-  it('считает все три состояния', () => {
+  it('считает наличие отчётов независимо от Telegram', () => {
     expect(countByStatus([writes, silent, unlinked, partial])).toEqual({
       writes: 2,
-      silent: 1,
-      unlinked: 1,
+      silent: 2,
     })
   })
 
   it('пустой список — нули, а не пропуски', () => {
-    expect(countByStatus([])).toEqual({ writes: 0, silent: 0, unlinked: 0 })
+    expect(countByStatus([])).toEqual({ writes: 0, silent: 0 })
   })
 })
 
@@ -84,7 +81,7 @@ describe('applyFilters', () => {
   it('фильтр по состоянию', () => {
     const result = applyFilters(all, { status: 'silent', pssi: 'all', search: '' })
 
-    expect(result.map((item) => item.fullName)).toEqual(['Борис'])
+    expect(result.map((item) => item.fullName)).toEqual(['Борис', 'Виктор'])
   })
 
   it('фильтр по ПССИ', () => {

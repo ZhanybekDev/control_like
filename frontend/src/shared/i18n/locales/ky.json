@@ -284,6 +284,8 @@
     },
     "summary": {
       "all": "Баары",
+      "writes": "ЭАК бар",
+      "silent": "ЭАК жок",
       "searchPssi": "ПССИ боюнча издөө",
       "searchName": "Аты боюнча издөө",
       "filterPssi": "ПССИ боюнча чыпка",
@@ -308,11 +310,9 @@
     "sohraneno": "Сакталды.",
     "chitatPolnostyu": "Толук окуу",
     "editedByAdmin": "администратор оңдоду",
-    "noKpdThatDay": "Бул күнгө ЭАК жок",
-    "noKpdHint": "Бул кызматкерлер күнгө эч нерсе жазган жок.",
-    "noTelegram": "Telegram жок",
-    "openReportOf": "ЭАКты ачуу: {{name}}",
-    "unlinkedCount": "Кызыл менен — Telegramsыз {{count}}: эскертүү аларга жетпейт."
+    "noKpdThatDay": "ЭАК тапшыра элек",
+    "noKpdHint": "Тандалган күнгө отчёт тапшырбаган кызматкерлер.",
+    "openReportOf": "ЭАКты ачуу: {{name}}"
   },
   "contracts": {
     "title": "Келишимдер",
