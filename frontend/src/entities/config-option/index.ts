@@ -3,6 +3,7 @@ export type {
   ConfigOption,
   SubdivisionRegion,
   CreateConfigOptionPayload,
+  UpdateConfigOptionPayload,
 } from './model/types'
 export { useConfigOptions, useSubdivisionHierarchy } from './model/queries'
 export { subdivisionOptions, groupSubdivisionOptions, filterSubdivisions } from './model/subdivisions'
@@ -14,4 +15,3 @@ export {
 export { ConfigOptionSelect } from './ui/config-option-select'
 
 export { useSubdivisionRegions } from './model/queries'
-export { useCreateSubdivisionRegion, useUpdateSubdivisionRegion, useDeleteSubdivisionRegion } from './model/mutations'

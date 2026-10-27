@@ -12,7 +12,10 @@ import {
 } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
-import { ConfigOptionsService } from './config-options.service';
+import {
+  ConfigOptionsService,
+  type ConfigOptionWithHead,
+} from './config-options.service';
 import { CreateConfigOptionDto } from './dto/create-config-option.dto';
 import { UpdateConfigOptionDto } from './dto/update-config-option.dto';
 import { ConfigOption } from './entities/config-option.entity';
@@ -25,7 +28,7 @@ export class ConfigOptionsController {
 
   @Public()
   @Get()
-  findAll(): Promise<ConfigOption[]> {
+  findAll(): Promise<ConfigOptionWithHead[]> {
     return this.options.findAll();
   }
 

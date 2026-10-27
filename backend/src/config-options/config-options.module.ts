@@ -5,9 +5,10 @@ import { ConfigOptionsService } from './config-options.service';
 import { SubdivisionRegion } from './entities/subdivision-region.entity';
 import { SubdivisionRegionsController } from './subdivision-regions.controller';
 import { ConfigOption } from './entities/config-option.entity';
+import { Account } from '../accounts/entities/account.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ConfigOption, SubdivisionRegion])],
+  imports: [TypeOrmModule.forFeature([ConfigOption, SubdivisionRegion, Account])],
   controllers: [ConfigOptionsController, SubdivisionRegionsController],
   providers: [ConfigOptionsService],
 })

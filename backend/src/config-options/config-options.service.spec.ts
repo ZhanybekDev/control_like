@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigOptionsService } from './config-options.service';
 import { ConfigOption } from './entities/config-option.entity';
+import { Account } from '../accounts/entities/account.entity';
 
 describe('ConfigOptionsService', () => {
   let service: ConfigOptionsService;
@@ -25,6 +26,18 @@ describe('ConfigOptionsService', () => {
       ),
     },
   };
+  const accountsQuery = {
+    innerJoin: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    getRawMany: jest.fn().mockResolvedValue([]),
+  };
+  const accountsRepo = {
+    createQueryBuilder: jest.fn(() => accountsQuery),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -32,6 +45,7 @@ describe('ConfigOptionsService', () => {
       providers: [
         ConfigOptionsService,
         { provide: getRepositoryToken(ConfigOption), useValue: repo },
+        { provide: getRepositoryToken(Account), useValue: accountsRepo },
       ],
     }).compile();
     service = module.get(ConfigOptionsService);
