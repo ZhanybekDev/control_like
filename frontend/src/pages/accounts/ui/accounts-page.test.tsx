@@ -5,6 +5,16 @@ import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
 import { pickDate, pickOption, renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { AccountsPage } from "./accounts-page";
 
+// Window geometry is covered in the live browser; jsdom has no scrollingElement.
+vi.mock('virtua', () => ({
+  WindowVirtualizer: ({ data, children, as: Container, item: Item }: {
+    data: unknown[]
+    children: (value: unknown, index: number) => import('react').ReactNode
+    as: import('react').ComponentType<{ children: import('react').ReactNode; style: import('react').CSSProperties }>
+    item: import('react').ComponentType<{ children: import('react').ReactNode; style: import('react').CSSProperties; index: number }>
+  }) => <Container style={{}}>{data.map((value, index) => <Item key={index} index={index} style={{}}>{children(value, index)}</Item>)}</Container>,
+}))
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -48,6 +58,22 @@ describe("AccountsPage", () => {
     await user.clear(screen.getByLabelText('Поиск по пользователям'))
     expect(await screen.findByText('В Нарыне')).toBeInTheDocument()
     expect(screen.getByText('В центре')).toBeInTheDocument()
+  })
+
+  it('numbers grouped rows in the visible name order', async () => {
+    const accounts = [
+      { id: 1, username: 'second', fullName: 'Бакиев Бакыт' },
+      { id: 2, username: 'first', fullName: 'Асанов Асан' },
+    ].map((account) => ({ ...account, pssiName: CENTRAL_OFFICE_PSSI_NAME, position: 'Специалист', phone: '+996509311322', isActive: true, createdAt: '', updatedAt: '' }))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => jsonResponse(url.endsWith('/auth/me') ? adminUser : url.endsWith('/accounts') ? accounts : [])))
+    renderWithProviders(<AccountsPage />)
+    await screen.findByText('Асанов Асан')
+    await userEvent.click(screen.getByRole('button', { name: 'Развернуть все' }))
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Асанов Асан')
+    expect(within(rows[0]).getAllByRole('cell')[0]).toHaveTextContent(/^1$/)
+    expect(within(rows[1]).getAllByRole('cell')[0]).toHaveTextContent(/^2$/)
   })
 
   // Фильтры слева переживают перезаход — без очистки выбор утекал бы из теста
@@ -234,12 +260,12 @@ describe("AccountsPage", () => {
     expect(screen.queryByText("Ниязов Нияз")).not.toBeInTheDocument();
 
     // Должность сужает выборку внутри выбранного района.
-    await user.click(screen.getByRole("radio", { name: /Директор/ }));
+    await pickOption(user, screen.getByLabelText("Должность"), /Директор/);
     expect(screen.queryByText("Асанов Асан")).not.toBeInTheDocument();
     expect(screen.getByText("Бакиев Бакыт")).toBeInTheDocument();
 
     // «Все районы» + «Все должности» возвращают весь список.
-    await user.click(screen.getByRole("radio", { name: /Все должности/ }));
+    await pickOption(user, screen.getByLabelText("Должность"), /Все должности/);
     await pickOption(user, screen.getByLabelText("Район (ПССИ)"), /^Все районы/);
     expect(await screen.findByText("Ниязов Нияз")).toBeInTheDocument();
     expect(screen.getByText("Асанов Асан")).toBeInTheDocument();
@@ -327,8 +353,8 @@ describe("AccountsPage", () => {
 
     renderWithProviders(<AccountsPage />);
 
-    const contractorRow = (await screen.findByText("Контрактный Сотрудник")).closest("tr");
-    const staffRow = screen.getByText("Штатный Сотрудник").closest("tr");
+    const contractorRow = (await screen.findByText("Контрактный Сотрудник")).closest('[role="row"]');
+    const staffRow = screen.getByText("Штатный Сотрудник").closest('[role="row"]');
     expect(contractorRow).not.toBeNull();
     expect(staffRow).not.toBeNull();
     expect(within(contractorRow as HTMLElement).getByText("Контрактник")).toBeInTheDocument();

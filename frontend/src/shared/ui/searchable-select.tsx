@@ -190,6 +190,7 @@ export function SearchableSelect({
   loading = false,
   loadingMessage,
   size = 'default',
+  wrapLabels = false,
   className,
 }: {
   id?: string
@@ -206,6 +207,8 @@ export function SearchableSelect({
   loadingMessage?: string
   /** `sm` — для плотных мест вроде подвала таблицы, где рядом стоят кнопки 28px. */
   size?: 'default' | 'sm'
+  /** Allow long administrative names to wrap instead of hiding their ending. */
+  wrapLabels?: boolean
   className?: string
 }) {
   const { t } = useTranslation()
@@ -454,6 +457,7 @@ export function SearchableSelect({
                 onClick={() => pick(option)}
                 className={cn(
                   'flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm',
+                  wrapLabels && 'items-start py-2.5',
                   index === activeIndex && 'bg-accent text-accent-foreground',
                 )}
               >
@@ -464,12 +468,20 @@ export function SearchableSelect({
                   )}
                   aria-hidden="true"
                 />
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate" title={option.label}>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className={cn(wrapLabels ? 'whitespace-normal leading-snug' : 'truncate')}
+                    title={option.label}
+                  >
                     {option.label}
                   </span>
                   {option.hint ? (
-                    <span className="truncate text-xs text-muted-foreground">
+                    <span
+                      className={cn(
+                        'text-xs text-muted-foreground',
+                        wrapLabels ? 'mt-0.5 whitespace-normal' : 'truncate',
+                      )}
+                    >
                       {option.hint}
                     </span>
                   ) : null}
@@ -500,14 +512,21 @@ export function SearchableSelect({
         onKeyDown={onKeyDown}
         className={cn(
           'flex w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent text-left text-sm outline-none transition-colors',
-          size === 'sm' ? 'h-8 px-2' : 'h-9 px-3',
+          size === 'sm'
+            ? 'h-8 px-2'
+            : wrapLabels
+              ? 'min-h-11 px-3 py-2'
+              : 'h-9 px-3',
           'focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50',
           'disabled:opacity-60 aria-invalid:border-destructive dark:bg-input/30',
         )}
       >
         <span
           title={value === '' ? undefined : triggerLabel}
-          className={cn('truncate', value === '' && 'text-muted-foreground')}
+          className={cn(
+            wrapLabels ? 'whitespace-normal leading-snug' : 'truncate',
+            value === '' && 'text-muted-foreground',
+          )}
         >
           {triggerLabel}
         </span>

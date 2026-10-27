@@ -17,6 +17,7 @@ import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { AdminChangePasswordDto } from './dto/admin-change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { User, UserRole } from './entities/user.entity';
@@ -107,6 +108,16 @@ export class UsersController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<{ password: string | null }> {
     return this.users.revealAccountPassword(id);
+  }
+
+  @RequirePermission('accounts.manage')
+  @Patch('account/:id/password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async changeAccountPassword(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AdminChangePasswordDto,
+  ): Promise<void> {
+    await this.users.changeAccountPassword(id, dto.newPassword);
   }
 
   @RequirePermission('accounts.view')

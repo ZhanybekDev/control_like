@@ -83,6 +83,28 @@ export class UsersService {
     };
   }
 
+  async changeAccountPassword(
+    accountId: number,
+    newPassword: string,
+  ): Promise<void> {
+    const account = await this.accounts.findOne({ where: { id: accountId } });
+    if (!account) {
+      throw new NotFoundException('Сотрудник не найден');
+    }
+
+    const username = loginUsernameOf(account);
+    const user = await this.users.findOne({ where: { username } });
+    if (!user || user.disabledAt !== null) {
+      throw new NotFoundException('Активный логин сотрудника не найден');
+    }
+
+    await this.users.update(user.id, {
+      passwordHash: await bcrypt.hash(newPassword, BCRYPT_ROUNDS),
+      passwordCipher: encryptAccountPassword(newPassword),
+      mustChangePassword: false,
+    });
+  }
+
   findById(id: number): Promise<User | null> {
     return this.users.findOne({ where: { id } });
   }

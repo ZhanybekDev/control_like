@@ -43,12 +43,8 @@ export function AccountsPage() {
       title={t('accounts.title')}
       description={t('accounts.subtitle')}
     >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        {/* Закреплена при прокрутке: список длинный, а фильтр нужен и в его
-            конце. Отступ сверху — высота общей шапки (h-14) плюс зазор; шапка
-            тоже sticky, и панель обязана вставать под ней, а не под неё. */}
+      <div className="space-y-4">
         <AccountsFilterPanel
-          className="lg:sticky lg:top-[4.5rem] lg:w-64 lg:shrink-0"
           filters={filters}
           onRegionChange={setRegion}
           onSubdivisionChange={setSubdivision}
@@ -56,7 +52,7 @@ export function AccountsPage() {
           onSecondedToChange={setSecondedTo}
         />
 
-        <Card className="min-w-0 flex-1">
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               {t('accounts.list')}

@@ -1,4 +1,4 @@
-import { IS_PUBLIC_KEY, PERMISSIONS_KEY } from '../auth/auth.constants';
+import { IS_PUBLIC_KEY } from '../auth/auth.constants';
 import { SubdivisionRegionsController } from './subdivision-regions.controller';
 
 describe('Region route permissions', () => {
@@ -14,16 +14,14 @@ describe('Region route permissions', () => {
     ).toBe(true);
   });
   it.each(['create', 'update', 'remove'] as const)(
-    'requires configuration.manage for %s and does not mark writes public',
+    'does not expose %s for the fixed region dictionary',
     (method) => {
-      const route = Object.getOwnPropertyDescriptor(
-        SubdivisionRegionsController.prototype,
-        method,
-      )?.value as object;
-      expect(Reflect.getMetadata(PERMISSIONS_KEY, route)).toEqual([
-        'configuration.manage',
-      ]);
-      expect(Reflect.getMetadata(IS_PUBLIC_KEY, route)).toBeUndefined();
+      expect(
+        Object.getOwnPropertyDescriptor(
+          SubdivisionRegionsController.prototype,
+          method,
+        ),
+      ).toBeUndefined();
     },
   );
 });

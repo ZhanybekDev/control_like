@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsEmail,
   IsInt,
   IsOptional,
   IsString,
@@ -23,4 +24,22 @@ export class UpdateConfigOptionDto {
   @MinLength(1)
   @MaxLength(255)
   value?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(20)
+  postalIndex?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsEmail()
+  @MaxLength(254)
+  email?: string | null;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(500)
+  address?: string | null;
 }

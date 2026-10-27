@@ -69,8 +69,10 @@ describe("AccountsFilterPanel", () => {
     const user = userEvent.setup()
     await pickOption(user, await screen.findByLabelText('Область'), /^Нарынская область/)
     expect(screen.getByLabelText('Район (ПССИ)')).toHaveTextContent('Все районы')
-    expect(screen.getByRole('radio', { name: /Специалист 1/ })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Директор 0/ })).toBeInTheDocument()
+    await user.click(screen.getByLabelText('Должность'))
+    expect(screen.getByRole('option', { name: /Специалист 1/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Директор 0/ })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
     await user.click(screen.getByLabelText('Район (ПССИ)'))
     expect(screen.getByRole('option', { name: /^ПССИ Нарын/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: new RegExp(CENTRAL_OFFICE_PSSI_NAME) })).not.toBeInTheDocument()
@@ -87,7 +89,7 @@ describe("AccountsFilterPanel", () => {
     await screen.findByText('Все направления');
     expect(await screen.findByLabelText('Район (ПССИ)')).toHaveTextContent('ПССИ Нарын');
     expect(screen.getByLabelText('Куда откомандирован')).toHaveTextContent('Все направления');
-    expect(screen.getByRole('radio', {name: /Специалист/})).toBeChecked();
+    expect(screen.getByLabelText('Должность')).toHaveTextContent('Специалист');
     expect(screen.getByLabelText('Область')).toHaveTextContent('Все области');
   });
 
@@ -100,7 +102,7 @@ describe("AccountsFilterPanel", () => {
     await screen.findByText('Все направления');
     await pickOption(user, screen.getByLabelText('Куда откомандирован'), /^ПССИ Нарын/);
     expect(screen.getByLabelText('Район (ПССИ)')).toHaveTextContent(CENTRAL_OFFICE_PSSI_NAME);
-    expect(screen.getByRole('radio', {name: /Все должности 1/})).toBeChecked();
+    expect(screen.getByLabelText('Должность')).toHaveTextContent('Все должности');
     first.unmount();
     renderWithProviders(<Harness />);
     expect(screen.getByLabelText('Куда откомандирован')).toHaveTextContent('ПССИ Нарын');
@@ -140,20 +142,20 @@ describe("AccountsFilterPanel", () => {
     expect(await screen.findByLabelText("Район (ПССИ)")).toHaveTextContent(
       CENTRAL_OFFICE_PSSI_NAME,
     );
-    expect(await screen.findByRole("radio", { name: /Все должности/ })).toBeChecked();
+    expect(await screen.findByLabelText("Должность")).toHaveTextContent("Все должности");
   });
 
   it("should_replace_the_picked_position_instead_of_adding_to_it", async () => {
     renderWithProviders(<Harness />);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("radio", { name: /Специалист/ }));
-    expect(screen.getByRole("radio", { name: /Специалист/ })).toBeChecked();
+    await pickOption(user, await screen.findByLabelText("Должность"), /^Специалист/);
+    expect(screen.getByLabelText("Должность")).toHaveTextContent("Специалист");
 
     // Второй выбор вытесняет первый — накопить пару должностей нельзя.
-    await user.click(screen.getByRole("radio", { name: /Директор/ }));
-    expect(screen.getByRole("radio", { name: /Директор/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Специалист/ })).not.toBeChecked();
+    await pickOption(user, screen.getByLabelText("Должность"), /^Директор/);
+    expect(screen.getByLabelText("Должность")).toHaveTextContent("Директор");
+    expect(screen.getByLabelText("Должность")).not.toHaveTextContent("Специалист");
   });
 
   it("should_count_positions_of_the_picked_subdivision_only", async () => {
@@ -164,8 +166,9 @@ describe("AccountsFilterPanel", () => {
 
     // В Нарыне один специалист и ни одного директора — строка директора
     // остаётся в списке с нулём, а не исчезает.
-    expect(await screen.findByRole("radio", { name: /Специалист 1/ })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Директор 0/ })).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Должность"));
+    expect(await screen.findByRole("option", { name: /Специалист 1/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Директор 0/ })).toBeInTheDocument();
   });
 
   it("should_remember_the_last_choice_across_a_remount", async () => {
@@ -173,11 +176,11 @@ describe("AccountsFilterPanel", () => {
     const user = userEvent.setup();
 
     await pickOption(user, await screen.findByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
-    await user.click(screen.getByRole("radio", { name: /Специалист/ }));
+    await pickOption(user, screen.getByLabelText("Должность"), /^Специалист/);
     first.unmount();
 
     renderWithProviders(<Harness />);
-    expect(await screen.findByRole("radio", { name: /Специалист/ })).toBeChecked();
+    expect(await screen.findByLabelText("Должность")).toHaveTextContent("Специалист");
     expect(screen.getByLabelText("Район (ПССИ)")).toHaveTextContent("ПССИ Нарын");
   });
 
@@ -185,10 +188,9 @@ describe("AccountsFilterPanel", () => {
     renderWithProviders(<Harness />);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("radio", { name: /Специалист/ }));
-    await user.click(screen.getByRole("radio", { name: /Все должности/ }));
+    await pickOption(user, await screen.findByLabelText("Должность"), /^Специалист/);
+    await pickOption(user, screen.getByLabelText("Должность"), /^Все должности/);
 
-    expect(screen.getByRole("radio", { name: /Все должности/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Специалист/ })).not.toBeChecked();
+    expect(screen.getByLabelText("Должность")).toHaveTextContent("Все должности");
   });
 });

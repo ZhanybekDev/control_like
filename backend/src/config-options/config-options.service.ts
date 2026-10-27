@@ -5,19 +5,34 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import { CreateConfigOptionDto } from './dto/create-config-option.dto';
 import { UpdateConfigOptionDto } from './dto/update-config-option.dto';
-import { SubdivisionRegion } from './entities/subdivision-region.entity';
-import { SubdivisionRegionDto } from './dto/subdivision-region.dto';
+import {
+  KYRGYZSTAN_REGIONS,
+  SubdivisionRegion,
+} from './entities/subdivision-region.entity';
 import { ConfigOption } from './entities/config-option.entity';
 import { LOCK_SUBDIVISION_WRITES_SQL } from './subdivision-lock';
+import { Account } from '../accounts/entities/account.entity';
+
+export interface SubdivisionHead {
+  id: number;
+  fullName: string | null;
+  position: string | null;
+}
+
+export type ConfigOptionWithHead = ConfigOption & {
+  currentHead: SubdivisionHead | null;
+};
 
 @Injectable()
 export class ConfigOptionsService {
   constructor(
     @InjectRepository(ConfigOption)
     private readonly repo: Repository<ConfigOption>,
+    @InjectRepository(Account)
+    private readonly accounts: Repository<Account>,
   ) {}
 
   findAll(): Promise<ConfigOption[]> {
@@ -27,9 +42,40 @@ export class ConfigOptionsService {
     });
   }
 
+  async findAllWithHeads(): Promise<ConfigOptionWithHead[]> {
+    const [options, heads] = await Promise.all([
+      this.findAll(),
+      this.accounts
+        .createQueryBuilder('account')
+        .innerJoin('account.orgPosition', 'position')
+        .select('account.id', 'id')
+        .addSelect('account.fullName', 'fullName')
+        .addSelect('account.position', 'position')
+        .addSelect('account.pssiName', 'pssiName')
+        .where('account.isActive = :active', { active: true })
+        .andWhere('position.parentId IS NULL')
+        .orderBy('account.id', 'ASC')
+        .getRawMany<SubdivisionHead & { pssiName: string }>(),
+    ]);
+    const headBySubdivision = new Map<string, SubdivisionHead>();
+    for (const { pssiName, ...head } of heads) {
+      if (!headBySubdivision.has(pssiName)) {
+        headBySubdivision.set(pssiName, head);
+      }
+    }
+    return options.map((option) => ({
+      ...option,
+      currentHead:
+        option.category === 'subdivision'
+          ? (headBySubdivision.get(option.value) ?? null)
+          : null,
+    }));
+  }
+
   create(dto: CreateConfigOptionDto): Promise<ConfigOption> {
     return this.mutate(async (repo) => {
       const value = dto.value.trim();
+      this.assertSubdivisionDetails(dto.category, dto);
       await this.assertUnique(repo, dto.category, value);
       await this.validateRegion(repo, dto.category, dto.regionId);
       return repo.save(
@@ -37,7 +83,12 @@ export class ConfigOptionsService {
           category: dto.category,
           value,
           ...(dto.category === 'subdivision'
-            ? { regionId: dto.regionId ?? null }
+            ? {
+                regionId: dto.regionId ?? null,
+                postalIndex: this.optionalText(dto.postalIndex),
+                email: this.optionalText(dto.email),
+                address: this.optionalText(dto.address),
+              }
             : {}),
         }),
       );
@@ -48,6 +99,7 @@ export class ConfigOptionsService {
     return this.mutate(async (repo) => {
       const option = await repo.findOne({ where: { id } });
       if (!option) throw new NotFoundException(`Опция #${id} не найдена`);
+      this.assertSubdivisionDetails(option.category, dto);
       const value = dto.value?.trim() ?? option.value;
       if (value !== option.value) {
         await this.assertUnique(repo, option.category, value);
@@ -64,6 +116,15 @@ export class ConfigOptionsService {
           id,
           value,
           ...(dto.regionId !== undefined ? { regionId: dto.regionId } : {}),
+          ...(dto.postalIndex !== undefined
+            ? { postalIndex: this.optionalText(dto.postalIndex) }
+            : {}),
+          ...(dto.email !== undefined
+            ? { email: this.optionalText(dto.email) }
+            : {}),
+          ...(dto.address !== undefined
+            ? { address: this.optionalText(dto.address) }
+            : {}),
         })
         .then((saved) => ({
           ...option,
@@ -91,45 +152,17 @@ export class ConfigOptionsService {
     if (category !== 'subdivision')
       throw new BadRequestException('Область доступна только для ПССИ');
     if (regionId === null) return null;
-    const region = await repo.manager
-      .getRepository(SubdivisionRegion)
-      .findOne({ where: { id: regionId } });
+    const region = await repo.manager.getRepository(SubdivisionRegion).findOne({
+      where: { id: regionId, name: In([...KYRGYZSTAN_REGIONS]) },
+    });
     if (!region) throw new BadRequestException('Область не найдена');
     return region;
   }
 
   findRegions(): Promise<SubdivisionRegion[]> {
-    return this.repo.manager
-      .getRepository(SubdivisionRegion)
-      .find({ order: { name: 'ASC', id: 'ASC' } });
-  }
-
-  createRegion(dto: SubdivisionRegionDto): Promise<SubdivisionRegion> {
-    return this.mutate((repo) => {
-      const regions = repo.manager.getRepository(SubdivisionRegion);
-      return regions.save(regions.create({ name: dto.name.trim() }));
-    });
-  }
-
-  updateRegion(
-    id: number,
-    dto: SubdivisionRegionDto,
-  ): Promise<SubdivisionRegion> {
-    return this.mutate(async (repo) => {
-      const regions = repo.manager.getRepository(SubdivisionRegion);
-      const region = await regions.findOne({ where: { id } });
-      if (!region) throw new NotFoundException(`Область #${id} не найдена`);
-      return regions.save({ ...region, name: dto.name.trim() });
-    });
-  }
-
-  async removeRegion(id: number): Promise<void> {
-    await this.mutate(async (repo) => {
-      const result = await repo.manager
-        .getRepository(SubdivisionRegion)
-        .delete(id);
-      if (result.affected === 0)
-        throw new NotFoundException(`Область #${id} не найдена`);
+    return this.repo.manager.getRepository(SubdivisionRegion).find({
+      where: { name: In([...KYRGYZSTAN_REGIONS]) },
+      order: { name: 'ASC', id: 'ASC' },
     });
   }
 
@@ -170,6 +203,31 @@ export class ConfigOptionsService {
     const existing = await repo.findOne({ where: { category, value } });
     if (existing) {
       throw new ConflictException(`Значение «${value}» уже есть в списке`);
+    }
+  }
+
+  private optionalText(value: string | null | undefined): string | null {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : null;
+  }
+
+  private assertSubdivisionDetails(
+    category: ConfigOption['category'],
+    dto: {
+      postalIndex?: string | null;
+      email?: string | null;
+      address?: string | null;
+    },
+  ): void {
+    if (
+      category !== 'subdivision' &&
+      (dto.postalIndex !== undefined ||
+        dto.email !== undefined ||
+        dto.address !== undefined)
+    ) {
+      throw new BadRequestException(
+        'Реквизиты доступны только для подразделений',
+      );
     }
   }
 }

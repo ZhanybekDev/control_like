@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, HelpCircle, X } from 'lucide-react'
 import {
@@ -19,6 +19,7 @@ import {
 import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import { useHasPermission } from '@/entities/session'
 import { ViewAccountPassword } from '@/entities/account-password'
+import { ResetAccountPasswordButton } from '@/features/reset-account-password'
 import {
   AccountAvatar,
   isSeconded,
@@ -97,6 +98,7 @@ export function AccountDetailsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const [passwordRevision, setPasswordRevision] = useState(0)
   const canSeeEverything = useHasPermission('accounts.view')
   // Служебные поля — только тому, кто ведёт учёт. См. комментарий выше.
   const canManage = useHasPermission('accounts.manage')
@@ -109,34 +111,42 @@ export function AccountDetailsDialog({
   const cabinet = full
     ? cabinets.data?.find((item) => item.id === full.cabinetId)
     : undefined
+  const displayName =
+    account?.fullName ||
+    (account?.username ? `@${account.username}` : t('accounts.details.colleague'))
+  const accountHandle = account?.username
+    ? `@${account.username}`
+    : t('accounts.details.colleague')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {account === null
-              ? t('fields.user')
-              : account.username !== null
-                ? `@${account.username}`
-                : account.fullName || t('accounts.details.colleague')}
-          </DialogTitle>
-          <DialogDescription>
-            {full ? t('accounts.details.subtitle') : t('accounts.details.colleague')}
-          </DialogDescription>
-        </DialogHeader>
+        {account === null ? (
+          <DialogHeader>
+            <DialogTitle>{t('fields.user')}</DialogTitle>
+            <DialogDescription>{t('accounts.details.colleague')}</DialogDescription>
+          </DialogHeader>
+        ) : (
+          <DialogHeader className="flex-row items-center gap-4 pr-8 text-left">
+            <AccountAvatar
+              account={account}
+              className="size-24 shrink-0 text-2xl shadow-md ring-4 ring-primary/15"
+              zoomable
+            />
+            <div className="min-w-0 space-y-1">
+              <DialogTitle className="text-lg leading-tight">
+                {displayName}
+              </DialogTitle>
+              <DialogDescription className="break-all">
+                {accountHandle}
+              </DialogDescription>
+            </div>
+          </DialogHeader>
+        )}
 
         {account !== null && full === null ? (
           <div className="space-y-4">
-            <div className="flex justify-center">
-              <AccountAvatar
-                account={account}
-                className="size-24 text-2xl"
-                zoomable
-              />
-            </div>
             <dl className="divide-y divide-border/60">
-              <Row label={t('fields.fio')}>{account.fullName || '—'}</Row>
               <Row label="Instagram">
                 {account.username !== null ? (
                   `@${account.username}`
@@ -159,7 +169,6 @@ export function AccountDetailsDialog({
 
         {full ? (
           <dl className="divide-y divide-border/60">
-            <Row label={t('fields.fio')}>{full.fullName || '—'}</Row>
             <Row label="Instagram">
               @{full.username}
               {full.showsInstagram === false ? (
@@ -191,7 +200,14 @@ export function AccountDetailsDialog({
             ) : null}
             {canManage ? (
               <Row label="Пароль для входа">
-                <ViewAccountPassword key={full.id} kind="account" id={full.id} />
+                <div className="space-y-2">
+                  <ViewAccountPassword key={`${full.id}:${passwordRevision}`} kind="account" id={full.id} />
+                  <ResetAccountPasswordButton
+                    onSuccess={() => setPasswordRevision((revision) => revision + 1)}
+                    accountId={full.id}
+                    displayName={full.fullName || `@${full.username}`}
+                  />
+                </div>
               </Row>
             ) : null}
             <Row label={t('fields.birthDate')}>

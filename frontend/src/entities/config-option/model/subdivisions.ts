@@ -4,7 +4,7 @@ import type { ConfigOption } from './types'
 export function filterSubdivisions(rows: readonly ConfigOption[], query: string): ConfigOption[] {
   const needle = query.trim().toLocaleLowerCase('ru')
   if (!needle) return [...rows]
-  return rows.filter((row) => `${row.value} ${row.region?.name ?? ''}`.toLocaleLowerCase('ru').includes(needle))
+  return rows.filter((row) => `${row.value} ${row.region?.name ?? ''} ${row.postalIndex ?? ''} ${row.email ?? ''} ${row.address ?? ''} ${row.currentHead?.fullName ?? ''}`.toLocaleLowerCase('ru').includes(needle))
 }
 
 export function subdivisionOptions(rows: readonly ConfigOption[], unassigned: string): SearchableSelectOption[] {
