@@ -35,12 +35,16 @@ export class ConfigOptionsService {
     private readonly accounts: Repository<Account>,
   ) {}
 
-  async findAll(): Promise<ConfigOptionWithHead[]> {
-    const [options, heads] = await Promise.all([
-      this.repo.find({
+  findAll(): Promise<ConfigOption[]> {
+    return this.repo.find({
       relations: { region: true },
       order: { category: 'ASC', value: 'ASC' },
-      }),
+    });
+  }
+
+  async findAllWithHeads(): Promise<ConfigOptionWithHead[]> {
+    const [options, heads] = await Promise.all([
+      this.findAll(),
       this.accounts
         .createQueryBuilder('account')
         .innerJoin('account.orgPosition', 'position')
@@ -148,22 +152,18 @@ export class ConfigOptionsService {
     if (category !== 'subdivision')
       throw new BadRequestException('Область доступна только для ПССИ');
     if (regionId === null) return null;
-    const region = await repo.manager
-      .getRepository(SubdivisionRegion)
-      .findOne({
-        where: { id: regionId, name: In([...KYRGYZSTAN_REGIONS]) },
-      });
+    const region = await repo.manager.getRepository(SubdivisionRegion).findOne({
+      where: { id: regionId, name: In([...KYRGYZSTAN_REGIONS]) },
+    });
     if (!region) throw new BadRequestException('Область не найдена');
     return region;
   }
 
   findRegions(): Promise<SubdivisionRegion[]> {
-    return this.repo.manager
-      .getRepository(SubdivisionRegion)
-      .find({
-        where: { name: In([...KYRGYZSTAN_REGIONS]) },
-        order: { name: 'ASC', id: 'ASC' },
-      });
+    return this.repo.manager.getRepository(SubdivisionRegion).find({
+      where: { name: In([...KYRGYZSTAN_REGIONS]) },
+      order: { name: 'ASC', id: 'ASC' },
+    });
   }
 
   private async mutate<T>(

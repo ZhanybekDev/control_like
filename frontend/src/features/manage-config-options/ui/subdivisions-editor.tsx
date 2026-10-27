@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
-  useSubdivisionHierarchy,
+  useSubdivisionDetails,
   useCreateConfigOption,
   useUpdateConfigOption,
   useDeleteConfigOption,
@@ -148,7 +148,7 @@ function SubdivisionForm({
 export function SubdivisionsEditor() {
   const { t } = useTranslation()
   const canManage = useHasPermission('configuration.manage')
-  const { data: rows = [], isPending, error } = useSubdivisionHierarchy()
+  const { data: rows = [], isPending, error } = useSubdivisionDetails()
   const regions = useSubdivisionRegions()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ item?: ConfigOption } | null>(

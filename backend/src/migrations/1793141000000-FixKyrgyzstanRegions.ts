@@ -37,15 +37,17 @@ export class FixKyrgyzstanRegions1793141000000 implements MigrationInterface {
       END
       WHERE c."regionId" = current_region.id`);
 
-    await q.query(`UPDATE config_option
+    await q.query(
+      `UPDATE config_option
       SET "regionId" = NULL
       WHERE "regionId" IN (
         SELECT id FROM subdivision_region WHERE name <> ALL($1)
-      )`, [REGIONS]);
-    await q.query(
-      `DELETE FROM subdivision_region WHERE name <> ALL($1)`,
+      )`,
       [REGIONS],
     );
+    await q.query(`DELETE FROM subdivision_region WHERE name <> ALL($1)`, [
+      REGIONS,
+    ]);
   }
 
   async down(): Promise<void> {}

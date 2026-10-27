@@ -8,6 +8,7 @@ describe('ResetAccountPasswordButton', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('lets_an_admin_set_a_new_password_without_the_current_password', async () => {
+    const onSuccess = vi.fn()
     const requests: Array<{ url: string; method: string; body: unknown }> = []
     vi.stubGlobal(
       'fetch',
@@ -21,7 +22,7 @@ describe('ResetAccountPasswordButton', () => {
       }),
     )
     renderWithProviders(
-      <ResetAccountPasswordButton accountId={12} displayName="Иван Иванов" />,
+      <ResetAccountPasswordButton accountId={12} displayName="Иван Иванов" onSuccess={onSuccess} />,
     )
 
     await userEvent.click(
@@ -41,6 +42,8 @@ describe('ResetAccountPasswordButton', () => {
         body: { newPassword: 'newsecret' },
       }),
     )
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('keeps_submit_disabled_until_both_passwords_match', async () => {

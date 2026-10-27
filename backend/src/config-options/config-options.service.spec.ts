@@ -55,10 +55,40 @@ describe('ConfigOptionsService', () => {
     it('should_list_grouped_by_category_then_value', async () => {
       repo.find.mockResolvedValue([]);
       await service.findAll();
+      expect(accountsRepo.createQueryBuilder).not.toHaveBeenCalled();
       expect(repo.find).toHaveBeenCalledWith({
         relations: { region: true },
         order: { category: 'ASC', value: 'ASC' },
       });
+    });
+  });
+
+  describe('findAllWithHeads', () => {
+    it('attaches only the first active root-position account per subdivision', async () => {
+      repo.find.mockResolvedValue([
+        { id: 1, category: 'subdivision', value: 'Home' },
+        { id: 2, category: 'subdivision', value: 'Other' },
+        { id: 3, category: 'position', value: 'Home' },
+      ]);
+      accountsQuery.getRawMany.mockResolvedValueOnce([
+        { id: 10, pssiName: 'Home', fullName: 'First Head', position: 'Head' },
+        { id: 11, pssiName: 'Home', fullName: 'Second Head', position: 'Head' },
+      ]);
+      const rows = await service.findAllWithHeads();
+      expect(rows[0].currentHead).toEqual({
+        id: 10,
+        fullName: 'First Head',
+        position: 'Head',
+      });
+      expect(rows[1].currentHead).toBeNull();
+      expect(rows[2].currentHead).toBeNull();
+      expect(accountsQuery.where).toHaveBeenCalledWith(
+        'account.isActive = :active',
+        { active: true },
+      );
+      expect(accountsQuery.andWhere).toHaveBeenCalledWith(
+        'position.parentId IS NULL',
+      );
     });
   });
 

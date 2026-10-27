@@ -28,8 +28,14 @@ export class ConfigOptionsController {
 
   @Public()
   @Get()
-  findAll(): Promise<ConfigOptionWithHead[]> {
+  findAll(): Promise<ConfigOption[]> {
     return this.options.findAll();
+  }
+
+  @RequirePermission('configuration.view', 'configuration.manage')
+  @Get('details')
+  findDetails(): Promise<ConfigOptionWithHead[]> {
+    return this.options.findAllWithHeads();
   }
 
   @RequirePermission('configuration.manage')

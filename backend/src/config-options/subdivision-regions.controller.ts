@@ -1,7 +1,4 @@
-import {
-  Controller,
-  Get,
-} from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { Public } from '../auth/decorators/public.decorator';
 import { ConfigOptionsService } from './config-options.service';
 import { SubdivisionRegion } from './entities/subdivision-region.entity';

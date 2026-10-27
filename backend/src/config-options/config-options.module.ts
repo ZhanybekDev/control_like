@@ -8,7 +8,9 @@ import { ConfigOption } from './entities/config-option.entity';
 import { Account } from '../accounts/entities/account.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ConfigOption, SubdivisionRegion, Account])],
+  imports: [
+    TypeOrmModule.forFeature([ConfigOption, SubdivisionRegion, Account]),
+  ],
   controllers: [ConfigOptionsController, SubdivisionRegionsController],
   providers: [ConfigOptionsService],
 })

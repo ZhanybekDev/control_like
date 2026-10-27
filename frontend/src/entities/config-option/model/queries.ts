@@ -25,3 +25,11 @@ export function useSubdivisionHierarchy(enabled = true) {
 export function useSubdivisionRegions() {
   return useQuery({ queryKey: configOptionKeys.regions, queryFn: ({ signal }) => configOptionsApi.regions(signal) })
 }
+
+export function useSubdivisionDetails() {
+  return useQuery({
+    queryKey: [...configOptionKeys.all, 'details'],
+    queryFn: ({ signal }) => configOptionsApi.details(signal),
+    select: (rows) => rows.filter((row) => row.category === 'subdivision'),
+  })
+}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, HelpCircle, X } from 'lucide-react'
 import {
@@ -98,6 +98,7 @@ export function AccountDetailsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const [passwordRevision, setPasswordRevision] = useState(0)
   const canSeeEverything = useHasPermission('accounts.view')
   // Служебные поля — только тому, кто ведёт учёт. См. комментарий выше.
   const canManage = useHasPermission('accounts.manage')
@@ -200,8 +201,9 @@ export function AccountDetailsDialog({
             {canManage ? (
               <Row label="Пароль для входа">
                 <div className="space-y-2">
-                  <ViewAccountPassword key={full.id} kind="account" id={full.id} />
+                  <ViewAccountPassword key={`${full.id}:${passwordRevision}`} kind="account" id={full.id} />
                   <ResetAccountPasswordButton
+                    onSuccess={() => setPasswordRevision((revision) => revision + 1)}
                     accountId={full.id}
                     displayName={full.fullName || `@${full.username}`}
                   />

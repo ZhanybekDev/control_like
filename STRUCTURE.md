@@ -1,3 +1,19 @@
+## Справочник пользователей и подразделений — 2026-10-27
+
+- AccountsTable: область → ПССИ, общий вид, WindowVirtualizer, сквозной номер
+  в порядке показа, inert для свёрнутых групп; фильтры сверху и поиск.
+- ConfigOption: postalIndex/email/address; текущий руководитель вычисляется
+  по активной корневой оргдолжности. Публичный /config-options без currentHead,
+  защищённый /config-options/details (configuration.view/manage) — с ним.
+- Миграции AddSubdivisionDetails и FixKyrgyzstanRegions: реквизиты и 7 областей;
+  областной справочник только для чтения, ПССИ сохраняют собственные ID/названия.
+- PATCH /users/account/:id/password под accounts.manage; ResetAccountPasswordButton
+  с RU/KY и очисткой ранее показанного пароля в AccountDetailsDialog.
+- config-options.controller.spec.ts — HTTP-проверка разделения публичных и
+  защищённых данных; subdivision-hierarchy.sql.spec.ts — реальные SQL-регрессии.
+
+---
+
 ## Дочерние кабинеты — 2026-10-24
 
 - `frontend/nginx.conf` — upload prefix без завершающего слеша: POST начала

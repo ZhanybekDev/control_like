@@ -5,7 +5,7 @@ export type {
   CreateConfigOptionPayload,
   UpdateConfigOptionPayload,
 } from './model/types'
-export { useConfigOptions, useSubdivisionHierarchy } from './model/queries'
+export { useConfigOptions, useSubdivisionHierarchy, useSubdivisionDetails } from './model/queries'
 export { subdivisionOptions, groupSubdivisionOptions, filterSubdivisions } from './model/subdivisions'
 export {
   useCreateConfigOption,

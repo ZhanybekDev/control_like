@@ -157,12 +157,15 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
 
   const allRegionsExpanded = regionGroups.every((region) => openRegions.has(region.name))
   const rowNumberById = useMemo(
-    () => new Map(filtered.map((account, index) => [account.id, index + 1])),
-    [filtered],
+    () => new Map(
+      (viewMode === 'flat'
+        ? filtered
+        : regionGroups.flatMap((region) => region.subdivisions.flatMap((group) => group.members))
+      ).map((account, index) => [account.id, index + 1]),
+    ),
+    [filtered, regionGroups, viewMode],
   )
 
-  // A query change collapses the view back to the first page so the user never
-  // lands on an out-of-range page with nothing on it.
   const setQueryFromStart = (value: string) => {
     setQuery(value)
   }
@@ -258,7 +261,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                   <Badge className="ml-auto gap-1 font-normal"><Users className="size-3" />{container.count}</Badge>
                 </button>
               ) : null}
-              <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${regionOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+              <div inert={!regionOpen} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${regionOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
                 <div className="overflow-hidden">
                   <div className={viewMode === 'grouped' ? 'space-y-3 bg-muted/20 p-3' : 'space-y-3'}>
           {container.subdivisions.map((group) => {
@@ -280,7 +283,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
                     {group.members.length}
                   </Badge>
                 </button>
-                <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${collapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}>
+                <div inert={collapsed} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${collapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}>
                   <div className="overflow-hidden">
                     <div className="bg-muted/25 p-2 sm:p-3">
                       <div

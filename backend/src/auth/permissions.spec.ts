@@ -66,7 +66,7 @@ describe('Каталог прав и его применение в коде', (
       // Было 7: список аккаунтов и карточка по id отдавали ПИН и телефон
       // любому авторизованному — закрыты правом `accounts.view`.
       'accounts/accounts.controller.ts': 9,
-      'users/users.controller.ts': 5,
+      'users/users.controller.ts': 6,
       // Было 3: чтение списка заявок отдавало ПИН, телефон и код
       // подтверждения Telegram любому авторизованному.
       'submissions/submissions.controller.ts': 5,
@@ -81,7 +81,7 @@ describe('Каталог прав и его применение в коде', (
       // добавилось вместе с историей продлений.
       'contracts/contracts.controller.ts': 7,
       'cv-applications/cv-applications.controller.ts': 6,
-      'config-options/config-options.controller.ts': 3,
+      'config-options/config-options.controller.ts': 5,
       'proposals/proposals.controller.ts': 2,
       'fund/fund.controller.ts': 5,
     };
