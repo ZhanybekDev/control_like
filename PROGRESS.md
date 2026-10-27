@@ -1,22 +1,34 @@
-# PR #14 palvan — production release 2026-10-27
+# PR14 palvan — production DONE — 2026-10-27
 
-Запрос: исправить CI, влить ae33425 Жаныбека в main и выкатить на прод.
-Изолированная копия ветки codex/accounts-directory-redesign; исходная
-fix/kpd-neutral-status со всеми локальными правками сохранена отдельно.
+## Production release palvan / PR14 — 2026-10-27 — завершено
 
-Готово: self-review, исправлены CI/доступ к ФИО/переводы/состояния UI;
-backend 119 suites/1457 tests, frontend полный набор, оба lint/build PASS.
-Вживую: авторизованный список и конфигурация на клоне локальной БД,
-раскрытие/общий вид/поиск/7 областей/сохранение реквизитов, console errors=[].
-Production backup: /home/mak/control_like_backups/pre-palvan-20261027T120037Z/database.dump,
-проверен pg_restore --list, 1812736 bytes. До миграций областей 0, аккаунтов 497.
+По запросу владельца PR14 merged в main: ae33425 Жаныбека + исправления 1c23df1,
+merge0656e60. Branch CI40501823629 прошёл. В первом main CI40502435229 все1118
+frontend-тестов прошли, но старый Radix hover-card timer в kpd-tree.test.tsx дал
+ReferenceError window после закрытия jsdom. Исправлено 5fe3539: клики skipHover,
+общий cleanup и восстановление mocks, включая прежний standalone case.
+Полный frontend после исправления:160 files/1118 tests; backend119 suites/1457 tests;
+lint/build проходят. Итоговый workflow40503434559 success: backend/frontend/deploy.
+Production runner HEAD5fe35399fed21a1315e3013c3850ffaea960315e.
 
-PR14: 1c23df1, branch CI 40501823629 success, merge main 0656e60.
-Main workflow 40502435229 остановлен без деплоя: все 1118 tests PASS, но старый
-org/kpd-tree.test.tsx оставил Radix hover-card timer после демонтажа jsdom
-(ReferenceError window). Исправляется изоляция кликов/cleanup в этом тесте.
-Осталось: regression → push test fix → успешный production workflow →
-HTTP/БД/браузер проверки → документация/cleanup.
+Обе миграции применены: AddSubdivisionDetails1793140000000 и
+FixKyrgyzstanRegions1793141000000. До/после аккаунтов497, config_option108;
+областей0→7; postalIndex/email/address созданы. Backup до миграций:
+/home/mak/control_like_backups/pre-palvan-20261027T120037Z/database.dump,
+1812736 bytes, pg_restore --list PASS,
+sha256529273f9028548ee4305914665f65d9c264305e93e37bb6bf0c422b98a7cfbfc.
+
+Production HTTP:health200, accounts401, private config-options/details401;
+public config-options108 без currentHead, regions7. Backend healthy, все5 сервисов Up.
+Серверный sha256 config-options.controller.ts совпадает с проверенным исходником.
+Авторизованный browser загрузил main-BWjyd2T4.js вместо main-C9j1W2n9.js;
+раскрытие, общий вид, поиск одного сотрудника, номера1…5, конфигурация64 строк,
+новые реквизиты и8 пунктов выбора области (7+без области) проверены, console errors=[].
+На проде формы не сохранялись; черновик закрыт. Сохранение реквизитов проверено
+в отдельной копии локальной БД до релиза. Временные container/DB/port5176 удалены,
+основной nod и localhost5175 health200. Локальный fix/kpd-neutral-status со всеми
+незакоммиченными изменениями сохранён отдельно, в этот релиз не входит.
+
 
 ---
 
