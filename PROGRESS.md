@@ -11,8 +11,12 @@ backend 119 suites/1457 tests, frontend полный набор, оба lint/bui
 Production backup: /home/mak/control_like_backups/pre-palvan-20261027T120037Z/database.dump,
 проверен pg_restore --list, 1812736 bytes. До миграций областей 0, аккаунтов 497.
 
-Осталось: финальный frontend regression → push PR14 → зелёный CI → merge main
-→ успешный production workflow → HTTP/БД/браузер проверки → документация/cleanup.
+PR14: 1c23df1, branch CI 40501823629 success, merge main 0656e60.
+Main workflow 40502435229 остановлен без деплоя: все 1118 tests PASS, но старый
+org/kpd-tree.test.tsx оставил Radix hover-card timer после демонтажа jsdom
+(ReferenceError window). Исправляется изоляция кликов/cleanup в этом тесте.
+Осталось: regression → push test fix → успешный production workflow →
+HTTP/БД/браузер проверки → документация/cleanup.
 
 ---
 

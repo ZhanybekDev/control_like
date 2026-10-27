@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
 import { ToastProvider } from '@/shared/ui'
@@ -65,18 +65,21 @@ const renderTree = () =>
 const item = (name: string): HTMLElement =>
   screen.getByRole('treeitem', { name })
 
-describe('KpdTree', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-  })
+// These cases exercise branch clicks. Automatic hover + focus schedule two
+// Radix open timers; the replaced one can outlive a collapsed branch in jsdom.
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
+describe('KpdTree', () => {
   // Свёрнутый директор уносит с собой всю ветку. Внуки при этом по-прежнему
   // числятся раскрытыми, и их запросы живы — но узлы без родителя в списке
   // дерево считает корнями, и вместо трёх уровней получался один плоский
   // столбец из директора и внуков.
   it('should_hide_the_whole_branch_when_its_root_is_collapsed', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ skipHover: true })
     stubApi()
     renderTree()
 
@@ -96,7 +99,7 @@ describe('KpdTree', () => {
   // остановиться сам. Без отметки посещённых очередь гоняет A, B, A, B… и
   // вкладка виснет — защита дерева стоит дальше по конвейеру и не успевает.
   it('should_survive_a_ring_in_the_data', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ skipHover: true })
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -129,7 +132,7 @@ describe('KpdTree', () => {
   // Раскрытие внуков переживает сворачивание: раскрыл директора обратно —
   // и видно всё, что было открыто под ним, как в остальных видах.
   it('should_restore_the_open_grandchildren_when_the_root_is_reopened', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ skipHover: true })
     stubApi()
     renderTree()
 
@@ -148,7 +151,7 @@ describe('KpdTree', () => {
 })
 
 it('shows a secondment in both branches, with metrics, without querying virtual positions', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ skipHover: true })
   const fetcher = vi.fn(async (url: string) => {
     const path = String(url)
     if (path.endsWith('/auth/me')) return jsonResponse(sessionFixture())
@@ -216,5 +219,4 @@ it('shows a secondment in both branches, with metrics, without querying virtual 
   expect(
     screen.queryByText('Прикомандирован из: Свердловский'),
   ).not.toBeInTheDocument()
-  vi.unstubAllGlobals()
 })
