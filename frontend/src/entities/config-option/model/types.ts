@@ -21,10 +21,29 @@ export interface ConfigOption {
   value: string
   regionId?: number | null
   region?: SubdivisionRegion | null
+  postalIndex?: string | null
+  email?: string | null
+  address?: string | null
+  currentHead?: {
+    id: number
+    fullName: string | null
+    position: string | null
+  } | null
 }
 
 export interface CreateConfigOptionPayload {
   category: ConfigCategory
   value: string
   regionId?: number | null
+  postalIndex?: string | null
+  email?: string | null
+  address?: string | null
+}
+
+export interface UpdateConfigOptionPayload {
+  value: string
+  regionId?: number | null
+  postalIndex?: string | null
+  email?: string | null
+  address?: string | null
 }

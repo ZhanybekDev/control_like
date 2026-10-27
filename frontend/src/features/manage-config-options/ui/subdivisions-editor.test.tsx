@@ -40,15 +40,16 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-describe('separate region and PSSI management', () => {
-  it('finds PSSI by its region and shows regions in a separate list', async () => {
+describe('fixed regions and PSSI details', () => {
+  it('finds PSSI by its region without offering region management', async () => {
     const user = userEvent.setup()
     renderWithProviders(<SubdivisionsEditor />)
     await screen.findByText('Аламудунский район')
     await user.type(screen.getByLabelText('Поиск по подразделению или области'), 'чуйская')
     expect(screen.getByText('Аламудунский район')).toBeInTheDocument()
     expect(screen.queryByText('Центральный аппарат')).not.toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Области' })).getByText('Чуйская область')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Чуйская область' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Добавить область' })).not.toBeInTheDocument()
   })
   it('creates PSSI with regionId from regions, never another PSSI as its parent', async () => {
     const user = userEvent.setup()
@@ -56,13 +57,13 @@ describe('separate region and PSSI management', () => {
     await screen.findByText('Аламудунский район')
     await user.click(screen.getByRole('button', { name: 'Добавить подразделение' }))
     const dialog = screen.getByRole('dialog')
-    await user.type(within(dialog).getByLabelText('Название', { exact: true }), 'Сокулукский район')
+    await user.type(within(dialog).getByLabelText('Район', { exact: true }), 'Сокулукский район')
     await user.click(within(dialog).getByRole('combobox', { name: 'Область' }))
     expect(screen.queryByRole('option', { name: 'Аламудунский район' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('option', { name: 'Чуйская область' }))
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByText('Сокулукский район')).toBeInTheDocument()
-    expect(writes).toContainEqual({ url: '/api/config-options', method: 'POST', body: { category: 'subdivision', value: 'Сокулукский район', regionId: 1 } })
+    expect(writes).toContainEqual({ url: '/api/config-options', method: 'POST', body: { category: 'subdivision', value: 'Сокулукский район', regionId: 1, postalIndex: null, email: null, address: null } })
   })
   it('updates the same existing PSSI row when its area is cleared', async () => {
     const user = userEvent.setup()
@@ -71,28 +72,32 @@ describe('separate region and PSSI management', () => {
     await user.click(screen.getByRole('combobox', { name: 'Область' }))
     await user.click(screen.getByRole('option', { name: 'Без области' }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: null } })
+    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: null, postalIndex: null, email: null, address: null } })
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ id: 1, value: 'Аламудунский район', regionId: null })
   })
-  it('creates a region through its own endpoint without adding it to PSSI rows', async () => {
+  it('edits subdivision contacts and displays its current head', async () => {
+    rows[0] = { ...rows[0], postalIndex: '720000', email: 'pssi@example.com', address: 'Бишкек', currentHead: { id: 12, fullName: 'Тестовый Руководитель', position: 'Руководитель' } }
     const user = userEvent.setup()
     renderWithProviders(<SubdivisionsEditor />)
-    await user.click(await screen.findByRole('button', { name: 'Добавить область' }))
-    await user.type(screen.getByRole('textbox', { name: 'Название' }), 'Таласская область')
-    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(await screen.findByText('Таласская область')).toBeInTheDocument()
-    expect(writes).toContainEqual({ url: '/api/subdivision-regions', method: 'POST', body: { name: 'Таласская область' } })
-    expect(rows.map((row) => row.value)).not.toContain('Таласская область')
-    expect(screen.queryByRole('row', { name: /Таласская/ })).not.toBeInTheDocument()
+    expect(await screen.findByText('Тестовый Руководитель')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Изменить «Аламудунский район»' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByLabelText('Индекс')).toHaveValue('720000')
+    expect(dialog.getByText('Тестовый Руководитель · Руководитель')).toBeInTheDocument()
+    await user.clear(dialog.getByLabelText('Точный адрес'))
+    await user.type(dialog.getByLabelText('Точный адрес'), 'Новый адрес')
+    await user.click(dialog.getByRole('button', { name: 'Сохранить' }))
+    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: 1, postalIndex: '720000', email: 'pssi@example.com', address: 'Новый адрес' } })
+    expect(writes.every((write) => !write.url.includes('subdivision-regions'))).toBe(true)
   })
-  it('shows a used-region refusal and keeps the region and its PSSI', async () => {
+  it('shows a subdivision removal refusal and keeps its row', async () => {
     const user = userEvent.setup()
     renderWithProviders(<SubdivisionsEditor />)
-    await user.click(await screen.findByRole('button', { name: 'Удалить область «Чуйская область»' }))
+    await user.click(await screen.findByRole('button', { name: 'Удалить «Аламудунский район»' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Область используется')
-    expect(screen.getByText('Аламудунский район')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Аламудунский район', hidden: true })).toBeInTheDocument()
   })
   it('allows reading without granting configuration actions', async () => {
     access.manage = false

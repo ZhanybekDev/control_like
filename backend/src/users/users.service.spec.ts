@@ -505,6 +505,51 @@ describe('UsersService', () => {
     });
   });
 
+  describe('changeAccountPassword', () => {
+    it('should_set_the_selected_accounts_password_and_clear_the_change_flag', async () => {
+      accountRepo.findOne.mockResolvedValue({
+        id: 12,
+        username: 'ivan_ig',
+        telegramUsername: 'ivan_tg',
+      });
+      repo.findOne.mockResolvedValue({
+        id: 7,
+        username: 'ivan_tg',
+        disabledAt: null,
+      });
+      let patch: Partial<User> | undefined;
+      repo.update.mockImplementation((_id: number, next: Partial<User>) => {
+        patch = next;
+        return Promise.resolve({});
+      });
+
+      await service.changeAccountPassword(12, 'newsecret');
+
+      expect(repo.update).toHaveBeenCalledWith(7, expect.any(Object));
+      expect(patch?.mustChangePassword).toBe(false);
+      expect(decryptAccountPassword(patch?.passwordCipher ?? '')).toBe(
+        'newsecret',
+      );
+      await expect(
+        bcrypt.compare('newsecret', patch?.passwordHash ?? ''),
+      ).resolves.toBe(true);
+    });
+
+    it('should_reject_an_account_without_an_active_login', async () => {
+      accountRepo.findOne.mockResolvedValue({
+        id: 12,
+        username: 'ivan_ig',
+        telegramUsername: null,
+      });
+      repo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.changeAccountPassword(12, 'newsecret'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('changeRole', () => {
     it('should_update_the_role_when_the_user_exists', async () => {
       repo.findOne.mockResolvedValue({ id: 3, username: 'ivan', role: 'user' });

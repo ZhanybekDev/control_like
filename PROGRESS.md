@@ -1,3 +1,21 @@
+# PR #14 palvan — production release 2026-10-27
+
+Запрос: исправить CI, влить ae33425 Жаныбека в main и выкатить на прод.
+Изолированная копия ветки codex/accounts-directory-redesign; исходная
+fix/kpd-neutral-status со всеми локальными правками сохранена отдельно.
+
+Готово: self-review, исправлены CI/доступ к ФИО/переводы/состояния UI;
+backend 119 suites/1457 tests, frontend полный набор, оба lint/build PASS.
+Вживую: авторизованный список и конфигурация на клоне локальной БД,
+раскрытие/общий вид/поиск/7 областей/сохранение реквизитов, console errors=[].
+Production backup: /home/mak/control_like_backups/pre-palvan-20261027T120037Z/database.dump,
+проверен pg_restore --list, 1812736 bytes. До миграций областей 0, аккаунтов 497.
+
+Осталось: финальный frontend regression → push PR14 → зелёный CI → merge main
+→ успешный production workflow → HTTP/БД/браузер проверки → документация/cleanup.
+
+---
+
 # Публикация и production deploy дочерних кабинетов — 2026-10-25 — завершено
 
 Владелец разрешил деплой и отдельно выбрал «Выкатить, доступ пока выключен».

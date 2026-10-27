@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigOptionsService } from './config-options.service';
 import { ConfigOption } from './entities/config-option.entity';
+import { Account } from '../accounts/entities/account.entity';
 
 describe('ConfigOptionsService', () => {
   let service: ConfigOptionsService;
@@ -25,6 +26,18 @@ describe('ConfigOptionsService', () => {
       ),
     },
   };
+  const accountsQuery = {
+    innerJoin: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    getRawMany: jest.fn().mockResolvedValue([]),
+  };
+  const accountsRepo = {
+    createQueryBuilder: jest.fn(() => accountsQuery),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -32,6 +45,7 @@ describe('ConfigOptionsService', () => {
       providers: [
         ConfigOptionsService,
         { provide: getRepositoryToken(ConfigOption), useValue: repo },
+        { provide: getRepositoryToken(Account), useValue: accountsRepo },
       ],
     }).compile();
     service = module.get(ConfigOptionsService);
@@ -41,10 +55,40 @@ describe('ConfigOptionsService', () => {
     it('should_list_grouped_by_category_then_value', async () => {
       repo.find.mockResolvedValue([]);
       await service.findAll();
+      expect(accountsRepo.createQueryBuilder).not.toHaveBeenCalled();
       expect(repo.find).toHaveBeenCalledWith({
         relations: { region: true },
         order: { category: 'ASC', value: 'ASC' },
       });
+    });
+  });
+
+  describe('findAllWithHeads', () => {
+    it('attaches only the first active root-position account per subdivision', async () => {
+      repo.find.mockResolvedValue([
+        { id: 1, category: 'subdivision', value: 'Home' },
+        { id: 2, category: 'subdivision', value: 'Other' },
+        { id: 3, category: 'position', value: 'Home' },
+      ]);
+      accountsQuery.getRawMany.mockResolvedValueOnce([
+        { id: 10, pssiName: 'Home', fullName: 'First Head', position: 'Head' },
+        { id: 11, pssiName: 'Home', fullName: 'Second Head', position: 'Head' },
+      ]);
+      const rows = await service.findAllWithHeads();
+      expect(rows[0].currentHead).toEqual({
+        id: 10,
+        fullName: 'First Head',
+        position: 'Head',
+      });
+      expect(rows[1].currentHead).toBeNull();
+      expect(rows[2].currentHead).toBeNull();
+      expect(accountsQuery.where).toHaveBeenCalledWith(
+        'account.isActive = :active',
+        { active: true },
+      );
+      expect(accountsQuery.andWhere).toHaveBeenCalledWith(
+        'position.parentId IS NULL',
+      );
     });
   });
 

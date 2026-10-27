@@ -1,9 +1,8 @@
-import { RegionsEditor } from './regions-editor'
 import { useState, type FormEvent } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
-  useSubdivisionHierarchy,
+  useSubdivisionDetails,
   useCreateConfigOption,
   useUpdateConfigOption,
   useDeleteConfigOption,
@@ -37,6 +36,9 @@ function SubdivisionForm({
   const { t } = useTranslation()
   const [name, setName] = useState(item?.value ?? '')
   const [parent, setParent] = useState(item?.regionId?.toString() ?? 'root')
+  const [postalIndex, setPostalIndex] = useState(item?.postalIndex ?? '')
+  const [email, setEmail] = useState(item?.email ?? '')
+  const [address, setAddress] = useState(item?.address ?? '')
   const create = useCreateConfigOption()
   const update = useUpdateConfigOption()
   const pending = create.isPending || update.isPending
@@ -48,8 +50,15 @@ function SubdivisionForm({
     const value = name.trim()
     const regionId = parent === 'root' ? null : Number(parent)
     if (!value || pending) return
-    if (item) update.mutate({ id: item.id, value, regionId }, { onSuccess: onClose })
-    else create.mutate({ category: 'subdivision', value, regionId }, { onSuccess: onClose })
+    const details = {
+      value,
+      regionId,
+      postalIndex: postalIndex.trim() || null,
+      email: email.trim() || null,
+      address: address.trim() || null,
+    }
+    if (item) update.mutate({ id: item.id, ...details }, { onSuccess: onClose })
+    else create.mutate({ category: 'subdivision', ...details }, { onSuccess: onClose })
   }
 
   return (
@@ -65,8 +74,9 @@ function SubdivisionForm({
           <DialogDescription>{t('subdivisions.formHint')}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="subdivision-name">{t('subdivisions.name')}</Label>
+            <Label htmlFor="subdivision-name">{t('subdivisions.district')}</Label>
             <Input
               id="subdivision-name"
               value={name}
@@ -77,10 +87,10 @@ function SubdivisionForm({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="subdivision-parent">{t('subdivisions.parent')}</Label>
+            <Label htmlFor="subdivision-parent">{t('subdivisions.region')}</Label>
             <SearchableSelect
               id="subdivision-parent"
-              ariaLabel={t('subdivisions.parent')}
+              ariaLabel={t('subdivisions.region')}
               value={parent}
               onChange={setParent}
               disabled={pending || regions.length === 0}
@@ -93,6 +103,28 @@ function SubdivisionForm({
                   })),
               ]}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="subdivision-postal-index">{t('subdivisions.postalIndex')}</Label>
+            <Input id="subdivision-postal-index" value={postalIndex} onChange={(event) => setPostalIndex(event.target.value)} maxLength={20} disabled={pending} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="subdivision-email">{t('subdivisions.email')}</Label>
+            <Input id="subdivision-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} disabled={pending} />
+          </div>
+          <div className="space-y-2 sm:col-span-2">
+            <Label htmlFor="subdivision-address">{t('subdivisions.address')}</Label>
+            <Input id="subdivision-address" value={address} onChange={(event) => setAddress(event.target.value)} maxLength={500} disabled={pending} />
+          </div>
+          {item ? (
+            <div className="space-y-1 rounded-lg bg-muted/50 p-3 sm:col-span-2">
+              <p className="text-sm font-medium">{t('subdivisions.currentHead')}</p>
+              <p className="text-sm text-muted-foreground">
+                {item.currentHead?.fullName ?? t('subdivisions.noCurrentHead')}
+                {item.currentHead?.position ? ` · ${item.currentHead.position}` : ''}
+              </p>
+            </div>
+          ) : null}
           </div>
           {error ? (
             <p role="alert" className="text-sm text-destructive">
@@ -116,7 +148,7 @@ function SubdivisionForm({
 export function SubdivisionsEditor() {
   const { t } = useTranslation()
   const canManage = useHasPermission('configuration.manage')
-  const { data: rows = [], isPending, error } = useSubdivisionHierarchy()
+  const { data: rows = [], isPending, error } = useSubdivisionDetails()
   const regions = useSubdivisionRegions()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<{ item?: ConfigOption } | null>(
@@ -128,7 +160,6 @@ export function SubdivisionsEditor() {
 
   return (
     <section className="space-y-4" aria-label={t('subdivisions.title')}>
-      <RegionsEditor />
       <div className="flex flex-wrap items-center gap-2">
         <Input
           className="min-w-0 flex-1 sm:max-w-md"
@@ -158,8 +189,10 @@ export function SubdivisionsEditor() {
           <table className="w-full table-fixed text-left text-sm">
             <thead className="border-b bg-muted/30 text-muted-foreground">
               <tr>
-                <th className="px-4 py-3 font-medium">{t('subdivisions.name')}</th>
-                <th className="px-4 py-3 font-medium">{t('subdivisions.parent')}</th>
+                <th className="px-4 py-3 font-medium">{t('subdivisions.district')}</th>
+                <th className="px-4 py-3 font-medium">{t('subdivisions.region')}</th>
+                <th className="px-4 py-3 font-medium">{t('subdivisions.contacts')}</th>
+                <th className="px-4 py-3 font-medium">{t('subdivisions.currentHead')}</th>
                 {canManage ? <th className="w-24"><span className="sr-only">{t('subdivisions.edit')}</span></th> : null}
               </tr>
             </thead>
@@ -169,6 +202,15 @@ export function SubdivisionsEditor() {
                   <td className="px-4 py-3 font-medium [overflow-wrap:anywhere]">{row.value}</td>
                   <td className="px-4 py-3 text-muted-foreground [overflow-wrap:anywhere]">
                     {row.region?.name ?? t('subdivisions.noParent')}
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground [overflow-wrap:anywhere]">
+                    <div>{row.postalIndex || '—'}</div>
+                    <div>{row.email || '—'}</div>
+                    <div>{row.address || '—'}</div>
+                  </td>
+                  <td className="px-4 py-3 [overflow-wrap:anywhere]">
+                    <div className="font-medium">{row.currentHead?.fullName ?? t('subdivisions.noCurrentHead')}</div>
+                    {row.currentHead?.position ? <div className="text-muted-foreground">{row.currentHead.position}</div> : null}
                   </td>
                   {canManage ? (
                     <td className="px-2 py-2">

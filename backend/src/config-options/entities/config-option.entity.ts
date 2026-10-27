@@ -35,6 +35,15 @@ export class ConfigOption {
   @Column({ type: 'varchar' })
   value: string;
 
+  @Column({ type: 'varchar', nullable: true })
+  postalIndex: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  email: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  address: string | null;
+
   @Index('IDX_config_option_region')
   @Column({ type: 'int', nullable: true })
   regionId: number | null;

@@ -1,3 +1,22 @@
+## PR #14 palvan: подготовка production release — 2026-10-27
+
+Изолированная копия ветки codex/accounts-directory-redesign от ae33425.
+Не включать незакоммиченный fix/kpd-neutral-status из основного checkout.
+Исправлены устаревшие SQL/UI-проверки после перехода к семи фиксированным областям,
+форматирование backend, RU/KY смены пароля, нумерация отсортированных строк,
+фокус в свёрнутых группах и очистка показанного пароля после его смены.
+Публичный GET /config-options сохраняет справочники без ФИО сотрудников;
+GET /config-options/details с configuration.view/manage отдаёт currentHead.
+Есть HTTP-регрессия запрета доступа и SQL-проверки новых миграций/реквизитов.
+Backup production: /home/mak/control_like_backups/pre-palvan-20261027T120037Z/database.dump,
+1812736 bytes, pg_restore --list проходит. До релиза regions=0, accounts=497,
+config_option=108. Локально отдельная копия БД control_like_palvan_live:
+поиск, два вида таблицы, раскрытие, 7 областей и сохранение реквизитов проверены
+в авторизованном браузере с реальными данными; console errors=[].
+Backend 119 suites/1457 tests PASS, frontend полный набор PASS; CI/merge/deploy далее.
+
+---
+
 ## Дочерние кабинеты опубликованы и выложены — 2026-10-25
 
 По запросу владельца выполнены commit/push/два PR/merge/deploy через штатный CI/CD.
