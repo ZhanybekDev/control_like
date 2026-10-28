@@ -1,3 +1,29 @@
+# Нейтральные статусы КПД — production завершён, проверено 2026-10-28
+
+Владелец разрешил push/deploy. Текущая ветка fix/kpd-neutral-status сохранена.
+Feature8829f68, merge свежего main a20283a; PR15 merged в main c176c1f.
+https://github.com/ZhanybekDev/control_like/pull/15
+CI40505457677 и production workflow40506305615 успешны. Deploy завершён
+2026-10-27; production UI/HTTP проверены после продолжения 2026-10-28.
+Backend119 suites/1457 tests, frontend160 files/1120 tests, оба lint/build PASS.
+
+- [x] Исправление опубликовано отдельно; PR14 и свежие переводы сохранены
+- [x] Свежий main влит; npm install не изменил lock-файлы; local health200
+- [x] PR15/CI и production workflow успешны, backend/Redis SET/GET/TTL проверены
+- [x] Production health200/accounts401/main-v2fK1e_w.js200
+- [x] Авторизованный UI:489 badges одного нейтрального цвета, без Telegram/overflow
+- [x] Сводка/API:497 всего,76 с КПД,421 без; все16 с КПД без Telegram видны
+- [x] Поиск/группы проверены,25 строк/пустой поиск/«По дням» восстановлены, console=[]
+- [x] Личные файлы/старые заметки сохранены; служебный stash удалён
+
+Новых миграций/env/dependencies нет. Данные production вручную не менялись.
+Отчёт .Codex/reports/kpd-neutral-status.md. Итог docs с [skip ci], без повторной
+выкатки. В Git включается только этот итог и отчёт; остальные локальные изменения
+документации, .claude/launch.json, .agents/, AGENTS.md, KEYS.md и JSON областей
+остаются вне публикации. Ниже сохранены предыдущие этапы.
+
+---
+
 # PR14 palvan — production DONE — 2026-10-27
 
 ## Production release palvan / PR14 — 2026-10-27 — завершено

@@ -1,3 +1,28 @@
+## Нейтральные статусы КПД — production, проверено 2026-10-28
+
+По разрешению владельца выполнены commit/push/PR/merge/deploy текущей задачи.
+Ветка fix/kpd-neutral-status сохранена текущей. Feature8829f68, merge свежего
+main a20283a, PR15 https://github.com/ZhanybekDev/control_like/pull/15,
+merge main c176c1f. CI40505457677 и production workflow40506305615 успешны;
+сам deploy завершён 2026-10-27, финальная проверка production — 2026-10-28.
+Backend119 suites/1457 tests, frontend160 files/1120 tests; оба lint/build PASS.
+
+На production main-v2fK1e_w.js (HTTP200), health200, anonymous accounts401,
+штатные проверки backend/Redis SET/GET/TTL успешны. Дневной список489: у всех
+один нейтральный цвет, нет Telegram-меток/overflow. Сводка совпала с API:
+Все497/Есть КПД76/Без КПД421; все16 сдавших без Telegram присутствуют среди76.
+Проверены обе группы, поиск, возврат к25 строкам/пустому поиску/вкладке «По дням»;
+console errors=[]. Отсутствие Telegram больше не перекрывает факт сдачи КПД.
+Production-данные вручную не менялись; новых миграций/env/dependencies нет.
+Сервер/API/права/уведомления прежние, linked оставлен в API для совместимости.
+
+Отчёт: .Codex/reports/kpd-neutral-status.md. Итоговые документы публикуются
+с [skip ci], без повторного деплоя. Предыдущие локальные заметки и личные файлы
+сохранены; .claude/launch.json, AGENTS.md, KEYS.md, .agents/, прежний JSON областей
+и изменения отчёта child-cabinets исключены из публикации. Ниже история этапов.
+
+---
+
 ## Production release palvan / PR14 — 2026-10-27 — завершено
 
 По запросу владельца PR14 merged в main: ae33425 Жаныбека + исправления 1c23df1,
