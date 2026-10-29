@@ -22,6 +22,7 @@ import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 
 // Подбор места в дереве — забота `position-resolver.spec.ts`; здесь важно
 // лишь, что карточка спрашивает его с верными данными и сажает себя на ответ.
@@ -71,6 +72,11 @@ describe('AccountsService', () => {
   const settings = { get: jest.fn() };
   const positions = { findOne: jest.fn(), query: jest.fn(), save: jest.fn() };
   const cabinets = { exists: jest.fn() };
+  const subdivisions = {
+    findOneBy: jest.fn(({ value }: { value: string }) =>
+      Promise.resolve({ id: value === 'Центральный аппарат' ? 1 : 2 }),
+    ),
+  };
   const events = { emit: jest.fn() };
   const users = {
     ensureLoginUser: jest.fn(),
@@ -153,6 +159,7 @@ describe('AccountsService', () => {
         { provide: getRepositoryToken(Account), useValue: repository },
         { provide: getRepositoryToken(OrgPosition), useValue: positions },
         { provide: getRepositoryToken(Cabinet), useValue: cabinets },
+        { provide: getRepositoryToken(ConfigOption), useValue: subdivisions },
         { provide: EventEmitter2, useValue: events },
         { provide: InstagramService, useValue: instagram },
         { provide: SettingsService, useValue: settings },
@@ -190,6 +197,7 @@ describe('AccountsService', () => {
         // Читается, но наружу не отдаётся: по нему решается, показывать логин
         // коллегам или отдать `null`.
         'showsInstagram',
+        'subdivisionId',
         'updatedAt',
         'username',
       ]);
@@ -371,6 +379,7 @@ describe('AccountsService', () => {
         null,
         'ПССИ Нарын',
         'Инспектор',
+        2,
       );
       expect(repository.save).toHaveBeenCalledWith(
         expect.objectContaining({ positionId: 42 }),
@@ -816,6 +825,7 @@ describe('AccountsService', () => {
         { positionId: 7 },
         'ПССИ Ош',
         'Инспектор',
+        2,
       );
       expect(moved.positionId).toBe(9);
 

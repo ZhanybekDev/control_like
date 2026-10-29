@@ -26,6 +26,7 @@ import { monthRange, secondmentPeriod } from './month-range';
 import { ORG_SECONDMENTS_SQL } from './org-secondments.sql';
 import { TASK_STATUS_ACCEPTED } from './org.sql';
 import { positionKey } from './position-resolver';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 
 /**
  * Право, по которому в узле дерева показывается роль логина.
@@ -60,6 +61,8 @@ export class OrgService {
     private readonly positions: Repository<OrgPosition>,
     @InjectRepository(Account)
     private readonly accounts: Repository<Account>,
+    @InjectRepository(ConfigOption)
+    private readonly subdivisions: Repository<ConfigOption>,
   ) {}
 
   async secondments(
@@ -189,6 +192,15 @@ export class OrgService {
       throw new BadRequestException('Название должности обязательно');
     }
     const parentId = dto.parentId ?? null;
+    const subdivision = await this.subdivisions.findOneBy({
+      category: 'subdivision',
+      value: key.pssiName,
+    });
+    if (!subdivision) {
+      throw new BadRequestException(
+        `Подразделение «${key.pssiName}» отсутствует в конфигурации`,
+      );
+    }
     if (parentId !== null) {
       const parent = await this.positions.findOne({
         where: { id: parentId },
@@ -199,7 +211,7 @@ export class OrgService {
     }
 
     const created = await this.positions.save(
-      this.positions.create({ ...key, parentId }),
+      this.positions.create({ ...key, subdivisionId: subdivision.id, parentId }),
     );
     this.logger.log(
       `Должность «${key.title}» (${key.pssiName}) заведена как #${created.id}` +

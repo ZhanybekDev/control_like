@@ -25,14 +25,12 @@ import {
   remainingLabel,
   useContracts,
   type ContractStatus,
-  missingContractFields,
   type EmploymentContract,
 } from '@/entities/employment-contract'
 import {
   ContractFormDialog,
   ContractStatusBadge,
   DeleteContractButton,
-  ExtendContractDialog,
   TerminateContractDialog,
 } from '@/features/manage-contracts'
 
@@ -47,7 +45,7 @@ const FILTERS: { value: ContractStatus | 'all'; labelKey: string }[] = [
   { value: 'terminated', labelKey: CONTRACT_STATUS_LABEL_KEYS.terminated },
 ]
 
-const COLUMN_COUNT = 7
+const COLUMN_COUNT = 6
 
 function matchesQuery(contract: EmploymentContract, query: string): boolean {
   if (!query) return true
@@ -55,7 +53,6 @@ function matchesQuery(contract: EmploymentContract, query: string): boolean {
     contract.fullName,
     contract.district,
     contract.position,
-    contract.pin,
     contract.number,
   ]
     .filter(Boolean)
@@ -105,45 +102,13 @@ function RowAction({
   )
 }
 
-/**
- * Кнопка продления. Пока в договоре не хватает данных — не открывается и
- * говорит, чего именно не хватает и где это заполнить.
- *
- * Кнопка помечена `aria-disabled`, а не `disabled`: браузер не шлёт события
- * наведения на отключённый элемент, и подсказка — единственное, что объясняет
- * причину, — до человека бы не дошла. Ровно на этом кадровик и спотыкался
- * раньше: кнопка была серой и молчала.
- */
 function ExtendAction({ contract }: { contract: EmploymentContract }) {
   const { t } = useTranslation()
-  const missing = missingContractFields(contract)
-
-  if (missing.length > 0) {
-    return (
-      <RowAction
-        hint={t('contracts.actions.fillFirst', { fields: missing.join(', ') })}
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          aria-disabled
-          className="opacity-50"
-          aria-label={t('contracts.actions.cannotExtend', {
-            fields: missing.join(', '),
-          })}
-          onClick={(event) => event.preventDefault()}
-        >
-          <CalendarPlus />
-          {t('contracts.actions.extendShort')}
-        </Button>
-      </RowAction>
-    )
-  }
 
   return (
     <RowAction hint={t('contracts.actions.extend')}>
-      <ExtendContractDialog
-        contract={contract}
+      <ContractFormDialog
+        mode={{ kind: 'extend', contract }}
         trigger={
           <Button variant="outline" size="sm">
             <CalendarPlus />
@@ -226,7 +191,6 @@ export function ContractsTable() {
               <TableRowNumberHead />
               <TableHead>{t('activity.summary.employee')}</TableHead>
               <TableHead>{t('accounts.filters.subdivision')}</TableHead>
-              <TableHead>{t('fields.pin')}</TableHead>
               <TableHead>{t('contracts.columns.term')}</TableHead>
               <TableHead>{t('contracts.columns.left')}</TableHead>
               <TableHead className="text-right">{t('accounts.columns.actions')}</TableHead>
@@ -269,9 +233,6 @@ export function ContractsTable() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {contract.district ?? <MissingField label={t('contracts.noDistrict')} />}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">
-                    {contract.pin ?? <MissingField label={t('contracts.noPin')} />}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="flex flex-col">

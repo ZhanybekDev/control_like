@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { ConfigOption } from '../../config-options/entities/config-option.entity';
 
 /**
  * Должность в подразделении — узел оргструктуры.
@@ -48,6 +49,18 @@ export class OrgPosition {
   /** Подразделение («Название ПССИ») — то же, что `account.pssiName`. */
   @Column({ type: 'varchar' })
   pssiName: string;
+
+  /** Каноническое подразделение из конфигурации. */
+  @Index('IDX_org_position_subdivision')
+  @Column({ type: 'int' })
+  subdivisionId: number;
+
+  @ManyToOne(() => ConfigOption, { onDelete: 'RESTRICT' })
+  @JoinColumn({
+    name: 'subdivisionId',
+    foreignKeyConstraintName: 'FK_org_position_subdivision',
+  })
+  subdivision: ConfigOption;
 
   /** `null` — корень дерева: директор либо должность, которую ещё не подвесили. */
   @Index('IDX_org_position_parent')

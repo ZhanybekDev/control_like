@@ -76,6 +76,7 @@ export class ConfigOptionsService {
     return this.mutate(async (repo) => {
       const value = dto.value.trim();
       this.assertSubdivisionDetails(dto.category, dto);
+      this.assertRequiredRegion(dto.category, dto.regionId, true);
       await this.assertUnique(repo, dto.category, value);
       await this.validateRegion(repo, dto.category, dto.regionId);
       return repo.save(
@@ -100,6 +101,7 @@ export class ConfigOptionsService {
       const option = await repo.findOne({ where: { id } });
       if (!option) throw new NotFoundException(`Опция #${id} не найдена`);
       this.assertSubdivisionDetails(option.category, dto);
+      this.assertRequiredRegion(option.category, dto.regionId, false);
       const value = dto.value?.trim() ?? option.value;
       if (value !== option.value) {
         await this.assertUnique(repo, option.category, value);
@@ -228,6 +230,19 @@ export class ConfigOptionsService {
       throw new BadRequestException(
         'Реквизиты доступны только для подразделений',
       );
+    }
+  }
+
+  private assertRequiredRegion(
+    category: ConfigOption['category'],
+    regionId: number | null | undefined,
+    creating: boolean,
+  ): void {
+    if (
+      category === 'subdivision' &&
+      (regionId === null || (creating && regionId === undefined))
+    ) {
+      throw new BadRequestException('Для ПССИ необходимо выбрать область');
     }
   }
 }

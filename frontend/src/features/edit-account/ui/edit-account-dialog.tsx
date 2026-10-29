@@ -24,7 +24,7 @@ export function EditAccountDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Форма длиннее экрана ноутбука: без прокрутки «Сохранить» уходила за край. */}
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t('accounts.izmenitPolzovatelya')}</DialogTitle>
           <DialogDescription>

@@ -112,16 +112,23 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   }, [accounts, filters, query, hierarchy.data])
 
   const groups = useMemo(() => {
-    const grouped = new Map<string, Account[]>()
+    const subdivisionName = new Map(
+      (hierarchy.data ?? []).map((item) => [item.id, item.value]),
+    )
+    const grouped = new Map<string, { subdivisionId?: number; name: string; members: Account[] }>()
     for (const account of filtered) {
-      const name = account.pssiName || t('accounts.withoutPssi')
-      const group = grouped.get(name)
-      if (group) group.push(account)
-      else grouped.set(name, [account])
+      const name = (account.subdivisionId == null
+        ? account.pssiName
+        : subdivisionName.get(account.subdivisionId)) || t('accounts.withoutPssi')
+      const key = account.subdivisionId == null ? `legacy:${name}` : String(account.subdivisionId)
+      const group = grouped.get(key)
+      if (group) group.members.push(account)
+      else grouped.set(key, { subdivisionId: account.subdivisionId, name, members: [account] })
     }
     return [...grouped.entries()]
-      .sort(([left], [right]) => left.localeCompare(right, 'ru'))
-      .map(([name, members]) => ({
+      .sort(([, left], [, right]) => left.name.localeCompare(right.name, 'ru'))
+      .map(([, { subdivisionId, name, members }]) => ({
+        subdivisionId,
         name,
         members: members.sort((left, right) =>
           (left.fullName || left.username).localeCompare(
@@ -130,18 +137,26 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
           ),
         ),
       }))
-  }, [filtered, t])
+  }, [filtered, hierarchy.data, t])
 
   const regionGroups = useMemo(() => {
     const regionBySubdivision = new Map(
       (hierarchy.data ?? []).map((item) => [
+        item.id,
+        item.region?.name ?? 'Бишкек',
+      ]),
+    )
+    const legacyRegionByName = new Map(
+      (hierarchy.data ?? []).map((item) => [
         item.value,
-        item.region?.name ?? t('accounts.withoutRegion'),
+        item.region?.name ?? 'Бишкек',
       ]),
     )
     const regions = new Map<string, typeof groups>()
     for (const group of groups) {
-      const region = regionBySubdivision.get(group.name) ?? t('accounts.withoutRegion')
+      const region = (group.subdivisionId == null
+        ? legacyRegionByName.get(group.name)
+        : regionBySubdivision.get(group.subdivisionId)) ?? 'Бишкек'
       const subdivisions = regions.get(region)
       if (subdivisions) subdivisions.push(group)
       else regions.set(region, [group])

@@ -28,6 +28,7 @@ import { loginUsernameOf } from '../common/login-username';
 import { birthDateFromPin } from '../common/pin.constants';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 import {
   LOCK_CABINET_TREE_SQL,
   writeCabinetAudit,
@@ -73,6 +74,7 @@ export interface DirectoryEntry {
    */
   username: string | null;
   pssiName: string;
+  subdivisionId: number;
   /**
    * Куда сотрудник откомандирован сегодня, или `null`, если он у себя.
    *
@@ -111,6 +113,8 @@ export class AccountsService {
     private readonly positions: Repository<OrgPosition>,
     @InjectRepository(Cabinet)
     private readonly cabinets: Repository<Cabinet>,
+    @InjectRepository(ConfigOption)
+    private readonly subdivisions: Repository<ConfigOption>,
     private readonly instagram: InstagramService,
     private readonly settings: SettingsService,
     private readonly users: UsersService,
@@ -138,6 +142,19 @@ export class AccountsService {
 
   private normalizeUsername(username: string): string {
     return username.trim().toLowerCase();
+  }
+
+  private async subdivisionId(pssiName: string): Promise<number> {
+    const subdivision = await this.subdivisions.findOneBy({
+      category: 'subdivision',
+      value: pssiName,
+    });
+    if (!subdivision) {
+      throw new BadRequestException(
+        `Подразделение «${pssiName}» отсутствует в конфигурации`,
+      );
+    }
+    return subdivision.id;
   }
 
   // A tracked person with a Telegram username OR a PIN gets an app login
@@ -193,6 +210,7 @@ export class AccountsService {
         username: true,
         showsInstagram: true,
         pssiName: true,
+        subdivisionId: true,
         // Командировка входит сюда не для показа: по фактическому месту лента
         // дней рождения и календарь решают, кто кому коллега. Колонки
         // перечислены явно, и без этой строки поля бы не приехали.
@@ -214,6 +232,7 @@ export class AccountsService {
       fullName: row.fullName,
       username: row.showsInstagram ? row.username : null,
       pssiName: row.pssiName,
+      subdivisionId: row.subdivisionId,
       secondedTo: isSeconded(row, today) ? row.secondedTo : null,
       birthDate: row.birthDate,
       isActive: row.isActive,
@@ -344,6 +363,7 @@ export class AccountsService {
   ): Promise<Account> {
     const username = this.normalizeUsername(dto.username);
     const pssiName = dto.pssiName ?? DEFAULT_PSSI_NAME;
+    const subdivisionId = await this.subdivisionId(pssiName);
     if (dto.isContractor === true && pssiName !== DEFAULT_PSSI_NAME) {
       throw new BadRequestException(
         'Контрактником может быть только сотрудник Центрального аппарата',
@@ -361,6 +381,7 @@ export class AccountsService {
       username,
       fullName: dto.fullName ?? null,
       pssiName,
+      subdivisionId,
       position: dto.position ?? null,
       pin: dto.pin ?? null,
       birthDate: dto.birthDate ?? null,
@@ -568,6 +589,7 @@ export class AccountsService {
     }
     if (dto.pssiName !== undefined) {
       account.pssiName = dto.pssiName;
+      account.subdivisionId = await this.subdivisionId(dto.pssiName);
     }
     if (dto.position !== undefined) {
       account.position = dto.position;
@@ -737,6 +759,7 @@ export class AccountsService {
     }
     if (dto.pssiName !== undefined) {
       account.pssiName = dto.pssiName;
+      account.subdivisionId = await this.subdivisionId(dto.pssiName);
     }
     if (dto.position !== undefined) {
       account.position = dto.position;
@@ -854,6 +877,7 @@ export class AccountsService {
         held,
         account.pssiName,
         account.position,
+        account.subdivisionId,
       );
       const saved = await manager.save(Account, {
         ...account,

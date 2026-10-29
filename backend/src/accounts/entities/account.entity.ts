@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { Cabinet } from '../../cabinets/cabinet.entity';
 import { OrgPosition } from '../../org/entities/org-position.entity';
+import { ConfigOption } from '../../config-options/entities/config-option.entity';
 
 // Default unit ("Название ПССИ") applied to accounts created without one —
 // existing rows are backfilled to this in the migration, and the bot's /add
@@ -32,6 +33,18 @@ export class Account {
   // central office when not provided.
   @Column({ type: 'varchar', default: DEFAULT_PSSI_NAME })
   pssiName: string;
+
+  /** Каноническое подразделение из страницы «Конфигурация». */
+  @Index('IDX_account_subdivision')
+  @Column({ type: 'int' })
+  subdivisionId: number;
+
+  @ManyToOne(() => ConfigOption, { onDelete: 'RESTRICT' })
+  @JoinColumn({
+    name: 'subdivisionId',
+    foreignKeyConstraintName: 'FK_account_subdivision',
+  })
+  subdivision: ConfigOption;
 
   // Job title ("Должность"). null = not captured (legacy rows and accounts added
   // via the bot's /add). Carried over from the submission on approval.

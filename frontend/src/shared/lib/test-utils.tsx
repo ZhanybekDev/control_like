@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
-import { TooltipProvider } from '@/shared/ui'
+import { ToastProvider, TooltipProvider } from '@/shared/ui'
 import { monthNames } from './months'
 
 // Сессия, какой её отдаёт /auth/me. Тесты собирают её через этот помощник, а не
@@ -127,9 +127,11 @@ export function renderWithProviders(
     return (
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <MemoryRouter initialEntries={[options?.route ?? '/']}>
-            {children}
-          </MemoryRouter>
+          <ToastProvider>
+            <MemoryRouter initialEntries={[options?.route ?? '/']}>
+              {children}
+            </MemoryRouter>
+          </ToastProvider>
         </TooltipProvider>
       </QueryClientProvider>
     )

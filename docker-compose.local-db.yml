@@ -1,0 +1,8 @@
+services:
+  backend:
+    environment:
+      DB_HOST: host.docker.internal
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: control_like

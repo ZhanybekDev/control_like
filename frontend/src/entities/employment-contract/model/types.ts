@@ -23,10 +23,9 @@ export interface ContractExtension {
 export interface EmploymentContract {
   id: number
   // Данные человека — собственные поля контракта, а не ссылка на сотрудника:
-  // контрактника в системе нет. ПИН и район пусты у строк, перенесённых из
-  // кадрового списка, — в нём их не было.
+  // контрактника в системе нет. Район может быть пуст у старых строк,
+  // перенесённых из кадрового списка.
   fullName: string
-  pin: string | null
   position: string | null
   district: string | null
   number: string | null
@@ -54,7 +53,6 @@ export interface ExtendContractPayload {
 
 export interface CreateContractPayload {
   fullName: string
-  pin: string
   position: string
   district: string
   startDate: string
@@ -65,7 +63,6 @@ export interface CreateContractPayload {
 
 export interface UpdateContractPayload {
   fullName?: string
-  pin?: string
   position?: string
   district?: string
   startDate?: string

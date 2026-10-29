@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 
 export const KYRGYZSTAN_REGIONS = [
+  'Бишкек',
   'Баткенская область',
   'Джалал-Абадская область',
   'Иссык-Кульская область',

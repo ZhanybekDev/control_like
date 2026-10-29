@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, HelpCircle, X } from 'lucide-react'
 import {
@@ -18,8 +18,6 @@ import {
 } from '@/shared/lib'
 import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import { useHasPermission } from '@/entities/session'
-import { ViewAccountPassword } from '@/entities/account-password'
-import { ResetAccountPasswordButton } from '@/features/reset-account-password'
 import {
   AccountAvatar,
   isSeconded,
@@ -67,9 +65,9 @@ function subscriptionKey(isSubscribed: boolean | null): keyof typeof SUBSCRIPTIO
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[8rem_1fr] gap-2 py-2 text-sm">
+    <div className="grid min-w-0 gap-1 py-2 text-sm sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-2">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="break-words">{children}</dd>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   )
 }
@@ -98,7 +96,6 @@ export function AccountDetailsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const [passwordRevision, setPasswordRevision] = useState(0)
   const canSeeEverything = useHasPermission('accounts.view')
   // Служебные поля — только тому, кто ведёт учёт. См. комментарий выше.
   const canManage = useHasPermission('accounts.manage')
@@ -120,7 +117,7 @@ export function AccountDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-2xl">
         {account === null ? (
           <DialogHeader>
             <DialogTitle>{t('fields.user')}</DialogTitle>
@@ -196,18 +193,6 @@ export function AccountDetailsDialog({
                 <span className="tabular-nums">
                   {full.pin ? formatPinForDisplay(full.pin) : '—'}
                 </span>
-              </Row>
-            ) : null}
-            {canManage ? (
-              <Row label="Пароль для входа">
-                <div className="space-y-2">
-                  <ViewAccountPassword key={`${full.id}:${passwordRevision}`} kind="account" id={full.id} />
-                  <ResetAccountPasswordButton
-                    onSuccess={() => setPasswordRevision((revision) => revision + 1)}
-                    accountId={full.id}
-                    displayName={full.fullName || `@${full.username}`}
-                  />
-                </div>
               </Row>
             ) : null}
             <Row label={t('fields.birthDate')}>

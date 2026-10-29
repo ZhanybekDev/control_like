@@ -1,5 +1,4 @@
 export { ContractFormDialog } from './ui/contract-form-dialog'
-export { ExtendContractDialog } from './ui/extend-contract-dialog'
 export { ContractStatusBadge } from './ui/contract-status-badge'
 export { TerminateContractDialog } from './ui/terminate-contract-dialog'
 export { DeleteContractButton } from './ui/delete-contract-button'

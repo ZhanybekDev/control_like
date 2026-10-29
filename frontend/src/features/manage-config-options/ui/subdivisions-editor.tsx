@@ -35,7 +35,9 @@ function SubdivisionForm({
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState(item?.value ?? '')
-  const [parent, setParent] = useState(item?.regionId?.toString() ?? 'root')
+  const [parent, setParent] = useState(
+    item?.regionId?.toString() ?? regions[0]?.id.toString() ?? '',
+  )
   const [postalIndex, setPostalIndex] = useState(item?.postalIndex ?? '')
   const [email, setEmail] = useState(item?.email ?? '')
   const [address, setAddress] = useState(item?.address ?? '')
@@ -48,8 +50,8 @@ function SubdivisionForm({
   function submit(event: FormEvent) {
     event.preventDefault()
     const value = name.trim()
-    const regionId = parent === 'root' ? null : Number(parent)
-    if (!value || pending) return
+    const regionId = Number(parent)
+    if (!value || !regionId || pending) return
     const details = {
       value,
       regionId,
@@ -94,14 +96,10 @@ function SubdivisionForm({
               value={parent}
               onChange={setParent}
               disabled={pending || regions.length === 0}
-              options={[
-                { value: 'root', label: t('subdivisions.noParent') },
-                ...regions
-                  .map((row) => ({
+              options={regions.map((row) => ({
                     value: String(row.id),
                     label: row.name,
-                  })),
-              ]}
+                  }))}
             />
           </div>
           <div className="space-y-2">
@@ -135,7 +133,7 @@ function SubdivisionForm({
             <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={pending || !name.trim()}>
+            <Button type="submit" disabled={pending || !name.trim() || !parent}>
               {t(pending ? 'common.saving' : 'common.save')}
             </Button>
           </div>
@@ -201,7 +199,7 @@ export function SubdivisionsEditor() {
                 <tr key={row.id}>
                   <td className="px-4 py-3 font-medium [overflow-wrap:anywhere]">{row.value}</td>
                   <td className="px-4 py-3 text-muted-foreground [overflow-wrap:anywhere]">
-                    {row.region?.name ?? t('subdivisions.noParent')}
+                    {row.region?.name ?? 'Бишкек'}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground [overflow-wrap:anywhere]">
                     <div>{row.postalIndex || '—'}</div>

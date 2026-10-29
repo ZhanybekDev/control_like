@@ -16,7 +16,6 @@ function jsonResponse(body: unknown, status = 200): Response {
 const contract: EmploymentContract = {
   id: 3,
   fullName: "Иван Иванов",
-  pin: "20910200300383",
   position: "Специалист",
   district: "Центральный аппарат",
   number: "К-1",
@@ -43,7 +42,12 @@ function stubApi() {
         });
         return jsonResponse(contract);
       }
-      return jsonResponse([]);
+      return jsonResponse([
+        { id: 1, category: "position", value: "Бухгалтер" },
+        { id: 2, category: "position", value: "Специалист" },
+        { id: 3, category: "subdivision", value: "Ленинский район" },
+        { id: 4, category: "subdivision", value: "Центральный аппарат" },
+      ]);
     }),
   );
   return calls;
@@ -51,9 +55,10 @@ function stubApi() {
 
 async function fillPerson(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("ФИО"), "Пётр Петров");
-  await user.type(screen.getByLabelText("ПИН"), "20910200300383");
-  await user.type(screen.getByLabelText("Должность"), "Бухгалтер");
-  await user.type(screen.getByLabelText("Район"), "Ленинский район");
+  await user.click(screen.getByLabelText("Должность"));
+  await user.click(await screen.findByText("Бухгалтер"));
+  await user.click(screen.getByLabelText("Район"));
+  await user.click(await screen.findByText("Ленинский район"));
 }
 
 describe("ContractFormDialog", () => {
@@ -79,7 +84,6 @@ describe("ContractFormDialog", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0].body).toMatchObject({
       fullName: "Пётр Петров",
-      pin: "20910200300383",
       position: "Бухгалтер",
       district: "Ленинский район",
       startDate: "2026-09-01",
@@ -105,20 +109,6 @@ describe("ContractFormDialog", () => {
     await pickDate(user, screen.getByLabelText("Действует с"), "2026-09-01");
     await user.click(screen.getByRole("button", { name: "3 мес." }));
     expect(submit).toBeEnabled();
-  });
-
-  it("should_refuse_a_pin_that_is_not_a_real_one", async () => {
-    stubApi();
-    renderWithProviders(
-      <ContractFormDialog mode={{ kind: "create" }} trigger={<Button>Оформить</Button>} />,
-    );
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Оформить" }));
-
-    // Четырнадцать цифр с невозможной датой рождения внутри — не ПИН.
-    await user.type(screen.getByLabelText("ПИН"), "29999999999999");
-
-    expect(screen.getByRole("button", { name: /Оформить$/ })).toBeDisabled();
   });
 
   it("should_not_fill_the_end_date_by_itself_when_a_start_date_is_picked", async () => {

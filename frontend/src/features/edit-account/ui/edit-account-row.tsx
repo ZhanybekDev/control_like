@@ -14,7 +14,9 @@ import {
 } from '@/shared/ui'
 import { CabinetSelect, cabinetIdOf, cabinetValueOf } from '@/entities/cabinet'
 import { ConfigOptionSelect } from '@/entities/config-option'
+import { ViewAccountPassword } from '@/entities/account-password'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
+import { ResetAccountPasswordButton } from '@/features/reset-account-password'
 import {
   formatKgPhoneInput,
   isValidKgPhone,
@@ -485,6 +487,15 @@ export function EditAccountRow({
             {t('register.phoneFormat')}
           </p>
         ) : null}
+      </div>
+
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <Label>Пароль для входа</Label>
+        <ViewAccountPassword key={account.id} kind="account" id={account.id} />
+        <ResetAccountPasswordButton
+          accountId={account.id}
+          displayName={account.fullName || `@${account.username}`}
+        />
       </div>
 
       {errorMessage ? (

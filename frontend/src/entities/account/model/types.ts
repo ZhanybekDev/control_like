@@ -20,6 +20,7 @@ export interface DirectoryEntry {
   // строка: «скрыл» и «не заполнен» — разные вещи, и подписи у них разные.
   username: string | null
   pssiName: string
+  subdivisionId?: number
   birthDate: string | null
   isActive: boolean
   // Куда сотрудник откомандирован сегодня; `null` — он у себя. Сервер считает
@@ -37,6 +38,7 @@ export interface Account {
   fullName: string | null
   // Unit name ("Название ПССИ"). Never null (defaults to the central office).
   pssiName: string
+  subdivisionId?: number
   // Job title ("Должность"). null = not captured (legacy rows, bot-added accounts).
   position: string | null
   // Personal ID number ("ПИН") — 14 digits. null = not captured.

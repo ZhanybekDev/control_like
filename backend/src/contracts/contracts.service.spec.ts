@@ -38,7 +38,6 @@ const row = (overrides: Partial<EmploymentContract> = {}): EmploymentContract =>
 
 const dto = (overrides: Record<string, unknown> = {}) => ({
   fullName: 'Пётр Петров',
-  pin: '20910200300383',
   position: 'Бухгалтер',
   district: 'Ленинский район',
   startDate: '2026-09-01',
@@ -109,22 +108,20 @@ describe('ContractsService', () => {
 
       expect(view).toMatchObject({
         fullName: 'Иван Иванов',
-        pin: '20910200300383',
         position: 'Специалист',
         district: 'Центральный аппарат',
       });
     });
 
-    it('should_keep_a_row_imported_without_pin_and_district', async () => {
-      // Кадровый список 2026 года не содержит ни ПИНа, ни района — такие строки
+    it('should_keep_a_row_imported_without_district', async () => {
+      // Кадровый список 2026 года не содержит района — такие строки
       // обязаны читаться, а не отваливаться.
       contractsRepo.find.mockResolvedValue([
-        row({ pin: null, district: null }),
+        row({ district: null }),
       ]);
 
       const [view] = await service.findAll(NOW);
 
-      expect(view.pin).toBeNull();
       expect(view.district).toBeNull();
       expect(view.fullName).toBe('Иван Иванов');
     });
@@ -157,7 +154,7 @@ describe('ContractsService', () => {
       expect(txContracts.create).toHaveBeenCalledWith(
         expect.objectContaining({
           fullName: 'Пётр Петров',
-          pin: '20910200300383',
+          pin: null,
           position: 'Бухгалтер',
           district: 'Ленинский район',
           startDate: '2026-09-01',
@@ -169,40 +166,14 @@ describe('ContractsService', () => {
       );
     });
 
-    it('should_not_compare_periods_when_the_pin_is_empty', async () => {
-      // 27 строк, перенесённых из кадрового списка, ПИНа не имеют. Считать их
-      // контрактами «одного человека с пустым ПИНом» значит запретить завести
-      // второго такого же — а это ровно то, чем список и заполнен.
-      txContracts.find.mockResolvedValue([row({ pin: null })]);
+    it('should_create_without_pin_matching', async () => {
       contractsRepo.findOne.mockResolvedValue(row({ id: 13, pin: null }));
 
       await expect(
-        service.create(
-          {
-            ...dto({ startDate: '2026-06-01', endDate: '2026-08-31' }),
-            pin: '',
-          },
-          5,
-          NOW,
-        ),
+        service.create(dto({ startDate: '2026-06-01', endDate: '2026-08-31' }), 5, NOW),
       ).resolves.toMatchObject({ id: 13 });
-      // Ни поиска соседей, ни замка: запирать «пустоту» значило бы выстроить
-      // все такие строки в одну очередь.
       expect(txContracts.find).not.toHaveBeenCalled();
       expect(txQuery).not.toHaveBeenCalled();
-    });
-
-    it('should_take_a_shared_lock_on_the_pin_before_checking', async () => {
-      // Без общего замка два одновременных сохранения оба прочитали бы
-      // «пересечений нет»: незакоммиченную строку соседа транзакция не видит.
-      contractsRepo.findOne.mockResolvedValue(row());
-
-      await service.create(dto(), 5, NOW);
-
-      expect(txQuery).toHaveBeenCalledWith(
-        'SELECT pg_advisory_xact_lock(hashtext($1))',
-        ['20910200300383'],
-      );
     });
 
     it('should_reject_an_end_date_before_the_start_date', async () => {
@@ -216,17 +187,6 @@ describe('ContractsService', () => {
       expect(txContracts.save).not.toHaveBeenCalled();
     });
 
-    it('should_reject_a_period_overlapping_an_existing_contract', async () => {
-      txContracts.find.mockResolvedValue([row()]);
-
-      await expect(
-        service.create(
-          dto({ startDate: '2026-08-31', endDate: '2026-11-30' }),
-          5,
-          NOW,
-        ),
-      ).rejects.toBeInstanceOf(ConflictException);
-    });
 
     it('should_accept_a_contract_starting_the_day_after_the_previous_one_ends', async () => {
       txContracts.find.mockResolvedValue([row()]);
@@ -358,15 +318,12 @@ describe('ContractsService', () => {
       expect(view.daysLeft).toBeGreaterThan(0);
     });
 
-    // Продление — единственный момент, когда кадровик и так возвращается к
-    // строке. Строки из кадрового списка пришли без ПИНа и района, а именно ПИН
-    // связывает контракты одного человека: без него проверка пересечений не
-    // работает вовсе.
+    // Продление — точка, в которой кадровик может дозаполнить старую строку.
     it('should_refuse_to_extend_a_contract_with_missing_required_fields', async () => {
-      txContracts.findOne.mockResolvedValue(row({ pin: null, district: null }));
+      txContracts.findOne.mockResolvedValue(row({ district: null }));
 
       await expect(service.extend(10, extendDto, 7, NOW)).rejects.toThrow(
-        /не хватает ПИН, район/,
+        /не хватает район/,
       );
       expect(txExtensions.insert).not.toHaveBeenCalled();
     });

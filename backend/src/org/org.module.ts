@@ -9,6 +9,7 @@ import { OrgController } from './org.controller';
 import { OrgMetricsService } from './org-metrics.service';
 import { OrgNudgeService } from './org-nudge.service';
 import { OrgService } from './org.service';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 
 /**
  * Оргструктура: дерево должностей, метрики задач по отделам, оповещение
@@ -23,7 +24,7 @@ import { OrgService } from './org.service';
 @Module({
   imports: [
     NotificationsModule,
-    TypeOrmModule.forFeature([Account, OrgNudge, OrgPosition]),
+    TypeOrmModule.forFeature([Account, OrgNudge, OrgPosition, ConfigOption]),
     AccountsModule,
   ],
   controllers: [OrgController],

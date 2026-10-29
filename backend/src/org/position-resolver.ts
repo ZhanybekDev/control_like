@@ -61,6 +61,7 @@ export async function resolvePositionId(
   held: HeldPosition | null,
   pssiName: string,
   title: string | null,
+  subdivisionId?: number,
 ): Promise<number | null> {
   const key = positionKey(pssiName, title);
   if (key === null) return null;
@@ -68,12 +69,13 @@ export async function resolvePositionId(
   if (held !== null) {
     const current = await positions.findOne({
       where: { id: held.positionId },
-      select: { id: true, title: true, pssiName: true },
+      select: { id: true, title: true, pssiName: true, subdivisionId: true },
     });
     if (
       current !== null &&
       current.title === key.title &&
-      current.pssiName === key.pssiName
+      current.pssiName === key.pssiName &&
+      (subdivisionId === undefined || current.subdivisionId === subdivisionId)
     ) {
       return current.id;
     }
@@ -85,7 +87,11 @@ export async function resolvePositionId(
   ]);
   if (vacant.length > 0) return Number(vacant[0].id);
 
-  const created = await positions.save(positions.create(key));
+  const created = await positions.save(
+    positions.create(
+      subdivisionId === undefined ? key : { ...key, subdivisionId },
+    ),
+  );
   return created.id;
 }
 

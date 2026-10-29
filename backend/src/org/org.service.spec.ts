@@ -9,6 +9,7 @@ import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { OrgPosition } from './entities/org-position.entity';
 import { OrgService, canSeeRole } from './org.service';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 
 const actor = (over: Partial<AuthenticatedUser> = {}): AuthenticatedUser => ({
   id: 1,
@@ -38,6 +39,9 @@ describe('OrgService', () => {
     findOne: jest.fn(),
     count: jest.fn(),
     query: jest.fn(),
+  };
+  const subdivisions = {
+    findOneBy: jest.fn().mockResolvedValue({ id: 1 }),
   };
 
   /**
@@ -70,6 +74,7 @@ describe('OrgService', () => {
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    subdivisions.findOneBy.mockResolvedValue({ id: 1 });
     positions.create.mockImplementation((row: object) => row);
     positions.manager.transaction.mockImplementation(
       (run: (manager: unknown) => unknown) => run(manager),
@@ -79,6 +84,7 @@ describe('OrgService', () => {
         OrgService,
         { provide: getRepositoryToken(OrgPosition), useValue: positions },
         { provide: getRepositoryToken(Account), useValue: accounts },
+        { provide: getRepositoryToken(ConfigOption), useValue: subdivisions },
       ],
     }).compile();
     service = module.get(OrgService);
@@ -194,6 +200,7 @@ describe('OrgService', () => {
       expect(positions.save).toHaveBeenCalledWith({
         title: 'Начальник ПССИ',
         pssiName: 'ПССИ Нарын',
+        subdivisionId: 1,
         parentId: 2,
       });
     });
@@ -225,6 +232,7 @@ describe('OrgService', () => {
       expect(positions.save).toHaveBeenCalledWith({
         title: 'Специалист',
         pssiName: 'ПССИ Нарын',
+        subdivisionId: 1,
         parentId: null,
       });
     });

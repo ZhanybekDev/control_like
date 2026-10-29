@@ -13,35 +13,30 @@ import {
   Input,
   Label,
   Textarea,
+  useToast,
 } from '@/shared/ui'
-import {
-  formatPinInput,
-  isValidPin,
-  normalizePin,
-  pinProblemMessage,
-  pinProblemOf,
-} from '@/shared/lib'
+import { toDisplayDate } from '@/shared/lib'
+import { ConfigOptionSelect } from '@/entities/config-option'
 import {
   useCreateContract,
+  useUpdateAndExtendContract,
   useUpdateContract,
   type EmploymentContract,
 } from '@/entities/employment-contract'
-import { contractEndAfterMonths } from '../lib/contract-dates'
+import { addDays, contractEndAfterMonths } from '../lib/contract-dates'
 
 // Типовые сроки контракта в организации. Кнопка, а не автоподстановка:
 // молчаливо заполненная дата окончания означала бы сохранённый трёхмесячный
 // срок там, где кадровик оформлял полугодовой.
-const PRESET_MONTHS = [3, 6, 12] as const
+const PRESET_MONTHS = [3, 6, 9] as const
 
 const NUMBER_MAX_LENGTH = 64
 const NOTE_MAX_LENGTH = 1000
 
-// Две роли одной формы. Продление здесь больше не живёт: оно не заводит
-// контракт, а меняет срок существующему, и данных человека не спрашивает —
-// см. ExtendContractDialog.
 type Mode =
   | { kind: 'create' }
   | { kind: 'edit'; contract: EmploymentContract }
+  | { kind: 'extend'; contract: EmploymentContract }
 
 /**
  * Данные человека кадровик вводит руками, а не выбирает из списка: контрактник
@@ -56,52 +51,77 @@ export function ContractFormDialog({
   trigger: ReactNode
 }) {
   const { t } = useTranslation()
+  const { toast } = useToast()
   const createContract = useCreateContract()
   const updateContract = useUpdateContract()
+  const updateAndExtendContract = useUpdateAndExtendContract()
 
   const [open, setOpen] = useState(false)
   const [fullName, setFullName] = useState(() => initial(mode, 'fullName'))
-  const [pin, setPin] = useState(() => initial(mode, 'pin'))
   const [position, setPosition] = useState(() => initial(mode, 'position'))
   const [district, setDistrict] = useState(() => initial(mode, 'district'))
   const [startDate, setStartDate] = useState(() => initialStart(mode))
   const [endDate, setEndDate] = useState(() => initialEnd(mode))
-  const [number, setNumber] = useState(() => initial(mode, 'number'))
-  const [note, setNote] = useState(() => initial(mode, 'note'))
+  const [number, setNumber] = useState(() => initialDocumentField(mode, 'number'))
+  const [note, setNote] = useState(() => initialDocumentField(mode, 'note'))
 
-  const mutation = mode.kind === 'edit' ? updateContract : createContract
+  const mutation =
+    mode.kind === 'edit'
+      ? updateContract
+      : mode.kind === 'extend'
+        ? updateAndExtendContract
+        : createContract
 
-  const pinDigits = normalizePin(pin)
-  const pinProblem = pinDigits === '' ? null : pinProblemOf(pinDigits)
-  const pinValid = isValidPin(pinDigits)
   const datesOutOfOrder =
     startDate !== '' && endDate !== '' && endDate < startDate
+  const extensionTooEarly =
+    mode.kind === 'extend' && endDate !== '' && endDate <= mode.contract.endDate
 
   const canSubmit =
     fullName.trim() !== '' &&
-    pinValid &&
     position.trim() !== '' &&
     district.trim() !== '' &&
     startDate !== '' &&
     endDate !== '' &&
     !datesOutOfOrder &&
+    !extensionTooEarly &&
+    (mode.kind !== 'extend' || mode.contract.terminatedOn === null) &&
     !mutation.isPending
 
   function reset() {
     setFullName(initial(mode, 'fullName'))
-    setPin(initial(mode, 'pin'))
     setPosition(initial(mode, 'position'))
     setDistrict(initial(mode, 'district'))
     setStartDate(initialStart(mode))
     setEndDate(initialEnd(mode))
-    setNumber(initial(mode, 'number'))
-    setNote(initial(mode, 'note'))
+    setNumber(initialDocumentField(mode, 'number'))
+    setNote(initialDocumentField(mode, 'note'))
     createContract.reset()
     updateContract.reset()
+    updateAndExtendContract.reset()
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (mutation.isPending) return
+    if (mode.kind === 'extend' && !canSubmit) {
+      const description =
+        mode.contract.terminatedOn !== null
+          ? t('contracts.validation.terminated')
+          : fullName.trim() === '' || position.trim() === '' || district.trim() === ''
+            ? t('contracts.validation.requiredFields')
+            : endDate === ''
+              ? t('contracts.validation.endDateRequired')
+              : t('contracts.validation.endDateTooEarly', {
+                  date: toDisplayDate(mode.contract.endDate),
+                })
+      toast({
+        title: t('contracts.toast.error'),
+        description,
+        variant: 'destructive',
+      })
+      return
+    }
     if (!canSubmit) return
 
     const closeOnSuccess = {
@@ -114,7 +134,6 @@ export function ContractFormDialog({
     const trimmedNote = note.trim()
     const payload = {
       fullName: fullName.trim(),
-      pin: pinDigits,
       position: position.trim(),
       district: district.trim(),
       startDate,
@@ -130,11 +149,35 @@ export function ContractFormDialog({
       )
       return
     }
+    if (mode.kind === 'extend') {
+      updateAndExtendContract.mutate(
+        {
+          id: mode.contract.id,
+          update: {
+            fullName: payload.fullName,
+            position: payload.position,
+            district: payload.district,
+            startDate: payload.startDate,
+          },
+          extension: {
+            newEndDate: endDate,
+            number: payload.number,
+            note: payload.note,
+          },
+        },
+        closeOnSuccess,
+      )
+      return
+    }
     createContract.mutate(payload, closeOnSuccess)
   }
 
   const title =
-    mode.kind === 'edit' ? 'Изменить контракт' : 'Оформить контракт'
+    mode.kind === 'edit'
+      ? 'Изменить контракт'
+      : mode.kind === 'extend'
+        ? t('contracts.prodlitKontrakt')
+        : 'Оформить контракт'
 
   return (
     <Dialog
@@ -146,7 +189,7 @@ export function ContractFormDialog({
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
 
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -164,39 +207,24 @@ export function ContractFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-pin">{t('fields.pin')}</Label>
-            <Input
-              id="contract-pin"
-              value={pin}
-              inputMode="numeric"
-              placeholder={t('fields.pinPlaceholder')}
-              aria-invalid={pinProblem !== null}
-              onChange={(event) => setPin(formatPinInput(event.target.value))}
-            />
-            {pinProblem !== null ? (
-              <p className="text-xs text-destructive">
-                {pinProblemMessage(pinProblem)}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="space-y-1.5">
             <Label htmlFor="contract-position">{t('fields.position')}</Label>
-            <Input
+            <ConfigOptionSelect
               id="contract-position"
+              category="position"
               value={position}
-              maxLength={300}
-              onChange={(event) => setPosition(event.target.value)}
+              onChange={setPosition}
+              ariaLabel={t('fields.position')}
             />
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="contract-district">{t('accounts.filters.subdivision')}</Label>
-            <Input
+            <ConfigOptionSelect
               id="contract-district"
+              category="subdivision"
               value={district}
-              maxLength={200}
-              onChange={(event) => setDistrict(event.target.value)}
+              onChange={setDistrict}
+              ariaLabel={t('accounts.filters.subdivision')}
             />
           </div>
 
@@ -231,7 +259,16 @@ export function ContractFormDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setEndDate(contractEndAfterMonths(startDate, months))}
+                  onClick={() =>
+                    setEndDate(
+                      contractEndAfterMonths(
+                        mode.kind === 'extend'
+                          ? addDays(mode.contract.endDate, 1)
+                          : startDate,
+                        months,
+                      ),
+                    )
+                  }
                 >
                   {months} мес.
                 </Button>
@@ -239,14 +276,18 @@ export function ContractFormDialog({
             </div>
           ) : null}
 
-          {datesOutOfOrder ? (
+          {datesOutOfOrder || extensionTooEarly ? (
             <p className="text-xs text-destructive">
               {t('contracts.dataOkonchaniyaRansheDaty')}
             </p>
           ) : null}
 
           <div className="space-y-1.5">
-            <Label htmlFor="contract-number">{t('contracts.nomerDogovora')}</Label>
+            <Label htmlFor="contract-number">
+              {mode.kind === 'extend'
+                ? t('contracts.nomerDopolnitelnogoSoglasheniya')
+                : t('contracts.nomerDogovora')}
+            </Label>
             <Input
               id="contract-number"
               value={number}
@@ -279,9 +320,17 @@ export function ContractFormDialog({
                 {t('common.cancel')}
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={!canSubmit}>
+            <Button
+              type="submit"
+              disabled={mode.kind === 'extend' ? false : !canSubmit}
+              aria-busy={mutation.isPending}
+            >
               <CalendarPlus />
-              {mode.kind === 'edit' ? 'Сохранить' : 'Оформить'}
+              {mode.kind === 'edit'
+                ? 'Сохранить'
+                : mode.kind === 'extend'
+                  ? t('contracts.actions.extendShort')
+                  : 'Оформить'}
             </Button>
           </div>
         </form>
@@ -293,15 +342,24 @@ export function ContractFormDialog({
 /** Значение поля на входе: при правке — то, что уже записано. */
 function initial(
   mode: Mode,
-  field: 'fullName' | 'pin' | 'position' | 'district' | 'number' | 'note',
+  field: 'fullName' | 'position' | 'district' | 'number' | 'note',
 ): string {
   return mode.kind === 'create' ? '' : (mode.contract[field] ?? '')
 }
 
+function initialDocumentField(
+  mode: Mode,
+  field: 'number' | 'note',
+): string {
+  if (mode.kind === 'create') return ''
+  if (mode.kind === 'extend') return ''
+  return mode.contract[field] ?? ''
+}
+
 function initialStart(mode: Mode): string {
-  return mode.kind === 'edit' ? mode.contract.startDate : ''
+  return mode.kind === 'create' ? '' : mode.contract.startDate
 }
 
 function initialEnd(mode: Mode): string {
-  return mode.kind === 'edit' ? mode.contract.endDate : ''
+  return mode.kind === 'create' ? '' : mode.contract.endDate
 }

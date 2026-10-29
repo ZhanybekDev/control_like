@@ -7,7 +7,6 @@ export type {
   TerminateContractPayload,
   UpdateContractPayload,
 } from './model/types'
-export { missingContractFields } from './lib/contract-completeness'
 export {
   CONTRACT_STATUS_CLASSES,
   CONTRACT_STATUS_LABEL_KEYS,
@@ -17,7 +16,7 @@ export { contractKeys, useContracts } from './model/queries'
 export {
   useCreateContract,
   useDeleteContract,
-  useExtendContract,
+  useUpdateAndExtendContract,
   useTerminateContract,
   useUpdateContract,
 } from './model/mutations'

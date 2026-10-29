@@ -43,7 +43,6 @@ export interface ContractExtensionView {
 export interface ContractView {
   id: number;
   fullName: string;
-  pin: string | null;
   position: string | null;
   district: string | null;
   number: string | null;
@@ -91,22 +90,10 @@ export class ContractsService {
 
     const saved = await this.contracts.manager.transaction(async (manager) => {
       const repository = manager.getRepository(EmploymentContract);
-      // Замок на ПИН, а не на строку сотрудника: сотрудника в системе больше
-      // нет, а без общего замка два одновременных сохранения оба прочитали бы
-      // «пересечений нет» и оба вставили — в READ COMMITTED соседняя
-      // транзакция своих незакоммиченных строк не показывает. Advisory-замок
-      // живёт до конца транзакции и снимается сам.
-      await this.lockPin(manager, dto.pin);
-      const existing = await this.contractsWithPin(repository, dto.pin);
-      this.assertNoOverlap(existing, {
-        start: dto.startDate,
-        end: dto.endDate,
-      });
-
       return repository.save(
         repository.create({
           fullName: dto.fullName,
-          pin: dto.pin,
+          pin: null,
           position: dto.position,
           district: dto.district,
           startDate: dto.startDate,
@@ -140,7 +127,7 @@ export class ContractsService {
       const endDate = dto.endDate ?? contract.endDate;
       this.assertOrder(startDate, endDate);
 
-      const pin = dto.pin ?? contract.pin;
+      const pin = contract.pin;
       await this.lockPin(manager, pin);
       const siblings = (await this.contractsWithPin(repository, pin)).filter(
         (row) => row.id !== id,
@@ -152,7 +139,6 @@ export class ContractsService {
 
       contract.startDate = startDate;
       contract.endDate = endDate;
-      contract.pin = pin;
       if (dto.fullName !== undefined) contract.fullName = dto.fullName;
       if (dto.position !== undefined) contract.position = dto.position;
       if (dto.district !== undefined) contract.district = dto.district;
@@ -327,7 +313,6 @@ export class ContractsService {
     return {
       id: row.id,
       fullName: row.fullName,
-      pin: row.pin,
       position: row.position,
       district: row.district,
       number: row.number,

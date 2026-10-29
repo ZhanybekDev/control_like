@@ -17,7 +17,6 @@ const contract = (
 ): EmploymentContract => ({
   id: 1,
   fullName: 'Иван Иванов',
-  pin: '20910200300383',
   position: 'Специалист',
   district: 'Центральный аппарат',
   number: 'К-1',
@@ -60,56 +59,19 @@ describe('ContractsTable — продление и подсказки', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  // Строки из кадрового списка пришли без ПИНа и района. Продление — момент,
-  // когда эти дыры закрывают, а не заводят ещё одну неполную запись.
-  it('should_block_extending_a_contract_with_missing_fields', async () => {
-    stubApi([contract({ pin: null, district: null })])
+  it('should_open_for_an_incomplete_contract_but_block_saving', async () => {
+    stubApi([contract({ district: null })])
     renderWithProviders(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
     await userEvent.setup().click(extendButton())
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
-  // Кнопка помечена aria-disabled, а не disabled: браузер не шлёт события
-  // наведения на отключённый элемент, и подсказка — единственное, что объясняет
-  // причину, — до человека бы не дошла.
-  it('should_stay_hoverable_so_the_reason_can_be_read', async () => {
-    stubApi([contract({ pin: null, district: null })])
-    renderWithProviders(<ContractsTable />)
-    await waitFor(() => expect(extendButton()).toBeInTheDocument())
-
-    expect(extendButton()).toHaveAttribute('aria-disabled', 'true')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(extendButton()).not.toBeDisabled()
-  })
-
-  it('should_name_the_missing_fields_and_point_at_the_pencil', async () => {
-    stubApi([contract({ pin: null, district: null })])
-    renderWithProviders(<ContractsTable />)
-    await waitFor(() => expect(extendButton()).toBeInTheDocument())
-
-    await userEvent.setup().hover(extendButton())
-
-    // findAllByText, а не findByText: Radix рисует подсказку дважды — видимую
-    // и скрытую копию для скринридера.
-    expect(
-      await screen.findAllByText(
-        /Сначала заполните ПИН, район — нажмите карандаш/i,
-      ),
-    ).not.toHaveLength(0)
-  })
-
-  it('should_list_only_the_fields_that_are_actually_missing', async () => {
-    stubApi([contract({ district: null })])
-    renderWithProviders(<ContractsTable />)
-    await waitFor(() => expect(extendButton()).toBeInTheDocument())
-
-    await userEvent.setup().hover(extendButton())
-
-    expect(
-      await screen.findAllByText(/Сначала заполните район —/i),
-    ).not.toHaveLength(0)
+    const submit = screen.getByRole('button', { name: /^Продлить$/ })
+    expect(submit).toBeEnabled()
+    await userEvent.setup().click(submit)
+    expect(await screen.findByText(/Заполните ФИО, должность и район/i)).toBeInTheDocument()
   })
 
   // Каждая кнопка проверяется своим тестом, а не циклом: подсказки Radix

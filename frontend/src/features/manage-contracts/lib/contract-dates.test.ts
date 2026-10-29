@@ -47,5 +47,7 @@ describe('contractEndAfterMonths', () => {
 
   it('считает от середины месяца', () => {
     expect(contractEndAfterMonths('2026-03-15', 3)).toBe('2026-06-14')
+    expect(contractEndAfterMonths('2026-03-15', 6)).toBe('2026-09-14')
+    expect(contractEndAfterMonths('2026-03-15', 9)).toBe('2026-12-14')
   })
 })
