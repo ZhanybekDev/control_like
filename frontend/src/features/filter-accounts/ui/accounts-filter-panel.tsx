@@ -66,8 +66,7 @@ export function AccountsFilterPanel({
       (hierarchy.data ?? [])
         .filter((option) =>
           filters.region === ALL_REGIONS || String(option.regionId) === filters.region,
-        )
-        .map((option) => option.value),
+        ),
     [hierarchy.data, filters.region],
   )
 
@@ -93,7 +92,7 @@ export function AccountsFilterPanel({
       ).filter((option) =>
         filters.region === ALL_REGIONS ||
         option.value === ALL_SUBDIVISIONS ||
-        configuredSubdivisions.includes(option.value) ||
+        configuredSubdivisions.some((item) => item.value === option.value) ||
         option.value === filters.subdivision,
       ).map((option) => ({
         value: option.value,

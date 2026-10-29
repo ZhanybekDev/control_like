@@ -264,6 +264,41 @@ describe('откомандированные', () => {
 })
 
 describe('buildSubdivisionOptions', () => {
+  it('counts an employee by subdivision id after the configured name changes', () => {
+    const renamed: ConfigOption = {
+      id: 19,
+      category: 'subdivision',
+      value: 'Кадамжай райондук САКБ',
+    }
+    const employee = {
+      ...account(19, 'Кадамжай райондук САКБмү', 'Улук сот аткаруучу'),
+      subdivisionId: 19,
+    }
+
+    const options = buildSubdivisionOptions(
+      [employee],
+      [renamed],
+      ALL_SUBDIVISIONS,
+      ALL_SUBDIVISIONS_LABEL,
+    )
+
+    expect(
+      options.find((option) => option.value === renamed.value)?.count,
+    ).toBe(1)
+    expect(
+      matchesAccountFilters(
+        employee,
+        {
+          region: ALL_SUBDIVISIONS,
+          secondedTo: ALL_SUBDIVISIONS,
+          subdivision: renamed.value,
+          position: ALL_POSITIONS,
+        },
+        [renamed],
+      ),
+    ).toBe(true)
+  })
+
   it('should_count_legacy_chuy_accounts_under_the_configured_subdivision', () => {
     const legacyAccount = account(
       5,

@@ -15,6 +15,7 @@ import { useCurrentUser, useLogout } from '@/entities/session'
 import { WebPushToggle } from '@/features/enable-web-push'
 import { LeaveProposalButton } from '@/features/leave-proposal'
 import { LanguageSwitcher } from '@/features/switch-language'
+import { ThemeSwitcher } from '@/features/switch-theme'
 import { NotificationBell } from '@/widgets/notification-bell'
 
 /**
@@ -66,6 +67,7 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
       <span className="text-sm font-semibold tracking-tight lg:hidden">SSI</span>
 
       <div className="ml-auto flex items-center gap-2">
+        <ThemeSwitcher />
         <LanguageSwitcher />
         <LeaveProposalButton />
         <NotificationBell footer={<WebPushToggle />} />

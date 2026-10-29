@@ -1,6 +1,5 @@
 import {
   isSeconded,
-  relatedSubdivisions,
   type Account,
 } from '@/entities/account'
 import { CENTRAL_OFFICE_PSSI_NAME, pssiDisplayName } from '@/shared/lib'
@@ -38,15 +37,46 @@ const subdivisionKey = (value: string): string => pssiDisplayName(value)
 const isSameSubdivision = (left: string, right: string): boolean =>
   subdivisionKey(left) === subdivisionKey(right)
 
+const subdivisionIdentity = (
+  value: string,
+  subdivisions: readonly ConfigOption[],
+): string => {
+  const key = subdivisionKey(value)
+  const option = subdivisions.find(
+    (candidate) =>
+      candidate.category === 'subdivision' &&
+      subdivisionKey(candidate.value) === key,
+  )
+  return option ? `id:${option.id}` : `name:${key}`
+}
+
+const accountSubdivisionIdentities = (
+  account: Account,
+  subdivisions: readonly ConfigOption[],
+): string[] => {
+  const identities = new Set<string>()
+  identities.add(
+    account.subdivisionId == null
+      ? subdivisionIdentity(account.pssiName, subdivisions)
+      : `id:${account.subdivisionId}`,
+  )
+  if (isSeconded(account) && account.secondedTo) {
+    identities.add(subdivisionIdentity(account.secondedTo, subdivisions))
+  }
+  return [...identities]
+}
+
 export function accountRegions(
   account: Account,
   subdivisions: readonly ConfigOption[],
 ): SubdivisionRegion[] {
-  const names = new Set(relatedSubdivisions(account).map(subdivisionKey))
+  const identities = new Set(
+    accountSubdivisionIdentities(account, subdivisions),
+  )
   return subdivisions.flatMap((option) =>
     option.category === 'subdivision' &&
     option.region &&
-    names.has(subdivisionKey(option.value))
+    identities.has(`id:${option.id}`)
       ? [option.region]
       : [],
   )
@@ -67,8 +97,8 @@ export function matchesAccountFilters(
   }
   if (
     filters.subdivision !== ALL_SUBDIVISIONS &&
-    !relatedSubdivisions(account).some((subdivision) =>
-      isSameSubdivision(subdivision, filters.subdivision),
+    !accountSubdivisionIdentities(account, subdivisions).includes(
+      subdivisionIdentity(filters.subdivision, subdivisions),
     )
   ) {
     return false
@@ -138,7 +168,7 @@ export function buildRegionOptions(
  */
 export function buildSubdivisionOptions(
   accounts: readonly Account[],
-  configuredSubdivisions: readonly string[],
+  configuredSubdivisions: readonly (ConfigOption | string)[],
   selected: string,
   // Подписи приходят снаружи: подсчёт не знает языка интерфейса, а «Все районы»
   // на кыргызском — другое слово.
@@ -153,14 +183,21 @@ export function buildSubdivisionOptions(
       secondedTo,
     }),
   )
+  const configuration = configuredSubdivisions.filter(
+    (item): item is ConfigOption => typeof item !== 'string',
+  )
   const counts = countBy(
-    matching
-      .flatMap((account) => relatedSubdivisions(account))
-      .map(subdivisionKey),
+    matching.flatMap((account) =>
+      accountSubdivisionIdentities(account, configuration),
+    ),
   )
   // Configuration is the shared source for registration, account editing and
   // this filter. Employee records provide counts, never new filter values.
-  const values = new Set(configuredSubdivisions)
+  const values = new Set(
+    configuredSubdivisions.map((item) =>
+      typeof item === 'string' ? item : item.value,
+    ),
+  )
   values.add(CENTRAL_OFFICE_PSSI_NAME)
   if (selected !== ALL_SUBDIVISIONS) values.add(selected)
 
@@ -168,7 +205,7 @@ export function buildSubdivisionOptions(
     .map((value) => ({
       value,
       label: pssiDisplayName(value),
-      count: counts.get(subdivisionKey(value)) ?? 0,
+      count: counts.get(subdivisionIdentity(value, configuration)) ?? 0,
     }))
     .sort(byLabel)
 

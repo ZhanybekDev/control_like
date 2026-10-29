@@ -71,8 +71,8 @@ describe('ConfigOptionsService', () => {
         { id: 3, category: 'position', value: 'Home' },
       ]);
       accountsQuery.getRawMany.mockResolvedValueOnce([
-        { id: 10, pssiName: 'Home', fullName: 'First Head', position: 'Head' },
-        { id: 11, pssiName: 'Home', fullName: 'Second Head', position: 'Head' },
+        { id: 10, subdivisionId: 1, fullName: 'First Head', position: 'Head' },
+        { id: 11, subdivisionId: 1, fullName: 'Second Head', position: 'Head' },
       ]);
       const rows = await service.findAllWithHeads();
       expect(rows[0].currentHead).toEqual({

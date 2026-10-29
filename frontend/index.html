@@ -1,11 +1,21 @@
 <!doctype html>
-<!-- The app is dark-only: the `dark` class is set here so the theme is applied
-     before first paint (no light flash) and can't be toggled off. -->
-<html lang="ru" class="dark">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      try {
+        if (localStorage.getItem('control-like:theme') === 'dark') {
+          document.documentElement.classList.add('dark')
+          document.documentElement.style.colorScheme = 'dark'
+        } else {
+          document.documentElement.style.colorScheme = 'light'
+        }
+      } catch {
+        document.documentElement.style.colorScheme = 'light'
+      }
+    </script>
     <title>SSI</title>
   </head>
   <body>

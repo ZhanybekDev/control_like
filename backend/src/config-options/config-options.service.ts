@@ -15,6 +15,7 @@ import {
 import { ConfigOption } from './entities/config-option.entity';
 import { LOCK_SUBDIVISION_WRITES_SQL } from './subdivision-lock';
 import { Account } from '../accounts/entities/account.entity';
+import { OrgPosition } from '../org/entities/org-position.entity';
 
 export interface SubdivisionHead {
   id: number;
@@ -51,23 +52,23 @@ export class ConfigOptionsService {
         .select('account.id', 'id')
         .addSelect('account.fullName', 'fullName')
         .addSelect('account.position', 'position')
-        .addSelect('account.pssiName', 'pssiName')
+        .addSelect('account.subdivisionId', 'subdivisionId')
         .where('account.isActive = :active', { active: true })
         .andWhere('position.parentId IS NULL')
         .orderBy('account.id', 'ASC')
-        .getRawMany<SubdivisionHead & { pssiName: string }>(),
+        .getRawMany<SubdivisionHead & { subdivisionId: number }>(),
     ]);
-    const headBySubdivision = new Map<string, SubdivisionHead>();
-    for (const { pssiName, ...head } of heads) {
-      if (!headBySubdivision.has(pssiName)) {
-        headBySubdivision.set(pssiName, head);
+    const headBySubdivision = new Map<number, SubdivisionHead>();
+    for (const { subdivisionId, ...head } of heads) {
+      if (!headBySubdivision.has(subdivisionId)) {
+        headBySubdivision.set(subdivisionId, head);
       }
     }
     return options.map((option) => ({
       ...option,
       currentHead:
         option.category === 'subdivision'
-          ? (headBySubdivision.get(option.value) ?? null)
+          ? (headBySubdivision.get(option.id) ?? null)
           : null,
     }));
   }
@@ -111,28 +112,36 @@ export class ConfigOptionsService {
         option.category,
         dto.regionId,
       );
-      // Update the existing row. Employee and mailing fields retain their
-      // historical string semantics; changing a region never rewrites them.
-      return repo
-        .save({
-          id,
-          value,
-          ...(dto.regionId !== undefined ? { regionId: dto.regionId } : {}),
-          ...(dto.postalIndex !== undefined
-            ? { postalIndex: this.optionalText(dto.postalIndex) }
-            : {}),
-          ...(dto.email !== undefined
-            ? { email: this.optionalText(dto.email) }
-            : {}),
-          ...(dto.address !== undefined
-            ? { address: this.optionalText(dto.address) }
-            : {}),
-        })
-        .then((saved) => ({
-          ...option,
-          ...saved,
-          ...(dto.regionId !== undefined ? { region: region ?? null } : {}),
-        }));
+      const saved = await repo.save({
+        id,
+        value,
+        ...(dto.regionId !== undefined ? { regionId: dto.regionId } : {}),
+        ...(dto.postalIndex !== undefined
+          ? { postalIndex: this.optionalText(dto.postalIndex) }
+          : {}),
+        ...(dto.email !== undefined
+          ? { email: this.optionalText(dto.email) }
+          : {}),
+        ...(dto.address !== undefined
+          ? { address: this.optionalText(dto.address) }
+          : {}),
+      });
+      if (option.category === 'subdivision' && value !== option.value) {
+        await repo.manager
+          .getRepository(Account)
+          .update({ subdivisionId: id }, { pssiName: value });
+        await repo.manager
+          .getRepository(Account)
+          .update({ secondedTo: option.value }, { secondedTo: value });
+        await repo.manager
+          .getRepository(OrgPosition)
+          .update({ subdivisionId: id }, { pssiName: value });
+      }
+      return {
+        ...option,
+        ...saved,
+        ...(dto.regionId !== undefined ? { region: region ?? null } : {}),
+      };
     });
   }
 
