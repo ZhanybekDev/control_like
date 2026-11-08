@@ -116,9 +116,7 @@ describe('ContractsService', () => {
     it('should_keep_a_row_imported_without_district', async () => {
       // Кадровый список 2026 года не содержит района — такие строки
       // обязаны читаться, а не отваливаться.
-      contractsRepo.find.mockResolvedValue([
-        row({ district: null }),
-      ]);
+      contractsRepo.find.mockResolvedValue([row({ district: null })]);
 
       const [view] = await service.findAll(NOW);
 
@@ -170,7 +168,11 @@ describe('ContractsService', () => {
       contractsRepo.findOne.mockResolvedValue(row({ id: 13, pin: null }));
 
       await expect(
-        service.create(dto({ startDate: '2026-06-01', endDate: '2026-08-31' }), 5, NOW),
+        service.create(
+          dto({ startDate: '2026-06-01', endDate: '2026-08-31' }),
+          5,
+          NOW,
+        ),
       ).resolves.toMatchObject({ id: 13 });
       expect(txContracts.find).not.toHaveBeenCalled();
       expect(txQuery).not.toHaveBeenCalled();
@@ -186,7 +188,6 @@ describe('ContractsService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(txContracts.save).not.toHaveBeenCalled();
     });
-
 
     it('should_accept_a_contract_starting_the_day_after_the_previous_one_ends', async () => {
       txContracts.find.mockResolvedValue([row()]);

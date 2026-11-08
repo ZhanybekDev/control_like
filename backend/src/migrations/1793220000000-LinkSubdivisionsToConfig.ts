@@ -4,9 +4,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * Карточки и места оргструктуры ссылаются на единый справочник подразделений.
  * Текстовые поля пока остаются как совместимый снимок для старых запросов.
  */
-export class LinkSubdivisionsToConfig1793220000000
-  implements MigrationInterface
-{
+export class LinkSubdivisionsToConfig1793220000000 implements MigrationInterface {
   name = 'LinkSubdivisionsToConfig1793220000000';
 
   async up(q: QueryRunner): Promise<void> {
@@ -38,7 +36,9 @@ export class LinkSubdivisionsToConfig1793220000000
       WHERE c.category = 'subdivision' AND c.value = p."pssiName"
     `);
 
-    await q.query(`ALTER TABLE account ALTER COLUMN "subdivisionId" SET NOT NULL`);
+    await q.query(
+      `ALTER TABLE account ALTER COLUMN "subdivisionId" SET NOT NULL`,
+    );
     await q.query(
       `ALTER TABLE org_position ALTER COLUMN "subdivisionId" SET NOT NULL`,
     );
@@ -61,8 +61,12 @@ export class LinkSubdivisionsToConfig1793220000000
   }
 
   async down(q: QueryRunner): Promise<void> {
-    await q.query(`ALTER TABLE org_position DROP CONSTRAINT "FK_org_position_subdivision"`);
-    await q.query(`ALTER TABLE account DROP CONSTRAINT "FK_account_subdivision"`);
+    await q.query(
+      `ALTER TABLE org_position DROP CONSTRAINT "FK_org_position_subdivision"`,
+    );
+    await q.query(
+      `ALTER TABLE account DROP CONSTRAINT "FK_account_subdivision"`,
+    );
     await q.query(`DROP INDEX "IDX_org_position_subdivision"`);
     await q.query(`DROP INDEX "IDX_account_subdivision"`);
     await q.query(`ALTER TABLE org_position DROP COLUMN "subdivisionId"`);

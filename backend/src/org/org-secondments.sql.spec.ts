@@ -18,6 +18,25 @@ const START = new Date('2026-08-31T18:00:00Z');
 const END = new Date('2026-09-30T18:00:00Z');
 const SOURCE = 'secondment-spec-source';
 const TARGET = 'secondment-spec-target';
+
+/**
+ * Карточка и место ссылаются на подразделение из справочника, а у
+ * подразделения обязательна область. Заводит его при первом обращении и
+ * возвращает id.
+ */
+async function subdivisionIdOf(
+  db: Pick<DataSource, 'query'>,
+  name: string,
+): Promise<number> {
+  const [row] = await db.query<{ id: number }[]>(
+    `INSERT INTO config_option (category, value, "regionId")
+     VALUES ('subdivision', $1, (SELECT id FROM subdivision_region WHERE name = 'Бишкек'))
+     ON CONFLICT (category, value) DO UPDATE SET value = EXCLUDED.value
+     RETURNING id`,
+    [name],
+  );
+  return row.id;
+}
 interface MetricsRow {
   positionId: number;
   subtreeTotal: number;
@@ -54,17 +73,36 @@ describe('Secondments in the real org hierarchy', () => {
       positions.create({
         title: 'Root',
         pssiName: 'secondment-spec-all',
+        subdivisionId: await subdivisionIdOf(
+          runner.manager,
+          'secondment-spec-all',
+        ),
         parentId: null,
       }),
     );
     home = await positions.save(
-      positions.create({ title: 'Home', pssiName: SOURCE, parentId: root.id }),
+      positions.create({
+        title: 'Home',
+        pssiName: SOURCE,
+        subdivisionId: await subdivisionIdOf(runner.manager, SOURCE),
+        parentId: root.id,
+      }),
     );
     host = await positions.save(
-      positions.create({ title: 'Host', pssiName: TARGET, parentId: root.id }),
+      positions.create({
+        title: 'Host',
+        pssiName: TARGET,
+        subdivisionId: await subdivisionIdOf(runner.manager, TARGET),
+        parentId: root.id,
+      }),
     );
     leaf = await positions.save(
-      positions.create({ title: 'Leaf', pssiName: TARGET, parentId: host.id }),
+      positions.create({
+        title: 'Leaf',
+        pssiName: TARGET,
+        subdivisionId: await subdivisionIdOf(runner.manager, TARGET),
+        parentId: host.id,
+      }),
     );
     const accounts = runner.manager.getRepository(Account);
     person = await accounts.save(
@@ -76,6 +114,7 @@ describe('Secondments in the real org hierarchy', () => {
         position: 'Home',
         positionId: home.id,
         pssiName: SOURCE,
+        subdivisionId: await subdivisionIdOf(runner.manager, SOURCE),
         secondedTo: TARGET,
         secondedFrom: '2026-09-10',
         secondedUntil: '2026-09-20',
@@ -215,6 +254,7 @@ describe('Secondments in the real org hierarchy', () => {
       positions.create({
         title: 'Another host root',
         pssiName: TARGET,
+        subdivisionId: await subdivisionIdOf(runner.manager, TARGET),
         parentId: null,
       }),
     );
@@ -232,6 +272,7 @@ describe('Secondments in the real org hierarchy', () => {
         telegramUsername: login.username,
         phone: '+996777991123',
         pssiName: TARGET,
+        subdivisionId: await subdivisionIdOf(runner.manager, TARGET),
         positionId: leaf.id,
       }),
     );

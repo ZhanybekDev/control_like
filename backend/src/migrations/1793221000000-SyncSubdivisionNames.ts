@@ -5,9 +5,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * истины служит ссылка на config_option. После прежних ручных переименований
  * снимки могли разойтись с ней.
  */
-export class SyncSubdivisionNames1793221000000
-  implements MigrationInterface
-{
+export class SyncSubdivisionNames1793221000000 implements MigrationInterface {
   name = 'SyncSubdivisionNames1793221000000';
 
   async up(q: QueryRunner): Promise<void> {

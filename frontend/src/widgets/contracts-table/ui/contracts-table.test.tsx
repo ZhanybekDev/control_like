@@ -2,9 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
+import { ToastProvider } from '@/shared/ui'
+import type { ReactElement } from 'react'
 import type { EmploymentContract } from '@/entities/employment-contract'
 import { ContractsTable } from './contracts-table'
 
+
+// Договоры сообщают об итоге тостом: без провайдера useToast бросает.
+const renderWithToasts = (ui: ReactElement) =>
+  renderWithProviders(<ToastProvider>{ui}</ToastProvider>)
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
@@ -51,7 +57,7 @@ describe('ContractsTable — продление и подсказки', () => {
 
   it('should_open_the_extend_dialog_when_the_contract_is_complete', async () => {
     stubApi([contract()])
-    renderWithProviders(<ContractsTable />)
+    renderWithToasts(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
     await userEvent.setup().click(extendButton())
@@ -61,7 +67,7 @@ describe('ContractsTable — продление и подсказки', () => {
 
   it('should_open_for_an_incomplete_contract_but_block_saving', async () => {
     stubApi([contract({ district: null })])
-    renderWithProviders(<ContractsTable />)
+    renderWithToasts(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
     await userEvent.setup().click(extendButton())
@@ -83,7 +89,7 @@ describe('ContractsTable — продление и подсказки', () => {
     ['Удалить контракт: Иван Иванов', /Удалить договор из реестра/i],
   ])('should_explain_the_%s_button_on_hover', async (label, hint) => {
     stubApi([contract()])
-    renderWithProviders(<ContractsTable />)
+    renderWithToasts(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
     await userEvent.setup().hover(screen.getByRole('button', { name: label }))
@@ -93,7 +99,7 @@ describe('ContractsTable — продление и подсказки', () => {
 
   it('should_explain_the_extend_button_of_a_complete_contract', async () => {
     stubApi([contract()])
-    renderWithProviders(<ContractsTable />)
+    renderWithToasts(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
     await userEvent.setup().hover(extendButton())

@@ -65,16 +65,20 @@ describe('fixed regions and PSSI details', () => {
     expect(await screen.findByText('Сокулукский район')).toBeInTheDocument()
     expect(writes).toContainEqual({ url: '/api/config-options', method: 'POST', body: { category: 'subdivision', value: 'Сокулукский район', regionId: 1, postalIndex: null, email: null, address: null } })
   })
-  it('updates the same existing PSSI row when its area is cleared', async () => {
+  it('moves an existing PSSI to another area in the same row and never leaves it without one', async () => {
+    // Область у ПССИ обязательна (CHK_config_option_region): снять её нельзя,
+    // можно только перенести ПССИ в другую.
+    regions.push({ id: 2, name: 'Таласская область' })
     const user = userEvent.setup()
     renderWithProviders(<SubdivisionsEditor />)
     await user.click(await screen.findByRole('button', { name: 'Изменить «Аламудунский район»' }))
     await user.click(screen.getByRole('combobox', { name: 'Область' }))
-    await user.click(screen.getByRole('option', { name: 'Без области' }))
+    expect(screen.queryByRole('option', { name: 'Без области' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Таласская область' }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: null, postalIndex: null, email: null, address: null } })
+    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: 2, postalIndex: null, email: null, address: null } })
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({ id: 1, value: 'Аламудунский район', regionId: null })
+    expect(rows[0]).toMatchObject({ id: 1, value: 'Аламудунский район', regionId: 2 })
   })
   it('edits subdivision contacts and displays its current head', async () => {
     rows[0] = { ...rows[0], postalIndex: '720000', email: 'pssi@example.com', address: 'Бишкек', currentHead: { id: 12, fullName: 'Тестовый Руководитель', position: 'Руководитель' } }

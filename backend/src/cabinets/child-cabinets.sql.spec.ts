@@ -58,6 +58,7 @@ import { AccountsController } from '../accounts/accounts.controller';
 import { ChatRoom } from '../chat/entities/chat-room.entity';
 import { ChatMessage } from '../chat/entities/chat-message.entity';
 import { Cabinet } from './cabinet.entity';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 import { CabinetsService } from './cabinets.service';
 import {
   writeCabinetAudit,
@@ -177,6 +178,7 @@ describe('Child cabinets, persistent audit and observation (PostgreSQL)', () => 
       db.getRepository(Account),
       db.getRepository(OrgPosition),
       db.getRepository(Cabinet),
+      db.getRepository(ConfigOption),
       new InstagramService(settings),
       settings,
       users,
@@ -240,7 +242,11 @@ describe('Child cabinets, persistent audit and observation (PostgreSQL)', () => 
         [`observer_${id}`],
       );
       await db.query(
-        `INSERT INTO account (username, phone, "cabinetId") VALUES ($1,$2,$3)`,
+        // pssiName берётся по умолчанию — Центральный аппарат; ссылка на
+        // справочник обязана указывать на то же подразделение.
+        `INSERT INTO account (username, phone, "cabinetId", "subdivisionId")
+         VALUES ($1,$2,$3,(SELECT id FROM config_option
+           WHERE category = 'subdivision' AND value = 'Центральный аппарат'))`,
         [`observer_${id}`, `+99670000000${id}`, id],
       );
     }
@@ -322,8 +328,9 @@ describe('Child cabinets, persistent audit and observation (PostgreSQL)', () => 
     );
     // A second alias pointing at an observer cabinet must not override the
     // canonical account used by ChatDirectoryService for access checks.
-    await db.query(`INSERT INTO account (username, "telegramUsername", phone, "cabinetId")
-      VALUES ('alias_only', 'observer_2', '+996799123456', 4)`);
+    await db.query(`INSERT INTO account (username, "telegramUsername", phone, "cabinetId", "subdivisionId")
+      VALUES ('alias_only', 'observer_2', '+996799123456', 4, (SELECT id FROM config_option
+        WHERE category = 'subdivision' AND value = 'Центральный аппарат'))`);
     await livePolicy.changed(roomId);
     expect(delivered.mock.calls).toEqual([
       [await user(4), 'chat:observed-room', { roomId }],

@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class RequireSubdivisionRegion1793143000000
-  implements MigrationInterface
-{
+export class RequireSubdivisionRegion1793143000000 implements MigrationInterface {
   name = 'RequireSubdivisionRegion1793143000000';
 
   async up(q: QueryRunner): Promise<void> {

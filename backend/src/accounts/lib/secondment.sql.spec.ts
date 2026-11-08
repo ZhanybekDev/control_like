@@ -24,6 +24,25 @@ const TEST_DATABASE = process.env.TEST_DB_DATABASE ?? 'control_like_test';
 const HOME = 'Центральный аппарат';
 const HOST = 'ПССИ Нарын';
 
+/**
+ * Карточка и место ссылаются на подразделение из справочника, а у
+ * подразделения обязательна область. Заводит его при первом обращении и
+ * возвращает id.
+ */
+async function subdivisionIdOf(
+  db: Pick<DataSource, 'query'>,
+  name: string,
+): Promise<number> {
+  const [row] = await db.query<{ id: number }[]>(
+    `INSERT INTO config_option (category, value, "regionId")
+     VALUES ('subdivision', $1, (SELECT id FROM subdivision_region WHERE name = 'Бишкек'))
+     ON CONFLICT (category, value) DO UPDATE SET value = EXCLUDED.value
+     RETURNING id`,
+    [name],
+  );
+  return row.id;
+}
+
 const CASES: { name: string; fields: Omit<SecondmentFields, 'pssiName'> }[] = [
   {
     name: 'без командировки',
@@ -119,6 +138,7 @@ describe('effectiveSubdivisionSql — согласие с чистой функ�
           username,
           phone: `+99650000${String(index).padStart(4, '0')}`,
           pssiName: HOME,
+          subdivisionId: await subdivisionIdOf(dataSource, HOME),
           ...testCase.fields,
         }),
       );

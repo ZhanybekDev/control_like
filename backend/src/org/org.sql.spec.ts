@@ -42,6 +42,25 @@ const MONTH_END = new Date('2026-10-01T00:00:00Z');
 /** Подразделение фикстуры: своё, чтобы не пересечься с живыми должностями. */
 const UNIT = 'SQL-спека';
 
+/**
+ * Карточка и место ссылаются на подразделение из справочника, а у
+ * подразделения обязательна область. Заводит его при первом обращении и
+ * возвращает id.
+ */
+async function subdivisionIdOf(
+  db: Pick<DataSource, 'query'>,
+  name: string,
+): Promise<number> {
+  const [row] = await db.query<{ id: number }[]>(
+    `INSERT INTO config_option (category, value, "regionId")
+     VALUES ('subdivision', $1, (SELECT id FROM subdivision_region WHERE name = 'Бишкек'))
+     ON CONFLICT (category, value) DO UPDATE SET value = EXCLUDED.value
+     RETURNING id`,
+    [name],
+  );
+  return row.id;
+}
+
 interface Person {
   login: string;
   name: string;
@@ -180,6 +199,7 @@ describe('SQL оргструктуры против настоящего Postgre
         positions.create({
           title: post.title,
           pssiName: UNIT,
+          subdivisionId: await subdivisionIdOf(dataSource, UNIT),
           parentId: post.chief === null ? null : postOf.get(post.chief),
         }),
       );
@@ -194,6 +214,7 @@ describe('SQL оргструктуры против настоящего Postgre
           phone: `+99677700${String(index).padStart(4, '0')}`,
           position: person.post,
           pssiName: UNIT,
+          subdivisionId: await subdivisionIdOf(dataSource, UNIT),
           positionId: person.post === null ? null : postOf.get(person.post),
           isActive: person.isActive ?? true,
         }),
@@ -462,7 +483,11 @@ describe('SQL оргструктуры против настоящего Postgre
     it('should_prefer_the_oldest_of_several_vacant_positions', async () => {
       const positions = dataSource.getRepository(OrgPosition);
       const later = await positions.save(
-        positions.create({ title: 'Вакансия', pssiName: UNIT }),
+        positions.create({
+          title: 'Вакансия',
+          pssiName: UNIT,
+          subdivisionId: await subdivisionIdOf(dataSource, UNIT),
+        }),
       );
       try {
         const rows = await vacant('Вакансия');
@@ -492,6 +517,7 @@ describe('SQL оргструктуры против настоящего Postgre
       phone: '+996777008888',
       position: 'Вакансия',
       pssiName: UNIT,
+      subdivisionId: await subdivisionIdOf(dataSource, UNIT),
       positionId: postOf.get('Вакансия'),
     });
     try {
@@ -543,6 +569,7 @@ describe('SQL оргструктуры против настоящего Postgre
       phone: '+996777009999',
       position: 'Зам',
       pssiName: UNIT,
+      subdivisionId: await subdivisionIdOf(dataSource, UNIT),
       positionId: postOf.get('Зам'),
     });
     try {

@@ -5,6 +5,7 @@ import { dataSourceOptions } from '../config/typeorm.config';
 import { SubdivisionHierarchy1792773182000 } from '../migrations/1792773182000-SubdivisionHierarchy';
 import { AddSubdivisionDetails1793140000000 } from '../migrations/1793140000000-AddSubdivisionDetails';
 import { FixKyrgyzstanRegions1793141000000 } from '../migrations/1793141000000-FixKyrgyzstanRegions';
+import { AddBishkekRegion1793142000000 } from '../migrations/1793142000000-AddBishkekRegion';
 import { ConfigOptionsService } from './config-options.service';
 import { ConfigOption } from './entities/config-option.entity';
 import {
@@ -23,13 +24,13 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
   const hierarchy = new SubdivisionHierarchy1792773182000();
   const details = new AddSubdivisionDetails1793140000000();
   const fixedRegions = new FixKyrgyzstanRegions1793141000000();
+  const bishkek = new AddBishkekRegion1793142000000();
 
   beforeAll(async () => {
     db = await new DataSource({
       ...dataSourceOptions,
       database: process.env.TEST_DB_DATABASE ?? 'control_like_test',
       schema,
-      entities: [ConfigOption, SubdivisionRegion],
       migrations: [],
     }).initialize();
     q = db.createQueryRunner();
@@ -45,9 +46,13 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
     await q.query(`SET search_path TO "${schema}"`);
     await q.query(`CREATE TABLE config_option(id serial PRIMARY KEY, category varchar NOT NULL, value varchar NOT NULL,
       "createdAt" timestamp NOT NULL DEFAULT now(), CONSTRAINT "UQ_config_option_category_value" UNIQUE(category,value));
-      CREATE TABLE account(id serial PRIMARY KEY,"pssiName" varchar NOT NULL,"secondedTo" varchar);
+      CREATE TABLE account(id serial PRIMARY KEY,"pssiName" varchar NOT NULL,"secondedTo" varchar,"subdivisionId" integer,
+        "updatedAt" timestamp NOT NULL DEFAULT now());
+      CREATE TABLE org_position(id serial PRIMARY KEY,"pssiName" varchar NOT NULL,"subdivisionId" integer,
+        "updatedAt" timestamp NOT NULL DEFAULT now());
       INSERT INTO config_option(category,value) VALUES ('subdivision','Home'),('position','Inspector'),('subdivision','Host');
-      INSERT INTO account("pssiName","secondedTo") VALUES ('Home','External legacy name');`);
+      INSERT INTO account("pssiName","secondedTo","subdivisionId") VALUES ('Home','External legacy name',1);
+      INSERT INTO org_position("pssiName","subdivisionId") VALUES ('Home',1);`);
     originalRows = (await q.query(
       'SELECT * FROM config_option ORDER BY id',
     )) as unknown[];
@@ -71,6 +76,7 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
 
   it('preserves configuration IDs, values and employee fields across the new migrations', async () => {
     await fixedRegions.up(q);
+    await bishkek.up(q);
     expect(
       await q.query(
         'SELECT id,category,value,"createdAt" FROM config_option ORDER BY id',
@@ -91,7 +97,7 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
     ).toEqual([{ pssiName: 'Home', secondedTo: 'External legacy name' }]);
   });
 
-  it('assigns and clears a fixed region on the same PSSI ID without adding it to the picklist', async () => {
+  it('assigns a fixed region on the same PSSI ID without adding it to the picklist and never clears it', async () => {
     const region = await addRegion();
     expect(await service.update(1, { regionId: region.id })).toMatchObject({
       id: 1,
@@ -105,10 +111,13 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
       'Host',
     ]);
     expect(options.find((row) => row.id === 1)?.region).toMatchObject(region);
-    await service.update(1, { regionId: null });
+    // Область у ПССИ обязательна: снять её нельзя, только сменить.
+    await expect(service.update(1, { regionId: null })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(
       (await service.findAll()).find((row) => row.id === 1)?.region,
-    ).toBeNull();
+    ).toMatchObject(region);
   });
 
   it('rejects missing and noncanonical regions and region metadata on other categories', async () => {
@@ -192,6 +201,13 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
     expect((await service.findAll()).find((row) => row.id === 1)).toMatchObject(
       { value: 'Renamed PSSI', regionId: region.id, postalIndex: '720000' },
     );
+    // Снимки названия в карточках и местах идут за справочником.
+    expect(await q.query('SELECT "pssiName" FROM account')).toEqual([
+      { pssiName: 'Renamed PSSI' },
+    ]);
+    expect(await q.query('SELECT "pssiName" FROM org_position')).toEqual([
+      { pssiName: 'Renamed PSSI' },
+    ]);
   });
 
   it('rolls back and reapplies the contact schema while preserving PSSI records', async () => {

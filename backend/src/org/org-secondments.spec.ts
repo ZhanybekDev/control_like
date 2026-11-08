@@ -4,6 +4,7 @@ import { OrgMetricsService } from './org-metrics.service';
 import { OrgNudgeService } from './org-nudge.service';
 import { OrgPosition } from './entities/org-position.entity';
 import { Account } from '../accounts/entities/account.entity';
+import { ConfigOption } from '../config-options/entities/config-option.entity';
 import { Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { secondmentPeriod } from './month-range';
@@ -29,6 +30,7 @@ describe('secondment period and authorization', () => {
   const service = new OrgService(
     positions as unknown as Repository<OrgPosition>,
     {} as Repository<Account>,
+    {} as Repository<ConfigOption>,
   );
   const controller = new OrgController(
     service,

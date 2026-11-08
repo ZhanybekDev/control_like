@@ -211,7 +211,11 @@ export class OrgService {
     }
 
     const created = await this.positions.save(
-      this.positions.create({ ...key, subdivisionId: subdivision.id, parentId }),
+      this.positions.create({
+        ...key,
+        subdivisionId: subdivision.id,
+        parentId,
+      }),
     );
     this.logger.log(
       `Должность «${key.title}» (${key.pssiName}) заведена как #${created.id}` +

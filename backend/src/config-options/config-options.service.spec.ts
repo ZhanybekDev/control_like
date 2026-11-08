@@ -120,6 +120,7 @@ describe('ConfigOptionsService', () => {
         service.create({
           category: 'subdivision',
           value: 'Центральный аппарат',
+          regionId: 1,
         }),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repo.save).not.toHaveBeenCalled();

@@ -61,7 +61,15 @@ describe('registration passwords — PostgreSQL', () => {
               findByUsername: (name: string) =>
                 accountRepo.findOneBy({ username: name }),
               create: async (dto: CreateAccountDto) => {
-                const account = await accountRepo.save(accountRepo.create(dto));
+                // Как настоящий AccountsService: карточка ссылается на
+                // подразделение из справочника по его названию.
+                const [subdivision] = await db.query<{ id: number }[]>(
+                  `SELECT id FROM config_option WHERE category = 'subdivision' AND value = $1`,
+                  [dto.pssiName],
+                );
+                const account = await accountRepo.save(
+                  accountRepo.create({ ...dto, subdivisionId: subdivision.id }),
+                );
                 await users.ensureLoginUser(account.username);
                 return account;
               },
