@@ -367,31 +367,42 @@ export class SubmissionsService {
       throw new ConflictException(`Submission ${id} is already approved`);
     }
 
-    const account = await this.accounts.create({
-      username: submission.instagramUsername,
-      fullName: submission.fullName,
-      phone: submission.whatsapp,
-      pssiName: submission.pssiName,
-      position: submission.position,
-      birthDate: submission.birthDate ?? undefined,
-      telegramUsername: submission.telegramUsername ?? undefined,
-    });
+    // Новые заявки Telegram-хэндл не несут (`linkTelegram` пишет `null`), но
+    // старые строки могли — поэтому он идёт в `create`, где ключ логина с ним
+    // проверяется до любой записи. Перевыдача отключённого логина запрещена:
+    // заявка публична, Instagram-логин в ней не подтверждён владением, а
+    // оживший логин удалённого сотрудника отдал бы заявителю его задачи, чаты
+    // и push-подписки (`CreateAccountOptions`).
+    const created = await this.accounts.create(
+      {
+        username: submission.instagramUsername,
+        fullName: submission.fullName,
+        phone: submission.whatsapp,
+        pssiName: submission.pssiName,
+        position: submission.position,
+        birthDate: submission.birthDate ?? undefined,
+        telegramUsername: submission.telegramUsername ?? undefined,
+      },
+      undefined,
+      { allowDisabledLogin: false },
+    );
 
-    // Carry the chat id captured during the Telegram handshake onto the account so
-    // post reminders reach the applicant without a second bot registration.
-    if (submission.telegramChatId) {
-      await this.accounts.linkTelegramChatByUsername(
-        submission.instagramUsername,
-        submission.telegramChatId,
-        submission.telegramUsername ?? undefined,
-      );
-    }
+    // Чат, пойманный в хендшейке, — на только что заведённую карточку, без
+    // повторного поиска по Instagram-логину: так напоминания доходят без второй
+    // регистрации в боте. Переносится только chat id: хэндл уже на карточке,
+    // ключ логина не меняется, и отказ после `create` невозможен.
+    const account = submission.telegramChatId
+      ? await this.accounts.linkTelegramChatToAccount(
+          created,
+          submission.telegramChatId,
+        )
+      : created;
 
     // Пароль, выбранный при подаче, — на свежезаведённый логин. Читается
     // отдельным запросом: колонка `select: false`, и `getOrThrow` её не отдаёт.
-    // Ключ логина берётся у созданного аккаунта, а не у заявки: `create` уже
-    // мог перенести человека на Telegram-хэндл, и заявочный Instagram-логин
-    // указывал бы на несуществующего пользователя.
+    // Ключ логина берётся у карточки, а не у заявки: `create` мог перенести
+    // человека на Telegram-хэндл, и заявочный Instagram-логин указывал бы на
+    // несуществующего пользователя.
     const passwordHash = await this.chosenPasswordHash(submission.id);
     if (passwordHash) {
       await this.users.applyChosenPassword(

@@ -288,4 +288,36 @@ describe("EditAccountRow", () => {
       await screen.findByText("Этот номер уже у другого действующего сотрудника."),
     ).toBeInTheDocument();
   });
+
+  // Ключ логина занят чужим Telegram-хэндлом или логином без карточки: карточки
+  // с таким Instagram-логином нет, и «username уже существует» отправило бы
+  // искать её впустую.
+  it("surfaces a login key taken by another employee", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          statusCode: 409,
+          code: "LOGIN_TAKEN",
+          message: 'Логин "owner_tg" уже занят другим сотрудником',
+        },
+        409,
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
+    const user = userEvent.setup();
+
+    const username = screen.getByLabelText("Username");
+    await user.clear(username);
+    await user.type(username, "owner_tg");
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
+
+    expect(
+      await screen.findByText(
+        "Этот логин уже занят другим сотрудником (его Instagram- или Telegram-логином).",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/username уже существует/i)).not.toBeInTheDocument();
+  });
 });

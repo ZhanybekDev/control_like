@@ -9,7 +9,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, Raw, Repository } from 'typeorm';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { RolesService } from '../roles/roles.service';
@@ -23,7 +23,11 @@ import { todayIsoInAppZone } from '../common/time.constants';
 import { secondmentProblem } from './lib/secondment.validator';
 import { isSeconded } from './lib/secondment';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
-import { loginUsernameOf } from '../common/login-username';
+import {
+  LOGIN_TRIM_CHARACTERS,
+  loginUsernameOf,
+} from '../common/login-username';
+import { LoginTakenException } from './login-taken.exception';
 import { PhoneTakenException } from './phone-taken.exception';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
@@ -104,6 +108,24 @@ export type TelegramPhoneLinkResult =
   | { outcome: 'linked'; account: Account }
   | { outcome: 'not_found' }
   | { outcome: 'ambiguous' };
+
+/**
+ * Можно ли заводимой карточке взять отключённый логин удалённого сотрудника.
+ *
+ * `ensureLoginUser` оживляет ту же строку `user` (тот же `user.id`), поэтому
+ * новый владелец наследует всё, что на неё завязано: задачи, чаты,
+ * уведомления и push-подписки прежнего человека (его устройства продолжат
+ * получать уведомления). Это допустимо только там, где администратор сам
+ * решает, кого заводит, — вернувшийся сотрудник через `POST /accounts` и `/add`.
+ * Одобрение публичной заявки передаёт `false`: Instagram-логин в заявке не
+ * подтверждён владением, и заявитель с логином ушедшего сотрудника получил бы
+ * его идентичность.
+ */
+export interface CreateAccountOptions {
+  allowDisabledLogin: boolean;
+}
+
+const ADMIN_CREATE_OPTIONS: CreateAccountOptions = { allowDisabledLogin: true };
 
 // Действующая карточка по номеру: ровно одна, никакой, или несколько.
 type ActivePhoneMatch =
@@ -353,6 +375,7 @@ export class AccountsService {
   async create(
     dto: CreateAccountDto,
     actor?: CabinetAuditActor,
+    options: CreateAccountOptions = ADMIN_CREATE_OPTIONS,
   ): Promise<Account> {
     const username = this.normalizeUsername(dto.username);
     const pssiName = dto.pssiName ?? DEFAULT_PSSI_NAME;
@@ -362,6 +385,15 @@ export class AccountsService {
       );
     }
     await this.assertUsernameIsFree(username);
+    // Живой логин или чужая карточка — помеха всегда; отключённый логин —
+    // только если вызывающий не разрешил перевыдачу (`CreateAccountOptions`).
+    await this.assertLoginKeyFree(
+      loginUsernameOf({
+        username,
+        telegramUsername: dto.telegramUsername ?? null,
+      }),
+      { allowDisabledLogin: options.allowDisabledLogin },
+    );
     const isActive = dto.isActive ?? true;
     if (isActive) {
       await this.assertPhoneIsFree(dto.phone);
@@ -614,19 +646,24 @@ export class AccountsService {
     return this.saveOnPosition(account, held);
   }
 
-  // Binds a Telegram chat id to the account with the given Instagram username
-  // (entered by the user during bot registration). Also captures their Telegram
-  // @username (for group mentions) when provided. Returns the updated account,
-  // or null when no account carries that Instagram username.
-  async linkTelegramChatByUsername(
-    username: string,
+  /**
+   * Привязка Telegram к карточке, которую вызывающий уже знает.
+   *
+   * Для одобрения заявки: чат пойман в хендшейке, карточка только что
+   * заведена, и искать её заново по Instagram-логину незачем. Поиск по логину
+   * как способ привязки удалён: логины Instagram публичны, и по ним кто угодно
+   * привязал бы свой Telegram к чужой карточке.
+   *
+   * Переносит только chat id, без хэндла: хэндл карточка получает при
+   * заведении, где ключ логина проверяется до любой записи. Хэндл здесь сменил
+   * бы ключ уже ПОСЛЕ `create` — отказ оставил бы заведённую карточку при
+   * неодобренной заявке.
+   */
+  linkTelegramChatToAccount(
+    account: Account,
     chatId: string,
-    telegramUsername?: string,
-  ): Promise<Account | null> {
-    const account = await this.findByUsername(username);
-    return account === null
-      ? null
-      : this.linkTelegramChat(account, chatId, telegramUsername);
+  ): Promise<Account> {
+    return this.linkTelegramChat(account, chatId);
   }
 
   /**
@@ -727,10 +764,25 @@ export class AccountsService {
   ): Promise<Account> {
     // Ключ логина считается ДО правок: в него входит `telegramUsername`.
     const previousLogin = this.loginUsernameFor(account);
-    account.telegramChatId = chatId;
-    if (telegramUsername) {
-      account.telegramUsername = normalizeTelegramUsername(telegramUsername);
+    const nextTelegramUsername = telegramUsername
+      ? normalizeTelegramUsername(telegramUsername)
+      : account.telegramUsername;
+    const nextLogin = loginUsernameOf({
+      username: account.username,
+      telegramUsername: nextTelegramUsername,
+    });
+    // Проверка — до любой записи: `renameLogin` отказал бы уже после
+    // сохранения карточки, и она осталась бы с чужим ключом, а одноразовый
+    // токен — погашенным. Хэндл, совпавший с чужим ключом, не «отбрасывается»
+    // молча: человеку объясняют, что сменить (NO FALLBACKS).
+    if (nextLogin !== previousLogin) {
+      await this.assertLoginKeyFree(nextLogin, {
+        exceptAccountId: account.id,
+        allowDisabledLogin: false,
+      });
     }
+    account.telegramChatId = chatId;
+    account.telegramUsername = nextTelegramUsername;
     const saved = await this.saveWithoutCabinet(account);
     await this.syncLogin(saved, previousLogin);
     return saved;
@@ -756,6 +808,15 @@ export class AccountsService {
         await this.assertUsernameIsFree(username);
       }
       account.username = username;
+    }
+    // Только при смене ключа: карточка, чей ключ уже делит двойник из старых
+    // данных, иначе не правилась бы вовсе — ни ФИО, ни телефон.
+    const nextLogin = this.loginUsernameFor(account);
+    if (nextLogin !== previousLogin) {
+      await this.assertLoginKeyFree(nextLogin, {
+        exceptAccountId: account.id,
+        allowDisabledLogin: false,
+      });
     }
     if (dto.fullName !== undefined) {
       account.fullName = dto.fullName;
@@ -972,6 +1033,48 @@ export class AccountsService {
     const existing = await this.findByUsername(username);
     if (existing) {
       throw new ConflictException(`Account "${username}" already exists`);
+    }
+  }
+
+  /**
+   * Ключ логина свободен: нет ни логина с таким именем, ни другой карточки с
+   * этим ключом.
+   *
+   * `assertUsernameIsFree` сравнивает только Instagram-логины карточек и не
+   * видит ни чужой Telegram-хэндл, ни логин без карточки (сидовый `admin`), а
+   * `ensureLoginUser` на существующий логин молча ничего не делает — карточка
+   * садилась на чужой логин. Карточки ищутся все, включая выключенные: их
+   * логин живой (`remove` отключает логин, только удаляя карточку). Сравнение
+   * — `lower(btrim(…, LOGIN_TRIM_CHARACTERS))`: старые строки могли остаться
+   * ненормализованными, а набор срезаемых символов тот же, что у JS `trim()` в
+   * `loginUsernameOf` (голый `btrim` снял бы только пробелы).
+   *
+   * `allowDisabledLogin` — только для заведения карточки: там отключённый логин
+   * удалённого человека перевыдаётся с нуля. Перенос логина (`renameLogin`)
+   * отказывает и на отключённый, поэтому привязка и правка — тоже.
+   */
+  private async assertLoginKeyFree(
+    key: string,
+    opts: { exceptAccountId?: number; allowDisabledLogin: boolean },
+  ): Promise<void> {
+    const login = await this.users.findByUsername(key);
+    if (login && (!opts.allowDisabledLogin || login.disabledAt === null)) {
+      throw new LoginTakenException(key);
+    }
+    const sameKey = () =>
+      Raw((column) => `lower(btrim(${column}, :loginTrimChars)) = :loginKey`, {
+        loginKey: key,
+        loginTrimChars: LOGIN_TRIM_CHARACTERS,
+      });
+    const holders = await this.accountsRepository.find({
+      select: { id: true },
+      where: [
+        { telegramUsername: sameKey() },
+        { username: sameKey(), telegramUsername: IsNull() },
+      ],
+    });
+    if (holders.some((holder) => holder.id !== opts.exceptAccountId)) {
+      throw new LoginTakenException(key);
     }
   }
 

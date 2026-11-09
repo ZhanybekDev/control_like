@@ -110,4 +110,55 @@ describe("SubmissionsReview", () => {
       ).toBe(true),
     );
   });
+
+  const approveFailingWith = (body: unknown) =>
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(ADMIN_SESSION);
+      }
+      if (String(url).endsWith("/submissions/7/approve") && options?.method === "POST") {
+        return jsonResponse(body, 409);
+      }
+      return jsonResponse([submission]);
+    });
+
+  // Instagram-логин заявки совпал с чужим ключом логина (Telegram-хэндлом
+  // сотрудника или логином без карточки): модератор должен понять, что занят
+  // логин, а не искать карточку с таким Instagram.
+  it("should explain a login key taken by another employee", async () => {
+    vi.stubGlobal(
+      "fetch",
+      approveFailingWith({
+        statusCode: 409,
+        code: "LOGIN_TAKEN",
+        message: 'Логин "john.doe" уже занят другим сотрудником',
+      }),
+    );
+
+    renderWithProviders(<SubmissionsReview />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /принять/i }));
+
+    expect(
+      await screen.findByText(
+        "Этот логин уже занят другим сотрудником (его Instagram- или Telegram-логином).",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/уже добавлен/i)).not.toBeInTheDocument();
+  });
+
+  it("should keep the duplicate message for a conflict without a code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      approveFailingWith({ statusCode: 409, message: 'Account "john.doe" already exists' }),
+    );
+
+    renderWithProviders(<SubmissionsReview />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /принять/i }));
+
+    expect(
+      await screen.findByText("Пользователь с таким username уже добавлен."),
+    ).toBeInTheDocument();
+  });
 });

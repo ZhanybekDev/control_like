@@ -29,6 +29,7 @@ import {
 } from '@/shared/lib'
 import {
   AccountAvatar,
+  isLoginTakenError,
   isPhoneTakenError,
   secondmentProblem,
   useRemoveAccountAvatar,
@@ -41,6 +42,7 @@ import {
 function updateErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
   if (isPhoneTakenError(error)) return t('fields.phoneTaken')
+  if (isLoginTakenError(error)) return t('fields.loginTaken')
   if (error instanceof ApiError) {
     if (error.status === 409)
       return t('accounts.edit.duplicate')

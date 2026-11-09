@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
-import { ApiError } from '@/shared/api'
 import {
   Button,
   DatePicker,
@@ -19,8 +18,9 @@ import {
   isAcceptableBirthDate,
   CENTRAL_OFFICE_PSSI_NAME,
 } from '@/shared/lib'
-import { isPhoneTakenError, useAccounts, useCreateAccount } from '@/entities/account'
+import { useAccounts, useCreateAccount } from '@/entities/account'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
+import { createAccountErrorText } from '../model/create-error'
 
 // Prefilled unit for new accounts — the central office; editable per account.
 const DEFAULT_PSSI_NAME = CENTRAL_OFFICE_PSSI_NAME
@@ -55,16 +55,13 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
     birthDateValid &&
     !usernameTaken
 
-  // A duplicate can still slip past the client check (stale cache / race), so
-  // surface the server's 409 with the same localized message instead of raw text.
-  // A taken phone is a 409 too, but a different one — it carries its own code.
-  const errorMessage = create.isError
-    ? isPhoneTakenError(create.error)
-      ? t('fields.phoneTaken')
-      : create.error instanceof ApiError && create.error.status === 409
-        ? t('accounts.add.duplicate')
-        : create.error.message
-    : null
+  const errorText = create.isError ? createAccountErrorText(create.error) : null
+  const errorMessage =
+    errorText === null
+      ? null
+      : errorText.kind === 'key'
+        ? t(errorText.key)
+        : errorText.message
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()

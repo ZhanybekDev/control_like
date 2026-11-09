@@ -1,5 +1,6 @@
 import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { ConflictException } from '@nestjs/common';
+import { LoginTakenException } from '../accounts/login-taken.exception';
 import { PhoneTakenException } from '../accounts/phone-taken.exception';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
@@ -57,7 +58,6 @@ describe('TelegramCommandsService', () => {
     create: jest.fn(),
     findAll: jest.fn(),
     remove: jest.fn(),
-    linkTelegramChatByUsername: jest.fn(),
     linkTelegramChatByPhone: jest.fn(),
     linkTelegramChatByToken: jest.fn(),
   };
@@ -142,6 +142,22 @@ describe('TelegramCommandsService', () => {
       expect(reply).toBe(
         'Номер +996509311322 уже у другого действующего сотрудника.',
       );
+    });
+
+    // Ключ занят чужим Telegram-хэндлом или логином без карточки: «@john уже в
+    // списке» отправило бы искать карточку, которой нет.
+    it('should_report_a_login_key_taken_by_another_person', async () => {
+      accountsService.create.mockRejectedValue(new LoginTakenException('john'));
+      const reply = await service.handleAdd('john +996509311322');
+      expect(reply).toBe('Логин @john уже занят другим сотрудником.');
+    });
+
+    it('should_name_the_telegram_key_when_the_card_comes_with_a_handle', async () => {
+      accountsService.create.mockRejectedValue(
+        new LoginTakenException('john_tg'),
+      );
+      const reply = await service.handleAdd('john +996509311322 @John_TG');
+      expect(reply).toBe('Логин @john_tg уже занят другим сотрудником.');
     });
   });
 
@@ -397,46 +413,6 @@ describe('TelegramCommandsService', () => {
     });
   });
 
-  describe('completeRegistration', () => {
-    it('should_confirm_when_login_matches_an_account', async () => {
-      accountsService.linkTelegramChatByUsername.mockResolvedValue(
-        account({ username: 'jane', telegramChatId: '42' }),
-      );
-      const result = await service.completeRegistration('@Jane', 42, 'jane_tg');
-      expect(accountsService.linkTelegramChatByUsername).toHaveBeenCalledWith(
-        'jane',
-        '42',
-        'jane_tg',
-      );
-      expect(result.ok).toBe(true);
-      expect(result.message).toMatch(/готово/i);
-    });
-
-    // Смена Telegram-аккаунта = повторная привязка: перезаписываем chatId и
-    // хэндл, а не отказываем «уже зарегистрирован».
-    it('should_rebind_an_account_that_is_already_linked', async () => {
-      accountsService.linkTelegramChatByUsername.mockResolvedValue(
-        account({ username: 'jane', telegramChatId: '99' }),
-      );
-
-      const result = await service.completeRegistration('jane', 99, 'new_tg');
-
-      expect(accountsService.linkTelegramChatByUsername).toHaveBeenCalledWith(
-        'jane',
-        '99',
-        'new_tg',
-      );
-      expect(result.ok).toBe(true);
-    });
-
-    it('should_report_error_when_login_not_found', async () => {
-      accountsService.linkTelegramChatByUsername.mockResolvedValue(null);
-      const result = await service.completeRegistration('ghost', 42, undefined);
-      expect(result.ok).toBe(false);
-      expect(result.message).toMatch(/не найден/i);
-    });
-  });
-
   describe('completeTelegramHandshake', () => {
     it('should_confirm_when_the_token_matches_a_parked_submission', async () => {
       submissionsService.linkTelegram.mockResolvedValue({
@@ -608,9 +584,9 @@ describe('TelegramCommandsService', () => {
       );
     });
 
-    it('should_give_up_so_the_bot_can_fall_back_to_instagram', async () => {
-      // «Не привязано» — не ошибка, а сигнал «по номеру не вышло»: бот тогда
-      // спрашивает Instagram, как раньше, и человек не остаётся без привязки.
+    // Запасного пути по Instagram-логину нет: логины публичны, привязка по ним
+    // захватывала чужой профиль. Человек узнаёт, что делать, — и не более.
+    it('should_send_the_employee_to_the_administrator_when_the_number_is_unknown', async () => {
       accountsService.linkTelegramChatByPhone.mockResolvedValue({
         outcome: 'not_found',
       });
@@ -618,7 +594,7 @@ describe('TelegramCommandsService', () => {
       await expect(service.linkByPhone('+996500000000', 555)).resolves.toEqual({
         linked: false,
         message:
-          'Этот номер не нашёлся в списке сотрудников. Отправьте свой логин в Instagram (например, john.doe) — попробуем найти по нему.',
+          'Этот номер не нашёлся в списке сотрудников, поэтому привязать Telegram нельзя. Попросите администратора записать этот номер в вашу карточку и снова отправьте /link.',
       });
     });
 
@@ -632,8 +608,44 @@ describe('TelegramCommandsService', () => {
       await expect(service.linkByPhone('+996509311322', 555)).resolves.toEqual({
         linked: false,
         message:
-          'Этот номер записан сразу у нескольких сотрудников, поэтому привязать Telegram по нему нельзя. Отправьте свой логин в Instagram (например, john.doe) — найдём по нему. Чтобы входить по номеру, попросите администратора исправить карточки.',
+          'Этот номер записан сразу у нескольких сотрудников, поэтому привязать Telegram по нему нельзя. Попросите администратора исправить карточки, затем снова отправьте /link.',
       });
+    });
+
+    it.each(['not_found', 'ambiguous'] as const)(
+      'should_not_ask_for_an_instagram_login_on_%s',
+      async (outcome) => {
+        accountsService.linkTelegramChatByPhone.mockResolvedValue({ outcome });
+
+        const result = await service.linkByPhone('+996509311322', 555);
+
+        expect(result.message).not.toMatch(/instagram/i);
+        expect(result.message).toContain('/link');
+      },
+    );
+
+    it('should_explain_a_handle_that_is_another_persons_login', async () => {
+      accountsService.linkTelegramChatByPhone.mockRejectedValue(
+        new LoginTakenException('victim_tg'),
+      );
+
+      await expect(
+        service.linkByPhone('+996509311322', 555, 'Victim_TG'),
+      ).resolves.toEqual({
+        linked: false,
+        message:
+          'Ваш Telegram-username @victim_tg совпадает с логином другого сотрудника, поэтому привязка не выполнена. Смените или уберите username в настройках Telegram и отправьте /link снова, либо обратитесь к администратору.',
+      });
+    });
+
+    it('should_not_swallow_other_errors', async () => {
+      accountsService.linkTelegramChatByPhone.mockRejectedValue(
+        new Error('db down'),
+      );
+
+      await expect(service.linkByPhone('+996509311322', 555)).rejects.toThrow(
+        'db down',
+      );
     });
   });
 
@@ -659,6 +671,34 @@ describe('TelegramCommandsService', () => {
       accountsService.linkTelegramChatByToken.mockResolvedValue(null);
 
       await expect(service.linkByToken('tok123', 555)).resolves.toBeNull();
+    });
+
+    // Не `null`: токен наш, и бот не должен принять его за заявку с сайта.
+    it('should_refuse_with_an_explanation_when_the_handle_is_taken', async () => {
+      accountsService.linkTelegramChatByToken.mockRejectedValue(
+        new LoginTakenException('victim_tg'),
+      );
+
+      const result = await service.linkByToken('tok123', 555, 'victim_tg');
+
+      // /link повёл бы в привязку по номеру, а не по ссылке: на этом пути
+      // совет — открыть ссылку заново.
+      expect(result).toEqual({
+        ok: false,
+        message:
+          'Ваш Telegram-username @victim_tg совпадает с логином другого сотрудника, поэтому привязка не выполнена. Смените или уберите username в настройках Telegram и снова откройте ссылку привязки на сайте, либо обратитесь к администратору.',
+      });
+      expect(result?.message).not.toContain('/link');
+    });
+
+    it('should_not_swallow_other_errors', async () => {
+      accountsService.linkTelegramChatByToken.mockRejectedValue(
+        new Error('db down'),
+      );
+
+      await expect(service.linkByToken('tok123', 555)).rejects.toThrow(
+        'db down',
+      );
     });
   });
 });

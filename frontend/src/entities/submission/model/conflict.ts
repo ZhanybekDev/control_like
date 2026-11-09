@@ -1,4 +1,4 @@
-import { ApiError } from '@/shared/api'
+import { conflictCode } from '@/shared/api'
 import type { SubmissionConflictCode } from './types'
 
 const CONFLICT_CODES: readonly SubmissionConflictCode[] = [
@@ -16,9 +16,6 @@ function isConflictCode(value: unknown): value is SubmissionConflictCode {
 export function submissionConflictCode(
   error: Error | null,
 ): SubmissionConflictCode | null {
-  if (!(error instanceof ApiError) || error.status !== 409) return null
-  const body = error.body
-  if (typeof body !== 'object' || body === null || !('code' in body)) return null
-  const code = (body as { code: unknown }).code
+  const code = conflictCode(error)
   return isConflictCode(code) ? code : null
 }

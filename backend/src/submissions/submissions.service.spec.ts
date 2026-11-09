@@ -11,6 +11,7 @@ import {
 import { SubmissionsService } from './submissions.service';
 import { AccountSubmission } from './entities/account-submission.entity';
 import { AccountsService } from '../accounts/accounts.service';
+import { LoginTakenException } from '../accounts/login-taken.exception';
 import { InstagramService } from '../instagram/instagram.service';
 import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
@@ -59,7 +60,7 @@ describe('SubmissionsService', () => {
     create: jest.fn(),
     findByUsername: jest.fn(),
     hasActiveWithPhone: jest.fn(),
-    linkTelegramChatByUsername: jest.fn(),
+    linkTelegramChatToAccount: jest.fn(),
   };
   const config = { get: jest.fn().mockReturnValue('test_bot') };
   const users = { applyChosenPassword: jest.fn() };
@@ -73,6 +74,11 @@ describe('SubmissionsService', () => {
     // Default: nobody has applied before — the "already applied" tests opt in.
     accounts.hasActiveWithPhone.mockResolvedValue(false);
     accounts.findByUsername.mockResolvedValue(null);
+    // По умолчанию привязка отдаёт ту же карточку, что ей передали; тест на
+    // итог привязки подменяет ответ сам.
+    accounts.linkTelegramChatToAccount.mockImplementation((account: unknown) =>
+      Promise.resolve(account),
+    );
     repo.exists.mockResolvedValue(false);
     config.get.mockReturnValue('test_bot');
     telegram.isConfigured.mockReturnValue(true);
@@ -615,15 +621,21 @@ describe('SubmissionsService', () => {
 
       const account = await service.approve(5);
 
-      expect(accounts.create).toHaveBeenCalledWith({
-        username: 'ivan',
-        fullName: 'Иван Иванов',
-        phone: '+996509311322',
-        pssiName: 'Маркетинг',
-        position: 'SMM',
-        birthDate: '2003-10-09',
-        telegramUsername: 'ivan_tg',
-      });
+      // Перевыдача отключённого логина запрещена: заявка публична, и логин
+      // ушедшего сотрудника отдал бы заявителю его историю и push-подписки.
+      expect(accounts.create).toHaveBeenCalledWith(
+        {
+          username: 'ivan',
+          fullName: 'Иван Иванов',
+          phone: '+996509311322',
+          pssiName: 'Маркетинг',
+          position: 'SMM',
+          birthDate: '2003-10-09',
+          telegramUsername: 'ivan_tg',
+        },
+        undefined,
+        { allowDisabledLogin: false },
+      );
       expect(account.id).toBe(42);
       expect(repo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'approved' }),
@@ -746,14 +758,17 @@ describe('SubmissionsService', () => {
         telegramChatId: '42',
         status: 'pending',
       });
-      accounts.create.mockResolvedValue({ id: 43, username: 'ivan' });
+      const created = { id: 43, username: 'ivan' };
+      accounts.create.mockResolvedValue(created);
 
       await service.approve(6);
 
-      expect(accounts.linkTelegramChatByUsername).toHaveBeenCalledWith(
-        'ivan',
+      // Ровно та карточка, что только что заведена, — без поиска по
+      // Instagram-логину, которым когда-то привязывали чужие профили.
+      // Только chat id: хэндл уже проверен и записан в `create`.
+      expect(accounts.linkTelegramChatToAccount).toHaveBeenCalledWith(
+        created,
         '42',
-        'ivan_tg',
       );
       // The applicant is notified on Telegram with the number to log in by and
       // the temporary password.
@@ -783,6 +798,102 @@ describe('SubmissionsService', () => {
 
       await service.approve(7);
 
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
+      expect(accounts.linkTelegramChatToAccount).not.toHaveBeenCalled();
+    });
+
+    // Пароль заявки ложится на ключ карточки, которую вернула привязка, — это
+    // итоговое состояние карточки после `create` и переноса chat id.
+    it('should_apply_the_chosen_password_to_the_key_of_the_linked_card', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 11,
+        instagramUsername: 'ivan',
+        fullName: 'Иван Иванов',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      const created = { id: 47, username: 'ivan', telegramUsername: 'ivan_tg' };
+      accounts.create.mockResolvedValue(created);
+      accounts.linkTelegramChatToAccount.mockResolvedValue({
+        ...created,
+        telegramChatId: '42',
+      });
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      const account = await service.approve(11);
+
+      expect(users.applyChosenPassword).toHaveBeenCalledWith(
+        'ivan_tg',
+        '$2b$10$hash',
+        null,
+      );
+      expect(account.telegramChatId).toBe('42');
+    });
+
+    // Instagram-логин заявки равен логину удалённого сотрудника: `create`
+    // отказывает (перевыдача запрещена), заявка остаётся неодобренной.
+    it('should_leave_the_submission_pending_when_the_key_is_a_disabled_login', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 13,
+        instagramUsername: 'gone',
+        fullName: 'Заявитель',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        telegramUsername: null,
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockImplementationOnce(
+        (
+          _dto: unknown,
+          _actor: unknown,
+          options: { allowDisabledLogin: boolean },
+        ) =>
+          options.allowDisabledLogin
+            ? Promise.resolve({ id: 48, username: 'gone' })
+            : Promise.reject(new LoginTakenException('gone')),
+      );
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      await expect(service.approve(13)).rejects.toBeInstanceOf(
+        LoginTakenException,
+      );
+      expect(users.applyChosenPassword).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'approved' }),
+      );
+    });
+
+    // Заявка с Instagram-логином, равным чужому ключу логина: карточка не
+    // заводится, пароль заявителя не ложится на чужой логин, заявка ждёт.
+    it('should_leave_the_submission_pending_when_the_login_key_is_taken', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 12,
+        instagramUsername: 'v_tg',
+        fullName: 'Захватчик',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        telegramUsername: null,
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockRejectedValue(new LoginTakenException('v_tg'));
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      await expect(service.approve(12)).rejects.toBeInstanceOf(
+        LoginTakenException,
+      );
+      expect(accounts.linkTelegramChatToAccount).not.toHaveBeenCalled();
+      expect(users.applyChosenPassword).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'approved' }),
+      );
       expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 
