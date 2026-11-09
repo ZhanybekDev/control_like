@@ -112,7 +112,7 @@ Vite настроен на `5175` со `strictPort: true`: занятый пор
 | Аутентификация | `JWT_SECRET`, `JWT_EXPIRES_IN` | да |
 | База | `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DATABASE` | да |
 | Временные хеши загрузок | `REDIS_URL` (host: `redis://localhost:56379`, compose: `redis://redis:6379`) | для загрузки файлов |
-| Instagram | `INSTAGRAM_SESSIONID`, `INSTAGRAM_CSRFTOKEN`, `INSTAGRAM_DS_USER_ID`, `INSTAGRAM_MID`, `INSTAGRAM_IG_DID`, `INSTAGRAM_DATR`, `INSTAGRAM_RUR`, `INSTAGRAM_DPR`, `INSTAGRAM_CRED_KEY` | только для проверки лайков |
+| Instagram | `INSTAGRAM_SESSIONID`, `INSTAGRAM_CSRFTOKEN`, `INSTAGRAM_DS_USER_ID`, `INSTAGRAM_MID`, `INSTAGRAM_IG_DID`, `INSTAGRAM_DATR`, `INSTAGRAM_RUR`, `INSTAGRAM_DPR`, `INSTAGRAM_CRED_KEY` | только для проверки подписок, автовхода и скрапера Reels (а `INSTAGRAM_CRED_KEY` — ещё и для токена официального API) |
 | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_ALLOWED_IDS`, `TELEGRAM_ALLOWED_USERNAMES`, `TELEGRAM_ALLOWED_GROUP_IDS` | локально оставить пустым |
 | WhatsApp | `WHATSAPP_ENABLED` и остальные `WHATSAPP_*` | legacy, `false` |
 | Учёт дня | `ATTENDANCE_MINIAPP_URL`, `OFFICE_IP`, `WORKDAY_START`, `WORKDAY_END`, `AUTO_CLOSE_HOURS`, `ATTENDANCE_PHOTO_DIR` | `ATTENDANCE_PHOTO_DIR` — обязательно локально |

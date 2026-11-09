@@ -5,8 +5,8 @@ import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
 import { PostReminderPage } from './post-reminder-page'
 
 afterEach(() => vi.unstubAllGlobals())
-describe('Переход из напоминания о лайке или комментарии', () => {
-  it.each(['лайк', 'комментарий'])('обычный user открывает нужный пост: %s', async () => {
+describe('Переход из напоминания о комментарии', () => {
+  it('обычный user открывает нужный пост', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(

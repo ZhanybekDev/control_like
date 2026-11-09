@@ -4,6 +4,7 @@ import { instagramKeys } from './queries'
 import type {
   InstagramCookies,
   InstagramCredentialsStatus,
+  InstagramGraphStatus,
   InstagramStatus,
   UpdateInstagramCredentials,
 } from './types'
@@ -32,6 +33,17 @@ export function useUpdateInstagramCredentials() {
     onSuccess: (status) => {
       // The PATCH answers with the fresh status, so seed it rather than refetch.
       qc.setQueryData(instagramKeys.credentials(), status)
+    },
+  })
+}
+
+export function useUpdateInstagramGraphToken() {
+  const qc = useQueryClient()
+  return useMutation<InstagramGraphStatus, Error, string>({
+    mutationFn: (token) => instagramApi.updateGraphToken(token),
+    onSuccess: (status) => {
+      // Ответ PUT — уже свежий статус, перезапрашивать незачем.
+      qc.setQueryData(instagramKeys.graphStatus(), status)
     },
   })
 }

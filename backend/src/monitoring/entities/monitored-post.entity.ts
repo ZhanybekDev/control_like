@@ -16,9 +16,9 @@ export interface MonitoredPostComment {
 // 'reel' = a clip (shown under the «Reels» tab); 'post' = a regular grid post.
 export type MonitoredPostMediaType = 'post' | 'reel';
 
-// A persisted Instagram post we keep checking. The likers snapshot is compared
-// against the current account list on read, so the per-account result reflects
-// the latest accounts even between refreshes.
+// Пост аккаунта компании под мониторингом. Снимок комментариев сопоставляется
+// с текущим списком аккаунтов при чтении, поэтому «кто не прокомментировал»
+// отражает актуальные аккаунты и между обновлениями.
 @Entity('monitored_post')
 export class MonitoredPost {
   @PrimaryGeneratedColumn()
@@ -27,8 +27,10 @@ export class MonitoredPost {
   @Column({ unique: true })
   shortcode: string;
 
-  @Column()
-  mediaId: string;
+  // ID публикации в официальном Instagram API. null — пост ещё не сопоставлен
+  // с публикацией аккаунта компании.
+  @Column({ type: 'varchar', nullable: true, unique: true })
+  igMediaId: string | null;
 
   @Column()
   postUrl: string;
@@ -48,27 +50,20 @@ export class MonitoredPost {
   @Column({ type: 'varchar', nullable: true })
   thumbnailMime: string | null;
 
-  @Column({ type: 'int', default: 0 })
-  totalLikes: number;
-
-  // Total comment count reported by Instagram media info at the last check.
+  // Total comment count (with replies) reported by the official API.
   @Column({ type: 'int', default: 0 })
   commentCount: number;
-
-  @Column({ type: 'int', default: 0 })
-  likersFetched: number;
-
-  // Lowercased usernames returned by the last likers fetch.
-  @Column({ type: 'jsonb', default: () => "'[]'" })
-  likers: string[];
 
   // Snapshot of comments left by our active accounts at the last check
   // (username lowercased, comment text, unix-seconds timestamp).
   @Column({ type: 'jsonb', default: () => "'[]'" })
   comments: MonitoredPostComment[];
 
+  // Время последнего снимка комментариев из официального API (крон и
+  // «Обновить»); null — комментарии ещё не проверялись, и пустой снимок тогда
+  // значит «нет данных», а не «никто не написал».
   @Column({ type: 'timestamp', nullable: true })
-  lastCheckedAt: Date | null;
+  commentsCheckedAt: Date | null;
 
   // When Instagram published the post (its `taken_at`). Drives newest-first
   // ordering of the list. null for legacy rows imported before this was

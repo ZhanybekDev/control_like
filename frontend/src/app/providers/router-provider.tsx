@@ -104,7 +104,8 @@ function AppLayout() {
         </main>
       </div>
       {/* Mounted app-wide so the cookie-update modal can be opened from the
-          home card or auto-triggered by a failed like check on any page. */}
+          header indicator or auto-triggered by an expired-session response
+          (subscription checks) on any page. */}
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
       <AccountSetupDialog />

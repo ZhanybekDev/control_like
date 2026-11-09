@@ -18,7 +18,7 @@ import type {
   ParsedReel,
 } from './ig-reels.types';
 
-// Bounded so a shared Instagram session (also used by like-check/monitoring) is
+// Bounded so a shared Instagram session (also used by subscription checks) is
 // never hammered: at most MAX_PAGES requests, MAX_REELS reels, PAGE_DELAY_MS apart.
 const MAX_PAGES = 10;
 const MAX_REELS = 100;

@@ -46,7 +46,7 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
   {
     code: 'monitoring',
     name: 'Мониторинг',
-    hint: 'Посты Instagram и проверка лайков, подключение аккаунта Instagram, задачи скрапера.',
+    hint: 'Посты Instagram и комментарии сотрудников под ними, подключение аккаунта Instagram, задачи скрапера.',
     extras: [],
   },
   {
@@ -165,15 +165,9 @@ export const MAILINGS: readonly Mailing[] = [
     defaultForNewRoles: true,
   },
   {
-    code: 'mail.likes',
-    name: 'Напоминание поставить лайк',
-    hint: 'Приходит тем, кто не отметился под постом. Запускается кнопкой в мониторинге.',
-    defaultForNewRoles: true,
-  },
-  {
     code: 'mail.comments',
     name: 'Напоминание оставить комментарий',
-    hint: 'Приходит тем, кто не прокомментировал пост. Отдельно от лайков: это разные поводы написать человеку.',
+    hint: 'Приходит тем, кто не прокомментировал пост. Запускается кнопкой в мониторинге.',
     defaultForNewRoles: true,
   },
 ];

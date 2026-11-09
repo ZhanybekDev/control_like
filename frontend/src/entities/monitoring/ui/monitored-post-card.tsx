@@ -1,18 +1,14 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Heart, Loader2, MessageCircle, Send, Trash2 } from 'lucide-react'
+import { Loader2, MessageCircle, Trash2 } from 'lucide-react'
 import { Button, Card } from '@/shared/ui'
 import {
   formatCheckedAt,
   formatCommentsOutcome,
   formatCount,
-  formatRemindResult,
   isCommentsOutcomeProblem,
 } from '../lib/format'
-import {
-  useRemindMonitoredPost,
-  useRemindPostComments,
-} from '../model/mutations'
+import { useRemindPostComments } from '../model/mutations'
 import { MonitoredThumbnail } from './monitored-thumbnail'
 import type { MonitoredPostSummary } from '../model/types'
 
@@ -26,23 +22,10 @@ export function MonitoredPostCard({
   readOnly?: boolean
 }) {
   const { t } = useTranslation()
-  const remind = useRemindMonitoredPost()
   const remindComments = useRemindPostComments()
-  const busy = remind.isPending || remindComments.isPending
-
-  function onRemind() {
-    if (busy) return
-    if (
-      window.confirm(
-        t('monitoring.remindAllConfirm'),
-      )
-    ) {
-      remind.mutate(post.id)
-    }
-  }
 
   function onRemindComments() {
-    if (busy) return
+    if (remindComments.isPending) return
     if (
       window.confirm(
         t('monitoring.remindCommentersConfirm'),
@@ -58,7 +41,6 @@ export function MonitoredPostCard({
         <MonitoredThumbnail
           id={post.id}
           hasThumbnail={post.hasThumbnail}
-          version={post.lastCheckedAt}
           className="aspect-square w-full"
         />
         <div className="space-y-2 p-3">
@@ -68,22 +50,17 @@ export function MonitoredPostCard({
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <span
               className="inline-flex items-center gap-1.5"
-              aria-label={t('monitoring.likes')}
-            >
-              <Heart className="size-4" aria-hidden />
-              {formatCount(post.totalLikes)}
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5"
               aria-label={t('monitoring.comments')}
             >
               <MessageCircle className="size-4" aria-hidden />
               {formatCount(post.commentCount)}
             </span>
           </div>
-          {post.lastCheckedAt ? (
+          {post.commentsCheckedAt ? (
             <p className="text-xs text-muted-foreground">
-              {`Проверено: ${formatCheckedAt(post.lastCheckedAt)}`}
+              {t('monitoring.commentsCheckedAt', {
+                date: formatCheckedAt(post.commentsCheckedAt),
+              })}
             </p>
           ) : null}
         </div>
@@ -107,37 +84,8 @@ export function MonitoredPostCard({
           variant="outline"
           size="sm"
           className="w-full"
-          onClick={onRemind}
-          disabled={busy}
-        >
-          {remind.isPending ? (
-            <Loader2 className="animate-spin" />
-          ) : (
-            <Send />
-          )}
-          {remind.isPending ? t('checkin.sending') : t('monitoring.sendReminder')}
-        </Button>
-        {remind.isSuccess ? (
-          <p
-            className={
-              remind.data.failed > 0
-                ? 'text-xs text-destructive'
-                : 'text-xs text-muted-foreground'
-            }
-          >
-            {formatRemindResult(remind.data)}
-          </p>
-        ) : null}
-        {remind.isError ? (
-          <p className="text-xs text-destructive">{remind.error.message}</p>
-        ) : null}
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
           onClick={onRemindComments}
-          disabled={busy}
+          disabled={remindComments.isPending}
         >
           {remindComments.isPending ? (
             <Loader2 className="animate-spin" />
@@ -145,7 +93,7 @@ export function MonitoredPostCard({
             <MessageCircle />
           )}
           {remindComments.isPending
-            ? t('checkin.sending')
+            ? t('monitoring.sending')
             : t('monitoring.remindComment')}
         </Button>
         {remindComments.isSuccess ? (

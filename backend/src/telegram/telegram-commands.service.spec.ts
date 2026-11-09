@@ -1,41 +1,10 @@
-import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
-import { LikesService, type LikeCheckResult } from '../likes/likes.service';
 import { MonitoringService } from '../monitoring/monitoring.service';
 import { SubmissionsService } from '../submissions/submissions.service';
 import { Account } from '../accounts/entities/account.entity';
 import { TelegramCommandsService } from './telegram-commands.service';
-import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
-import { MailingTemplatesService } from '../mailings/mailing-templates.service';
-import { renderTemplate } from '../mailings/template';
-
-// Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
-// проверки ниже сравнивают письма с теми же строками, что и до появления
-// редактируемых текстов: если встроенный шаблон разойдётся с прежней
-// константой, упадут именно они.
-const templates = {
-  render: jest.fn((code: string, values: Record<string, string>) =>
-    renderTemplate(builtInBody(code), values),
-  ),
-};
-
-function builtInBody(code: string): string {
-  const text = EDITABLE_TEXTS.find((item) => item.code === code);
-  if (!text) throw new Error(`Нет текста с кодом ${code}`);
-  return text.body;
-}
-
-// Двойник возвращается к встроенному поведению перед каждым тестом: подменённый
-// в одном тесте шаблон иначе достался бы и следующим — `clearAllMocks` чистит
-// вызовы, но не подменённую реализацию.
-beforeEach(() => {
-  templates.render.mockImplementation(
-    (code: string, values: Record<string, string>) =>
-      renderTemplate(builtInBody(code), values),
-  );
-});
 
 const account = (over: Partial<Account>): Account => ({
   id: 1,
@@ -60,7 +29,6 @@ describe('TelegramCommandsService', () => {
     linkTelegramChatByPhone: jest.fn(),
     linkTelegramChatByToken: jest.fn(),
   };
-  const likesService = { check: jest.fn() };
   const monitoringService = { getNonCommenters: jest.fn() };
   const submissionsService = { linkTelegram: jest.fn() };
 
@@ -69,15 +37,9 @@ describe('TelegramCommandsService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TelegramCommandsService,
-        {
-          provide: NotificationChannelService,
-          useValue: { reachableAccountIds: () => Promise.resolve(new Set()) },
-        },
         { provide: AccountsService, useValue: accountsService },
-        { provide: LikesService, useValue: likesService },
         { provide: MonitoringService, useValue: monitoringService },
         { provide: SubmissionsService, useValue: submissionsService },
-        { provide: MailingTemplatesService, useValue: templates },
       ],
     }).compile();
     service = module.get(TelegramCommandsService);
@@ -134,65 +96,6 @@ describe('TelegramCommandsService', () => {
     });
   });
 
-  /**
-   * Команда бота `/notify` и кнопка «Отправить напоминание» в мониторинге шлют
-   * ОДНО И ТО ЖЕ письмо.
-   *
-   * Это единственное, что связывает два пути отправки: текст у них общий —
-   * шаблон `mail.likes`. Захардкодь его в одном из них, и администратор,
-   * переписавший напоминание, получит два разных письма у одних и тех же людей.
-   */
-  describe('buildPostNotification', () => {
-    const POST = 'https://www.instagram.com/p/ABC123/';
-
-    it('берёт текст из шаблона напоминания о лайках', async () => {
-      templates.render.mockReturnValue('Свой текст напоминания');
-      accountsService.findAll.mockResolvedValue([
-        {
-          username: 'ivan',
-          fullName: 'Иван Иванов',
-          isActive: true,
-          telegramChatId: '100',
-        },
-      ]);
-
-      const notification = await service.buildPostNotification(POST);
-
-      expect(templates.render).toHaveBeenCalledWith(
-        'mail.likes',
-        expect.objectContaining({ ссылка: POST }),
-      );
-      expect(notification.recipients[0].text).toBe('Свой текст напоминания');
-    });
-
-    it('подставляет обращение по имени, а без ФИО — начинает с сути', async () => {
-      accountsService.findAll.mockResolvedValue([
-        {
-          username: 'ivan',
-          fullName: 'Иван Иванов',
-          isActive: true,
-          telegramChatId: '100',
-        },
-        {
-          username: 'petr',
-          fullName: null,
-          isActive: true,
-          telegramChatId: '200',
-        },
-      ]);
-
-      const notification = await service.buildPostNotification(POST);
-
-      expect(notification.recipients[0].text).toContain(
-        'Здравствуйте, Иван Иванов!',
-      );
-      // «Здравствуйте, !» читалось бы как поломка, поэтому пустое имя убирает
-      // всю строку обращения целиком.
-      expect(notification.recipients[1].text).not.toContain('Здравствуйте');
-      expect(notification.recipients[1].text).toContain(POST);
-    });
-  });
-
   describe('handleList', () => {
     it('should_say_empty_when_no_accounts', async () => {
       accountsService.findAll.mockResolvedValue([]);
@@ -228,51 +131,6 @@ describe('TelegramCommandsService', () => {
       const reply = await service.handleRemove('ghost');
       expect(accountsService.remove).not.toHaveBeenCalled();
       expect(reply).toMatch(/не найден/i);
-    });
-  });
-
-  describe('handleCheck', () => {
-    const result: LikeCheckResult = {
-      postUrl: 'https://www.instagram.com/p/AAA/',
-      shortcode: 'AAA',
-      mediaId: '1',
-      totalLikes: 10,
-      likersFetched: 10,
-      checked: 2,
-      likedCount: 1,
-      results: [
-        { id: 1, username: 'john', fullName: null, liked: true },
-        { id: 2, username: 'jane', fullName: null, liked: false },
-      ],
-    };
-
-    it('should_return_formatted_result', async () => {
-      likesService.check.mockResolvedValue(result);
-      const reply = await service.handleCheck(
-        'https://www.instagram.com/p/AAA/',
-      );
-      expect(likesService.check).toHaveBeenCalledWith(
-        'https://www.instagram.com/p/AAA/',
-      );
-      expect(reply).toContain('✅ @john');
-      expect(reply).toContain('❌ @jane');
-      expect(reply).toMatch(/1 из 2/);
-    });
-
-    it('should_reject_non_instagram_url', async () => {
-      const reply = await service.handleCheck('https://example.com/x');
-      expect(reply).toMatch(/instagram/i);
-      expect(likesService.check).not.toHaveBeenCalled();
-    });
-
-    it('should_surface_instagram_error', async () => {
-      likesService.check.mockRejectedValue(
-        new Error('Instagram session expired'),
-      );
-      const reply = await service.handleCheck(
-        'https://www.instagram.com/p/AAA/',
-      );
-      expect(reply).toMatch(/Instagram session expired/);
     });
   });
 
@@ -314,7 +172,7 @@ describe('TelegramCommandsService', () => {
       monitoringService.getNonCommenters.mockResolvedValue({
         postUrl: 'https://www.instagram.com/p/AAA/',
         found: false,
-        snapshotEmpty: false,
+        neverChecked: false,
         everyoneCommented: false,
         nonCommenters: [],
       });
@@ -324,11 +182,11 @@ describe('TelegramCommandsService', () => {
       expect(reply).toMatch(/не отслеживается/i);
     });
 
-    it('should_report_empty_snapshot', async () => {
+    it('should_report_that_comments_were_never_checked', async () => {
       monitoringService.getNonCommenters.mockResolvedValue({
         postUrl: 'https://www.instagram.com/p/AAA/',
         found: true,
-        snapshotEmpty: true,
+        neverChecked: true,
         everyoneCommented: false,
         nonCommenters: [],
       });
@@ -336,13 +194,33 @@ describe('TelegramCommandsService', () => {
         'https://www.instagram.com/p/AAA/',
       );
       expect(reply).toMatch(/нет данных о комментариях/i);
+      expect(reply).toMatch(/ближайшей синхронизации/i);
+    });
+
+    // Пустой снимок у проверенного поста — «никто из сотрудников не написал»,
+    // а не «нет данных»: отвечать нужно списком, а не отговоркой.
+    it('should_list_everyone_when_a_checked_post_has_no_colleague_comments', async () => {
+      monitoringService.getNonCommenters.mockResolvedValue({
+        postUrl: 'https://www.instagram.com/p/AAA/',
+        found: true,
+        neverChecked: false,
+        everyoneCommented: false,
+        nonCommenters: [
+          { username: 'jane', fullName: 'Jane', telegramUsername: 'jane_tg' },
+        ],
+      });
+      const reply = await service.handleComments(
+        'https://www.instagram.com/p/AAA/',
+      );
+      expect(reply).not.toMatch(/нет данных/i);
+      expect(reply).toContain('@jane_tg');
     });
 
     it('should_tag_non_commenters_and_list_those_without_tg', async () => {
       monitoringService.getNonCommenters.mockResolvedValue({
         postUrl: 'https://www.instagram.com/p/AAA/',
         found: true,
-        snapshotEmpty: false,
+        neverChecked: false,
         everyoneCommented: false,
         nonCommenters: [
           { username: 'jane', fullName: 'Jane', telegramUsername: 'jane_tg' },
@@ -362,7 +240,7 @@ describe('TelegramCommandsService', () => {
       monitoringService.getNonCommenters.mockResolvedValue({
         postUrl: 'https://www.instagram.com/p/AAA/',
         found: true,
-        snapshotEmpty: false,
+        neverChecked: false,
         everyoneCommented: true,
         nonCommenters: [],
       });
@@ -379,6 +257,15 @@ describe('TelegramCommandsService', () => {
     // справке: у админов /start отвечает справкой и до привязки не доводит.
     it('should_advertise_link_in_the_help_text', () => {
       expect(service.helpText()).toContain('/link');
+    });
+
+    // Проверка лайков убрана целиком: справка не должна обещать команды,
+    // которых бот больше не знает.
+    it('should_not_advertise_the_removed_like_commands', () => {
+      const help = service.helpText();
+      expect(help).not.toContain('/check');
+      expect(help).not.toContain('/notify');
+      expect(help).not.toMatch(/лайк/i);
     });
 
     it('should_ask_for_the_phone_first', () => {
@@ -456,45 +343,6 @@ describe('TelegramCommandsService', () => {
 
       expect(result.ok).toBe(false);
       expect(result.message).toMatch(/недействительна|заново/i);
-    });
-  });
-
-  describe('buildPostNotification', () => {
-    it('should_error_on_non_instagram_url', async () => {
-      const result = await service.buildPostNotification('https://example.com');
-      expect(result.error).toMatch(/instagram/i);
-      expect(result.recipients).toEqual([]);
-    });
-
-    it('should_split_registered_and_not_registered_active_accounts', async () => {
-      accountsService.findAll.mockResolvedValue([
-        account({
-          username: 'jane',
-          fullName: 'Jane',
-          telegramUsername: 'jane_tg',
-          telegramChatId: '111',
-        }),
-        account({
-          username: 'bob',
-          telegramUsername: 'bob_tg',
-          telegramChatId: null,
-        }),
-        account({ username: 'old', telegramChatId: '999', isActive: false }),
-      ]);
-      const result = await service.buildPostNotification(
-        'https://www.instagram.com/p/AAA/',
-      );
-      expect(result.error).toBeUndefined();
-      expect(result.recipients).toHaveLength(1);
-      expect(result.recipients[0]).toMatchObject({
-        chatId: '111',
-        username: 'jane',
-      });
-      expect(result.recipients[0].text).toContain(
-        'https://www.instagram.com/p/AAA/',
-      );
-      expect(result.recipients[0].text).toContain('Jane');
-      expect(result.notRegistered).toEqual(['@bob_tg']);
     });
   });
 

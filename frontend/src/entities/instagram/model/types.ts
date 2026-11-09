@@ -32,6 +32,23 @@ export interface InstagramCredentialsStatus {
   hasTotp: boolean
 }
 
+// Состояние подключения официального Instagram API. Сам токен в браузер не
+// возвращается никогда — только факт, что он задан, и сведения о нём.
+export interface InstagramGraphStatus {
+  configured: boolean
+  userId: string | null
+  username: string | null
+  // ISO-время; null — значения нет.
+  tokenRefreshedAt: string | null
+  // null до первого продления: срок токена из App Dashboard неизвестен.
+  tokenExpiresAt: string | null
+  lastSyncAt: string | null
+  lastError: string | null
+  // Последняя неудача продления токена. Отдельно от lastError: ту переписывает
+  // каждый опрос, а эта держится до успешного продления или нового токена.
+  refreshError: string | null
+}
+
 // Omitted field = leave unchanged; empty string = clear. Never null — the API
 // rejects it, so the form must send one of the two.
 export interface UpdateInstagramCredentials {

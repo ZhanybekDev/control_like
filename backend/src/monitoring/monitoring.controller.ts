@@ -15,10 +15,8 @@ import { AddPostDto } from './dto/add-post.dto';
 import {
   MonitoringService,
   type MonitoredPostDetail,
-  type MonitoredPostHistoryItem,
   type MonitoredPostSummary,
   type RemindCommentsOutcome,
-  type RemindResult,
   type SyncResult,
 } from './monitoring.service';
 
@@ -33,7 +31,8 @@ export class MonitoringController {
     return this.service.create(dto.postUrl);
   }
 
-  // Imports the org account's latest posts/reels from Instagram into monitoring.
+  // Посты аккаунта компании и комментарии под ними через официальный API —
+  // тот же прогон, что крон каждые 15 минут (во время прогона крона — 409).
   @RequirePermission('monitoring.manage')
   @Post('sync')
   @HttpCode(200)
@@ -51,25 +50,11 @@ export class MonitoringController {
     return this.service.findOne(id);
   }
 
-  @Get(':id/history')
-  history(
-    @Param('id', ParseIntPipe) id: number,
-  ): Promise<MonitoredPostHistoryItem[]> {
-    return this.service.history(id);
-  }
-
   @RequirePermission('monitoring.manage')
   @Post(':id/refresh')
   @HttpCode(200)
   refresh(@Param('id', ParseIntPipe) id: number): Promise<MonitoredPostDetail> {
     return this.service.refresh(id);
-  }
-
-  @RequirePermission('monitoring.manage')
-  @Post(':id/remind')
-  @HttpCode(200)
-  remind(@Param('id', ParseIntPipe) id: number): Promise<RemindResult> {
-    return this.service.remind(id);
   }
 
   // Напоминание только тем, кто не оставил комментарий. Считается по последнему

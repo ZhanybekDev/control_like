@@ -4,6 +4,7 @@ export type {
   InstagramCookies,
   InstagramCookieField,
   InstagramCredentialsStatus,
+  InstagramGraphStatus,
   UpdateInstagramCredentials,
   LoginStep,
   LoginEvent,
@@ -14,10 +15,12 @@ export {
   useInstagramStatus,
   useInstagramCookies,
   useInstagramCredentials,
+  useInstagramGraphStatus,
 } from './model/queries'
 export {
   useUpdateInstagramCookies,
   useUpdateInstagramCredentials,
+  useUpdateInstagramGraphToken,
 } from './model/mutations'
 export {
   INSTAGRAM_COOKIE_FIELDS,

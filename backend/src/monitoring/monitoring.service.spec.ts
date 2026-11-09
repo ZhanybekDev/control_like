@@ -1,20 +1,25 @@
 import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { QueryFailedError } from 'typeorm';
-import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { MonitoringService } from './monitoring.service';
-import { MonitoredPost } from './entities/monitored-post.entity';
-import { MonitoredPostSnapshot } from './entities/monitored-post-snapshot.entity';
-import { InstagramService } from '../instagram/instagram.service';
+import { MonitoringGraphService } from './monitoring-graph.service';
+import {
+  MonitoredPost,
+  type MonitoredPostComment,
+} from './entities/monitored-post.entity';
 import { AccountsService } from '../accounts/accounts.service';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
-import { SettingsService } from '../settings/settings.service';
 import { Account } from '../accounts/entities/account.entity';
 import { type TelegramReminderRecipient } from '../telegram/telegram-sender';
 import { EDITABLE_TEXTS } from '../mailings/mailing-templates.catalog';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
 import { renderTemplate } from '../mailings/template';
+import { InstagramGraphRateLimitException } from '../instagram-graph/instagram-graph.errors';
 
 // Двойник службы шаблонов отдаёт ВСТРОЕННЫЙ текст из каталога. Благодаря этому
 // проверки ниже сравнивают письма с теми же строками, что и до появления
@@ -55,29 +60,59 @@ const account = (over: Partial<Account>): Account => ({
 });
 
 const POST_URL = 'https://www.instagram.com/p/ABC/';
+const CHECKED_AT = new Date('2026-08-03T10:00:00Z');
+
+// Строка мониторинга в том виде, в каком её читает репозиторий. По умолчанию —
+// пост, комментарии которого ни разу не проверялись (так выглядит строка,
+// вставленная кроном или только что добавленная).
+const row = (over: Partial<MonitoredPost> = {}): MonitoredPost => ({
+  id: 5,
+  shortcode: 'ABC',
+  igMediaId: '1790001',
+  postUrl: POST_URL,
+  mediaType: 'post',
+  caption: null,
+  thumbnail: null,
+  thumbnailMime: null,
+  commentCount: 0,
+  comments: [],
+  commentsCheckedAt: null,
+  takenAt: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...over,
+});
+
+const GRAPH_MEDIA = {
+  id: '1790001',
+  shortcode: 'ABC',
+  permalink: POST_URL,
+  mediaType: 'IMAGE' as const,
+  mediaUrl: null,
+  thumbnailUrl: null,
+  takenAt: null,
+  caption: null,
+  commentsCount: 0,
+  children: [],
+};
 
 describe('MonitoringService', () => {
   let service: MonitoringService;
   const repo = {
     findOne: jest.fn(),
     find: jest.fn(),
-    create: jest.fn((entity: Partial<MonitoredPost>) => entity),
-    save: jest.fn((post: MonitoredPost) => Promise.resolve(post)),
+    update: jest.fn(() => Promise.resolve({ affected: 1 })),
     delete: jest.fn(),
   };
-  const snapshots = {
-    insert: jest.fn(),
-    find: jest.fn(),
-  };
-  const instagram = {
-    getPostLikers: jest.fn(),
-    getMediaMetadata: jest.fn(),
-    getPostComments: jest.fn(),
-    downloadImage: jest.fn(),
-    listRecentMedia: jest.fn(),
+  // Graph-шаг подменён целиком: его собственная логика — в
+  // monitoring-graph.service.spec. Здесь важно, что он вызван и с чем.
+  const graph = {
+    pollRecent: jest.fn(),
+    refreshPost: jest.fn(),
+    resolveOwnMedia: jest.fn(),
+    upsertMedia: jest.fn(),
   };
   const accounts = { findAll: jest.fn() };
-  const settings = { get: jest.fn() };
   const telegram = {
     reachableAccountIds: jest.fn(async (ids: number[]) => {
       const all = (await accounts.findAll()) as Account[];
@@ -92,12 +127,30 @@ describe('MonitoringService', () => {
     isConfigured: jest.fn(),
     sendReminders: jest.fn(),
   };
-  // По умолчанию подписаны все: остальные тесты файла — про лайки и
-  // комментарии, а не про подписку.
+  // По умолчанию подписаны все: остальные тесты файла — про комментарии, а не
+  // про подписку.
   const mailings = {
     subscribedIds: jest.fn((_mailing: string, ids: readonly number[]) =>
       Promise.resolve(new Set(ids)),
     ),
+  };
+
+  // Graph-шаг «записал» метаданные и снимок комментариев в объект поста — так
+  // же, как это делает настоящий refreshPost.
+  const graphWrites = (
+    patch: Partial<MonitoredPost> = {},
+  ): ((post: MonitoredPost) => Promise<MonitoredPost>) => {
+    return (post) => {
+      Object.assign(post, { commentsCheckedAt: CHECKED_AT, ...patch });
+      return Promise.resolve(post);
+    };
+  };
+
+  // Добавление нового поста: в мониторинге его нет, у аккаунта компании он есть.
+  const addingNewPost = (inserted: MonitoredPost = row()) => {
+    repo.findOne.mockResolvedValue(null);
+    graph.resolveOwnMedia.mockResolvedValue(GRAPH_MEDIA);
+    graph.upsertMedia.mockResolvedValue({ post: inserted, created: true });
   };
 
   beforeEach(async () => {
@@ -106,23 +159,13 @@ describe('MonitoringService', () => {
       (_mailing: string, ids: readonly number[]) =>
         Promise.resolve(new Set(ids)),
     );
-    // Default: fetch ok, no comments — individual tests override when they care.
-    instagram.getPostComments.mockResolvedValue({
-      total: 0,
-      comments: [],
-      ok: true,
-    });
+    graph.refreshPost.mockImplementation(graphWrites());
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MonitoringService,
         { provide: getRepositoryToken(MonitoredPost), useValue: repo },
-        {
-          provide: getRepositoryToken(MonitoredPostSnapshot),
-          useValue: snapshots,
-        },
-        { provide: InstagramService, useValue: instagram },
+        { provide: MonitoringGraphService, useValue: graph },
         { provide: AccountsService, useValue: accounts },
-        { provide: SettingsService, useValue: settings },
         { provide: NotificationChannelService, useValue: telegram },
         { provide: MailingRecipientsService, useValue: mailings },
         { provide: MailingTemplatesService, useValue: templates },
@@ -131,512 +174,219 @@ describe('MonitoringService', () => {
     service = module.get(MonitoringService);
   });
 
-  it('should_create_and_put_non_likers_first', async () => {
-    // Non-partial post (all likers fetched): absent accounts are confirmed
-    // non-likers, not "unknown".
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 1,
-      likers: ['alice'],
+  describe('create', () => {
+    it('should_insert_a_new_post_and_return_its_graph_data', async () => {
+      addingNewPost();
+      graph.refreshPost.mockImplementation(graphWrites({ commentCount: 42 }));
+      const active = [
+        account({ id: 1, username: 'alice' }),
+        account({ id: 2, username: 'bob' }),
+      ];
+      accounts.findAll.mockResolvedValue(active);
+
+      const detail = await service.create(POST_URL);
+
+      expect(graph.resolveOwnMedia).toHaveBeenCalledWith('ABC');
+      expect(graph.upsertMedia).toHaveBeenCalledWith(GRAPH_MEDIA);
+      expect(graph.refreshPost).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 5 }),
+        active,
+      );
+      expect(detail.commentCount).toBe(42);
+      expect(detail.commentsCheckedAt).toEqual(CHECKED_AT);
+      expect(detail.checked).toBe(2);
     });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: 'hi',
-      thumbnailUrl: null,
-      commentCount: 42,
+
+    // Официальный API знает только публикации аккаунта компании: чужой пост
+    // отклоняется до любой записи, чтобы не осталось строки-заготовки.
+    it('should_reject_a_post_of_another_account_without_inserting', async () => {
+      repo.findOne.mockResolvedValue(null);
+      graph.resolveOwnMedia.mockRejectedValue(
+        new UnprocessableEntityException('Пост не найден'),
+      );
+
+      await expect(service.create(POST_URL)).rejects.toBeInstanceOf(
+        UnprocessableEntityException,
+      );
+      expect(graph.upsertMedia).not.toHaveBeenCalled();
+      expect(graph.refreshPost).not.toHaveBeenCalled();
+      expect(repo.update).not.toHaveBeenCalled();
     });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'alice' }),
-      account({ id: 2, username: 'carol' }),
-      account({ id: 3, username: 'bob' }),
-    ]);
 
-    const detail = await service.create(POST_URL);
+    it('should_refresh_an_already_monitored_post_instead_of_inserting', async () => {
+      const existing = row({ commentsCheckedAt: CHECKED_AT });
+      repo.findOne.mockResolvedValue(existing);
+      accounts.findAll.mockResolvedValue([]);
 
-    expect(repo.save).toHaveBeenCalledTimes(1);
-    // non-likers (bob, carol) alphabetical, then the liker (alice)
-    expect(detail.results.map((r) => r.username)).toEqual([
-      'bob',
-      'carol',
-      'alice',
-    ]);
-    expect(detail.results[0].status).toBe('not_liked');
-    expect(detail.results[2].status).toBe('liked');
-    expect(detail.likedCount).toBe(1);
-    expect(detail.notLikedCount).toBe(2);
-    expect(detail.unknownCount).toBe(0);
-    expect(detail.partial).toBe(false);
-    expect(detail.checked).toBe(3);
-    // Likes + comments are persisted and surfaced for the card.
-    expect(detail.totalLikes).toBe(1);
-    expect(detail.commentCount).toBe(42);
-    expect(repo.save.mock.calls[0][0].commentCount).toBe(42);
-  });
+      const detail = await service.create(POST_URL);
 
-  it('should_capture_the_publish_time_when_adding_a_post_by_url', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 0,
-      likers: [],
+      expect(graph.resolveOwnMedia).not.toHaveBeenCalled();
+      expect(graph.upsertMedia).not.toHaveBeenCalled();
+      expect(graph.refreshPost).toHaveBeenCalledWith(existing, []);
+      expect(detail.id).toBe(5);
     });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-      takenAt: 1_700_000_000,
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([]);
 
-    await service.create(POST_URL);
+    // Проигравший гонку вставки продолжает со строкой победителя (её отдаёт
+    // upsertMedia) — и обновляет её так же, как только что вставленную.
+    it('should_continue_with_the_winner_of_an_insert_race', async () => {
+      const winner = row({ id: 7 });
+      repo.findOne.mockResolvedValue(null);
+      graph.resolveOwnMedia.mockResolvedValue(GRAPH_MEDIA);
+      graph.upsertMedia.mockResolvedValue({ post: winner, created: false });
+      accounts.findAll.mockResolvedValue([]);
 
-    expect(repo.save.mock.calls[0][0].takenAt).toEqual(
-      new Date(1_700_000_000 * 1000),
-    );
-  });
+      const detail = await service.create(POST_URL);
 
-  it('should_mark_absent_accounts_unknown_when_partial', async () => {
-    // 200 total likes but only 1 fetched → absence can't confirm "not liked".
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 200,
-      likers: ['alice'],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'alice' }),
-      account({ id: 2, username: 'bob' }),
-    ]);
-
-    const detail = await service.create(POST_URL);
-
-    const bob = detail.results.find((r) => r.username === 'bob');
-    const alice = detail.results.find((r) => r.username === 'alice');
-    expect(bob?.status).toBe('unknown');
-    expect(alice?.status).toBe('liked');
-    expect(detail.partial).toBe(true);
-    expect(detail.likedCount).toBe(1);
-    expect(detail.notLikedCount).toBe(0);
-    expect(detail.unknownCount).toBe(1);
-  });
-
-  it('should_exclude_inactive_accounts_from_results', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 5,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'a' }),
-      account({ id: 2, username: 'b', isActive: false }),
-    ]);
-
-    const detail = await service.create(POST_URL);
-    expect(detail.checked).toBe(1);
-  });
-
-  it('should_keep_only_active_account_comments_newest_first', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: 'm1',
-      userCount: 3,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 3,
-    });
-    // Instagram returns comments from a stranger + two of our accounts.
-    instagram.getPostComments.mockResolvedValue({
-      total: 3,
-      ok: true,
-      comments: [
-        { username: 'stranger', fullName: 'X', text: 'nice', createdAt: 200 },
-        { username: 'alice', fullName: 'A', text: 'первый', createdAt: 100 },
-        { username: 'bob', fullName: 'B', text: 'второй', createdAt: 300 },
-      ],
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'alice', fullName: 'Алиса' }),
-      account({ id: 2, username: 'bob', fullName: 'Борис' }),
-    ]);
-
-    const detail = await service.create(POST_URL);
-
-    // Called with (mediaId, shortcode); only active-account comments persisted.
-    expect(instagram.getPostComments).toHaveBeenCalledWith('m1', 'ABC');
-    const saved = repo.save.mock.calls[0][0];
-    expect(saved.comments).toEqual([
-      { username: 'alice', text: 'первый', commentedAt: 100 },
-      { username: 'bob', text: 'второй', commentedAt: 300 },
-    ]);
-    // Detail maps them onto current accounts (fresh ФИО), newest first (bob 300).
-    expect(detail.comments.map((c) => c.username)).toEqual(['bob', 'alice']);
-    expect(detail.comments[0]).toMatchObject({
-      id: 2,
-      username: 'bob',
-      fullName: 'Борис',
-      text: 'второй',
-      commentedAt: new Date(300 * 1000).toISOString(),
+      expect(detail.id).toBe(7);
+      expect(graph.refreshPost).toHaveBeenCalledWith(winner, []);
     });
   });
 
-  it('should_keep_previous_comments_when_comment_fetch_soft_fails', async () => {
-    // A transient failure (ok:false) must not wipe the stored snapshot.
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: 'm1',
-      userCount: 0,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 5,
-    });
-    instagram.getPostComments.mockResolvedValue({
-      total: 0,
-      comments: [],
-      ok: false,
-    });
-    const stored = [{ username: 'alice', text: 'привет', commentedAt: 100 }];
-    repo.findOne.mockResolvedValue({
-      id: 5,
-      postUrl: POST_URL,
-      totalLikes: 0,
-      comments: stored,
-    });
-    accounts.findAll.mockResolvedValue([account({ id: 1, username: 'alice' })]);
+  describe('detail', () => {
+    it('should_return_exactly_the_comment_based_shape', async () => {
+      repo.findOne.mockResolvedValue(
+        row({
+          caption: 'Подпись',
+          thumbnailMime: 'image/jpeg',
+          commentCount: 3,
+          commentsCheckedAt: CHECKED_AT,
+        }),
+      );
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'alice', fullName: 'Алиса' }),
+      ]);
 
-    const detail = await service.refresh(5);
+      const detail = await service.findOne(5);
 
-    const saved = repo.save.mock.calls[0][0];
-    expect(saved.comments).toEqual(stored);
-    expect(detail.comments.map((c) => c.username)).toEqual(['alice']);
+      expect(detail).toEqual({
+        id: 5,
+        shortcode: 'ABC',
+        postUrl: POST_URL,
+        mediaType: 'post',
+        caption: 'Подпись',
+        hasThumbnail: true,
+        commentCount: 3,
+        commentsCheckedAt: CHECKED_AT,
+        checked: 1,
+        comments: [],
+        nonCommenters: [{ id: 1, username: 'alice', fullName: 'Алиса' }],
+      });
+    });
+
+    it('should_list_active_non_commenters_by_username', async () => {
+      repo.findOne.mockResolvedValue(
+        row({
+          // Логин комментатора в снимке может прийти в любом регистре.
+          comments: [{ username: 'Alice', text: 'hi', commentedAt: 1 }],
+          commentsCheckedAt: CHECKED_AT,
+        }),
+      );
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'alice' }),
+        account({ id: 2, username: 'dave', fullName: 'Дэйв' }),
+        account({ id: 3, username: 'carol', fullName: 'Кэрол' }),
+        account({ id: 4, username: 'bob', isActive: false }),
+      ]);
+
+      const detail = await service.findOne(5);
+
+      expect(detail.checked).toBe(3);
+      expect(detail.nonCommenters).toEqual([
+        { id: 3, username: 'carol', fullName: 'Кэрол' },
+        { id: 2, username: 'dave', fullName: 'Дэйв' },
+      ]);
+    });
+
+    it('should_map_stored_comments_onto_active_accounts_newest_first', async () => {
+      const snapshot: MonitoredPostComment[] = [
+        { username: 'alice', text: 'первый', commentedAt: 100 },
+        { username: 'bob', text: 'второй', commentedAt: 300 },
+        { username: 'gone', text: 'уволился', commentedAt: 400 },
+      ];
+      repo.findOne.mockResolvedValue(row());
+      graph.refreshPost.mockImplementation(graphWrites({ comments: snapshot }));
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'alice', fullName: 'Алиса' }),
+        account({ id: 2, username: 'bob', fullName: 'Борис' }),
+        account({ id: 3, username: 'gone', isActive: false }),
+      ]);
+
+      const detail = await service.refresh(5);
+
+      // Fresh ФИО from the current accounts, newest first, inactive dropped.
+      expect(detail.comments.map((c) => c.username)).toEqual(['bob', 'alice']);
+      expect(detail.comments[0]).toMatchObject({
+        id: 2,
+        username: 'bob',
+        fullName: 'Борис',
+        text: 'второй',
+        commentedAt: new Date(300 * 1000).toISOString(),
+      });
+      expect(detail.nonCommenters).toEqual([]);
+    });
+
+    it('should_throw_when_the_post_is_missing', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await expect(service.findOne(99)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
   });
 
-  it('should_skip_comment_fetch_when_no_active_accounts', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: 'm1',
-      userCount: 0,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'a', isActive: false }),
-    ]);
+  describe('refresh', () => {
+    it('should_return_the_data_written_by_the_graph_step', async () => {
+      repo.findOne.mockResolvedValue(row());
+      graph.refreshPost.mockImplementation(
+        graphWrites({
+          commentCount: 2,
+          comments: [{ username: 'alice', text: 'ок', commentedAt: 10 }],
+        }),
+      );
+      accounts.findAll.mockResolvedValue([
+        account({ id: 1, username: 'alice' }),
+      ]);
 
-    const detail = await service.create(POST_URL);
+      const detail = await service.refresh(5);
 
-    expect(instagram.getPostComments).not.toHaveBeenCalled();
-    expect(detail.comments).toEqual([]);
+      expect(detail.commentCount).toBe(2);
+      expect(detail.commentsCheckedAt).toEqual(CHECKED_AT);
+      expect(detail.comments.map((c) => c.username)).toEqual(['alice']);
+    });
+
+    // Ошибка Graph уходит наверх как есть: контроллер отдаёт её код и текст,
+    // а прежний снимок не трогается.
+    it('should_reject_with_the_graph_error_unchanged', async () => {
+      const error = new InstagramGraphRateLimitException('limit reached');
+      repo.findOne.mockResolvedValue(row({ commentsCheckedAt: CHECKED_AT }));
+      graph.refreshPost.mockRejectedValue(error);
+      accounts.findAll.mockResolvedValue([]);
+
+      await expect(service.refresh(5)).rejects.toBe(error);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('should_throw_when_refreshing_a_missing_post', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await expect(service.refresh(99)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(graph.refreshPost).not.toHaveBeenCalled();
+    });
   });
 
-  it('should_store_thumbnail_when_metadata_returns_url', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 0,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: 'http://img',
-      commentCount: 0,
-    });
-    instagram.downloadImage.mockResolvedValue({
-      buffer: Buffer.from('x'),
-      mime: 'image/jpeg',
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([]);
+  describe('sync', () => {
+    it('should_delegate_to_the_shared_graph_poll', async () => {
+      const result = { imported: 2, skipped: 23, seen: 25, failed: 1 };
+      graph.pollRecent.mockResolvedValue(result);
 
-    const detail = await service.create(POST_URL);
-
-    expect(instagram.downloadImage).toHaveBeenCalledWith('http://img');
-    const saved = repo.save.mock.calls[0][0];
-    expect(saved.thumbnailMime).toBe('image/jpeg');
-    expect(detail.hasThumbnail).toBe(true);
-  });
-
-  it('should_mark_partial_when_likers_are_truncated', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 5000,
-      likers: ['a'],
+      await expect(service.sync()).resolves.toEqual(result);
+      expect(graph.pollRecent).toHaveBeenCalledTimes(1);
     });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([account({ id: 1, username: 'a' })]);
-
-    const detail = await service.create(POST_URL);
-    expect(detail.partial).toBe(true); // 1 fetched < 5000 reported
-  });
-
-  it('should_return_existing_post_on_unique_violation_race', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 10,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-    });
-    const winner: Partial<MonitoredPost> = {
-      id: 7,
-      shortcode: 'ABC',
-      mediaId: '1',
-      postUrl: POST_URL,
-      caption: null,
-      thumbnailMime: null,
-      totalLikes: 10,
-      likersFetched: 0,
-      likers: [],
-      lastCheckedAt: new Date(),
-    };
-    // existence check → null; save loses the unique-shortcode race; reload → winner
-    repo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
-    repo.save.mockRejectedValueOnce(
-      new QueryFailedError('insert', undefined, {
-        code: '23505',
-      } as unknown as Error),
-    );
-    accounts.findAll.mockResolvedValue([]);
-
-    const detail = await service.create(POST_URL);
-    expect(detail.id).toBe(7);
   });
 
   it('should_throw_when_removing_missing_post', async () => {
     repo.delete.mockResolvedValue({ affected: 0 });
     await expect(service.remove(99)).rejects.toBeInstanceOf(NotFoundException);
-  });
-
-  it('should_record_baseline_snapshot_on_first_check', async () => {
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 100,
-      likers: [],
-    });
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 7,
-    });
-    repo.findOne.mockResolvedValue(null);
-    accounts.findAll.mockResolvedValue([]);
-
-    await service.create(POST_URL);
-
-    expect(snapshots.insert).toHaveBeenCalledTimes(1);
-    expect(snapshots.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ totalLikes: 100, commentCount: 7 }),
-    );
-  });
-
-  it('should_record_snapshot_only_when_likes_change_on_refresh', async () => {
-    instagram.getMediaMetadata.mockResolvedValue({
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-    });
-    accounts.findAll.mockResolvedValue([]);
-
-    // Refresh with the same like count → no new history point.
-    repo.findOne.mockResolvedValue({
-      id: 5,
-      postUrl: POST_URL,
-      totalLikes: 50,
-    });
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 50,
-      likers: [],
-    });
-    await service.refresh(5);
-    expect(snapshots.insert).not.toHaveBeenCalled();
-
-    // Refresh with a changed like count → one new history point.
-    repo.findOne.mockResolvedValue({
-      id: 5,
-      postUrl: POST_URL,
-      totalLikes: 50,
-    });
-    instagram.getPostLikers.mockResolvedValue({
-      shortcode: 'ABC',
-      mediaId: '1',
-      userCount: 73,
-      likers: [],
-    });
-    await service.refresh(5);
-    expect(snapshots.insert).toHaveBeenCalledTimes(1);
-    expect(snapshots.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ totalLikes: 73 }),
-    );
-  });
-
-  it('should_compute_deltas_in_history_with_null_for_first_point', async () => {
-    repo.findOne.mockResolvedValue({ id: 5 });
-    snapshots.find.mockResolvedValue([
-      { id: 1, totalLikes: 100, commentCount: 1, capturedAt: new Date() },
-      { id: 2, totalLikes: 120, commentCount: 2, capturedAt: new Date() },
-      { id: 3, totalLikes: 90, commentCount: 3, capturedAt: new Date() },
-    ]);
-
-    const history = await service.history(5);
-
-    expect(history.map((h) => h.delta)).toEqual([null, 20, -30]);
-  });
-
-  it('should_throw_when_history_post_missing', async () => {
-    repo.findOne.mockResolvedValue(null);
-    await expect(service.history(99)).rejects.toBeInstanceOf(NotFoundException);
-  });
-
-  it('should_skip_roles_unsubscribed_from_the_likes_mailing', async () => {
-    mailings.subscribedIds.mockImplementation(
-      (mailing: string, ids: readonly number[]) =>
-        Promise.resolve(
-          mailing === 'mail.likes' ? new Set<number>() : new Set(ids),
-        ),
-    );
-    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    telegram.isConfigured.mockReturnValue(true);
-    telegram.sendReminders.mockResolvedValue({ sent: 0, failed: 0 });
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'alice', telegramChatId: '111' }),
-    ]);
-
-    const result = await service.remind(5);
-
-    expect(result).toEqual({ recipients: 0, failed: 0 });
-    const calls = telegram.sendReminders.mock
-      .calls as TelegramReminderRecipient[][][];
-    expect(calls[0][0]).toEqual([]);
-  });
-
-  // Переписанный текст напоминания о лайках доходит до письма — вместе с
-  // подстановками, которые собирает не администратор, а код.
-  it('should_send_the_custom_template_with_its_placeholders_filled', async () => {
-    templates.render.mockImplementation(
-      (_code: string, values: Record<string, string>) =>
-        `Пост ждёт: ${values.ссылка}`,
-    );
-    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    telegram.isConfigured.mockReturnValue(true);
-    telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 0 });
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'alice', telegramChatId: '111' }),
-    ]);
-
-    await service.remind(5);
-
-    const calls = telegram.sendReminders.mock
-      .calls as TelegramReminderRecipient[][][];
-    expect(calls[0][0][0].text).toBe(`Пост ждёт: ${POST_URL}`);
-  });
-
-  it('should_dm_registered_active_accounts_only', async () => {
-    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    telegram.isConfigured.mockReturnValue(true);
-    telegram.sendReminders.mockResolvedValue({ sent: 2, failed: 0 });
-    accounts.findAll.mockResolvedValue([
-      account({
-        id: 1,
-        username: 'alice',
-        fullName: 'Alice',
-        telegramChatId: '111',
-      }),
-      account({
-        id: 2,
-        username: 'bob',
-        fullName: null,
-        telegramChatId: '222',
-      }),
-      // Active but not registered (no chat id) — excluded.
-      account({ id: 3, username: 'dave', telegramChatId: null }),
-      // Registered but inactive — excluded.
-      account({
-        id: 4,
-        username: 'carol',
-        isActive: false,
-        telegramChatId: '444',
-      }),
-    ]);
-
-    const result = await service.remind(5);
-
-    expect(result).toEqual({ recipients: 2, failed: 0 });
-    const calls = telegram.sendReminders.mock
-      .calls as TelegramReminderRecipient[][][];
-    const recipients = calls[0][0];
-    expect(recipients.map((r) => r.chatId)).toEqual(['111', '222', null]);
-    expect(recipients[0].text).toContain('Alice');
-    expect(recipients[0].text).toContain(POST_URL);
-  });
-
-  // 429 от Telegram троттлер считает в failed и идёт дальше — молчать об этом
-  // нельзя, иначе частичная доставка читается как полный успех.
-  it('should_report_undelivered_reminders', async () => {
-    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    telegram.isConfigured.mockReturnValue(true);
-    telegram.sendReminders.mockResolvedValue({ sent: 1, failed: 1 });
-    accounts.findAll.mockResolvedValue([
-      account({ id: 1, username: 'alice', telegramChatId: '111' }),
-      account({ id: 2, username: 'bob', telegramChatId: '222' }),
-    ]);
-
-    const result = await service.remind(5);
-
-    expect(result).toEqual({ recipients: 1, failed: 1 });
-  });
-
-  it('should_throw_503_when_bot_not_configured', async () => {
-    repo.findOne.mockResolvedValue({ id: 5, postUrl: POST_URL });
-    telegram.isConfigured.mockReturnValue(false);
-
-    await expect(service.remind(5)).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
-    expect(telegram.sendReminders).not.toHaveBeenCalled();
-  });
-
-  it('should_throw_when_reminding_missing_post', async () => {
-    repo.findOne.mockResolvedValue(null);
-    await expect(service.remind(99)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   describe('getNonCommenters', () => {
@@ -647,8 +397,10 @@ describe('MonitoringService', () => {
       expect(res.nonCommenters).toEqual([]);
     });
 
-    it('should_flag_empty_snapshot', async () => {
-      repo.findOne.mockResolvedValue({ shortcode: 'ABC', comments: [] });
+    it('should_flag_a_post_whose_comments_were_never_checked', async () => {
+      repo.findOne.mockResolvedValue(
+        row({ comments: [], commentsCheckedAt: null }),
+      );
       accounts.findAll.mockResolvedValue([
         account({
           username: 'john',
@@ -658,14 +410,35 @@ describe('MonitoringService', () => {
       ]);
       const res = await service.getNonCommenters(POST_URL);
       expect(res.found).toBe(true);
-      expect(res.snapshotEmpty).toBe(true);
+      expect(res.neverChecked).toBe(true);
+    });
+
+    // Пустой снимок у проверенного поста — «никто из сотрудников не написал»:
+    // ответ — список не прокомментировавших, а не «нет данных».
+    it('should_list_everyone_for_a_checked_post_with_an_empty_snapshot', async () => {
+      repo.findOne.mockResolvedValue(
+        row({ comments: [], commentsCheckedAt: CHECKED_AT }),
+      );
+      accounts.findAll.mockResolvedValue([
+        account({
+          username: 'john',
+          fullName: 'John',
+          telegramUsername: 'john_tg',
+        }),
+      ]);
+      const res = await service.getNonCommenters(POST_URL);
+      expect(res.neverChecked).toBe(false);
+      expect(res.everyoneCommented).toBe(false);
+      expect(res.nonCommenters.map((a) => a.username)).toEqual(['john']);
     });
 
     it('should_list_active_accounts_missing_from_comments', async () => {
-      repo.findOne.mockResolvedValue({
-        shortcode: 'ABC',
-        comments: [{ username: 'john', text: 'hi', commentedAt: 1 }],
-      });
+      repo.findOne.mockResolvedValue(
+        row({
+          comments: [{ username: 'john', text: 'hi', commentedAt: 1 }],
+          commentsCheckedAt: CHECKED_AT,
+        }),
+      );
       accounts.findAll.mockResolvedValue([
         account({
           username: 'john',
@@ -685,10 +458,12 @@ describe('MonitoringService', () => {
     });
 
     it('should_report_everyone_commented', async () => {
-      repo.findOne.mockResolvedValue({
-        shortcode: 'ABC',
-        comments: [{ username: 'john', text: 'hi', commentedAt: 1 }],
-      });
+      repo.findOne.mockResolvedValue(
+        row({
+          comments: [{ username: 'john', text: 'hi', commentedAt: 1 }],
+          commentsCheckedAt: CHECKED_AT,
+        }),
+      );
       accounts.findAll.mockResolvedValue([
         account({
           username: 'john',
@@ -704,7 +479,6 @@ describe('MonitoringService', () => {
 
   describe('remindNonCommenters', () => {
     const COMMENTED = { username: 'john', text: 'hi', commentedAt: 1 };
-    const CHECKED_AT = new Date('2026-08-03T10:00:00Z');
 
     // Общие моки между тестами не сбрасываются: предыдущий тест оставляет бота
     // «ненастроенным», а sendReminders без явного значения возвращает undefined.
@@ -714,7 +488,6 @@ describe('MonitoringService', () => {
     });
 
     it('should_skip_roles_unsubscribed_from_the_comments_mailing', async () => {
-      // Отписка от комментариев не трогает лайки: это две разные галочки.
       mailings.subscribedIds.mockImplementation(
         (mailing: string, ids: readonly number[]) =>
           Promise.resolve(
@@ -724,7 +497,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -742,7 +515,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -777,7 +550,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: null,
+        commentsCheckedAt: null,
         comments: [],
       });
       accounts.findAll.mockResolvedValue([
@@ -790,6 +563,24 @@ describe('MonitoringService', () => {
       expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 
+    // Гейт — именно `commentsCheckedAt`: пост, который крон уже проверил по
+    // комментариям, но никто не открывал «Обновить», напоминание принимает.
+    it('should_remind_once_comments_are_checked_by_the_cron', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 5,
+        postUrl: POST_URL,
+        commentsCheckedAt: CHECKED_AT,
+        comments: [],
+      });
+      accounts.findAll.mockResolvedValue([
+        account({ id: 2, username: 'jane', telegramChatId: '222' }),
+      ]);
+
+      const result = await service.remindNonCommenters(5);
+
+      expect(result).toMatchObject({ status: 'sent', recipients: 1 });
+    });
+
     // Снимок хранит комментарии только наших активных аккаунтов, поэтому у
     // проверенного поста, под которым написали одни посторонние, он пуст. Это
     // не «нет данных», а ровно тот случай, ради которого кнопка и нужна.
@@ -797,7 +588,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [],
       });
       accounts.findAll.mockResolvedValue([
@@ -819,7 +610,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -842,7 +633,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -860,7 +651,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -877,7 +668,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -899,7 +690,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       accounts.findAll.mockResolvedValue([
@@ -920,7 +711,7 @@ describe('MonitoringService', () => {
       repo.findOne.mockResolvedValue({
         id: 5,
         postUrl: POST_URL,
-        lastCheckedAt: CHECKED_AT,
+        commentsCheckedAt: CHECKED_AT,
         comments: [COMMENTED],
       });
       telegram.isConfigured.mockReturnValue(false);
@@ -939,113 +730,51 @@ describe('MonitoringService', () => {
     });
   });
 
-  describe('sync', () => {
-    it('should_import_only_new_media_and_classify_reels', async () => {
-      settings.get.mockReturnValue('ssi.gp.kg');
-      instagram.listRecentMedia.mockResolvedValue([
-        {
-          shortcode: 'NEW1',
-          mediaId: '10',
-          caption: 'post',
-          thumbnailUrl: null,
-          mediaType: 'post',
-        },
-        {
-          shortcode: 'REEL1',
-          mediaId: '11',
-          caption: 'reel',
-          thumbnailUrl: null,
-          mediaType: 'reel',
-        },
-        {
-          shortcode: 'OLD',
-          mediaId: '12',
-          caption: 'existing',
-          thumbnailUrl: null,
-          mediaType: 'post',
-        },
-      ]);
-      // NEW1/REEL1 are unseen; OLD already exists.
-      repo.findOne
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ id: 9, shortcode: 'OLD' });
-
-      const result = await service.sync();
-
-      expect(instagram.listRecentMedia).toHaveBeenCalledWith('ssi.gp.kg', 10);
-      expect(result).toEqual({ imported: 2, skipped: 1, seen: 3 });
-      const saved = repo.save.mock.calls.map(
-        (c) => c[0] as Partial<MonitoredPost>,
-      );
-      expect(saved.map((p) => p.shortcode)).toEqual(['NEW1', 'REEL1']);
-      expect(saved[1].mediaType).toBe('reel');
-      expect(saved[1].postUrl).toBe('https://www.instagram.com/reel/REEL1/');
-    });
-
-    it('should_store_the_instagram_publish_time_on_import', async () => {
-      settings.get.mockReturnValue('ssi.gp.kg');
-      instagram.listRecentMedia.mockResolvedValue([
-        {
-          shortcode: 'NEW1',
-          mediaId: '10',
-          caption: null,
-          thumbnailUrl: null,
-          mediaType: 'post',
-          takenAt: 1_700_000_000,
-        },
-      ]);
-      repo.findOne.mockResolvedValueOnce(null);
-
-      await service.sync();
-
-      const saved = repo.save.mock.calls[0][0] as Partial<MonitoredPost>;
-      expect(saved.takenAt).toEqual(new Date(1_700_000_000 * 1000));
-    });
-
-    it('should_backfill_publish_time_for_an_existing_post_that_lacks_it', async () => {
-      settings.get.mockReturnValue('ssi.gp.kg');
-      instagram.listRecentMedia.mockResolvedValue([
-        {
-          shortcode: 'OLD',
-          mediaId: '12',
-          caption: null,
-          thumbnailUrl: null,
-          mediaType: 'post',
-          takenAt: 1_700_000_500,
-        },
-      ]);
-      repo.findOne.mockResolvedValueOnce({
-        id: 9,
-        shortcode: 'OLD',
-        takenAt: null,
-      });
-
-      const result = await service.sync();
-
-      expect(result).toEqual({ imported: 0, skipped: 1, seen: 1 });
-      const saved = repo.save.mock.calls.map(
-        (c) => c[0] as Partial<MonitoredPost>,
-      );
-      expect(saved).toHaveLength(1);
-      expect(saved[0].id).toBe(9);
-      expect(saved[0].takenAt).toEqual(new Date(1_700_000_500 * 1000));
-    });
-
-    it('should_throw_when_no_source_account_configured', async () => {
-      settings.get.mockReturnValue('');
-
-      await expect(service.sync()).rejects.toBeInstanceOf(
-        ServiceUnavailableException,
-      );
-      expect(instagram.listRecentMedia).not.toHaveBeenCalled();
-    });
-  });
-
   describe('findAll', () => {
+    it('should_expose_when_comments_were_last_checked', async () => {
+      repo.find.mockResolvedValue([
+        row({ commentsCheckedAt: CHECKED_AT }),
+        row({ id: 6, shortcode: 'DEF', commentsCheckedAt: null }),
+      ]);
+
+      const list = await service.findAll();
+
+      expect(list.map((post) => post.commentsCheckedAt)).toEqual([
+        CHECKED_AT,
+        null,
+      ]);
+    });
+
+    // Сводка не зависит от аккаунтов: список больше не считает, кто что
+    // сделал, и не должен ради этого читать всех сотрудников.
+    it('should_return_exactly_the_summary_shape_without_reading_accounts', async () => {
+      repo.find.mockResolvedValue([
+        row({
+          caption: 'Пост',
+          commentCount: 4,
+          commentsCheckedAt: CHECKED_AT,
+        }),
+      ]);
+
+      const list = await service.findAll();
+
+      expect(list).toEqual([
+        {
+          id: 5,
+          shortcode: 'ABC',
+          postUrl: POST_URL,
+          mediaType: 'post',
+          caption: 'Пост',
+          hasThumbnail: false,
+          commentCount: 4,
+          commentsCheckedAt: CHECKED_AT,
+        },
+      ]);
+      expect(accounts.findAll).not.toHaveBeenCalled();
+    });
+
     it('should_order_by_newest_publish_time_first_then_recently_added', async () => {
       repo.find.mockResolvedValue([]);
-      accounts.findAll.mockResolvedValue([]);
 
       await service.findAll();
 

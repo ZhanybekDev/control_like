@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button, Input } from '@/shared/ui'
 import { cn } from '@/shared/lib'
-import { useInstagramModalStore } from '@/shared/store'
 import { useHasPermission } from '@/entities/session'
-import { isInstagramSessionExpired } from '@/entities/instagram'
 import {
   MonitoredPostCard,
   useAddMonitoredPost,
@@ -23,8 +21,8 @@ const TABS: { key: MonitoredPostMediaType; labelKey?: string; label?: string }[]
 ]
 
 // Monitored posts block (modal body on the monitoring dashboard): the add form
-// and a one-click import of the org account's latest posts (admin), plus the
-// tracked media split into «Посты» / «Reels» tabs.
+// and a one-click sync of the org account's posts and comments through the
+// official API (admin), plus the tracked media split into «Посты» / «Reels» tabs.
 export function MonitoredPosts() {
   const { t } = useTranslation()
   const isAdmin = useHasPermission('monitoring.manage')
@@ -34,7 +32,6 @@ export function MonitoredPosts() {
   const add = useAddMonitoredPost()
   const sync = useSyncMonitoredPosts()
   const remove = useRemoveMonitoredPost()
-  const openInstagramModal = useInstagramModalStore((state) => state.setOpen)
 
   function onAdd(event: FormEvent) {
     event.preventDefault()
@@ -45,18 +42,13 @@ export function MonitoredPosts() {
         // Stay on the list — the new card appears via the invalidated list query.
         setUrl('')
       },
-      onError: (error) => {
-        if (isInstagramSessionExpired(error)) openInstagramModal(true)
-      },
     })
   }
 
+  // Добавление и синхронизация идут только через официальный API: их ошибки
+  // показываются текстом под формой, диалог cookie-сессии здесь ни при чём.
   function onSync() {
-    sync.mutate(undefined, {
-      onError: (error) => {
-        if (isInstagramSessionExpired(error)) openInstagramModal(true)
-      },
-    })
+    sync.mutate()
   }
 
   function onDelete(id: number) {
@@ -117,9 +109,21 @@ export function MonitoredPosts() {
             </div>
           ) : null}
           {sync.isSuccess ? (
-            <p className="text-sm text-muted-foreground">
-              {`Импортировано: ${sync.data.imported}, уже было: ${sync.data.skipped} (из ${sync.data.seen}).`}
-            </p>
+            <div className="space-y-1 text-sm">
+              <p className="text-muted-foreground">
+                {t('monitoring.syncResult', {
+                  count: sync.data.imported,
+                  skipped: sync.data.skipped,
+                  seen: sync.data.seen,
+                })}
+              </p>
+              {sync.data.failed > 0 ? (
+                <p className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                  <TriangleAlert className="size-4 shrink-0" />
+                  {t('monitoring.syncFailed', { count: sync.data.failed })}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}

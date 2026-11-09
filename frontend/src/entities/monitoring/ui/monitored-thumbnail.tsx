@@ -6,19 +6,22 @@ import { cn } from '@/shared/lib'
 interface Props {
   id: number
   hasThumbnail: boolean
-  // Changes when the post is refreshed (lastCheckedAt) so a new blob is fetched
-  // instead of the browser-cached one.
-  version: string | null
   className?: string
 }
 
 /**
  * Loads the thumbnail via an authenticated fetch (credentials included) and
  * renders it from a blob URL. Unlike a plain `<img src>`, this carries the auth
- * cookie cross-origin and re-fetches when `version` changes — sidestepping both
- * the SameSite cookie limitation and stale-cache after a refresh.
+ * cookie cross-origin, sidestepping the SameSite cookie limitation.
+ *
+ * The preview is fetched once per post: the backend stores it a single time
+ * (only while `thumbnailMime` is empty) and never replaces it, so there is
+ * nothing to re-fetch after a refresh. Keying the effect on
+ * `commentsCheckedAt` would re-download the blob on every 15-minute cron tick.
+ * The `hasThumbnail` false→true transition (preview stored later) still
+ * restarts the load.
  */
-export function MonitoredThumbnail({ id, hasThumbnail, version, className }: Props) {
+export function MonitoredThumbnail({ id, hasThumbnail, className }: Props) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -53,7 +56,7 @@ export function MonitoredThumbnail({ id, hasThumbnail, version, className }: Pro
       controller.abort()
       if (created) URL.revokeObjectURL(created)
     }
-  }, [id, hasThumbnail, version])
+  }, [id, hasThumbnail])
 
   if (!hasThumbnail || failed || !objectUrl) {
     return (

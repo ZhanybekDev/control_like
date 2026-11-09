@@ -15,6 +15,7 @@ import { InstagramLoginService } from './instagram-login.service';
     CredentialCipher,
     InstagramLoginService,
   ],
-  exports: [InstagramService, InstagramCredentialsService],
+  // CredentialCipher — для токена официального API (InstagramGraphModule).
+  exports: [InstagramService, InstagramCredentialsService, CredentialCipher],
 })
 export class InstagramModule {}

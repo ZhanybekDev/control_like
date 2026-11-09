@@ -1,7 +1,5 @@
-import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { AccountsService } from '../accounts/accounts.service';
-import { LikesService } from '../likes/likes.service';
 import { MonitoringService } from '../monitoring/monitoring.service';
 import { SubmissionsService } from '../submissions/submissions.service';
 import {
@@ -14,46 +12,22 @@ import {
   TELEGRAM_USERNAME_REGEX,
   normalizeTelegramUsername,
 } from '../common/telegram.constants';
-import {
-  formatAccountList,
-  formatCheckResult,
-  formatNonCommenters,
-} from './telegram.formatter';
-import { MailingTemplatesService } from '../mailings/mailing-templates.service';
-import { reminderValues } from './telegram-reminder.util';
+import { formatAccountList, formatNonCommenters } from './telegram.formatter';
 
 const HELP = [
-  'Control Like — бот проверки лайков Instagram.',
+  'Control Like — бот сотрудников: логины Instagram и комментарии под постами компании.',
   '',
   'Команды:',
   '/add <username> <phone> [@tg] — добавить логин (телефон +996XXXXXXXXX, TG-логин опционально)',
   '/list — показать список логинов',
   '/remove <username> — удалить логин',
-  '/check <ссылка> — проверить, кто из списка лайкнул пост',
   '/comments <ссылка> — отметить тех, кто не оставил комментарий (для группы)',
-  '/notify <ссылка> — разослать напоминание о посте в личку (кто нажал /start)',
   '/link — привязать этот Telegram к своему профилю (или сменить привязку)',
   '/newpassword <пароль> — сменить свой пароль (сообщение с паролем бот удалит)',
 ].join('\n');
 
 const ADD_USAGE =
   'Использование: /add <username> <phone> [@tg_username]\nНапример: /add john.doe +996509311322 @john_tg';
-
-export interface NotificationRecipient {
-  accountId: number;
-  chatId: string | null;
-  // Instagram username — for the admin summary / logging.
-  username: string;
-  text: string;
-}
-
-export interface PostNotification {
-  // Ошибка ввода (пустая/некорректная ссылка). Если задана — рассылки нет.
-  error?: string;
-  recipients: NotificationRecipient[];
-  // Ярлыки активных аккаунтов, которым нельзя написать (не нажали /start).
-  notRegistered: string[];
-}
 
 const LINKED_BY_TOKEN_MESSAGE =
   '✅ Telegram привязан. Можно вернуться на сайт — поле заполнится само.';
@@ -66,11 +40,8 @@ const LINKED_BY_PHONE_MESSAGE =
 export class TelegramCommandsService {
   constructor(
     private readonly accounts: AccountsService,
-    private readonly likes: LikesService,
     private readonly monitoring: MonitoringService,
     private readonly submissions: SubmissionsService,
-    private readonly templates: MailingTemplatesService,
-    private readonly channels: NotificationChannelService,
   ) {}
 
   helpText(): string {
@@ -152,24 +123,6 @@ export class TelegramCommandsService {
     }
     await this.accounts.remove(found.id);
     return `🗑 Удалён @${username}`;
-  }
-
-  async handleCheck(arg: string): Promise<string> {
-    const url = (arg ?? '').trim();
-    if (!url) {
-      return 'Использование: /check <ссылка на пост>';
-    }
-    if (!INSTAGRAM_POST_URL_REGEX.test(url)) {
-      return 'Это не похоже на ссылку на пост Instagram (нужна форма https://www.instagram.com/p/XXXX/).';
-    }
-    try {
-      const result = await this.likes.check(url);
-      return formatCheckResult(result);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'неизвестная ошибка';
-      return `⚠️ Не удалось проверить: ${message}`;
-    }
   }
 
   // Шаг 1 регистрации: просим поделиться номером (кнопка — на уровне бота).
@@ -310,49 +263,5 @@ export class TelegramCommandsService {
       message:
         '✅ Заявка подтверждена. После проверки администратором аккаунт добавят в список.',
     };
-  }
-
-  // Готовит рассылку напоминания о посте: список получателей (активные аккаунты,
-  // нажавшие /start) с персональным текстом + те, кому нельзя написать.
-  async buildPostNotification(arg: string): Promise<PostNotification> {
-    const url = (arg ?? '').trim();
-    if (!url) {
-      return {
-        error: 'Использование: /notify <ссылка на пост>',
-        recipients: [],
-        notRegistered: [],
-      };
-    }
-    if (!INSTAGRAM_POST_URL_REGEX.test(url)) {
-      return {
-        error:
-          'Это не похоже на ссылку на пост Instagram (нужна форма https://www.instagram.com/p/XXXX/).',
-        recipients: [],
-        notRegistered: [],
-      };
-    }
-
-    const active = (await this.accounts.findAll()).filter((a) => a.isActive);
-    const reachable = await this.channels.reachableAccountIds(
-      active.map((account) => account.id),
-    );
-    const recipients: NotificationRecipient[] = [];
-    const notRegistered: string[] = [];
-    for (const account of active) {
-      if (account.telegramChatId || reachable.has(account.id)) {
-        recipients.push({
-          accountId: account.id,
-          chatId: account.telegramChatId,
-          username: account.username,
-          text: this.templates.render(
-            'mail.likes',
-            reminderValues(url, account.fullName),
-          ),
-        });
-      } else {
-        notRegistered.push(`@${account.telegramUsername ?? account.username}`);
-      }
-    }
-    return { recipients, notRegistered };
   }
 }

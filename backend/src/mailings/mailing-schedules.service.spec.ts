@@ -115,7 +115,7 @@ describe('MailingSchedulesService', () => {
       await expect(
         service.save('mail.checkin', '10:00'),
       ).rejects.toBeInstanceOf(NotFoundException);
-      expect(() => service.timeOf('mail.likes')).toThrow(NotFoundException);
+      expect(() => service.timeOf('mail.comments')).toThrow(NotFoundException);
     });
   });
 

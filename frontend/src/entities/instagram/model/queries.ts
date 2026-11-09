@@ -3,6 +3,7 @@ import { instagramApi } from '../api/instagram-api'
 import type {
   InstagramCookies,
   InstagramCredentialsStatus,
+  InstagramGraphStatus,
   InstagramStatus,
 } from './types'
 
@@ -13,6 +14,7 @@ export const instagramKeys = {
   status: () => [...instagramKeys.all, 'status'] as const,
   cookies: () => [...instagramKeys.all, 'cookies'] as const,
   credentials: () => [...instagramKeys.all, 'credentials'] as const,
+  graphStatus: () => [...instagramKeys.all, 'graph-status'] as const,
 }
 
 // Live Instagram session status, polled so a session that lapses while the app
@@ -47,6 +49,17 @@ export function useInstagramCredentials(enabled: boolean) {
   return useQuery<InstagramCredentialsStatus>({
     queryKey: instagramKeys.credentials(),
     queryFn: ({ signal }) => instagramApi.credentials(signal),
+    enabled,
+    retry: 0,
+  })
+}
+
+// Статус официального API. Только для администратора, как и маршрут за ним:
+// остальным передаётся `enabled: false`, чтобы не ловить 403.
+export function useInstagramGraphStatus(enabled: boolean) {
+  return useQuery<InstagramGraphStatus>({
+    queryKey: instagramKeys.graphStatus(),
+    queryFn: ({ signal }) => instagramApi.graphStatus(signal),
     enabled,
     retry: 0,
   })

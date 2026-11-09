@@ -1,1 +1,4 @@
-export { useInstagramModalStore } from './instagram-modal-store'
+export {
+  useInstagramModalStore,
+  type InstagramModalTab,
+} from './instagram-modal-store'

@@ -1,5 +1,5 @@
 import { APP_TIME_ZONE } from '@/shared/lib'
-import type { RemindCommentsOutcome, RemindResult } from '../model/types'
+import type { RemindCommentsOutcome } from '../model/types'
 
 // Short RU date+time in Bishkek time for "last checked" labels, e.g. "13.06 18:42".
 export function formatCheckedAt(iso: string): string {
@@ -12,17 +12,9 @@ export function formatCheckedAt(iso: string): string {
   })
 }
 
-// Grouped count for likes/comments, e.g. 12345 → "12 345".
+// Grouped count for comments, e.g. 12345 → "12 345".
 export function formatCount(value: number): string {
   return value.toLocaleString('ru-RU')
-}
-
-// Итог напоминания о посте. Недоставленные сообщения показываются рядом с
-// отправленными: «Отправлено: 3» из пяти читалось бы как полный успех.
-export function formatRemindResult(result: RemindResult): string {
-  return result.failed > 0
-    ? `Отправлено: ${result.recipients}, не доставлено: ${result.failed}.`
-    : `Отправлено: ${result.recipients}`
 }
 
 // Итог напоминания о комментарии. «Никому не ушло» имеет три разные причины, и

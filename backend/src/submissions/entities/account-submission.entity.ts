@@ -17,7 +17,7 @@ export type SubmissionStatus =
 
 // A public self-registration request. Deliberately separate from the
 // operational `account` table so untrusted public input never lands directly in
-// the list that drives like-checking — the applicant first proves control of the
+// the employee directory — the applicant first proves control of the
 // Instagram login via a DM'd code, then an admin reviews and approves.
 @Entity('account_submission')
 export class AccountSubmission {

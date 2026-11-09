@@ -88,9 +88,7 @@ describe('locales', () => {
       if (!/[А-Яа-яЁё]/.test(russian)) return false
       return russian === kyrgyz
     })
-    expect(untranslated).toEqual([  'monitoring.layk',
-  'misc.heshteg',
-])
+    expect(untranslated).toEqual(['misc.heshteg'])
   })
 })
 

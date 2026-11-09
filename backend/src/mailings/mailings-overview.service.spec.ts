@@ -37,7 +37,7 @@ describe('MailingsOverviewService', () => {
         text('mail.checkin', 'mail.checkin'),
         text('mail.contracts.alert', 'mail.contracts'),
         text('mail.contracts.digest', 'mail.contracts'),
-        text('mail.likes', 'mail.likes'),
+        text('mail.comments', 'mail.comments'),
       ]),
     };
     schedules = {
@@ -65,14 +65,15 @@ describe('MailingsOverviewService', () => {
    * Ради этого всё и делалось: администратор думает «письмо», а не «текст
    * отдельно, расписание отдельно».
    */
-  it('на чистой базе отдаёт шесть встроенных рассылок в порядке каталога', async () => {
+  it('на чистой базе отдаёт пять встроенных рассылок в порядке каталога', async () => {
     const rows = await service.list();
 
     // Было восемь: напоминания «отметь приход» и «заверши день» ушли вместе
-    // с учётом присутствия.
-    expect(rows).toHaveLength(6);
+    // с учётом присутствия, а напоминание о лайке — вместе с проверкой лайков.
+    expect(rows).toHaveLength(5);
     expect(rows.map((row) => row.id)).toEqual(MAILINGS.map((m) => m.code));
     expect(rows.every((row) => row.kind === 'builtin')).toBe(true);
+    expect(rows.map((row) => row.id)).not.toContain('mail.likes');
   });
 
   it('своя рассылка идёт следом за встроенными', async () => {
@@ -82,13 +83,13 @@ describe('MailingsOverviewService', () => {
 
     const rows = await service.list();
 
-    expect(rows).toHaveLength(7);
-    expect(rows[6]).toMatchObject({
+    expect(rows).toHaveLength(6);
+    expect(rows[5]).toMatchObject({
       id: 'custom:7',
       kind: 'custom',
       name: 'Собрание',
     });
-    expect(rows[6].custom).not.toBeNull();
+    expect(rows[5].custom).not.toBeNull();
   });
 
   // У договоров два разных письма: сводка и адресное предупреждение. В списке
@@ -104,14 +105,12 @@ describe('MailingsOverviewService', () => {
   });
 
   describe('почему у строки нет времени', () => {
-    // Время прихода и ухода живёт в «Графиках смен»: там оно своё у каждого
-    // подразделения и завязано на флаг «опоздание».
-    it('лайки и комментарии — отправка кнопкой', async () => {
+    it('комментарии — отправка кнопкой', async () => {
       const rows = await service.list();
 
-      for (const code of ['mail.likes', 'mail.comments']) {
-        expect(rows.find((item) => item.id === code)?.trigger).toBe('manual');
-      }
+      expect(rows.find((item) => item.id === 'mail.comments')?.trigger).toBe(
+        'manual',
+      );
     });
 
     it('у кого есть час — тот со временем', async () => {
@@ -130,8 +129,8 @@ describe('MailingsOverviewService', () => {
 
       const rows = await service.list();
 
-      expect(rows[6].trigger).toBe('manual');
-      expect(rows[7].trigger).toBe('time');
+      expect(rows[5].trigger).toBe('manual');
+      expect(rows[6].trigger).toBe('time');
     });
   });
 

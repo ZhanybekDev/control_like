@@ -1,9 +1,4 @@
-import {
-  buildReminderText,
-  capRecipients,
-  phoneToJid,
-  randomDelayMs,
-} from './whatsapp.util';
+import { capRecipients, phoneToJid, randomDelayMs } from './whatsapp.util';
 
 describe('phoneToJid', () => {
   it('should_convert_canonical_kg_number_to_jid', () => {
@@ -18,21 +13,6 @@ describe('phoneToJid', () => {
     expect(phoneToJid('+15551234567')).toBeNull();
     expect(phoneToJid('996990990295')).toBeNull();
     expect(phoneToJid('not-a-phone')).toBeNull();
-  });
-});
-
-describe('buildReminderText', () => {
-  it('should_prepend_name_and_include_url_and_12_hours', () => {
-    const text = buildReminderText('Иван', 'https://insta/p/ABC/');
-    expect(text).toContain('Иван,');
-    expect(text).toContain('12 часов');
-    expect(text).toContain('https://insta/p/ABC/');
-  });
-
-  it('should_omit_greeting_when_name_is_empty_or_null', () => {
-    // Without a name the text starts directly with the request (no "Name, ").
-    expect(buildReminderText(null, 'u').startsWith('пожалуйста')).toBe(true);
-    expect(buildReminderText('   ', 'u').startsWith('пожалуйста')).toBe(true);
   });
 });
 

@@ -1,3 +1,102 @@
+## Проверка лайков убрана целиком (2026-11-08, НЕ ЗАКОММИЧЕНО, НЕ ВЫКАЧЕНО)
+
+Ветка `feature/instagram-graph-comments`, поверх незакоммиченной Graph-задачи (запись
+ниже). План: `.claude/plans/remove-likes-check.md` (4 итерации ревью). Коммит —
+отдельно от Graph-задачи, только по команде владельца.
+
+**Решение:** лайков в приложении больше нет — ни сбора лайкнувших, ни счётчиков,
+истории, статусов, напоминаний, рассылки `mail.likes`, команд бота `/check` и
+`/notify`. Мониторинг = посты аккаунта компании + комментарии сотрудников, всё через
+официальный API. Cookie-сессия, автовход, подписки (`isFollowerOf`), скрапер Reels и
+счётчик `likes` у Reels (метрика виральности, ключ `monitoring.likes`) остаются.
+
+- Миграция `DropMonitoredPostLikes1793500000000`: `DROP TABLE monitored_post_snapshot`,
+  из `monitored_post` удалены `likers`, `likersFetched`, `totalLikes`, `lastCheckedAt`,
+  `mediaId` (приватный pk был нужен только запросу лайкнувших). `down` возвращает
+  структуру, `mediaId` пересчитывает из `shortcode` копией алгоритма внутри миграции
+  (функция `shortcodeToMediaId` удалена из кода), данные лайков — только из дампа.
+- Миграция `DropLikesMailing1793500000100`: `mail.likes` удалён из `role_permission`
+  и `mailing_template` — иначе сохранение прав роли падало бы на «Неизвестные права».
+  `down` снова выдаёт подписку всем ролям; свой текст шаблона не восстанавливается.
+- Таймстемпы `17935…`, а не `17934…`: `1793400000000`/`1793410000000` заняты планом
+  `remove-pin-phone-login.md`.
+- `MonitoringService` без `InstagramService` и снапшотов: `create`/`refresh` →
+  `refreshFromGraph`; detail = summary + `checked` + `comments` + `nonCommenters`
+  (тот же `nonCommenterAccounts`, что у `/comments` и рассылки); `findAll` аккаунты
+  не читает. Удалены `GET :id/history` и `POST :id/remind` (404).
+- `MonitoringGraphService` — единственный писатель строки поста.
+- Удалены модуль `backend/src/likes/`, `getPostLikers` и обвязка в `InstagramService`,
+  `shortcodeToMediaId`, `formatCheckResult`, `buildReminderText` (WhatsApp).
+  `TelegramModule` больше не импортирует `LikesModule`, `MailingsModule`,
+  `NotificationsModule` — DI проверен запуском backend.
+- Фронт: удалены `entities/like-check`, таймлайн истории, кнопка «Отправить
+  напоминание»; страница поста — только комментарии, ошибка «Обновить данные» —
+  текстом, без диалога cookie; у `MonitoredThumbnail` нет пропа `version` (превью
+  качается один раз). Статус сессии — ключи `instagram.sessionActive(As)`.
+
+**Перед выкаткой (обязательно):** снять `pg_dump` таблиц `monitored_post`,
+`monitored_post_snapshot`, `mailing_template`, `role_permission` — миграция необратимо
+удаляет лайкнувших, историю лайков и свой текст `mail.likes`.
+
+**Действие владельца после выкатки:** BotFather → `/mybots` → бот → Edit Bot → Edit
+Commands — убрать `/check` и `/notify` у ОБОИХ ботов: тестового `@notify_test11_bot`
+и боевого `@ssi_gp_kg_bot` (боевой — после выкатки). Код их не регистрирует, но меню
+из BotFather остаётся до ручной правки.
+
+---
+
+## Посты и комментарии через официальный Instagram API (2026-11-08, НЕ ЗАКОММИЧЕНО, НЕ ВЫКАЧЕНО)
+
+Ветка `feature/instagram-graph-comments`. План: `.claude/plans/instagram-graph-comments.md`
+(8 итераций ревью), research: `.claude/research/instagram-graph-comments.md`.
+
+**Решение:** посты аккаунта компании, их метаданные и комментарии сотрудников идут
+через официальный Instagram API with Instagram Login (`graph.instagram.com/v27.0`),
+а не через cookie-скрапинг (риск бана). Лайкнувших официальный API не отдаёт —
+лайки, `totalLikes`, история лайков, подписки и хэштеги остаются на cookie-сессии
+и не менялись. *(Устарело: лайки убраны целиком — запись выше.)* Вебхук `comments` не делали (Live + Advanced Access + App Review) —
+опрос кроном каждые 15 минут (`MonitoringGraphScheduler`).
+
+- Новый модуль `backend/src/instagram-graph/`: клиент, token-сервис (токен в
+  `app_setting` под шифром `CredentialCipher`, ключ `INSTAGRAM_CRED_KEY`), крон
+  продления 04:00 (первое — как только токену сутки, дальше — раз в 7 дней; ошибка
+  продления в отдельном ключе `refresh_error`, опрос её не стирает; `save()` и
+  продление сериализованы in-process очередью — бэкенд один инстанс), `GET /api/instagram/graph/status`,
+  `PUT /api/instagram/graph/token` (оба `monitoring.manage`).
+- `MonitoringGraphService` — единственное место работы мониторинга с Graph.
+  `pollRecent` общий для крона и кнопки «Обновить из Instagram» (409 при наложении).
+  Graph-путь пишет только `igMediaId, caption, takenAt, commentCount, comments,
+  commentsCheckedAt, thumbnail*`; путь лайков — только `likers, likersFetched,
+  totalLikes, lastCheckedAt`; всё через `repo.update`, не `save` (крон и «Обновить»
+  пишут одну строку одновременно). *(Устарело: пути лайков нет, Graph-путь —
+  единственный писатель строки.)*
+- Миграция `AddMonitoredPostGraphFields1793300000000`: `igMediaId` (unique),
+  `commentsCheckedAt` (backfill из `lastCheckedAt`). Таймстемп больше
+  `1793221000000` из соседних веток.
+- «Не проверялся» для комментариев — `commentsCheckedAt === null` (remind-comments,
+  `/comments` в Telegram: `snapshotEmpty` → `neverChecked`). Для лайков на фронте —
+  `lastCheckedAt === null`: пост, созданный кроном, показывает «лайки ещё не
+  проверялись», а не «♥ 0». *(Устарело: `lastCheckedAt` удалён вместе с лайками.)*
+- Ошибки Graph: 190 → 503 `INSTAGRAM_GRAPH_TOKEN_INVALID`, 4/17/32/613 → 503
+  `INSTAGRAM_GRAPH_RATE_LIMIT`, прочее → 502; без токена → 503
+  `INSTAGRAM_GRAPH_NOT_CONFIGURED`. 401 наружу не отдаётся (фронт разлогинил бы).
+- Пока токен не вставлен, «Обновить» и «Синхронизировать» отвечают 503 — лайки по
+  такому посту тоже не обновятся (Graph-шаг первый, ошибка не глушится).
+  *(Устарело в части лайков: «Обновить» — только Graph.)*
+- Посты чужих аккаунтов, добавленные раньше вручную, на «Обновить» дают 422.
+- Удалены `listRecentMedia/getMediaMetadata/getPostComments` из `InstagramService`.
+
+**Перед выкаткой:** на сервере должен быть `INSTAGRAM_CRED_KEY` (он уже нужен
+автовходу). После выкатки администратор вставляет токен: Мониторинг → плитка
+Instagram → «Подключить / обновить токен» (инструкция — `docs/INSTAGRAM_GRAPH.md`).
+Реальным токеном не проверялось — сетевые вызовы покрыты только моками.
+
+Попутно замечено (не исправлялось, вне задачи): в `ky.json` плюральные ключи
+заведены только с `_other`, а `Intl.PluralRules('ky')` для 1 даёт `one` — i18next
+тогда берёт русский `_one`. У новых ключей этой задачи `_one` в ky заведён.
+
+---
+
 ## Нейтральные статусы КПД — production, проверено 2026-10-28
 
 По разрешению владельца выполнены commit/push/PR/merge/deploy текущей задачи.

@@ -20,14 +20,8 @@ const post: MonitoredPostSummary = {
   caption: "Hello",
   // No thumbnail → the card renders a placeholder instead of fetching a blob.
   hasThumbnail: false,
-  totalLikes: 12345,
   commentCount: 678,
-  likersFetched: 100,
-  lastCheckedAt: null,
-  checked: 5,
-  notLikedCount: 2,
-  unknownCount: 0,
-  partial: false,
+  commentsCheckedAt: "2026-11-08T06:15:00.000Z",
 };
 
 // Separator-agnostic: ru-RU groups with a non-breaking space, so compare digits.
@@ -39,44 +33,43 @@ describe("MonitoredPostCard", () => {
     vi.restoreAllMocks();
   });
 
-  it("should show likes and comments counts", async () => {
+  it("shows the comment count without any like counter", async () => {
     renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />);
 
-    expect(digits(await screen.findByLabelText("Лайки"))).toBe("12345");
     expect(digits(await screen.findByLabelText("Комментарии"))).toBe("678");
+    expect(screen.queryByLabelText("Лайки")).not.toBeInTheDocument();
+    expect(screen.queryByText(/лайк/i)).not.toBeInTheDocument();
   });
 
-  it("sends a Telegram reminder after confirmation", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ recipients: 3, failed: 0 }));
-    vi.stubGlobal("fetch", fetchMock);
-
+  // Время — последнего снимка комментариев (крон каждые 15 минут), в часовом
+  // поясе Бишкека.
+  it("shows when the comments were last checked", async () => {
     renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />);
-    const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /отправить напоминание/i }));
-
-    expect(await screen.findByText(/Отправлено: 3/)).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toContain("/monitoring/1/remind");
-    expect(init?.method).toBe("POST");
+    expect(
+      await screen.findByText("Комментарии обновлены: 08.11, 12:15"),
+    ).toBeInTheDocument();
   });
 
-  // Та же честность, что и у напоминания о комментарии: 429 уходит в failed.
-  it("reports undelivered post reminders", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn<typeof fetch>(async () => jsonResponse({ recipients: 3, failed: 2 })),
+  it("shows no check time while the comments were never checked", async () => {
+    renderWithProviders(
+      <MonitoredPostCard post={{ ...post, commentsCheckedAt: null }} onDelete={vi.fn()} />,
     );
 
+    expect(await screen.findByLabelText("Комментарии")).toBeInTheDocument();
+    expect(screen.queryByText(/Комментарии обновлены/)).not.toBeInTheDocument();
+  });
+
+  // Единственное напоминание на карточке — о комментарии.
+  it("offers only the comment reminder", () => {
     renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />);
-    const user = userEvent.setup();
 
-    await user.click(screen.getByRole("button", { name: /отправить напоминание/i }));
-
-    expect(await screen.findByText(/не доставлено: 2/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /отправить напоминание/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /напомнить о комментарии/i }),
+    ).toBeInTheDocument();
   });
 
   it("reminds only the people who have not commented", async () => {
@@ -187,19 +180,6 @@ describe("MonitoredPostCard", () => {
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: /напомнить о комментарии/i }));
-
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("does not send when the confirmation is dismissed", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(false);
-    const fetchMock = vi.fn(async () => jsonResponse({ recipients: 3 }));
-    vi.stubGlobal("fetch", fetchMock);
-
-    renderWithProviders(<MonitoredPostCard post={post} onDelete={vi.fn()} />);
-    const user = userEvent.setup();
-
-    await user.click(screen.getByRole("button", { name: /отправить напоминание/i }));
 
     expect(fetchMock).not.toHaveBeenCalled();
   });

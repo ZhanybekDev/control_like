@@ -44,13 +44,13 @@ describe('MailingTemplatesService', () => {
 
   it('подставляет значения в шаблон', () => {
     expect(
-      service.render('mail.likes', {
+      service.render('mail.comments', {
         обращение: 'Здравствуйте, Иван!\n',
         имя: 'Иван',
         ссылка: 'https://example.com/p/1',
       }),
     ).toBe(
-      'Здравствуйте, Иван!\n🔔 Напоминание: загляните под пост и поддержите его 👍\nhttps://example.com/p/1',
+      'Здравствуйте, Иван!\n💬 Напоминание: под постом ещё нет вашего комментария — оставьте, пожалуйста.\nhttps://example.com/p/1',
     );
   });
 
@@ -86,7 +86,7 @@ describe('MailingTemplatesService', () => {
      */
     it('неизвестную подстановку отклоняет', async () => {
       await expect(
-        service.save('mail.likes', 'Загляните: {ссыка}'),
+        service.save('mail.comments', 'Загляните: {ссыка}'),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(repo.save).not.toHaveBeenCalled();
     });
@@ -94,17 +94,17 @@ describe('MailingTemplatesService', () => {
     // Напоминание про пост без ссылки — не «покороче», а бесполезное.
     it('шаблон без обязательной подстановки отклоняет', async () => {
       await expect(
-        service.save('mail.likes', 'Загляните под пост, пожалуйста'),
+        service.save('mail.comments', 'Загляните под пост, пожалуйста'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('необязательную подстановку выбросить можно', async () => {
       repo.find.mockResolvedValue([
-        { code: 'mail.likes', body: 'Пост: {ссылка}' },
+        { code: 'mail.comments', body: 'Пост: {ссылка}' },
       ]);
 
       await expect(
-        service.save('mail.likes', 'Пост: {ссылка}'),
+        service.save('mail.comments', 'Пост: {ссылка}'),
       ).resolves.toMatchObject({ custom: true });
     });
 
@@ -126,12 +126,12 @@ describe('MailingTemplatesService', () => {
   });
 
   describe('каталог', () => {
-    it('отдаёт все семь текстов с подсказками', () => {
+    it('отдаёт все шесть текстов с подсказками', () => {
       const list = service.list();
 
       // Было девять: напоминания «отметь приход» и «заверши день» ушли вместе с
-      // учётом присутствия.
-      expect(list).toHaveLength(7);
+      // учётом присутствия, а напоминание о лайке — вместе с проверкой лайков.
+      expect(list).toHaveLength(6);
       for (const item of list) {
         expect(item.name.length).toBeGreaterThan(0);
         expect(item.hint.length).toBeGreaterThan(10);

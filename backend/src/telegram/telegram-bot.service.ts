@@ -1,4 +1,3 @@
-import { NotificationChannelService } from '../notifications/notification-channel.service';
 import {
   Injectable,
   Logger,
@@ -65,7 +64,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     private readonly kpdFollowup: KpdFollowupService,
     private readonly users: UsersService,
     private readonly accounts: AccountsService,
-    private readonly channels: NotificationChannelService,
   ) {}
 
   // Живёт в сервисе, а не в модуле: счётчик нужен на весь процесс, и переживать
@@ -303,60 +301,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
-  // Рассылает напоминание о посте в ЛС всем зарегистрированным получателям,
-  // затем отвечает админу сводкой (отправлено / не доставлено / не нажали старт).
-  private async runNotify(
-    _bot: Bot,
-    ctx: Context,
-    match: string,
-  ): Promise<void> {
-    const plan = await this.commands.buildPostNotification(match);
-    if (plan.error) {
-      await ctx.reply(plan.error);
-      return;
-    }
-
-    const tail =
-      plan.notRegistered.length > 0
-        ? `\nНе нажали /start: ${plan.notRegistered.join(', ')}`
-        : '';
-
-    if (plan.recipients.length === 0) {
-      await ctx.reply(
-        `Некому отправлять: никто из активных аккаунтов не нажал /start.${tail}`,
-      );
-      return;
-    }
-
-    let sent = 0;
-    const failed: string[] = [];
-    for (const recipient of plan.recipients) {
-      try {
-        const result = await this.channels.sendReminders([
-          {
-            accountId: recipient.accountId,
-            chatId: recipient.chatId,
-            text: recipient.text,
-          },
-        ]);
-        sent += result.sent;
-        if (result.failed > 0) failed.push(`@${recipient.username}`);
-      } catch (error) {
-        failed.push(`@${recipient.username}`);
-        this.logger.warn(
-          `Failed to DM @${recipient.username} (${recipient.chatId})`,
-          error,
-        );
-      }
-    }
-
-    const failedLine =
-      failed.length > 0 ? `\n⚠️ Не доставлено: ${failed.join(', ')}` : '';
-    await ctx.reply(
-      `✅ Отправлено ${sent} из ${plan.recipients.length}.${failedLine}${tail}`,
-    );
-  }
-
   private registerCommands(bot: Bot): void {
     // /start открыт для всех в личке: сотрудники регистрируются, поделившись
     // номером (бот запоминает их chat id для рассылки), админам — список команд.
@@ -548,10 +492,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       if (!(await this.guardManagement(ctx))) return;
       await ctx.reply(this.commands.helpText());
     });
-    bot.command('notify', async (ctx) => {
-      if (!(await this.guardManagement(ctx))) return;
-      await this.runNotify(bot, ctx, ctx.match);
-    });
     bot.command('add', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
       await ctx.reply(await this.commands.handleAdd(ctx.match));
@@ -563,10 +503,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     bot.command('remove', async (ctx) => {
       if (!(await this.guardManagement(ctx))) return;
       await ctx.reply(await this.commands.handleRemove(ctx.match));
-    });
-    bot.command('check', async (ctx) => {
-      if (!(await this.guardManagement(ctx))) return;
-      await ctx.reply(await this.commands.handleCheck(ctx.match));
     });
     bot.command('comments', async (ctx) => {
       if (!(await this.guardComments(ctx))) return;

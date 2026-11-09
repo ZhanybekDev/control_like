@@ -113,7 +113,7 @@ export interface CvServiceRecord {
 
 // Everything the admin reads but never queries by. Kept as one jsonb document so
 // that adding or rewording a question is a form change, not a migration — the
-// same trade-off already made for `monitored_post.likers/comments`.
+// same trade-off already made for `monitored_post.comments`.
 export interface CvAnswers {
   personal: CvPersonal;
   serviceRecord: CvServiceRecord;

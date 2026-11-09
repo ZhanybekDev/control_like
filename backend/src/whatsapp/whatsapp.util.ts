@@ -13,21 +13,6 @@ export function phoneToJid(phone: string): string | null {
   return `${canonical.slice(1)}${WHATSAPP_USER_SUFFIX}`;
 }
 
-// The reminder asks each participant to like the post within 12 hours. The
-// recipient name is prepended (when known) so the text is not byte-identical
-// across recipients — identical bulk text is a primary WhatsApp ban trigger.
-export function buildReminderText(
-  name: string | null,
-  postUrl: string,
-): string {
-  const greeting = name && name.trim().length > 0 ? `${name.trim()}, ` : '';
-  return (
-    `${greeting}пожалуйста, в течение 12 часов поставьте лайк на пост:\n` +
-    `${postUrl}\n\n` +
-    `Спасибо!`
-  );
-}
-
 // Random delay (inclusive) used between sends to mimic human pacing instead of
 // robotic fixed intervals. `rng` is injectable for deterministic tests.
 export function randomDelayMs(

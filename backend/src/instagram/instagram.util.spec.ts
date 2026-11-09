@@ -1,4 +1,4 @@
-import { extractShortcode, shortcodeToMediaId } from './instagram.util';
+import { extractShortcode } from './instagram.util';
 
 describe('extractShortcode', () => {
   it.each([
@@ -18,20 +18,5 @@ describe('extractShortcode', () => {
     expect(() =>
       extractShortcode('https://www.instagram.com/john.doe/'),
     ).toThrow();
-  });
-});
-
-describe('shortcodeToMediaId', () => {
-  it.each([
-    ['A', '0'],
-    ['B', '1'],
-    ['BA', '64'],
-    ['__', '4095'],
-  ])('converts %s to media id %s', (shortcode, expected) => {
-    expect(shortcodeToMediaId(shortcode)).toBe(expected);
-  });
-
-  it('should_throw_on_invalid_character', () => {
-    expect(() => shortcodeToMediaId('!!')).toThrow();
   });
 });

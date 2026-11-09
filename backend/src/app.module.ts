@@ -24,7 +24,7 @@ import { ProposalsModule } from './proposals/proposals.module';
 import { MailingsModule } from './mailings/mailings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { RolesModule } from './roles/roles.module';
-import { LikesModule } from './likes/likes.module';
+import { InstagramGraphModule } from './instagram-graph/instagram-graph.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { OrgModule } from './org/org.module';
 import { SubmissionsModule } from './submissions/submissions.module';
@@ -71,7 +71,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     MailingsModule,
     NotificationsModule,
     RolesModule,
-    LikesModule,
+    InstagramGraphModule,
     MonitoringModule,
     OrgModule,
     SubmissionsModule,

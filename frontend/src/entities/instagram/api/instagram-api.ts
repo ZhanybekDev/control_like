@@ -1,7 +1,8 @@
-import { apiGet, apiPatch } from '@/shared/api'
+import { apiGet, apiPatch, apiPut } from '@/shared/api'
 import type {
   InstagramCookies,
   InstagramCredentialsStatus,
+  InstagramGraphStatus,
   InstagramStatus,
   UpdateInstagramCredentials,
 } from '../model/types'
@@ -19,4 +20,8 @@ export const instagramApi = {
     payload: UpdateInstagramCredentials,
   ): Promise<InstagramCredentialsStatus> =>
     apiPatch<InstagramCredentialsStatus>('/instagram/credentials', payload),
+  graphStatus: (signal?: AbortSignal): Promise<InstagramGraphStatus> =>
+    apiGet<InstagramGraphStatus>('/instagram/graph/status', { signal }),
+  updateGraphToken: (token: string): Promise<InstagramGraphStatus> =>
+    apiPut<InstagramGraphStatus>('/instagram/graph/token', { token }),
 }

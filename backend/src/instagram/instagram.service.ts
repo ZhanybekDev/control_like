@@ -1,12 +1,10 @@
 import {
-  BadGatewayException,
   Injectable,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { extractShortcode, shortcodeToMediaId } from './instagram.util';
 import {
   INSTAGRAM_COOKIE_FIELDS,
   type InstagramCookieValues,
@@ -25,10 +23,6 @@ const MOBILE_APP_ID = '567067343352427';
 const DEFAULT_MOBILE_UA =
   'Instagram 297.0.0.0.51 Android (33/13; 420dpi; 1080x2400; Google; Pixel 6; oriole; google; ru_RU; 461519910)';
 const WWW_CLAIM_TTL = 5 * 60 * 1000;
-// Comment pages to walk before stopping. The ranked "preview" feed returns a
-// small, unstable subset per page, so we paginate by the cursor (next_min_id)
-// until it runs out; this cap bounds requests on very large threads.
-const MAX_COMMENT_PAGES = 20;
 // How long a resolved subscription-target id stays cached.
 const TARGET_ID_TTL = 60 * 60 * 1000;
 
@@ -41,49 +35,6 @@ export type InstagramConnectionStatus =
   | { status: 'expired'; message?: string }
   | { status: 'error'; message: string };
 
-export interface IgLiker {
-  pk: string;
-  username: string;
-  full_name?: string;
-}
-
-export interface MediaMetadata {
-  caption: string | null;
-  thumbnailUrl: string | null;
-  commentCount: number;
-  // Instagram publish time (unix seconds); null when the response omits it.
-  takenAt: number | null;
-}
-
-interface ImageCandidate {
-  url?: string;
-  width: number;
-}
-
-interface MediaInfoItem {
-  caption?: { text?: string } | null;
-  comment_count?: number;
-  // Publish time in unix seconds (present on both feed and media-info items).
-  taken_at?: number;
-  image_versions2?: { candidates?: ImageCandidate[] };
-  carousel_media?: { image_versions2?: { candidates?: ImageCandidate[] } }[];
-}
-
-// 'reel' = a clip ("Reels" tab on Instagram); 'post' = everything else in the
-// timeline grid (single image, carousel, video).
-export type InstagramMediaType = 'post' | 'reel';
-
-// One item from a profile's media feed, normalized for monitoring import.
-export interface RecentMediaItem {
-  shortcode: string;
-  mediaId: string;
-  caption: string | null;
-  thumbnailUrl: string | null;
-  mediaType: InstagramMediaType;
-  // Instagram publish time (unix seconds); null when the feed omits it.
-  takenAt: number | null;
-}
-
 // Raw envelope from the hashtag `tags/<tag>/sections/` endpoint. The section /
 // media contents are deeply dynamic Instagram objects that the scraper narrows;
 // here we type only the pagination + section envelope.
@@ -95,68 +46,6 @@ export interface IgHashtagEnvelope {
   items?: unknown[];
   next_max_id?: string | null;
   has_more?: boolean;
-}
-
-// A raw item from the /feed/user endpoint. Shares the thumbnail shape with
-// MediaInfoItem so pickThumbnail() accepts it directly.
-interface FeedItem extends MediaInfoItem {
-  pk?: string | number;
-  code?: string;
-  // 'clips' for reels; 'feed'/'igtv'/'carousel_container' for regular posts.
-  product_type?: string;
-}
-
-export interface PostLikers {
-  shortcode: string;
-  mediaId: string;
-  /** Total like count reported by Instagram. */
-  userCount: number;
-  /** Usernames returned by the likers endpoint, lowercased. */
-  likers: string[];
-}
-
-interface LikersResponse {
-  users?: IgLiker[];
-  user_count?: number;
-}
-
-export interface IgComment {
-  /** Comment author's username, lowercased for account matching. */
-  username: string;
-  fullName: string | null;
-  text: string;
-  /** Unix seconds when the comment was posted. */
-  createdAt: number;
-}
-
-export interface PostComments {
-  /** Total comment count reported by Instagram (includes threaded replies). */
-  total: number;
-  /** Top-level comments collected across the fetched pages. */
-  comments: IgComment[];
-  /**
-   * True when at least the first page was read successfully. False means the
-   * fetch soft-failed (network/rate-limit) and `comments` is not authoritative —
-   * callers must not treat it as "no comments" and overwrite good data.
-   */
-  ok: boolean;
-}
-
-interface CommentUser {
-  username?: string;
-  full_name?: string;
-}
-
-interface CommentsResponse {
-  comment_count?: number;
-  has_more_comments?: boolean;
-  // The web endpoint returns the cursor as a string or an opaque object.
-  next_min_id?: string | Record<string, unknown> | null;
-  comments?: {
-    text?: string;
-    created_at?: number;
-    user?: CommentUser;
-  }[];
 }
 
 @Injectable()
@@ -273,125 +162,6 @@ export class InstagramService {
     return { status: 'expired' };
   }
 
-  async getPostLikers(postUrl: string): Promise<PostLikers> {
-    const shortcode = extractShortcode(postUrl);
-    const mediaId = shortcodeToMediaId(shortcode);
-    await this.ensureWwwClaim();
-
-    const data = await this.fetchLikers(mediaId);
-    const likers = (data.users ?? [])
-      .map((u) => u.username?.toLowerCase())
-      .filter((u): u is string => Boolean(u));
-
-    return {
-      shortcode,
-      mediaId,
-      userCount: data.user_count ?? likers.length,
-      likers,
-    };
-  }
-
-  /**
-   * Post caption + a thumbnail URL via the media info endpoint. Best-effort:
-   * metadata is optional decoration, so failures resolve to nulls (logged), not
-   * thrown — a post still gets monitored without a preview.
-   */
-  async getMediaMetadata(mediaId: string): Promise<MediaMetadata> {
-    const empty: MediaMetadata = {
-      caption: null,
-      thumbnailUrl: null,
-      commentCount: 0,
-      takenAt: null,
-    };
-    try {
-      await this.ensureWwwClaim();
-      const path = `/api/v1/media/${mediaId}/info/`;
-      const response = await fetch(`${WEB_API_BASE}${path}`, {
-        headers: this.webHeaders(path),
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!response.ok) {
-        this.logger.warn(`media info ${mediaId} responded ${response.status}`);
-        return empty;
-      }
-      const item = ((await response.json()) as { items?: MediaInfoItem[] })
-        .items?.[0];
-      if (!item) return empty;
-      return {
-        caption: item.caption?.text ?? null,
-        thumbnailUrl: this.pickThumbnail(item),
-        commentCount: item.comment_count ?? 0,
-        takenAt: item.taken_at ?? null,
-      };
-    } catch (error) {
-      this.logger.warn(`media info ${mediaId} failed: ${this.describe(error)}`);
-      return empty;
-    }
-  }
-
-  /**
-   * Fetches a post's top-level comments via the web API (threaded replies stay
-   * collapsed inside their parent). Best-effort: soft failures (network, a
-   * rate-limited HTML response) resolve to an empty list so a post is still
-   * monitored, but an expired session (401/403) throws INSTAGRAM_SESSION_EXPIRED
-   * so the UI can prompt for fresh cookies.
-   */
-  /**
-   * Lists a profile's most recent media (up to `limit`), classified as post or
-   * reel. Used to import the org account's latest posts into monitoring without
-   * running a per-post likers check. Throws on a missing profile or an expired
-   * session so the caller can surface it (never returns a partial success).
-   */
-  async listRecentMedia(
-    username: string,
-    limit: number,
-  ): Promise<RecentMediaItem[]> {
-    const userId = await this.resolveUserId(username);
-    if (!userId) {
-      throw new NotFoundException(`Instagram account "${username}" not found`);
-    }
-    await this.ensureWwwClaim();
-    const query = new URLSearchParams({ count: String(limit) });
-    const path = `/api/v1/feed/user/${userId}/?${query.toString()}`;
-
-    let response: Response;
-    try {
-      response = await fetch(`${WEB_API_BASE}${path}`, {
-        headers: this.webXhrHeaders(`/${username}/`),
-        signal: AbortSignal.timeout(20000),
-      });
-    } catch (error) {
-      throw new ServiceUnavailableException(
-        `Instagram feed request failed: ${this.describe(error)}`,
-      );
-    }
-    if (response.status === 401 || response.status === 403) {
-      throw new UnauthorizedException({
-        message: 'Instagram session rejected — cookies are invalid or expired',
-        code: INSTAGRAM_SESSION_EXPIRED,
-      });
-    }
-    const contentType = response.headers.get('content-type') ?? '';
-    if (!response.ok || !contentType.includes('json')) {
-      throw new ServiceUnavailableException(
-        `Instagram feed request responded ${response.status}`,
-      );
-    }
-
-    const data = (await response.json()) as { items?: FeedItem[] };
-    return (data.items ?? [])
-      .filter((item): item is FeedItem & { code: string } => Boolean(item.code))
-      .slice(0, limit)
-      .map((item) => ({
-        shortcode: item.code,
-        mediaId: item.pk ? String(item.pk) : shortcodeToMediaId(item.code),
-        caption: item.caption?.text ?? null,
-        thumbnailUrl: this.pickThumbnail(item),
-        mediaType: item.product_type === 'clips' ? 'reel' : 'post',
-        takenAt: item.taken_at ?? null,
-      }));
-  }
-
   /**
    * Searches viral Reels for a hashtag via the `tags/<tag>/sections/` endpoint
    * (web first-party XHR headers, then a mobile-API fallback). Returns the raw
@@ -460,86 +230,6 @@ export class InstagramService {
       return null;
     }
     return (await response.json()) as IgHashtagEnvelope;
-  }
-
-  async getPostComments(
-    mediaId: string,
-    shortcode: string,
-  ): Promise<PostComments> {
-    await this.ensureWwwClaim();
-    const referer = `/p/${shortcode}/`;
-    const comments: IgComment[] = [];
-    let total = 0;
-    let minId: string | null = null;
-    let ok = false;
-
-    for (let page = 0; page < MAX_COMMENT_PAGES; page++) {
-      const data = await this.fetchCommentsPage(mediaId, referer, minId);
-      if (!data) break;
-      ok = true;
-      total = data.comment_count ?? total;
-      for (const raw of data.comments ?? []) {
-        const username = raw.user?.username?.toLowerCase();
-        if (!username) continue;
-        comments.push({
-          username,
-          fullName: raw.user?.full_name?.trim() || null,
-          text: raw.text ?? '',
-          createdAt: raw.created_at ?? 0,
-        });
-      }
-      // Paginate by the cursor, NOT has_more_comments: the ranked preview feed
-      // reports has_more_comments=false while more comments remain behind the
-      // cursor. Stop only when Instagram omits the next cursor.
-      const cursor = data.next_min_id;
-      if (cursor == null || cursor === '') break;
-      minId = typeof cursor === 'string' ? cursor : JSON.stringify(cursor);
-    }
-
-    return { total, comments, ok };
-  }
-
-  /** One page of comments; null on a soft failure worth stopping on. */
-  private async fetchCommentsPage(
-    mediaId: string,
-    referer: string,
-    minId: string | null,
-  ): Promise<CommentsResponse | null> {
-    // These query params are required — without them Instagram serves an HTML
-    // page instead of the JSON comments feed.
-    const query = new URLSearchParams({
-      can_support_threading: 'true',
-      permalink_enabled: 'false',
-    });
-    if (minId) query.set('min_id', minId);
-    const path = `/api/v1/media/${mediaId}/comments/?${query.toString()}`;
-
-    let response: Response;
-    try {
-      response = await fetch(`${WEB_API_BASE}${path}`, {
-        headers: this.webXhrHeaders(referer),
-        signal: AbortSignal.timeout(30000),
-      });
-    } catch (error) {
-      this.logger.warn(`Comments request error: ${this.describe(error)}`);
-      return null;
-    }
-
-    if (response.status === 401 || response.status === 403) {
-      throw new UnauthorizedException({
-        message: 'Instagram session rejected — cookies are invalid or expired',
-        code: INSTAGRAM_SESSION_EXPIRED,
-      });
-    }
-    const contentType = response.headers.get('content-type') ?? '';
-    if (!response.ok || !contentType.includes('json')) {
-      // A soft rate limit makes Instagram fall back to an HTML page.
-      this.logger.warn(
-        `comments ${mediaId} responded ${response.status} (${contentType || 'no content-type'})`,
-      );
-      return null;
-    }
-    return (await response.json()) as CommentsResponse;
   }
 
   /** Downloads an image URL into a buffer; null on any failure or non-image. */
@@ -718,19 +408,6 @@ export class InstagramService {
     return id;
   }
 
-  // Prefers a candidate around 320-640px wide to keep stored thumbnails small.
-  private pickThumbnail(item: MediaInfoItem): string | null {
-    const candidates =
-      item.image_versions2?.candidates ??
-      item.carousel_media?.[0]?.image_versions2?.candidates ??
-      [];
-    if (candidates.length === 0) return null;
-    const bySize = [...candidates].sort((a, b) => a.width - b.width);
-    const pick =
-      bySize.find((c) => c.width >= 320) ?? bySize[bySize.length - 1];
-    return pick.url ?? null;
-  }
-
   private cookies(): Record<string, string> {
     const get = (name: string): string =>
       this.settings.get(`instagram.${name}`) ?? '';
@@ -784,7 +461,7 @@ export class InstagramService {
     };
   }
 
-  // Some web endpoints (comments feed, followers search) reject a bare XHR
+  // Some web endpoints (followers search, hashtag sections) reject a bare XHR
   // profile; the Sec-Fetch trio makes the request read as a first-party fetch
   // from the referring page and return JSON.
   private webXhrHeaders(referer: string): Record<string, string> {
@@ -853,64 +530,6 @@ export class InstagramService {
     } catch (error) {
       this.logger.warn(`Could not obtain WWW claim: ${this.describe(error)}`);
     }
-  }
-
-  private async fetchLikers(mediaId: string): Promise<LikersResponse> {
-    const path = `/api/v1/media/${mediaId}/likers/`;
-
-    const web = await this.requestLikers(
-      `${WEB_API_BASE}${path}`,
-      this.webHeaders(path),
-    );
-    if (web) return web;
-
-    this.logger.warn('Web likers request failed, trying mobile API');
-    const mobile = await this.requestLikers(
-      `${MOBILE_API_BASE}${path}`,
-      this.mobileHeaders(),
-    );
-    if (mobile) return mobile;
-
-    throw new BadGatewayException(
-      'Instagram likers request failed on both web and mobile API',
-    );
-  }
-
-  /** Returns parsed body on success, null on a soft failure worth retrying via fallback. */
-  private async requestLikers(
-    url: string,
-    headers: Record<string, string>,
-  ): Promise<LikersResponse | null> {
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        headers,
-        signal: AbortSignal.timeout(30000),
-      });
-    } catch (error) {
-      this.logger.warn(`Likers request error: ${this.describe(error)}`);
-      return null;
-    }
-
-    if (response.status === 401 || response.status === 403) {
-      throw new UnauthorizedException({
-        message: 'Instagram session rejected — cookies are invalid or expired',
-        code: INSTAGRAM_SESSION_EXPIRED,
-      });
-    }
-    if (response.status === 404) {
-      throw new NotFoundException('Instagram post not found');
-    }
-    if (response.status === 429) {
-      throw new ServiceUnavailableException(
-        'Instagram rate limit reached, try again later',
-      );
-    }
-    if (!response.ok) {
-      return null;
-    }
-
-    return (await response.json()) as LikersResponse;
   }
 
   private describe(error: unknown): string {

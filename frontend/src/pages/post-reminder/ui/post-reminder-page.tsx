@@ -37,7 +37,6 @@ export function PostReminderPage() {
               <MonitoredThumbnail
                 id={id}
                 hasThumbnail
-                version={post.data.lastCheckedAt}
                 className="max-h-96 w-full rounded-lg object-contain"
               />
             ) : null}
