@@ -15,7 +15,6 @@ function jsonResponse(body: unknown, status = 200): Response {
 const contract = (overrides: Partial<EmploymentContract> = {}): EmploymentContract => ({
   id: 1,
   fullName: "Иван Иванов",
-  pin: "20910200300383",
   position: "Специалист",
   district: "Центральный аппарат",
   number: "К-1",
@@ -102,16 +101,17 @@ describe("ContractsPage", () => {
     expect(screen.queryByText("Пётр Петров")).not.toBeInTheDocument();
   });
 
-  it("should_search_by_pin_as_well_as_by_name", async () => {
+  it("should_search_by_contract_number_as_well_as_by_name", async () => {
     stubApi([
-      contract({ id: 1, fullName: "Иван Иванов", pin: "20910200300383" }),
-      contract({ id: 2, fullName: "Пётр Петров", pin: "11111111111111" }),
+      contract({ id: 1, fullName: "Иван Иванов", number: "К-17" }),
+      contract({ id: 2, fullName: "Пётр Петров", number: "К-42" }),
     ]);
     renderWithProviders(<ContractsPage />);
     const user = userEvent.setup();
 
     await screen.findByText("Иван Иванов");
-    await user.type(screen.getByLabelText("Поиск по контрактам"), "20910200300383");
+    expect(screen.queryByRole("columnheader", { name: "ПИН" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Поиск по контрактам"), "К-17");
 
     expect(screen.getByText("Иван Иванов")).toBeInTheDocument();
     expect(screen.queryByText("Пётр Петров")).not.toBeInTheDocument();
@@ -139,14 +139,13 @@ describe("ContractsPage", () => {
     expect(within(secondPage[1]).getByText("26")).toBeInTheDocument();
   });
 
-  it("should_mark_a_row_imported_without_pin_and_district", async () => {
-    // Перенесённые из кадрового списка строки без ПИНа и района — рабочий
-    // список на дозаполнение, а не ошибка: прочерк это бы не показал.
-    stubApi([contract({ pin: null, district: null })]);
+  it("should_mark_a_row_imported_without_district", async () => {
+    // Перенесённые из кадрового списка строки без района — рабочий список на
+    // дозаполнение, а не ошибка: прочерк это бы не показал.
+    stubApi([contract({ district: null })]);
     renderWithProviders(<ContractsPage />);
 
-    expect(await screen.findByText("нет ПИН")).toBeInTheDocument();
-    expect(screen.getByText("нет района")).toBeInTheDocument();
+    expect(await screen.findByText("нет района")).toBeInTheDocument();
   });
 
   it("should_not_offer_to_terminate_an_already_terminated_contract", async () => {

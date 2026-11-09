@@ -26,6 +26,7 @@ export {
   InputGroupText,
   InputGroupTextarea,
 } from './input-group'
+export { PhoneInput } from './phone-input'
 export { PasswordInput } from './password-input'
 export { DashboardTile, TileMetric } from './dashboard-tile'
 export { PrefixedInput } from './prefixed-input'

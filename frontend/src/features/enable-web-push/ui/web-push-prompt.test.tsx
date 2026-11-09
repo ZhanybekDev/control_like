@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/shared/lib/test-utils'
 import { WebPushPrompt } from './web-push-prompt'
 import type { WebPushState } from '../model/use-web-push'
 
-const user = { id: 5, mustSetPin: false, mustChangePassword: false, missingProfile: [] as string[] }
+const user = { id: 5, mustChangePassword: false, missingProfile: [] as string[] }
 const push = { state: 'off' as WebPushState, busy: false, error: null, enable: vi.fn() }
 vi.mock('@/entities/session', () => ({ useCurrentUser: () => ({ data: user }) }))
 vi.mock('../model/use-web-push', () => ({ useWebPush: () => push }))

@@ -20,13 +20,8 @@ import {
   TELEGRAM_FORMAT_MESSAGE,
   normalizeTelegramUsername,
 } from '../../common/telegram.constants';
-import { normalizePin } from '../../common/pin.constants';
-import { IsPinWithBirthDate } from '../../common/pin.validator';
-import {
-  BIRTH_DATE_REGEX,
-  BIRTH_DATE_FORMAT_MESSAGE,
-  normalizeBirthDate,
-} from '../../common/birth-date.constants';
+import { normalizeBirthDate } from '../../common/birth-date.constants';
+import { IsBirthDate } from '../../common/birth-date.validator';
 
 const normalizeUsername = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
@@ -71,18 +66,11 @@ export class CreateAccountDto extends SecondmentFieldsDto {
   @MaxLength(255)
   position?: string;
 
-  // Personal ID number ("ПИН") — 14 digits when provided.
-  @IsOptional()
-  @Transform(normalizePin)
-  @IsString()
-  @IsPinWithBirthDate()
-  pin?: string;
-
   // Date of birth ("Дата рождения") — ISO YYYY-MM-DD when provided.
   @IsOptional()
   @Transform(normalizeBirthDate)
   @IsString()
-  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
+  @IsBirthDate()
   birthDate?: string;
 
   @IsOptional()

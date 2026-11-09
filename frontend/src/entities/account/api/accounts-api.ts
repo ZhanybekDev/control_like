@@ -11,7 +11,7 @@ import type {
 export const accountsApi = {
   list: (signal?: AbortSignal): Promise<Account[]> =>
     apiGet<Account[]>('/accounts', { signal }),
-  // Справочник для всех авторизованных — без ПИНа, телефона и Telegram.
+  // Справочник для всех авторизованных — без телефона и Telegram.
   directory: (signal?: AbortSignal): Promise<DirectoryEntry[]> =>
     apiGet<DirectoryEntry[]>('/accounts/directory', { signal }),
   // The caller's own account (null when their login has no linked account).

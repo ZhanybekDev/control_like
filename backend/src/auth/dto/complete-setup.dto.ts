@@ -1,17 +1,7 @@
 import { Transform } from 'class-transformer';
-import {
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
-import {
-  BIRTH_DATE_FORMAT_MESSAGE,
-  BIRTH_DATE_REGEX,
-} from '../../common/birth-date.constants';
-import { normalizePin } from '../../common/pin.constants';
-import { IsPinWithBirthDate } from '../../common/pin.validator';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { normalizeBirthDate } from '../../common/birth-date.constants';
+import { IsBirthDate } from '../../common/birth-date.validator';
 
 // Минимальная длина пароля — та же, что проверяет форма смены пароля.
 const MIN_PASSWORD_LENGTH = 6;
@@ -22,17 +12,11 @@ const MAX_TEXT_LENGTH = 255;
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
-// Тот же приём, что в create/update аккаунта: '@' срезается, пустое — null.
-// Мастер первого входа. Поля независимы: ПИН спрашивается, когда его нет, а
-// пароль — когда он ещё временный, и эти условия совпадают не всегда. Что
-// прислали пустым — то и не меняется; полностью пустой запрос отвергает сервис.
+// Мастер первого входа. Поля независимы: пароль спрашивается, когда он ещё
+// временный, а поля профиля — когда они пусты, и эти условия совпадают не
+// всегда. Чего не прислали — то и не меняется; полностью пустой запрос
+// отвергает сервис.
 export class CompleteSetupDto {
-  @IsOptional()
-  @Transform(normalizePin)
-  @IsString()
-  @IsPinWithBirthDate()
-  pin?: string;
-
   @IsOptional()
   @IsString()
   @MinLength(MIN_PASSWORD_LENGTH)
@@ -52,7 +36,8 @@ export class CompleteSetupDto {
   position?: string;
 
   @IsOptional()
+  @Transform(normalizeBirthDate)
   @IsString()
-  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
+  @IsBirthDate()
   birthDate?: string;
 }

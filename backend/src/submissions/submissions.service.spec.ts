@@ -11,6 +11,7 @@ import {
 import { SubmissionsService } from './submissions.service';
 import { AccountSubmission } from './entities/account-submission.entity';
 import { AccountsService } from '../accounts/accounts.service';
+import { LoginTakenException } from '../accounts/login-taken.exception';
 import { InstagramService } from '../instagram/instagram.service';
 import { TELEGRAM_SENDER } from '../telegram/telegram-sender';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
@@ -26,7 +27,7 @@ const dto = (over: Partial<CreateSubmissionDto> = {}): CreateSubmissionDto => ({
   whatsapp: '+996509311322',
   pssiName: 'Маркетинг',
   position: 'SMM',
-  pin: '20910200300383',
+  birthDate: '1990-06-15',
   password: 'ivanpass1',
   instagramUsername: 'ivan',
   ...over,
@@ -43,6 +44,7 @@ describe('SubmissionsService', () => {
   const repo = {
     findOne: jest.fn(),
     find: jest.fn(),
+    exists: jest.fn(),
     create: jest.fn(
       (e?: Partial<AccountSubmission>) => (e ?? {}) as AccountSubmission,
     ),
@@ -57,8 +59,8 @@ describe('SubmissionsService', () => {
   const accounts = {
     create: jest.fn(),
     findByUsername: jest.fn(),
-    findByPin: jest.fn(),
-    linkTelegramChatByUsername: jest.fn(),
+    hasActiveWithPhone: jest.fn(),
+    linkTelegramChatToAccount: jest.fn(),
   };
   const config = { get: jest.fn().mockReturnValue('test_bot') };
   const users = { applyChosenPassword: jest.fn() };
@@ -70,8 +72,14 @@ describe('SubmissionsService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     // Default: nobody has applied before — the "already applied" tests opt in.
-    accounts.findByPin.mockResolvedValue(null);
+    accounts.hasActiveWithPhone.mockResolvedValue(false);
     accounts.findByUsername.mockResolvedValue(null);
+    // По умолчанию привязка отдаёт ту же карточку, что ей передали; тест на
+    // итог привязки подменяет ответ сам.
+    accounts.linkTelegramChatToAccount.mockImplementation((account: unknown) =>
+      Promise.resolve(account),
+    );
+    repo.exists.mockResolvedValue(false);
     config.get.mockReturnValue('test_bot');
     telegram.isConfigured.mockReturnValue(true);
     qb.addSelect.mockReturnThis();
@@ -120,7 +128,7 @@ describe('SubmissionsService', () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('should_409_when_the_pin_already_has_a_submission', async () => {
+    it('should_409_when_the_phone_already_has_a_submission', async () => {
       repo.findOne.mockResolvedValue({ id: 1, status: 'pending' });
 
       await expect(service.requestCode(dto())).rejects.toBeInstanceOf(
@@ -152,6 +160,28 @@ describe('SubmissionsService', () => {
         HttpException,
       );
       expect(instagram.resolveUserId).not.toHaveBeenCalled();
+      // Переиспользуемая строка ищется по номеру — на нём держится кулдаун.
+      expect(repo.findOne).toHaveBeenLastCalledWith({
+        where: { whatsapp: '+996509311322', status: 'awaiting_code' },
+      });
+    });
+
+    it('should_reuse_the_awaiting_code_row_of_the_same_phone', async () => {
+      const existing = {
+        id: 5,
+        status: 'awaiting_code',
+        codeSentAt: new Date(Date.now() - 60_000),
+      } as AccountSubmission;
+      repo.findOne
+        .mockResolvedValueOnce(null) // not blocked
+        .mockResolvedValueOnce(existing);
+      instagram.resolveUserId.mockResolvedValue('999');
+
+      await service.requestCode(dto());
+
+      const saved = repo.save.mock.calls[0][0];
+      expect(saved).toBe(existing);
+      expect(saved.birthDate).toBe('1990-06-15');
     });
   });
 
@@ -172,17 +202,17 @@ describe('SubmissionsService', () => {
       expect(instagram.resolveUserId).not.toHaveBeenCalled();
     });
 
-    it('should_store_the_birth_date_read_out_of_the_pin', async () => {
+    it('should_store_the_birth_date_from_the_form', async () => {
       repo.findOne.mockResolvedValue(null);
       accounts.findByUsername.mockResolvedValue(null);
 
-      // The form has no date field: digits 2-9 of "20910200300383" are 09.10.2003.
       await service.create(dto());
 
-      expect(repo.save.mock.calls[0][0].birthDate).toBe('2003-10-09');
+      expect(repo.save.mock.calls[0][0].birthDate).toBe('1990-06-15');
+      expect(repo.save.mock.calls[0][0]).not.toHaveProperty('pin');
     });
 
-    it('should_409_already_submitted_when_the_pin_never_confirmed_telegram', async () => {
+    it('should_409_already_submitted_when_the_phone_never_confirmed_telegram', async () => {
       repo.findOne.mockResolvedValue({ id: 7, status: 'awaiting_telegram' });
 
       // An unconfirmed request is still a request: the applicant is told to wait
@@ -191,14 +221,44 @@ describe('SubmissionsService', () => {
         response: { code: 'ALREADY_SUBMITTED' },
       });
       expect(repo.save).not.toHaveBeenCalled();
+      const [options] = repo.findOne.mock.calls[0] as [
+        { where: { whatsapp?: string }[] },
+      ];
+      expect(options.where[0].whatsapp).toBe('+996509311322');
     });
 
-    it('should_409_already_registered_when_the_pin_has_an_account', async () => {
-      accounts.findByPin.mockResolvedValue({ id: 9, pin: '20910200300383' });
+    // Подтверждение контактом в Telegram заменяет введённый номер номером из
+    // Telegram. Незавершённая заявка того же человека ищется и по его
+    // Instagram-логину — иначе с прежним номером он подал бы её повторно.
+    it('should_look_for_an_unfinished_request_by_phone_or_instagram_login', async () => {
+      repo.findOne.mockResolvedValue(null);
+
+      await service.create(dto());
+
+      const [options] = repo.findOne.mock.calls[0] as [
+        {
+          where: {
+            whatsapp?: string;
+            instagramUsername?: string;
+            status: { _value: string[] };
+          }[];
+        },
+      ];
+      expect(options.where).toHaveLength(2);
+      expect(options.where[0].whatsapp).toBe('+996509311322');
+      expect(options.where[1].instagramUsername).toBe('ivan');
+      for (const branch of options.where) {
+        expect(branch.status._value).toEqual(['awaiting_telegram', 'pending']);
+      }
+    });
+
+    it('should_409_already_registered_when_an_active_employee_has_the_phone', async () => {
+      accounts.hasActiveWithPhone.mockResolvedValue(true);
 
       await expect(service.create(dto())).rejects.toMatchObject({
         response: { code: 'ALREADY_REGISTERED' },
       });
+      expect(accounts.hasActiveWithPhone).toHaveBeenCalledWith('+996509311322');
       // Identity is the person, so the Instagram login is never consulted.
       expect(accounts.findByUsername).not.toHaveBeenCalled();
       expect(repo.save).not.toHaveBeenCalled();
@@ -208,7 +268,7 @@ describe('SubmissionsService', () => {
     // сотрудника — значит человек не зарегистрирован и подаёт заявку заново;
     // иначе ему говорили бы «войдите» в несуществующий аккаунт.
     it('should_let_a_deleted_employee_apply_again', async () => {
-      accounts.findByPin.mockResolvedValue(null); // аккаунта больше нет
+      accounts.hasActiveWithPhone.mockResolvedValue(false); // аккаунта больше нет
       repo.findOne.mockResolvedValue(null); // старая approved-строка не блокирует
 
       const result = await service.create(dto());
@@ -217,12 +277,11 @@ describe('SubmissionsService', () => {
       expect(result).toEqual({ status: 'pending' });
       // Блокирующий запрос спрашивает только незавершённые статусы.
       const [options] = repo.findOne.mock.calls[0] as [
-        { where: { status: { _value: string[] } } },
+        { where: { status: { _value: string[] } }[] },
       ];
-      expect(options.where.status._value).toEqual([
-        'awaiting_telegram',
-        'pending',
-      ]);
+      for (const branch of options.where) {
+        expect(branch.status._value).toEqual(['awaiting_telegram', 'pending']);
+      }
     });
 
     it('should_409_instagram_taken_when_the_login_belongs_to_someone_else', async () => {
@@ -323,7 +382,7 @@ describe('SubmissionsService', () => {
       expect(saved.telegramUsername).toBeNull();
       // Token kept for the frontend poll; status gate blocks replay.
       expect(saved.telegramDeepLinkToken).toBe('tok');
-      expect(result).toBe(saved);
+      expect(result).toEqual({ outcome: 'linked', submission: saved });
     });
 
     it('should_canonicalise_a_spaced_plus_prefixed_number', async () => {
@@ -338,13 +397,90 @@ describe('SubmissionsService', () => {
       expect(repo.save.mock.calls[0][0].whatsapp).toBe('+996509311322');
     });
 
-    it('should_return_null_for_an_unknown_or_already_linked_token', async () => {
+    it('should_report_an_unknown_or_already_linked_token', async () => {
       repo.findOne.mockResolvedValue(null);
 
       const result = await service.linkTelegram('nope', 42, '996509311322');
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ outcome: 'unknown_token' });
       expect(repo.save).not.toHaveBeenCalled();
+    });
+
+    // Номер из контакта станет ключом входа, а в маску входа вводится только
+    // +996: с иностранным номером одобренный человек не вошёл бы вовсе.
+    it('should_keep_the_request_waiting_when_the_phone_is_not_kyrgyz', async () => {
+      const row = {
+        id: 3,
+        status: 'awaiting_telegram',
+        telegramDeepLinkToken: 'tok',
+        whatsapp: '+996509311322',
+      } as AccountSubmission;
+      repo.findOne.mockResolvedValue(row);
+
+      const result = await service.linkTelegram('tok', 42, '79161234567');
+
+      expect(result).toEqual({ outcome: 'foreign_phone' });
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(row.status).toBe('awaiting_telegram');
+      expect(row.whatsapp).toBe('+996509311322');
+    });
+
+    // Одобрение упало бы на этом номере 409 PHONE_TAKEN — человек должен узнать
+    // сразу, а не получить «✅ Заявка подтверждена».
+    it('should_refuse_a_phone_of_an_active_employee', async () => {
+      const row = {
+        id: 3,
+        status: 'awaiting_telegram',
+        telegramDeepLinkToken: 'tok',
+        whatsapp: '+996700111222',
+      } as AccountSubmission;
+      repo.findOne.mockResolvedValue(row);
+      accounts.hasActiveWithPhone.mockResolvedValue(true);
+
+      const result = await service.linkTelegram('tok', 42, '996509311322');
+
+      expect(result).toEqual({ outcome: 'phone_taken' });
+      expect(accounts.hasActiveWithPhone).toHaveBeenCalledWith('+996509311322');
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(row.status).toBe('awaiting_telegram');
+      expect(row.whatsapp).toBe('+996700111222');
+      expect(row.telegramChatId).toBeUndefined();
+    });
+
+    // Номер из контакта уже у другой незавершённой заявки: подмена номера дала
+    // бы модератору две заявки на один ключ входа.
+    it('should_refuse_a_phone_already_carried_by_another_unfinished_request', async () => {
+      const row = {
+        id: 3,
+        status: 'awaiting_telegram',
+        telegramDeepLinkToken: 'tok',
+        whatsapp: '+996700111222',
+      } as AccountSubmission;
+      repo.findOne.mockResolvedValue(row);
+      repo.exists.mockResolvedValue(true);
+
+      const result = await service.linkTelegram('tok', 42, '996509311322');
+
+      expect(result).toEqual({ outcome: 'already_submitted' });
+      const [options] = repo.exists.mock.calls[0] as [
+        {
+          where: {
+            id: { _type: string; _value: number };
+            whatsapp: string;
+            status: { _value: string[] };
+          };
+        },
+      ];
+      // Сама заявка себе не помеха: её номер мог совпадать с контактом.
+      expect(options.where.id).toMatchObject({ _type: 'not', _value: 3 });
+      expect(options.where.whatsapp).toBe('+996509311322');
+      expect(options.where.status._value).toEqual([
+        'awaiting_telegram',
+        'pending',
+      ]);
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(row.status).toBe('awaiting_telegram');
+      expect(row.whatsapp).toBe('+996700111222');
     });
   });
 
@@ -477,7 +613,6 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '20910200300383',
         birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         status: 'pending',
@@ -486,16 +621,21 @@ describe('SubmissionsService', () => {
 
       const account = await service.approve(5);
 
-      expect(accounts.create).toHaveBeenCalledWith({
-        username: 'ivan',
-        fullName: 'Иван Иванов',
-        phone: '+996509311322',
-        pssiName: 'Маркетинг',
-        position: 'SMM',
-        pin: '20910200300383',
-        birthDate: '2003-10-09',
-        telegramUsername: 'ivan_tg',
-      });
+      // Перевыдача отключённого логина запрещена: заявка публична, и логин
+      // ушедшего сотрудника отдал бы заявителю его историю и push-подписки.
+      expect(accounts.create).toHaveBeenCalledWith(
+        {
+          username: 'ivan',
+          fullName: 'Иван Иванов',
+          phone: '+996509311322',
+          pssiName: 'Маркетинг',
+          position: 'SMM',
+          birthDate: '2003-10-09',
+          telegramUsername: 'ivan_tg',
+        },
+        undefined,
+        { allowDisabledLogin: false },
+      );
       expect(account.id).toBe(42);
       expect(repo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'approved' }),
@@ -512,7 +652,6 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '20910200300383',
         birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         telegramChatId: '42',
@@ -546,7 +685,6 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '20910200300383',
         birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         telegramChatId: '42',
@@ -561,7 +699,7 @@ describe('SubmissionsService', () => {
         { text: string }[],
       ];
       expect(recipient.text).not.toContain('123456');
-      expect(recipient.text).toContain('20910200300383');
+      expect(recipient.text).toContain('+996 (509) 31-13-22');
     });
 
     // Заявки, поданные до этой возможности, пароля не несут: им по-прежнему
@@ -574,7 +712,6 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '20910200300383',
         birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         telegramChatId: '42',
@@ -616,28 +753,32 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '20910200300383',
         birthDate: '2003-10-09',
         telegramUsername: 'ivan_tg',
         telegramChatId: '42',
         status: 'pending',
       });
-      accounts.create.mockResolvedValue({ id: 43, username: 'ivan' });
+      const created = { id: 43, username: 'ivan' };
+      accounts.create.mockResolvedValue(created);
 
       await service.approve(6);
 
-      expect(accounts.linkTelegramChatByUsername).toHaveBeenCalledWith(
-        'ivan',
+      // Ровно та карточка, что только что заведена, — без поиска по
+      // Instagram-логину, которым когда-то привязывали чужие профили.
+      // Только chat id: хэндл уже проверен и записан в `create`.
+      expect(accounts.linkTelegramChatToAccount).toHaveBeenCalledWith(
+        created,
         '42',
-        'ivan_tg',
       );
-      // The applicant is notified on Telegram with their PIN + temp password.
+      // The applicant is notified on Telegram with the number to log in by and
+      // the temporary password.
       const calls = telegram.sendReminders.mock.calls as [
         { chatId: string; text: string }[],
       ][];
       const recipient = calls[0][0][0];
       expect(recipient.chatId).toBe('42');
-      expect(recipient.text).toContain('20910200300383'); // their PIN
+      expect(recipient.text).toContain('Вход по номеру: +996 (509) 31-13-22');
+      expect(recipient.text).not.toMatch(/ПИН/);
       expect(recipient.text).toContain('123456'); // temp password
       expect(recipient.text).toContain('https://ssi-dev.com'); // login link
     });
@@ -650,7 +791,6 @@ describe('SubmissionsService', () => {
         whatsapp: '+996509311322',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '12345678901235',
         telegramChatId: null,
         status: 'pending',
       });
@@ -658,6 +798,102 @@ describe('SubmissionsService', () => {
 
       await service.approve(7);
 
+      expect(telegram.sendReminders).not.toHaveBeenCalled();
+      expect(accounts.linkTelegramChatToAccount).not.toHaveBeenCalled();
+    });
+
+    // Пароль заявки ложится на ключ карточки, которую вернула привязка, — это
+    // итоговое состояние карточки после `create` и переноса chat id.
+    it('should_apply_the_chosen_password_to_the_key_of_the_linked_card', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 11,
+        instagramUsername: 'ivan',
+        fullName: 'Иван Иванов',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        telegramUsername: 'ivan_tg',
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      const created = { id: 47, username: 'ivan', telegramUsername: 'ivan_tg' };
+      accounts.create.mockResolvedValue(created);
+      accounts.linkTelegramChatToAccount.mockResolvedValue({
+        ...created,
+        telegramChatId: '42',
+      });
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      const account = await service.approve(11);
+
+      expect(users.applyChosenPassword).toHaveBeenCalledWith(
+        'ivan_tg',
+        '$2b$10$hash',
+        null,
+      );
+      expect(account.telegramChatId).toBe('42');
+    });
+
+    // Instagram-логин заявки равен логину удалённого сотрудника: `create`
+    // отказывает (перевыдача запрещена), заявка остаётся неодобренной.
+    it('should_leave_the_submission_pending_when_the_key_is_a_disabled_login', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 13,
+        instagramUsername: 'gone',
+        fullName: 'Заявитель',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        telegramUsername: null,
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockImplementationOnce(
+        (
+          _dto: unknown,
+          _actor: unknown,
+          options: { allowDisabledLogin: boolean },
+        ) =>
+          options.allowDisabledLogin
+            ? Promise.resolve({ id: 48, username: 'gone' })
+            : Promise.reject(new LoginTakenException('gone')),
+      );
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      await expect(service.approve(13)).rejects.toBeInstanceOf(
+        LoginTakenException,
+      );
+      expect(users.applyChosenPassword).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'approved' }),
+      );
+    });
+
+    // Заявка с Instagram-логином, равным чужому ключу логина: карточка не
+    // заводится, пароль заявителя не ложится на чужой логин, заявка ждёт.
+    it('should_leave_the_submission_pending_when_the_login_key_is_taken', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 12,
+        instagramUsername: 'v_tg',
+        fullName: 'Захватчик',
+        whatsapp: '+996509311322',
+        pssiName: 'Маркетинг',
+        position: 'SMM',
+        telegramUsername: null,
+        telegramChatId: '42',
+        status: 'pending',
+      });
+      accounts.create.mockRejectedValue(new LoginTakenException('v_tg'));
+      qb.getOne.mockResolvedValue({ passwordHash: '$2b$10$hash' });
+
+      await expect(service.approve(12)).rejects.toBeInstanceOf(
+        LoginTakenException,
+      );
+      expect(accounts.linkTelegramChatToAccount).not.toHaveBeenCalled();
+      expect(users.applyChosenPassword).not.toHaveBeenCalled();
+      expect(repo.save).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'approved' }),
+      );
       expect(telegram.sendReminders).not.toHaveBeenCalled();
     });
 

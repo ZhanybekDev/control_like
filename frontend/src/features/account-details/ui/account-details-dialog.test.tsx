@@ -36,7 +36,6 @@ const directoryEntry: DirectoryEntry = {
 const fullAccount: Account = {
   ...directoryEntry,
   position: 'Специалист',
-  pin: '20910200300383',
   phone: '+996509311322',
   telegramUsername: 'ivan_tg',
   telegramChatId: '900',
@@ -64,9 +63,9 @@ describe('AccountDetailsDialog', () => {
     expect(screen.getAllByText(/ivan_insta/).length).toBeGreaterThan(0)
   })
 
-  // Главное утверждение правки: ПИН коллеги — это его логин, а пароль у многих
-  // ещё общий, поэтому увидеть чужой ПИН значит суметь войти под ним.
-  it('should_never_show_the_pin_the_phone_or_telegram_to_a_colleague', async () => {
+  // Номер коллеги — это его логин, а пароль у многих ещё общий: контакты
+  // сотруднику без права просмотра не положены.
+  it('should_never_show_the_phone_or_telegram_to_a_colleague', async () => {
     stubSession([])
     renderWithProviders(
       <AccountDetailsDialog
@@ -77,7 +76,7 @@ describe('AccountDetailsDialog', () => {
     )
 
     await screen.findByText('Иванов Иван Иванович')
-    for (const label of ['ПИН', 'Телефон', 'Telegram', 'Должность', 'Подписка']) {
+    for (const label of ['Телефон', 'Telegram', 'Должность', 'Подписка']) {
       expect(screen.queryByText(label)).not.toBeInTheDocument()
     }
   })
@@ -110,20 +109,17 @@ describe('AccountDetailsDialog', () => {
   })
 
   /**
-   * ПИН — ключ входа, а не справочная строка: увидеть чужой значит суметь войти
-   * под ним, пока пароль у человека общий. Поэтому служебная часть карточки
-   * отделена вторым правом: просмотр есть и у заместителя директора, управление
-   * — только у администратора.
+   * Служебная часть карточки отделена вторым правом: просмотр есть и у
+   * заместителя директора, управление — только у администратора.
    */
-  it('should_hide_the_pin_and_the_service_fields_without_accounts_manage', async () => {
+  it('should_hide_the_service_fields_without_accounts_manage', async () => {
     stubSession(['accounts.view'])
     renderWithProviders(
       <AccountDetailsDialog account={fullAccount} open onOpenChange={() => {}} />,
     )
 
     await screen.findByText('+996509311322')
-    expect(screen.queryByText('ПИН')).not.toBeInTheDocument()
-    expect(screen.queryByText('2 09 10 2003 00383')).not.toBeInTheDocument()
+    expect(screen.queryByText('Пароль для входа')).not.toBeInTheDocument()
     expect(screen.queryByText('Статус')).not.toBeInTheDocument()
     expect(screen.queryByText('Подписка')).not.toBeInTheDocument()
     expect(screen.queryByText('Добавлен')).not.toBeInTheDocument()
@@ -136,11 +132,9 @@ describe('AccountDetailsDialog', () => {
       <AccountDetailsDialog account={fullAccount} open onOpenChange={() => {}} />,
     )
 
-    expect(await screen.findByText('ПИН')).toBeInTheDocument()
-    // ПИН показан по смыслу групп — ведущая цифра, день, месяц, год, номер:
-    // так его сверяют с паспортом.
-    expect(screen.getByText('2 09 10 2003 00383')).toBeInTheDocument()
-    expect(screen.getByText('Добавлен')).toBeInTheDocument()
+    expect(await screen.findByText('Добавлен')).toBeInTheDocument()
+    expect(screen.getByText('Пароль для входа')).toBeInTheDocument()
+    expect(screen.queryByText('ПИН')).not.toBeInTheDocument()
   })
 
   /**
@@ -201,6 +195,6 @@ describe('AccountDetailsDialog', () => {
     )
 
     expect(await screen.findByText('Иванов Иван Иванович')).toBeInTheDocument()
-    expect(screen.queryByText('ПИН')).not.toBeInTheDocument()
+    expect(screen.queryByText('Телефон')).not.toBeInTheDocument()
   })
 })

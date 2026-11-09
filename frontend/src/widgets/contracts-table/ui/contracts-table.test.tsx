@@ -17,7 +17,6 @@ const contract = (
 ): EmploymentContract => ({
   id: 1,
   fullName: 'Иван Иванов',
-  pin: '20910200300383',
   position: 'Специалист',
   district: 'Центральный аппарат',
   number: 'К-1',
@@ -60,10 +59,10 @@ describe('ContractsTable — продление и подсказки', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  // Строки из кадрового списка пришли без ПИНа и района. Продление — момент,
+  // Строки из кадрового списка пришли без района. Продление — момент,
   // когда эти дыры закрывают, а не заводят ещё одну неполную запись.
   it('should_block_extending_a_contract_with_missing_fields', async () => {
-    stubApi([contract({ pin: null, district: null })])
+    stubApi([contract({ position: null, district: null })])
     renderWithProviders(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
@@ -76,7 +75,7 @@ describe('ContractsTable — продление и подсказки', () => {
   // наведения на отключённый элемент, и подсказка — единственное, что объясняет
   // причину, — до человека бы не дошла.
   it('should_stay_hoverable_so_the_reason_can_be_read', async () => {
-    stubApi([contract({ pin: null, district: null })])
+    stubApi([contract({ position: null, district: null })])
     renderWithProviders(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
@@ -85,7 +84,7 @@ describe('ContractsTable — продление и подсказки', () => {
   })
 
   it('should_name_the_missing_fields_and_point_at_the_pencil', async () => {
-    stubApi([contract({ pin: null, district: null })])
+    stubApi([contract({ position: null, district: null })])
     renderWithProviders(<ContractsTable />)
     await waitFor(() => expect(extendButton()).toBeInTheDocument())
 
@@ -95,7 +94,7 @@ describe('ContractsTable — продление и подсказки', () => {
     // и скрытую копию для скринридера.
     expect(
       await screen.findAllByText(
-        /Сначала заполните ПИН, район — нажмите карандаш/i,
+        /Сначала заполните должность, район — нажмите карандаш/i,
       ),
     ).not.toHaveLength(0)
   })

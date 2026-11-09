@@ -89,17 +89,6 @@ export function contractStatusOf(
 }
 
 /**
- * Пересекаются ли два периода. Сравнение строк — не хитрость: ISO `YYYY-MM-DD`
- * лексикографически совпадает с хронологическим порядком.
- */
-export function rangesOverlap(
-  first: { start: string; end: string },
-  second: { start: string; end: string },
-): boolean {
-  return first.start <= second.end && second.start <= first.end;
-}
-
-/**
  * Какой порог напоминания отвечает текущему остатку дней.
  *
  * Берётся **самый тесный из уже достигнутых**, а не совпадение день-в-день:

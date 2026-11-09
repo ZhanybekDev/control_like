@@ -14,6 +14,7 @@ import { AppSetting } from '../settings/entities/app-setting.entity';
 import { User } from '../users/entities/user.entity';
 import { AuthModule } from './auth.module';
 import { AuthService } from './auth.service';
+import { LoginAttemptLimiter } from './login-attempt-limiter';
 
 // Boots the real AuthModule dependency subgraph — Auth → Accounts/Users plus the
 // Instagram/Settings modules AccountsModule pulls in — with only the leaf DB
@@ -82,5 +83,13 @@ describe('AuthModule wiring', () => {
 
     expect(auth).toBeInstanceOf(AuthService);
     expect(accounts).toBeInstanceOf(AccountsService);
+  });
+
+  // Лимитер — провайдер модуля без зависимостей конструктора: время приходит
+  // параметром методов, иначе Nest не разрешил бы его и модуль не поднялся бы.
+  it('should_resolve_the_login_attempt_limiter', () => {
+    expect(
+      moduleRef.get(LoginAttemptLimiter, { strict: false }),
+    ).toBeInstanceOf(LoginAttemptLimiter);
   });
 });

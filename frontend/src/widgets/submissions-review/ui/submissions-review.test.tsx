@@ -17,7 +17,6 @@ const submission = {
   whatsapp: "+996509311322",
   pssiName: "Маркетинг",
   position: "SMM",
-  pin: "12345678901234",
   birthDate: "1990-06-15",
   telegramUsername: "ivan_tg",
   instagramUsername: "john.doe",
@@ -51,9 +50,9 @@ describe("SubmissionsReview", () => {
     expect(screen.getByText("+996509311322")).toBeInTheDocument();
     expect(screen.getByText("Маркетинг")).toBeInTheDocument();
     expect(screen.getByText("SMM")).toBeInTheDocument();
-    expect(screen.getByText("12345678901234")).toBeInTheDocument();
     expect(screen.getByText("15.06.1990")).toBeInTheDocument();
     expect(screen.getByText("@ivan_tg")).toBeInTheDocument();
+    expect(screen.queryByText(/ПИН/)).not.toBeInTheDocument();
     expect(screen.getByText(/на модерации/i)).toBeInTheDocument();
   });
 
@@ -110,5 +109,56 @@ describe("SubmissionsReview", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  const approveFailingWith = (body: unknown) =>
+    vi.fn(async (url: string, options?: RequestInit) => {
+      if (String(url).endsWith("/auth/me")) {
+        return jsonResponse(ADMIN_SESSION);
+      }
+      if (String(url).endsWith("/submissions/7/approve") && options?.method === "POST") {
+        return jsonResponse(body, 409);
+      }
+      return jsonResponse([submission]);
+    });
+
+  // Instagram-логин заявки совпал с чужим ключом логина (Telegram-хэндлом
+  // сотрудника или логином без карточки): модератор должен понять, что занят
+  // логин, а не искать карточку с таким Instagram.
+  it("should explain a login key taken by another employee", async () => {
+    vi.stubGlobal(
+      "fetch",
+      approveFailingWith({
+        statusCode: 409,
+        code: "LOGIN_TAKEN",
+        message: 'Логин "john.doe" уже занят другим сотрудником',
+      }),
+    );
+
+    renderWithProviders(<SubmissionsReview />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /принять/i }));
+
+    expect(
+      await screen.findByText(
+        "Этот логин уже занят другим сотрудником (его Instagram- или Telegram-логином).",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/уже добавлен/i)).not.toBeInTheDocument();
+  });
+
+  it("should keep the duplicate message for a conflict without a code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      approveFailingWith({ statusCode: 409, message: 'Account "john.doe" already exists' }),
+    );
+
+    renderWithProviders(<SubmissionsReview />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /принять/i }));
+
+    expect(
+      await screen.findByText("Пользователь с таким username уже добавлен."),
+    ).toBeInTheDocument();
   });
 });

@@ -9,7 +9,6 @@ const SESSION = {
   username: "ivan",
   role: "user",
   mustChangePassword: true,
-  mustSetPin: true,
   missingProfile: ["telegram"],
 };
 
@@ -20,107 +19,143 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+function stubLogin(response: () => Response): unknown[] {
+  const posted: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
+      return response();
+    }),
+  );
+  return posted;
+}
+
+async function fillAndSubmit(phone: string, password = "123456") {
+  await userEvent.type(screen.getByLabelText("Телефон"), phone);
+  await userEvent.type(screen.getByLabelText("Пароль"), password);
+  await userEvent.click(screen.getByRole("button", { name: /Войти/ }));
+}
+
 describe("LoginForm", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("should_label_the_identifier_field_as_pin", () => {
+  it("should_label_the_identifier_field_as_phone", () => {
     renderWithProviders(<LoginForm />);
 
-    expect(screen.getByLabelText("ПИН")).toBeInTheDocument();
+    const field = screen.getByLabelText("Телефон");
+    expect(field).toHaveAttribute("type", "tel");
+    expect(field).toHaveAttribute("autocomplete", "username");
+    expect(screen.getByText("+996")).toBeInTheDocument();
+    expect(screen.queryByLabelText("ПИН")).not.toBeInTheDocument();
   });
 
-  it("should_submit_the_typed_value_under_the_username_field", async () => {
-    const posted: unknown[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === "POST") {
-          posted.push(JSON.parse(String(init.body)));
-        }
-        return json(SESSION);
-      }),
-    );
+  it("should_submit_the_canonical_phone", async () => {
+    const posted = stubLogin(() => json(SESSION));
     renderWithProviders(<LoginForm />);
 
-    await userEvent.type(screen.getByLabelText("ПИН"), "20910200300383");
-    await userEvent.type(screen.getByLabelText("Пароль"), "123456");
-    await userEvent.click(screen.getByRole("button", { name: /Войти/ }));
+    await fillAndSubmit("509311322");
 
-    // The wire field stays `username` — the backend decides PIN-vs-username.
+    expect(screen.getByLabelText("Телефон")).toHaveValue("(509) 31-13-22");
     await waitFor(() =>
       expect(posted[0]).toEqual({
-        username: "20910200300383",
+        phone: "+996509311322",
         password: "123456",
       }),
     );
   });
 
-  // Строгий разбор структуры с формы снят: у сотрудников, заведённых до
-  // появления ПИНа, он временный — четырнадцать цифр с ведущими нулями, — и
-  // прежняя проверка не дала бы им войти вовсе.
-  it("should_accept_a_temporary_pin_that_starts_with_zeros", async () => {
-    const posted: unknown[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
-        return json(SESSION);
-      }),
-    );
+  it("should_keep_the_button_disabled_until_the_number_is_complete", async () => {
     renderWithProviders(<LoginForm />);
 
-    await userEvent.type(screen.getByLabelText("ПИН"), "00996509311322");
-    await userEvent.type(screen.getByLabelText("Пароль"), "123456");
-    await userEvent.click(screen.getByRole("button", { name: /Войти/ }));
-
-    await waitFor(() =>
-      expect(posted[0]).toEqual({
-        username: "00996509311322",
-        password: "123456",
-      }),
-    );
-  });
-
-  it("should_keep_the_button_disabled_until_fourteen_digits_are_typed", async () => {
-    renderWithProviders(<LoginForm />);
-
-    await userEvent.type(screen.getByLabelText("ПИН"), "2091020030038");
+    await userEvent.type(screen.getByLabelText("Телефон"), "50931132");
     await userEvent.type(screen.getByLabelText("Пароль"), "123456");
 
     expect(screen.getByRole("button", { name: /Войти/ })).toBeDisabled();
 
-    await userEvent.type(screen.getByLabelText("ПИН"), "3");
+    await userEvent.type(screen.getByLabelText("Телефон"), "2");
 
     expect(screen.getByRole("button", { name: /Войти/ })).toBeEnabled();
   });
 
-  // Вход по номеру убран: ПИН есть у всех, а второй идентификатор только множит
-  // способы попасть не в тот профиль.
-  it("should_not_offer_signing_in_by_phone_number", () => {
+  it("should_keep_the_button_disabled_without_a_password", async () => {
     renderWithProviders(<LoginForm />);
 
-    expect(screen.queryByText(/У меня нет ПИН/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Номер WhatsApp")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Телефон"), "509311322");
+
+    expect(screen.getByRole("button", { name: /Войти/ })).toBeDisabled();
   });
 
-  it("should_strip_spaces_so_the_spaced_form_works_too", async () => {
-    const posted: unknown[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
-        return json(SESSION);
-      }),
+  it("should_show_wrong_credentials_on_401", async () => {
+    stubLogin(() =>
+      json({ statusCode: 401, message: "Неверный номер или пароль" }, 401),
     );
     renderWithProviders(<LoginForm />);
 
-    await userEvent.type(screen.getByLabelText("ПИН"), "2091 0200 3003 83");
-    await userEvent.type(screen.getByLabelText("Пароль"), "123456");
-    await userEvent.click(screen.getByRole("button", { name: /Войти/ }));
+    await fillAndSubmit("509311322");
+
+    expect(
+      await screen.findByText("Неверный номер или пароль."),
+    ).toBeInTheDocument();
+  });
+
+  // Сервер отвечает по-русски; текст берётся из каталога, чтобы на кыргызском
+  // интерфейсе он был кыргызским.
+  it("should_show_too_many_attempts_on_the_login_limiter_429", async () => {
+    stubLogin(() =>
+      json(
+        {
+          statusCode: 429,
+          code: "LOGIN_RATE_LIMITED",
+          message: "Слишком много попыток входа.",
+        },
+        429,
+      ),
+    );
+    renderWithProviders(<LoginForm />);
+
+    await fillAndSubmit("509311322");
+
+    expect(
+      await screen.findByText(
+        "Слишком много попыток входа. Попробуйте через 15 минут.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // Общий троттлер запросов отпускает через минуту — «15 минут» здесь неправда.
+  it("should_show_a_general_text_on_the_global_throttler_429", async () => {
+    stubLogin(() =>
+      json(
+        { statusCode: 429, message: "ThrottlerException: Too Many Requests" },
+        429,
+      ),
+    );
+    renderWithProviders(<LoginForm />);
+
+    await fillAndSubmit("509311322");
+
+    expect(
+      await screen.findByText(
+        "Слишком много запросов. Подождите минуту и попробуйте снова.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/15 минут/)).not.toBeInTheDocument();
+  });
+
+  // Номер, набранный с кодом страны, уходит на сервер тем же номером, а не
+  // «+996996509311».
+  it("should_submit_a_number_typed_with_the_country_code", async () => {
+    const posted = stubLogin(() => json(SESSION));
+    renderWithProviders(<LoginForm />);
+
+    await fillAndSubmit("+996509311322");
 
     await waitFor(() =>
-      expect(posted[0]).toMatchObject({ username: "20910200300383" }),
+      expect(posted[0]).toEqual({
+        phone: "+996509311322",
+        password: "123456",
+      }),
     );
   });
 });

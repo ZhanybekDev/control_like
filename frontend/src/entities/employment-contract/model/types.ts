@@ -23,10 +23,9 @@ export interface ContractExtension {
 export interface EmploymentContract {
   id: number
   // Данные человека — собственные поля контракта, а не ссылка на сотрудника:
-  // контрактника в системе нет. ПИН и район пусты у строк, перенесённых из
-  // кадрового списка, — в нём их не было.
+  // контрактника в системе нет. Район пуст у строк, перенесённых из кадрового
+  // списка, — в нём его не было.
   fullName: string
-  pin: string | null
   position: string | null
   district: string | null
   number: string | null
@@ -44,8 +43,8 @@ export interface EmploymentContract {
 }
 
 // Продление меняет только срок: человек тот же, заводить его заново не нужно.
-// Раньше продление шло через создание второго контракта и требовало ПИН с
-// районом — у строк из кадрового списка их нет, и форма не отправлялась.
+// Раньше продление шло через создание второго контракта и требовало данные
+// человека — у строк из кадрового списка их нет, и форма не отправлялась.
 export interface ExtendContractPayload {
   newEndDate: string
   number?: string | null
@@ -54,7 +53,6 @@ export interface ExtendContractPayload {
 
 export interface CreateContractPayload {
   fullName: string
-  pin: string
   position: string
   district: string
   startDate: string
@@ -65,7 +63,6 @@ export interface CreateContractPayload {
 
 export interface UpdateContractPayload {
   fullName?: string
-  pin?: string
   position?: string
   district?: string
   startDate?: string

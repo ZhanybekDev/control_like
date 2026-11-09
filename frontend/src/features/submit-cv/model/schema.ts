@@ -132,7 +132,8 @@ export const cvFormSchema = z.object({
   birthDate: isoDate,
   city: requiredText,
   district: optionalText,
-  // Stored in the display form «+996 XXX XXX XXX»; canonicalised on submit.
+  // Stored in the display form «+996 (XXX) XX-XX-XX» (drafts saved earlier may
+  // hold «+996 XXX XXX XXX» — the field reads both); canonicalised on submit.
   phone: z.string().refine(isValidKgPhone, 'Неверный номер телефона'),
   vacancy: requiredText,
   personal: personalGroup,

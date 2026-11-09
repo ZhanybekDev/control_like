@@ -27,7 +27,6 @@ export function sessionFixture(
     permissions?: string[]
     isSuperuser?: boolean
     mustChangePassword?: boolean
-    mustSetPin?: boolean
     missingProfile?: string[]
   } = {},
 ) {
@@ -39,7 +38,6 @@ export function sessionFixture(
     permissions: [],
     isSuperuser: false,
     mustChangePassword: false,
-    mustSetPin: false,
     missingProfile: [],
     ...over,
   }

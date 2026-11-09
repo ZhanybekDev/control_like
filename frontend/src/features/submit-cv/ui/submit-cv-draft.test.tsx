@@ -200,6 +200,7 @@ describe("SubmitCvForm draft", () => {
         firstName: "Айгерим",
         birthDate: "2000-05-14",
         city: "Бишкек",
+        // Черновик, сохранённый до маски «+996 (XXX) XX-XX-XX», уходит так же.
         phone: "+996 509 311 322",
         vacancy: "Специалист контакт-центра",
         personal: { ...emptyCvForm().personal, gender: "female" },

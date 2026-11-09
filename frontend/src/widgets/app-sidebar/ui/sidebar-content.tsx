@@ -45,8 +45,8 @@ const NAV_ITEMS: readonly {
 }[] = [
   { to: '/', labelKey: 'nav.home', icon: Home, end: true },
   // Своя карточка — обычный раздел, а не только пункт меню под аватаркой в
-  // шапке: туда ходят за телефоном, ПИНом и видимостью своего Instagram, а не
-  // раз в полгода.
+  // шапке: туда ходят за телефоном, датой рождения и видимостью своего
+  // Instagram, а не раз в полгода.
   { to: '/profile', labelKey: 'nav.profile', icon: UserRound, end: false },
   {
     to: '/accounts',

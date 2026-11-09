@@ -17,3 +17,13 @@ export function normalizeTelegramPhone(raw: string): string {
   const cleaned = raw.replace(/[\s()-]/g, '');
   return cleaned.startsWith('+') ? cleaned : `+${cleaned}`;
 }
+
+// Номер в том виде, в каком его показывает маска входа: «+996 (509) 31-13-22».
+// Для текстов бота — человек должен узнать в сообщении то, что вводит на сайте.
+// Номер не в каноническом виде возвращается как есть: переписывать то, что не
+// удалось разобрать, значило бы показать человеку чужой номер.
+export function formatKgPhone(phone: string): string {
+  if (!KYRGYZSTAN_PHONE_REGEX.test(phone)) return phone;
+  const digits = phone.slice(4);
+  return `+996 (${digits.slice(0, 3)}) ${digits.slice(3, 5)}-${digits.slice(5, 7)}-${digits.slice(7)}`;
+}

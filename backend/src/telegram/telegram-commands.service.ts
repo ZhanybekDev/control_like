@@ -1,5 +1,10 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { AccountsService } from '../accounts/accounts.service';
+import {
+  AccountsService,
+  type TelegramPhoneLinkResult,
+} from '../accounts/accounts.service';
+import { LoginTakenException } from '../accounts/login-taken.exception';
+import { PhoneTakenException } from '../accounts/phone-taken.exception';
 import { MonitoringService } from '../monitoring/monitoring.service';
 import { SubmissionsService } from '../submissions/submissions.service';
 import {
@@ -35,6 +40,48 @@ const LINKED_BY_TOKEN_MESSAGE =
 const LINKED_BY_PHONE_MESSAGE =
   '✅ Готово! Telegram привязан — можно вернуться на сайт. ' +
   'Теперь вам будут приходить напоминания.';
+
+// Запасного пути нет: привязать можно только своим номером или персональной
+// ссылкой. Instagram-логины публичны, и привязка по ним отдавала чужой профиль
+// любому, кто знает логин. Поэтому текст говорит, что делать, а не «пришлите
+// логин».
+const PHONE_NOT_FOUND_MESSAGE =
+  'Этот номер не нашёлся в списке сотрудников, поэтому привязать Telegram нельзя. ' +
+  'Попросите администратора записать этот номер в вашу карточку и снова отправьте /link.';
+
+// Номер есть, но сразу у нескольких действующих сотрудников: по нему закрыт и
+// вход, и человек должен узнать, что дело в карточках, а не в его номере.
+const PHONE_AMBIGUOUS_MESSAGE =
+  'Этот номер записан сразу у нескольких сотрудников, поэтому привязать Telegram ' +
+  'по нему нельзя. Попросите администратора исправить карточки, затем снова отправьте /link.';
+
+// Telegram-хэндл становится ключом логина, а этот ключ уже у другого человека:
+// привязка отказана целиком, хэндл молча не отбрасывается. Отказ возможен,
+// только когда хэндл пришёл (иначе ключ не меняется), но тип его не обещает.
+// Что делать дальше, зависит от пути: по номеру — снова /link, по
+// персональной ссылке — открыть её на сайте заново (/link повёл бы в привязку
+// по номеру, а не по ссылке).
+type LinkPath = 'phone' | 'token';
+
+const LOGIN_TAKEN_RETRY: Record<LinkPath, string> = {
+  phone: 'и отправьте /link снова',
+  token: 'и снова откройте ссылку привязки на сайте',
+};
+
+function loginTakenMessage(
+  telegramUsername: string | undefined,
+  path: LinkPath,
+): string {
+  const handle = telegramUsername
+    ? ` @${normalizeTelegramUsername(telegramUsername)}`
+    : '';
+  return (
+    `Ваш Telegram-username${handle} совпадает с логином другого сотрудника, ` +
+    'поэтому привязка не выполнена. ' +
+    `Смените или уберите username в настройках Telegram ${LOGIN_TAKEN_RETRY[path]}, ` +
+    'либо обратитесь к администратору.'
+  );
+}
 
 @Injectable()
 export class TelegramCommandsService {
@@ -87,6 +134,14 @@ export class TelegramCommandsService {
       });
       return `✅ Добавлен @${created.username}`;
     } catch (error) {
+      if (error instanceof PhoneTakenException) {
+        return `Номер ${phone} уже у другого действующего сотрудника.`;
+      }
+      // Раньше общей ветки: ключ занят чужим Telegram-хэндлом или логином без
+      // карточки, и «уже в списке» отправило бы искать несуществующую карточку.
+      if (error instanceof LoginTakenException) {
+        return `Логин @${telegramUsername ?? username} уже занят другим сотрудником.`;
+      }
       if (error instanceof ConflictException) {
         return `@${username} уже в списке`;
       }
@@ -138,45 +193,6 @@ export class TelegramCommandsService {
     return 'Привязка Telegram к профилю.\nПоделитесь своим номером телефона кнопкой ниже 👇';
   }
 
-  // Запасной путь: номер не нашёлся в списке — тогда ищем по Instagram-логину.
-  // В обычном случае этот вопрос не задаётся вовсе (см. linkByPhone).
-  loginPromptText(): string {
-    return 'Этот номер не нашёлся в списке сотрудников. Отправьте свой логин в Instagram (например, john.doe) — попробуем найти по нему.';
-  }
-
-  // Завершает регистрацию: по введённому Instagram-логину находит аккаунт и
-  // связывает с ним Telegram chat id (+ @username для тега в группе). `ok`
-  // говорит боту, снимать ли ожидание логина.
-  async completeRegistration(
-    login: string,
-    chatId: number,
-    telegramUsername?: string,
-  ): Promise<{ ok: boolean; message: string }> {
-    const username = login.trim().replace(/^@+/, '').toLowerCase();
-    if (!username) {
-      return {
-        ok: false,
-        message: 'Отправьте свой логин в Instagram (например, john.doe).',
-      };
-    }
-    const account = await this.accounts.linkTelegramChatByUsername(
-      username,
-      String(chatId),
-      telegramUsername,
-    );
-    if (!account) {
-      return {
-        ok: false,
-        message: `Логин «${login.trim()}» не найден в списке. Проверьте написание и отправьте ещё раз.`,
-      };
-    }
-    return {
-      ok: true,
-      message:
-        '✅ Готово! Теперь вы будете получать напоминания о постах в личные сообщения.',
-    };
-  }
-
   /**
    * Привязка по токену персональной ссылки — самый короткий путь.
    *
@@ -185,21 +201,31 @@ export class TelegramCommandsService {
    * проходит одним нажатием «Старт».
    *
    * `null` — токен не наш (или просрочен): вызывающий код тогда идёт прежним
-   * путём заявки с сайта.
+   * путём заявки с сайта. `ok: false` — токен наш, но Telegram-хэндл совпал с
+   * чужим ключом логина: не `null`, иначе бот принял бы токен за заявку.
    */
   async linkByToken(
     token: string,
     chatId: number,
     telegramUsername?: string,
   ): Promise<{ ok: boolean; message: string } | null> {
-    const account = await this.accounts.linkTelegramChatByToken(
-      token,
-      String(chatId),
-      telegramUsername,
-    );
-    if (!account) return null;
-
-    return { ok: true, message: LINKED_BY_TOKEN_MESSAGE };
+    try {
+      const account = await this.accounts.linkTelegramChatByToken(
+        token,
+        String(chatId),
+        telegramUsername,
+      );
+      if (!account) return null;
+      return { ok: true, message: LINKED_BY_TOKEN_MESSAGE };
+    } catch (error) {
+      if (error instanceof LoginTakenException) {
+        return {
+          ok: false,
+          message: loginTakenMessage(telegramUsername, 'token'),
+        };
+      }
+      throw error;
+    }
   }
 
   /**
@@ -210,24 +236,42 @@ export class TelegramCommandsService {
    * шаге спрашивали зря: его надо вспомнить и написать без опечатки, а при
    * промахе бот отвечал «логин не найден», и человек застревал.
    *
-   * `null` — по номеру никого не нашли (или нашли двоих): тогда вызывающий код
-   * возвращается к старому пути и спрашивает Instagram.
+   * `linked: false` — не привязали, и `message` объясняет, что делать: номера
+   * нет в карточке или он у нескольких — чинит администратор; Telegram-хэндл
+   * совпал с чужим ключом логина — человек меняет хэндл. Запасного пути по
+   * Instagram-логину нет: логины публичны, привязка по ним захватывала чужой
+   * профиль.
    */
   async linkByPhone(
     phone: string,
     chatId: number,
     telegramUsername?: string,
-  ): Promise<{ ok: boolean; message: string } | null> {
-    const account = await this.accounts.linkTelegramChatByPhone(
-      normalizeTelegramPhone(phone),
-      String(chatId),
-      telegramUsername,
-    );
-    if (!account) return null;
-
+  ): Promise<{ linked: boolean; message: string }> {
+    let result: TelegramPhoneLinkResult;
+    try {
+      result = await this.accounts.linkTelegramChatByPhone(
+        normalizeTelegramPhone(phone),
+        String(chatId),
+        telegramUsername,
+      );
+    } catch (error) {
+      if (error instanceof LoginTakenException) {
+        return {
+          linked: false,
+          message: loginTakenMessage(telegramUsername, 'phone'),
+        };
+      }
+      throw error;
+    }
+    if (result.outcome === 'linked') {
+      return { linked: true, message: LINKED_BY_PHONE_MESSAGE };
+    }
     return {
-      ok: true,
-      message: LINKED_BY_PHONE_MESSAGE,
+      linked: false,
+      message:
+        result.outcome === 'ambiguous'
+          ? PHONE_AMBIGUOUS_MESSAGE
+          : PHONE_NOT_FOUND_MESSAGE,
     };
   }
 
@@ -246,16 +290,33 @@ export class TelegramCommandsService {
     chatId: number,
     phone: string,
   ): Promise<{ ok: boolean; message: string }> {
-    const submission = await this.submissions.linkTelegram(
-      token,
-      chatId,
-      phone,
-    );
-    if (!submission) {
+    const result = await this.submissions.linkTelegram(token, chatId, phone);
+    if (result.outcome === 'unknown_token') {
       return {
         ok: false,
         message:
           'Ссылка недействительна или заявка уже подтверждена. Если это ошибка — отправьте заявку на сайте заново.',
+      };
+    }
+    if (result.outcome === 'foreign_phone') {
+      return {
+        ok: false,
+        message:
+          'Подтвердить заявку можно только с кыргызского номера +996… — с ним вы будете входить в систему.',
+      };
+    }
+    if (result.outcome === 'phone_taken') {
+      return {
+        ok: false,
+        message:
+          'Этот номер уже записан у действующего сотрудника, а номер — ключ входа в систему. Подтвердите заявку со своего номера или обратитесь к администратору.',
+      };
+    }
+    if (result.outcome === 'already_submitted') {
+      return {
+        ok: false,
+        message:
+          'С этим номером уже есть другая заявка — она ждёт проверки администратором, подтверждать эту не нужно. Если ту заявку подавали не вы, обратитесь к администратору.',
       };
     }
     return {

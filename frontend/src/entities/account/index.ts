@@ -25,6 +25,7 @@ export {
   useRefreshAccountSubscription,
 } from './model/mutations'
 export { AccountAvatar } from './ui/account-avatar'
+export { isLoginTakenError, isPhoneTakenError } from './lib/taken-errors'
 export { SecondmentDetails } from './ui/secondment-details'
 export {
   effectiveSubdivision,

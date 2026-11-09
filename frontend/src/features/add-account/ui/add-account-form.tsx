@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
-import { ApiError } from '@/shared/api'
 import {
   Button,
   DatePicker,
   Input,
   Label,
+  PhoneInput,
   PrefixedInput,
 } from '@/shared/ui'
 import { CabinetSelect, cabinetIdOf, cabinetValueOf } from '@/entities/cabinet'
@@ -15,15 +15,12 @@ import {
   isValidKgPhone,
   normalizeKgPhone,
   filterInstagramInput,
-  pinProblemMessage,
-  pinProblemOf,
-  normalizePin,
-  isValidBirthDate,
-  normalizeBirthDate,
+  isAcceptableBirthDate,
   CENTRAL_OFFICE_PSSI_NAME,
 } from '@/shared/lib'
 import { useAccounts, useCreateAccount } from '@/entities/account'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
+import { createAccountErrorText } from '../model/create-error'
 
 // Prefilled unit for new accounts — the central office; editable per account.
 const DEFAULT_PSSI_NAME = CENTRAL_OFFICE_PSSI_NAME
@@ -36,7 +33,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const [fullName, setFullName] = useState('')
   const [pssiName, setPssiName] = useState(DEFAULT_PSSI_NAME)
   const [position, setPosition] = useState('')
-  const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [phone, setPhone] = useState('')
   const [cabinet, setCabinet] = useState(() => cabinetValueOf(null))
@@ -51,25 +47,21 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const phoneValid = isValidKgPhone(phone)
   const phoneTouched = phone.trim().length > 0
   const pssiValid = pssiName.trim().length > 0
-  const pinProblem = pinProblemOf(pin)
-  const pinValid = pinProblem === null
-  const pinTouched = pin.trim().length > 0
-  const birthDateValid = isValidBirthDate(birthDate)
+  const birthDateValid = isAcceptableBirthDate(birthDate)
   const canSubmit =
     username.trim().length > 0 &&
     phoneValid &&
     pssiValid &&
-    pinValid &&
     birthDateValid &&
     !usernameTaken
 
-  // A duplicate can still slip past the client check (stale cache / race), so
-  // surface the server's 409 with the same localized message instead of raw text.
-  const errorMessage = create.isError
-    ? create.error instanceof ApiError && create.error.status === 409
-      ? t('accounts.add.duplicate')
-      : create.error.message
-    : null
+  const errorText = create.isError ? createAccountErrorText(create.error) : null
+  const errorMessage =
+    errorText === null
+      ? null
+      : errorText.kind === 'key'
+        ? t(errorText.key)
+        : errorText.message
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
@@ -80,8 +72,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         fullName: fullName.trim() || undefined,
         pssiName: pssiName.trim(),
         position: position.trim() || undefined,
-        pin: normalizePin(pin),
-        birthDate: normalizeBirthDate(birthDate),
+        birthDate,
         phone: normalizeKgPhone(phone),
         cabinetId: cabinetIdOf(cabinet),
       },
@@ -91,7 +82,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           setFullName('')
           setPssiName(DEFAULT_PSSI_NAME)
           setPosition('')
-          setPin('')
           setBirthDate('')
           setPhone('')
           setCabinet(cabinetValueOf(null))
@@ -155,22 +145,6 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         <CabinetSelect id="cabinet" value={cabinet} onChange={setCabinet} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="pin">{t('fields.pin')}</Label>
-        <Input
-          id="pin"
-          inputMode="numeric"
-          value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 14))}
-          placeholder={t('fields.pinPlaceholder')}
-          aria-invalid={pinTouched && !pinValid}
-        />
-        {pinTouched && pinProblem ? (
-          <p className="text-sm text-destructive">
-            {pinProblemMessage(pinProblem)}
-          </p>
-        ) : null}
-      </div>
-      <div className="space-y-1.5">
         <Label htmlFor="birthDate">{t('fields.birthDate')}</Label>
         <DatePicker
           id="birthDate"
@@ -180,6 +154,9 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           onChange={setBirthDate}
           invalid={birthDate.length > 0 && !birthDateValid}
         />
+        {birthDate.length > 0 && !birthDateValid ? (
+          <p className="text-sm text-destructive">{t('fields.birthDateInvalid')}</p>
+        ) : null}
       </div>
       <div className="space-y-1.5">
         <Label>Telegram</Label>
@@ -193,12 +170,10 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="phone">{t('fields.phone')}</Label>
-        <Input
+        <PhoneInput
           id="phone"
-          inputMode="tel"
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="+996XXXXXXXXX"
+          onChange={setPhone}
           aria-invalid={phoneTouched && !phoneValid}
         />
         {phoneTouched && !phoneValid ? (

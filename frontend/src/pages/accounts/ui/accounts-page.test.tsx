@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
 import { pickDate, pickOption, renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { AccountsPage } from "./accounts-page";
@@ -137,32 +137,32 @@ describe("AccountsPage", () => {
 
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText(/username/i), "john");
-    // ПССИ is prefilled with the central-office default; PIN and birth date are
-    // required, so the form stays invalid until they are filled.
-    await user.type(within(dialog).getByLabelText(/^ПИН$/i), "20910200300383");
+    // ПССИ is prefilled with the central-office default; the birth date is
+    // required, so the form stays invalid until it is filled.
+    expect(within(dialog).queryByLabelText(/^ПИН$/i)).not.toBeInTheDocument();
     // Дата только выбирается календарём — набрать её в поле нельзя.
     await pickDate(user, within(dialog).getByLabelText(/дата рождения/i), "1990-06-15");
-    await user.type(within(dialog).getByLabelText(/телефон|phone/i), "+996509311322");
+    // «+996» стоит отдельно — набирается только номер.
+    await user.type(within(dialog).getByLabelText(/телефон|phone/i), "509311322");
     await user.click(within(dialog).getByRole("button", { name: /добавить|add/i }));
 
     await waitFor(() => expect(screen.getByText("@john")).toBeInTheDocument());
     // Modal closes automatically after a successful create.
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    // The POST body must carry the new required fields (ПССИ / ПИН / дата рождения).
+    // The POST body must carry the required fields (ПССИ / дата рождения / телефон).
     const postCall = fetchMock.mock.calls.find(
       ([, options]) => (options?.method ?? "GET") === "POST",
     );
     expect(JSON.parse(postCall?.[1]?.body as string)).toMatchObject({
       username: "john",
       pssiName: "Центральный аппарат",
-      pin: "20910200300383",
       birthDate: "1990-06-15",
       phone: "+996509311322",
     });
   });
 
-  it("should keep the add button disabled while the PIN is not 14 digits", async () => {
+  it("should keep the add button disabled while the phone is incomplete", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) =>
@@ -179,16 +179,13 @@ describe("AccountsPage", () => {
     );
     const dialog = await screen.findByRole("dialog");
 
-    // Everything valid except the PIN (13 digits) → submit stays blocked.
+    // Everything valid except the phone (8 digits) → submit stays blocked.
     await user.type(within(dialog).getByLabelText(/username/i), "jane");
-    await user.type(within(dialog).getByLabelText(/^ПИН$/i), "1234567890123");
-    fireEvent.change(within(dialog).getByLabelText(/дата рождения/i), {
-      target: { value: "1985-01-01" },
-    });
-    await user.type(within(dialog).getByLabelText(/телефон|phone/i), "+996509311322");
+    await pickDate(user, within(dialog).getByLabelText(/дата рождения/i), "1985-01-01");
+    await user.type(within(dialog).getByLabelText(/телефон|phone/i), "50931132");
 
     expect(within(dialog).getByRole("button", { name: /добавить|add/i })).toBeDisabled();
-    expect(within(dialog).getByText(/ровно 14 цифр/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/\+996 \(XXX\) XX-XX-XX/i)).toBeInTheDocument();
   });
 
   it("should block adding a login that already exists (case-insensitive)", async () => {

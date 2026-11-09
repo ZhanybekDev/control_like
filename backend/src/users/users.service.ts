@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -15,6 +16,7 @@ import {
 import { Account } from '../accounts/entities/account.entity';
 import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
+import { BCRYPT_ROUNDS } from '../common/password-hash.constants';
 import { RolesService } from '../roles/roles.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { User, UserRole } from './entities/user.entity';
@@ -36,15 +38,18 @@ export type TelegramPasswordChange =
   | { outcome: 'account-not-found' }
   | { outcome: 'no-login' };
 
-// Matches the cost factor used to seed the admin in the CreateUser migration.
-const BCRYPT_ROUNDS = 10;
-
 // Shared starting password for auto-provisioned logins; they must change it on
 // first login.
 const DEFAULT_PASSWORD = '123456';
 
 @Injectable()
-export class UsersService {
+export class UsersService implements OnModuleInit {
+  // Хеш временного пароля считается один раз на процесс и живёт только в памяти —
+  // для сравнения; в базу он не пишется (у каждого логина свой хеш со своей
+  // солью). Прогревается при старте модуля, чтобы первая после запуска попытка
+  // входа не стоила лишнего хеширования.
+  private defaultPasswordHashOnce: Promise<string> | null = null;
+
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
@@ -61,6 +66,63 @@ export class UsersService {
       .addSelect('user.passwordHash')
       .where('user.username = :username', { username })
       .getOne();
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.defaultPasswordHash();
+  }
+
+  /**
+   * Пользователь логина, если пароль подходит, иначе `null`. Каждый отказ стоит
+   * ровно одну проверку bcrypt — по времени отказа не видно, заведён ли логин.
+   *
+   * Логина ещё нет (карточка заведена до того, как логины стали создаваться при
+   * записи) или он отключён — пускает только общий временный пароль, и лишь после
+   * его проверки логин заводится (оживает) через `ensureLoginUser`. Заводить
+   * логин до проверки нельзя: свежий хеш — вторая операция bcrypt на этом пути, и
+   * по удвоенному времени отказа было бы видно «логин не заводился — пароль
+   * временный»; к тому же неудачная попытка сбрасывала бы отключённому логину
+   * пароль и роль.
+   */
+  async verifyLoginPassword(
+    loginUsername: string,
+    password: string,
+  ): Promise<User | null> {
+    const user = await this.findByUsernameWithPassword(loginUsername);
+    if (user !== null && user.disabledAt === null) {
+      const matches = await bcrypt.compare(password, user.passwordHash);
+      return matches ? user : null;
+    }
+
+    const isDefaultPassword = await bcrypt.compare(
+      password,
+      await this.defaultPasswordHash(),
+    );
+    if (!isDefaultPassword) return null;
+    await this.ensureLoginUser(loginUsername);
+    return this.findByUsernameWithPassword(loginUsername);
+  }
+
+  /**
+   * Проверка пароля той же стоимости, что и настоящая, без результата — для
+   * отказа, когда номер не привёл ни к какому логину. Иначе такой отказ
+   * приходил бы на порядок быстрее отказа по неверному паролю, и по времени
+   * ответа было бы видно, чей номер заведён.
+   */
+  async spendPasswordCheck(password: string): Promise<void> {
+    await bcrypt.compare(password, await this.defaultPasswordHash());
+  }
+
+  // Неудавшееся хеширование не кешируется: иначе каждый вход без логина
+  // отвечал бы 500 до перезапуска процесса, а так следующий вызов повторит.
+  private defaultPasswordHash(): Promise<string> {
+    this.defaultPasswordHashOnce ??= bcrypt
+      .hash(DEFAULT_PASSWORD, BCRYPT_ROUNDS)
+      .catch((error: unknown) => {
+        this.defaultPasswordHashOnce = null;
+        throw error;
+      });
+    return this.defaultPasswordHashOnce;
   }
 
   async revealAccountPassword(
@@ -246,7 +308,8 @@ export class UsersService {
   // Отключает логин удалённого сотрудника: сессия умирает на следующем запросе
   // (JwtStrategy), вход прежним паролем перестаёт работать. Строка остаётся —
   // на неё ссылаются задачи и предложения (см. комментарий к `disabledAt`).
-  // Логина может не быть вовсе (сотрудник без ПИН и Telegram) — это норма.
+  // Логина может не быть вовсе (карточку завели до того, как логин стали
+  // заводить при записи, и человек ни разу не входил) — это норма.
   async disableLogin(loginUsername: string): Promise<void> {
     const username = loginUsername.trim().toLowerCase();
     if (!username) return;
@@ -254,7 +317,7 @@ export class UsersService {
   }
 
   // Ensures a login exists under the given login username (a person's Telegram
-  // handle, or the Instagram handle backing their PIN). Idempotent: a new login
+  // handle, or their Instagram handle). Idempotent: a new login
   // gets the shared default password and must change it on first login; if one
   // already exists and is active, nothing happens. Empty input is a no-op.
   //
@@ -437,7 +500,7 @@ export class UsersService {
    * проставляется только при привязке через бота, значит написать может лишь тот,
    * кто владеет этим Telegram-аккаунтом. Это тот самый side-channel, которого
    * требуют рекомендации по восстановлению пароля: он отделён от пути входа
-   * (веб, ПИН + пароль).
+   * (веб, номер телефона + пароль).
    *
    * Результат — объект, а не исключение: у команды бота нет HTTP-кода, зато есть
    * человек по ту сторону, которому надо ответить понятной фразой. Причины

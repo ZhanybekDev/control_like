@@ -46,9 +46,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private allowedUsers = new Set<number>();
   private allowedUsernames = new Set<string>();
   private allowedGroups = new Set<number>();
-  // Chat ids that shared a phone and are now expected to send their Instagram
-  // login (registration step 2). In-memory — reset on restart is harmless.
-  private awaitingLogin = new Set<number>();
   // chat id → web-form deep-link token, set after `/start <token>` while we wait
   // for the applicant to share their phone (which completes the handshake).
   private pendingHandshake = new Map<number, string>();
@@ -332,7 +329,13 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
           from.username,
         );
         if (linked) {
-          this.logger.log(`linked by token id=${from.id}`);
+          if (linked.ok) {
+            this.logger.log(`linked by token id=${from.id}`);
+          } else {
+            this.logger.warn(
+              `отказ привязки по токену: логин занят id=${from.id} username=@${from.username ?? '-'}`,
+            );
+          }
           await ctx.reply(linked.message, {
             reply_markup: { remove_keyboard: true },
           });
@@ -363,7 +366,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         reply_markup: keyboard,
       });
     });
-    // Шаг 1 → шаг 2: получили контакт (номер) — просим Instagram-логин.
+    // Получили контакт: подтверждаем им заявку с сайта или привязываем Telegram
+    // по номеру. Других способов привязки в боте нет — только номер и ссылка.
     bot.on('message:contact', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -392,35 +396,12 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         });
         return;
       }
-      // Номер уже однозначно указывает на сотрудника — по нему же человек
-      // входит в систему. Спрашивать сверх этого Instagram-логин незачем: его
-      // надо вспомнить и написать без опечатки, а при промахе бот отвечал
-      // «логин не найден», и привязка не доходила до конца.
-      const byPhone = await this.commands.linkByPhone(
-        contact.phone_number,
+      await this.linkBySharedPhone(
+        ctx,
         from.id,
         from.username,
+        contact.phone_number,
       );
-      if (byPhone) {
-        this.logger.log(
-          `linked by phone id=${from.id} phone=${contact.phone_number}`,
-        );
-        await ctx.reply(byPhone.message, {
-          reply_markup: { remove_keyboard: true },
-        });
-        return;
-      }
-
-      // Номер не нашёлся (или нашёлся у двоих) — спрашиваем Instagram, как
-      // раньше. Запасной путь обязателен: без него человек с незаполненным
-      // номером остался бы без привязки вообще.
-      this.awaitingLogin.add(from.id);
-      this.logger.log(
-        `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number} — awaiting login`,
-      );
-      await ctx.reply(this.commands.loginPromptText(), {
-        reply_markup: { remove_keyboard: true },
-      });
     });
     // Привязать/сменить Telegram. Доступна всем в личке, в отличие от /start:
     // тот для «своих» (whitelist) отвечает справкой и до привязки не доводит, а
@@ -508,9 +489,6 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       if (!(await this.guardComments(ctx))) return;
       await ctx.reply(await this.commands.handleComments(ctx.match));
     });
-    // Регистрируется ПОСЛЕ команд: команды (текст со '/') перехватываются своими
-    // обработчиками выше, а сюда доходит только обычный текст — шаг 2 регистрации
-    // (Instagram-логин) от того, кто уже поделился номером.
     // Скриншот чека за сбор на дни рождения.
     //
     // Guard на приватный чат обязателен: бот сидит в группах, и без него любое
@@ -519,6 +497,10 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     // группу на каждую картинку.
     bot.on('message:photo', (ctx) => this.handleReceiptPhoto(ctx));
 
+    // Регистрируется ПОСЛЕ команд: команды (текст со '/') перехватываются своими
+    // обработчиками выше, а сюда доходит только обычный текст. Ничего не
+    // привязывает: привязка по присланному Instagram-логину удалена — логины
+    // публичны, и по ним захватывали чужой профиль.
     bot.on('message:text', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -526,23 +508,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
       const text = ctx.message.text;
       if (text.startsWith('/')) return;
 
-      // Регистрация идёт первой: она ждёт конкретного ответа, и перехватывать его
-      // нельзя.
-      if (this.awaitingLogin.has(from.id)) {
-        const result = await this.commands.completeRegistration(
-          text,
-          from.id,
-          from.username,
-        );
-        if (result.ok) {
-          this.awaitingLogin.delete(from.id);
-        }
-        await ctx.reply(result.message);
-        return;
-      }
-
-      // Догоняющий отчёт за день, который закрылся автоматически. Проверяется
-      // последним и только при наличии такой смены, поэтому обычные сообщения боту
+      // Догоняющий отчёт за день, который закрылся автоматически. Отвечает
+      // только при наличии такой смены, поэтому обычные сообщения боту
       // по-прежнему остаются без ответа, как и раньше.
       const followup = await this.kpdFollowup.handleText(from.id, text);
       if (followup.handled && followup.reply) {
@@ -556,6 +523,39 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
    * методом, чтобы guard приватного чата можно было покрыть тестом: именно он
    * не даёт боту принять фото из рабочей группы за чек и ответить туда же.
    */
+  /**
+   * Привязка по номеру из «поделиться контактом».
+   *
+   * Номер однозначно указывает на сотрудника — по нему же человек входит в
+   * систему, а контакт принимается только собственный (`contact.user_id`).
+   * Если по номеру не вышло (номера нет, он у нескольких действующих или
+   * Telegram-хэндл совпал с чужим логином), бот только объясняет, что делать.
+   * Ничего не ждёт: запасной путь по Instagram-логину удалён — логины
+   * публичны, и по ним кто угодно привязывался к чужой карточке.
+   */
+  async linkBySharedPhone(
+    ctx: Context,
+    userId: number,
+    telegramUsername: string | undefined,
+    phone: string,
+  ): Promise<void> {
+    const byPhone = await this.commands.linkByPhone(
+      phone,
+      userId,
+      telegramUsername,
+    );
+    if (byPhone.linked) {
+      this.logger.log(`linked by phone id=${userId} phone=${phone}`);
+    } else {
+      this.logger.log(
+        `contact from id=${userId} username=@${telegramUsername ?? '-'} phone=${phone} — не привязан`,
+      );
+    }
+    await ctx.reply(byPhone.message, {
+      reply_markup: { remove_keyboard: true },
+    });
+  }
+
   /**
    * Смена пароля из личного чата: `/newpassword <пароль>`.
    *

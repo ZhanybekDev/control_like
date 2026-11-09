@@ -16,7 +16,6 @@ function jsonResponse(body: unknown, status = 200): Response {
 const contract: EmploymentContract = {
   id: 3,
   fullName: "Иван Иванов",
-  pin: "20910200300383",
   position: "Специалист",
   district: "Центральный аппарат",
   number: "К-1",
@@ -51,7 +50,6 @@ function stubApi() {
 
 async function fillPerson(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("ФИО"), "Пётр Петров");
-  await user.type(screen.getByLabelText("ПИН"), "20910200300383");
   await user.type(screen.getByLabelText("Должность"), "Бухгалтер");
   await user.type(screen.getByLabelText("Район"), "Ленинский район");
 }
@@ -79,12 +77,12 @@ describe("ContractFormDialog", () => {
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0].body).toMatchObject({
       fullName: "Пётр Петров",
-      pin: "20910200300383",
       position: "Бухгалтер",
       district: "Ленинский район",
       startDate: "2026-09-01",
       endDate: "2026-11-30",
     });
+    expect(calls[0].body).not.toHaveProperty("pin");
   });
 
   it("should_keep_submit_disabled_until_every_required_field_is_filled", async () => {
@@ -107,7 +105,7 @@ describe("ContractFormDialog", () => {
     expect(submit).toBeEnabled();
   });
 
-  it("should_refuse_a_pin_that_is_not_a_real_one", async () => {
+  it("should_not_ask_for_a_pin", async () => {
     stubApi();
     renderWithProviders(
       <ContractFormDialog mode={{ kind: "create" }} trigger={<Button>Оформить</Button>} />,
@@ -115,10 +113,7 @@ describe("ContractFormDialog", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Оформить" }));
 
-    // Четырнадцать цифр с невозможной датой рождения внутри — не ПИН.
-    await user.type(screen.getByLabelText("ПИН"), "29999999999999");
-
-    expect(screen.getByRole("button", { name: /Оформить$/ })).toBeDisabled();
+    expect(screen.queryByLabelText("ПИН")).not.toBeInTheDocument();
   });
 
   it("should_not_fill_the_end_date_by_itself_when_a_start_date_is_picked", async () => {
@@ -156,7 +151,7 @@ describe("ContractFormDialog", () => {
       "fetch",
       vi.fn(async (_url: string, options?: RequestInit) => {
         if ((options?.method ?? "GET") !== "GET") {
-          return jsonResponse({ message: "У сотрудника уже есть контракт на этот период" }, 409);
+          return jsonResponse({ message: "Дата окончания раньше даты начала контракта" }, 400);
         }
         return jsonResponse([]);
       }),
@@ -171,6 +166,6 @@ describe("ContractFormDialog", () => {
     await user.click(screen.getByRole("button", { name: "3 мес." }));
     await user.click(screen.getByRole("button", { name: /Оформить$/ }));
 
-    expect(await screen.findByText(/уже есть контракт на этот период/)).toBeInTheDocument();
+    expect(await screen.findByText(/Дата окончания раньше даты начала/)).toBeInTheDocument();
   });
 });

@@ -38,13 +38,6 @@ export class Account {
   @Column({ type: 'varchar', nullable: true })
   position: string | null;
 
-  // Kyrgyzstan personal identification number — 14 digits, stored as string.
-  // null = not captured (legacy rows and bot/submission-created accounts).
-  // Unique across accounts (see UQ_account_pin) so a PIN maps to one login;
-  // multiple NULLs are allowed.
-  @Column({ type: 'varchar', nullable: true, unique: true })
-  pin: string | null;
-
   // Date of birth ("Дата рождения") — ISO "YYYY-MM-DD", stored as string.
   // null = not captured.
   @Column({ type: 'varchar', nullable: true })
@@ -71,7 +64,12 @@ export class Account {
   @Column({ type: 'bigint', nullable: true })
   telegramChatId: string | null;
 
-  // Contact phone in Kyrgyzstan format (+996XXXXXXXXX). Required.
+  // Телефон в каноническом виде +996XXXXXXXXX. Обязателен — это ключ входа:
+  // вход пускает по единственной действующей карточке с этим номером.
+  // Уникальности нет намеренно (дубли уже есть в данных); повторный номер у
+  // действующих отсекает запись (`assertPhoneIsFree`), а частичный индекс
+  // ускоряет поиск при входе.
+  @Index('IDX_account_phone_active', { where: '"isActive"' })
   @Column()
   phone: string;
 

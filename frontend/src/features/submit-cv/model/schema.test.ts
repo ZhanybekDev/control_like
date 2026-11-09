@@ -19,7 +19,7 @@ const validValues = (): CvFormValues => ({
   birthDate: '2000-05-14',
   city: 'Бишкек',
   district: 'Аламедин-1',
-  phone: '+996 509 311 322',
+  phone: '+996 (509) 31-13-22',
   vacancy: 'Специалист контакт-центра',
   personal: {
     gender: 'female',

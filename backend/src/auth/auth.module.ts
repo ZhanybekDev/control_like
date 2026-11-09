@@ -8,6 +8,7 @@ import { RolesModule } from '../roles/roles.module';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { LoginAttemptLimiter } from './login-attempt-limiter';
 import { MiniAppSessionController } from './miniapp-session.controller';
 import { MiniAppSessionService } from './miniapp-session.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -30,6 +31,11 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     }),
   ],
   controllers: [AuthController, MiniAppSessionController],
-  providers: [AuthService, MiniAppSessionService, JwtStrategy],
+  providers: [
+    AuthService,
+    LoginAttemptLimiter,
+    MiniAppSessionService,
+    JwtStrategy,
+  ],
 })
 export class AuthModule {}

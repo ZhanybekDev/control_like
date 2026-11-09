@@ -12,3 +12,4 @@ export {
   useChangePassword,
   useCompleteSetup,
 } from './model/mutations'
+export { isLoginRateLimitedError, isTooManyRequestsError } from './lib/login-rate-limited'

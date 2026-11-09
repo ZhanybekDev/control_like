@@ -11,8 +11,8 @@ import type { ProfileField } from '@/entities/session'
 //
 // The record is tied to the account that wrote it. The wizard is shown to new
 // employees, and a shared machine sees several of them: without the owner, one
-// person's ПИН — the number that identifies them — would be waiting in the next
-// person's form after a logout. `useLogout` already states the rule this
+// person's date of birth would be waiting in the next person's form after a
+// logout. `useLogout` already states the rule this
 // follows ("protected data never leaks across sessions"); it wipes the query
 // cache, which cannot reach sessionStorage, so the check lives here instead of
 // depending on any particular way the session ends.
@@ -23,7 +23,7 @@ import type { ProfileField } from '@/entities/session'
 // the passport in the CV draft. Retyping two short fields is the price.
 const KEY = 'account-setup-draft'
 
-export type SetupDraftField = 'pin' | Exclude<ProfileField, 'telegram'>
+export type SetupDraftField = Exclude<ProfileField, 'telegram'>
 
 export type SetupDraft = Partial<Record<SetupDraftField, string>>
 
@@ -31,12 +31,7 @@ interface StoredDraft extends SetupDraft {
   userId: number
 }
 
-const FIELDS: readonly SetupDraftField[] = [
-  'pin',
-  'fullName',
-  'birthDate',
-  'position',
-]
+const FIELDS: readonly SetupDraftField[] = ['fullName', 'birthDate', 'position']
 
 // A browser can refuse storage outright (private mode, storage disabled). The
 // wizard must still work, so a refusal costs the draft and nothing else.

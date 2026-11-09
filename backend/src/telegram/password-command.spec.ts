@@ -1,6 +1,7 @@
 import {
   CYRILLIC_PASSWORD_COMMAND,
   MAX_PASSWORD_LENGTH,
+  PASSWORD_CHANGED,
   PASSWORD_TOO_LONG,
   PASSWORD_TOO_SHORT,
   PASSWORD_USAGE,
@@ -93,5 +94,13 @@ describe('PasswordAttemptLimiter', () => {
 
     expect(limiter.allow('7', 0)).toBe(true);
     expect(limiter.allow('8', 0)).toBe(true);
+  });
+});
+
+describe('PASSWORD_CHANGED', () => {
+  // Вход — по номеру телефона; ПИНа в системе больше нет.
+  it('should_send_the_person_to_log_in_by_phone', () => {
+    expect(PASSWORD_CHANGED).toContain('по номеру телефона');
+    expect(PASSWORD_CHANGED).not.toMatch(/ПИН/);
   });
 });

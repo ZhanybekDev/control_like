@@ -47,7 +47,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<SessionUser> {
     const user = await this.authService.validateCredentials(
-      dto.username,
+      dto.phone,
       dto.password,
     );
     await this.webPush.revokeBrowser(browserBindingHash(browserToken(request)));
@@ -56,8 +56,8 @@ export class AuthController {
     return this.authService.toSessionUser(user);
   }
 
-  // Мастер первого входа: сотрудник, вошедший по номеру, задаёт свой ПИН и
-  // постоянный пароль. Дальше он входит по ПИНу, как все остальные.
+  // Мастер первого входа: постоянный пароль вместо временного и недостающие
+  // поля профиля.
   @Post('setup')
   @HttpCode(HttpStatus.NO_CONTENT)
   async completeSetup(

@@ -1,12 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { KeyRound, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -20,20 +13,11 @@ import {
   Label,
   PasswordInput,
 } from '@/shared/ui'
-import {
-  caretAfterDigits,
-  digitsBeforeCaret,
-  formatBirthDate,
-  formatPinInput,
-  normalizePin,
-  parsePin,
-  pinProblemMessage,
-} from '@/shared/lib'
+import { isAcceptableBirthDate } from '@/shared/lib'
 import { useCompleteSetup, useCurrentUser, type ProfileField } from '@/entities/session'
 import { clearSetupDraft, loadSetupDraft, saveSetupDraft } from '../model/setup-draft'
 
 const MIN_PASSWORD_LENGTH = 6
-const BIRTH_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 export function AccountSetupDialog() {
   const { data: user } = useCurrentUser()
@@ -41,18 +25,16 @@ export function AccountSetupDialog() {
   // следующий вход мастер спросит снова.
   const [profileSkipped, setProfileSkipped] = useState(false)
 
-  const needsPin = user?.mustSetPin === true
   const needsPassword = user?.mustChangePassword === true
   const allMissing = (user?.missingProfile ?? []).filter((field) => field !== 'telegram')
   const missing = profileSkipped ? [] : allMissing
-  const open = needsPin || needsPassword || missing.length > 0
+  const open = needsPassword || missing.length > 0
 
   if (!open || !user) return null
 
   return (
     <SetupForm
       userId={user.id}
-      needsPin={needsPin}
       needsPassword={needsPassword}
       missing={missing}
       onSkipProfile={() => setProfileSkipped(true)}
@@ -64,13 +46,11 @@ export function AccountSetupDialog() {
 // читается ровно один раз и уже зная владельца.
 function SetupForm({
   userId,
-  needsPin,
   needsPassword,
   missing,
   onSkipProfile,
 }: {
   userId: number
-  needsPin: boolean
   needsPassword: boolean
   missing: readonly ProfileField[]
   onSkipProfile: () => void
@@ -81,7 +61,6 @@ function SetupForm({
   // Черновик читается при создании состояния: сброс в эффекте показал бы пустые
   // поля на один кадр после возвращения из Telegram.
   const [draft] = useState(() => loadSetupDraft(userId))
-  const [pin, setPin] = useState(() => draft.pin ?? '')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [profile, setProfile] = useState<Record<ProfileField, string>>(() => ({
@@ -95,55 +74,23 @@ function SetupForm({
   // Пароли сюда не попадают — см. setup-draft.ts.
   useEffect(() => {
     saveSetupDraft(userId, {
-      pin,
       fullName: profile.fullName,
       birthDate: profile.birthDate,
       position: profile.position,
     })
-  }, [userId, pin, profile.fullName, profile.birthDate, profile.position])
-
-  // Форматирование контролируемого поля сбрасывает каретку в конец, из-за чего
-  // третью цифру из четырнадцати нельзя исправить, не стерев хвост. Позиция
-  // восстанавливается по числу цифр перед кареткой — оно переживает сдвиг
-  // пробелов, в отличие от смещения в символах.
-  const pinRef = useRef<HTMLInputElement>(null)
-  const pinCaret = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    const caret = pinCaret.current
-    if (caret === null || !pinRef.current) return
-    pinCaret.current = null
-    pinRef.current.setSelectionRange(caret, caret)
-  }, [pin])
-
-  const onPinChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const typed = event.target.value
-    const digits = digitsBeforeCaret(typed, event.target.selectionStart ?? typed.length)
-    const formatted = formatPinInput(typed)
-    pinCaret.current = caretAfterDigits(formatted, digits)
-    setPin(formatted)
-  }
+  }, [userId, profile.fullName, profile.birthDate, profile.position])
 
   const set = (field: ProfileField, value: string) =>
     setProfile((prev) => ({ ...prev, [field]: value }))
 
-  // ПИН разбирается, а не пересчитывается: цифры 2–9 — это дата рождения, и
-  // сотрудник видит её тут же. Пока ПИН спрашивается, отдельного поля даты нет —
-  // два источника одной даты разошлись бы, и неизвестно, какой из них верный.
-  const parsedPin = parsePin(pin)
-  const pinOk = !needsPin || parsedPin.ok
-  const asksBirthDate = missing.includes('birthDate') && !needsPin
   const passwordOk =
     !needsPassword || (password.length >= MIN_PASSWORD_LENGTH && password === confirm)
-  // Пустое поле профиля допустимо (его отложили), набранное «наполовину» — нет.
-  const profileOk = missing.every((field) => {
-    const value = profile[field]
-    if (value.length === 0) return true
-    // Скрытое поле даты не держит кнопку: значение могло остаться в черновике с
-    // прошлого раза, когда ПИН ещё не спрашивали.
-    if (field === 'birthDate') return !asksBirthDate || BIRTH_DATE_REGEX.test(value)
-    return true
-  })
-  const canSubmit = pinOk && passwordOk && profileOk && !setup.isPending
+  // Пустая дата допустима (её отложили); будущая или раньше 1900 года — нет,
+  // сервер её всё равно отвергнет.
+  const birthDateInvalid =
+    profile.birthDate.length > 0 && !isAcceptableBirthDate(profile.birthDate)
+  const profileOk = !(missing.includes('birthDate') && birthDateInvalid)
+  const canSubmit = passwordOk && profileOk && !setup.isPending
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -153,16 +100,11 @@ function SetupForm({
     const filled: Partial<Record<ProfileField, string>> = {}
     for (const field of missing) {
       if (field === 'telegram') continue
-      // Дату рождения при заданном ПИНе выводит сервер из самого ПИНа. Из
-      // черновика тут могло остаться введённое руками значение — отправив его,
-      // мы бы записали дату, противоречащую ПИНу.
-      if (field === 'birthDate' && !asksBirthDate) continue
       if (profile[field].length > 0) filled[field] = profile[field]
     }
 
     const payload = {
       ...filled,
-      pin: needsPin ? normalizePin(pin) : undefined,
       newPassword: needsPassword ? password : undefined,
     }
 
@@ -173,9 +115,9 @@ function SetupForm({
       return
     }
 
-    // Отметка «отложил» ставится только после успеха: если сохранение упадёт
-    // (например, ПИН занят), поля не должны исчезнуть на второй попытке. По той
-    // же причине черновик стирается здесь, а не при отправке.
+    // Отметка «отложил» ставится только после успеха: если сохранение упадёт,
+    // поля не должны исчезнуть на второй попытке. По той же причине черновик
+    // стирается здесь, а не при отправке.
     setup.mutate(payload, {
       onSuccess: () => {
         clearSetupDraft()
@@ -184,76 +126,68 @@ function SetupForm({
     })
   }
 
-  const nothingRequired = !needsPin && !needsPassword
+  // Временный пароль — единственное, без чего дальше нельзя: только тогда окно
+  // не закрывается. Недостающий профиль можно отложить и крестиком, и Escape.
+  const dismissible = !needsPassword
 
   return (
-    <Dialog open onOpenChange={() => {}}>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next && dismissible) onSkipProfile()
+      }}
+    >
       <DialogContent
-        hideClose
-        onEscapeKeyDown={(event) => event.preventDefault()}
-        onInteractOutside={(event) => event.preventDefault()}
-        onPointerDownOutside={(event) => event.preventDefault()}
+        hideClose={!dismissible}
+        onEscapeKeyDown={(event) => {
+          if (!dismissible) event.preventDefault()
+        }}
+        onInteractOutside={(event) => {
+          if (!dismissible) event.preventDefault()
+        }}
+        onPointerDownOutside={(event) => {
+          if (!dismissible) event.preventDefault()
+        }}
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="size-4" />
-            {needsPin ? 'Заполните профиль' : 'Смените пароль'}
+            {needsPassword ? 'Смените пароль' : 'Заполните профиль'}
           </DialogTitle>
           <DialogDescription>
-            {needsPin
-              ? 'Вы вошли по временному ПИНу. Укажите настоящий и заполните недостающие данные — дальше входить нужно по нему.'
-              : needsPassword
-                ? 'Вы вошли с временным паролем. Задайте новый, чтобы продолжить.'
-                : 'В профиле не хватает данных. Заполните их или пропустите — спросим при следующем входе.'}
+            {needsPassword
+              ? 'Вы вошли с временным паролем. Задайте новый, чтобы продолжить.'
+              : 'В профиле не хватает данных. Заполните их или пропустите — спросим при следующем входе.'}
           </DialogDescription>
         </DialogHeader>
 
         <form className="flex flex-col gap-4" onSubmit={onSubmit}>
-          {needsPin ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="setup-pin">{t('setup.pinCifr')}</Label>
-              <Input
-                id="setup-pin"
-                inputMode="numeric"
-                autoFocus
-                placeholder="1 01 01 1991 00123"
-                ref={pinRef}
-                value={pin}
-                onChange={onPinChange}
-                aria-invalid={pin.length > 0 && !parsedPin.ok}
-              />
-              {pin.length > 0 && !parsedPin.ok ? (
-                <p className="text-xs text-destructive">{pinProblemMessage(parsedPin.problem)}</p>
-              ) : null}
-              {parsedPin.ok ? (
-                <p className="text-xs text-muted-foreground">
-                  {`Дата рождения: ${formatBirthDate(parsedPin.birthDate)}`}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
           {missing.includes('fullName') ? (
             <div className="space-y-1.5">
               <Label htmlFor="setup-full-name">{t('fields.fio')}</Label>
               <Input
                 id="setup-full-name"
+                autoFocus={!needsPassword}
                 value={profile.fullName}
                 onChange={(event) => set('fullName', event.target.value)}
               />
             </div>
           ) : null}
 
-          {asksBirthDate ? (
+          {missing.includes('birthDate') ? (
             <div className="space-y-1.5">
               <Label htmlFor="setup-birth-date">{t('fields.birthDate')}</Label>
               <DatePicker
                 id="setup-birth-date"
                 className="w-full"
                 allowEmpty
+                invalid={birthDateInvalid}
                 value={profile.birthDate}
                 onChange={(next) => set('birthDate', next)}
               />
+              {birthDateInvalid ? (
+                <p className="text-xs text-destructive">{t('fields.birthDateInvalid')}</p>
+              ) : null}
             </div>
           ) : null}
 
@@ -275,7 +209,7 @@ function SetupForm({
                 <PasswordInput
                   id="setup-password"
                   autoComplete="new-password"
-                  autoFocus={!needsPin}
+                  autoFocus
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
@@ -311,7 +245,7 @@ function SetupForm({
           <Button type="submit" disabled={!canSubmit}>
             {setup.isPending
               ? 'Сохраняю…'
-              : nothingRequired && missing.every((field) => profile[field].length === 0)
+              : !needsPassword && missing.every((field) => profile[field].length === 0)
                 ? 'Заполню позже'
                 : 'Сохранить'}
           </Button>

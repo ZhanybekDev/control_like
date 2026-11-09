@@ -15,13 +15,6 @@ import {
   Textarea,
 } from '@/shared/ui'
 import {
-  formatPinInput,
-  isValidPin,
-  normalizePin,
-  pinProblemMessage,
-  pinProblemOf,
-} from '@/shared/lib'
-import {
   useCreateContract,
   useUpdateContract,
   type EmploymentContract,
@@ -61,7 +54,6 @@ export function ContractFormDialog({
 
   const [open, setOpen] = useState(false)
   const [fullName, setFullName] = useState(() => initial(mode, 'fullName'))
-  const [pin, setPin] = useState(() => initial(mode, 'pin'))
   const [position, setPosition] = useState(() => initial(mode, 'position'))
   const [district, setDistrict] = useState(() => initial(mode, 'district'))
   const [startDate, setStartDate] = useState(() => initialStart(mode))
@@ -71,15 +63,11 @@ export function ContractFormDialog({
 
   const mutation = mode.kind === 'edit' ? updateContract : createContract
 
-  const pinDigits = normalizePin(pin)
-  const pinProblem = pinDigits === '' ? null : pinProblemOf(pinDigits)
-  const pinValid = isValidPin(pinDigits)
   const datesOutOfOrder =
     startDate !== '' && endDate !== '' && endDate < startDate
 
   const canSubmit =
     fullName.trim() !== '' &&
-    pinValid &&
     position.trim() !== '' &&
     district.trim() !== '' &&
     startDate !== '' &&
@@ -89,7 +77,6 @@ export function ContractFormDialog({
 
   function reset() {
     setFullName(initial(mode, 'fullName'))
-    setPin(initial(mode, 'pin'))
     setPosition(initial(mode, 'position'))
     setDistrict(initial(mode, 'district'))
     setStartDate(initialStart(mode))
@@ -114,7 +101,6 @@ export function ContractFormDialog({
     const trimmedNote = note.trim()
     const payload = {
       fullName: fullName.trim(),
-      pin: pinDigits,
       position: position.trim(),
       district: district.trim(),
       startDate,
@@ -161,23 +147,6 @@ export function ContractFormDialog({
               placeholder={t('contracts.namePlaceholder')}
               onChange={(event) => setFullName(event.target.value)}
             />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="contract-pin">{t('fields.pin')}</Label>
-            <Input
-              id="contract-pin"
-              value={pin}
-              inputMode="numeric"
-              placeholder={t('fields.pinPlaceholder')}
-              aria-invalid={pinProblem !== null}
-              onChange={(event) => setPin(formatPinInput(event.target.value))}
-            />
-            {pinProblem !== null ? (
-              <p className="text-xs text-destructive">
-                {pinProblemMessage(pinProblem)}
-              </p>
-            ) : null}
           </div>
 
           <div className="space-y-1.5">
@@ -293,7 +262,7 @@ export function ContractFormDialog({
 /** Значение поля на входе: при правке — то, что уже записано. */
 function initial(
   mode: Mode,
-  field: 'fullName' | 'pin' | 'position' | 'district' | 'number' | 'note',
+  field: 'fullName' | 'position' | 'district' | 'number' | 'note',
 ): string {
   return mode.kind === 'create' ? '' : (mode.contract[field] ?? '')
 }

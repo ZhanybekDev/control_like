@@ -9,7 +9,6 @@ function person(id: number, fullName: string, pssiName = 'Центральный
     fullName,
     pssiName,
     position: 'Специалист',
-    pin: null,
     birthDate: null,
     telegramUsername: null,
     phone: '+996700000000',

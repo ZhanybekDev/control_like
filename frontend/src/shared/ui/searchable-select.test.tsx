@@ -10,8 +10,8 @@ const many = (count: number) =>
   }));
 
 const PEOPLE = [
-  { value: "1", label: "Иван Иванов", hint: "Специалист · 19999999999991" },
-  { value: "2", label: "Пётр Петров", hint: "Инспектор · 19999999999992" },
+  { value: "1", label: "Иван Иванов", hint: "Специалист · +996509311321" },
+  { value: "2", label: "Пётр Петров", hint: "Инспектор · +996509311322" },
 ];
 
 describe("SearchableSelect", () => {
@@ -96,7 +96,7 @@ describe("SearchableSelect", () => {
     expect(screen.queryByRole("option", { name: "Вариант 3" })).not.toBeInTheDocument();
   });
 
-  it("should_search_the_hint_too_so_a_pin_finds_a_person", async () => {
+  it("should_search_the_hint_too_so_a_phone_finds_a_person", async () => {
     render(
       <SearchableSelect
         value=""
@@ -107,7 +107,7 @@ describe("SearchableSelect", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByLabelText("Сотрудник"));
-    await user.type(screen.getByLabelText("Поиск…"), "19999999999992");
+    await user.type(screen.getByLabelText("Поиск…"), "509311322");
 
     expect(screen.getByRole("option", { name: /Пётр Петров/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Иван Иванов/ })).not.toBeInTheDocument();

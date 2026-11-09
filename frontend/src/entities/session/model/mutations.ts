@@ -22,8 +22,8 @@ export function useLogin() {
 
 // Sets the user's own password after verifying the current one. On success the
 // session is refetched so `mustChangePassword` flips to false.
-// Мастер первого входа. Инвалидирует сессию: после успеха mustSetPin и
-// mustChangePassword гаснут, и диалог закрывается сам.
+// Мастер первого входа. Инвалидирует сессию: после успеха mustChangePassword и
+// missingProfile гаснут, и диалог закрывается сам.
 export function useCompleteSetup() {
   const qc = useQueryClient()
   return useMutation<void, Error, CompleteSetupPayload>({

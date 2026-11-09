@@ -36,6 +36,7 @@ const SAME_IN_BOTH_LANGUAGES = new Set([
   'accounts.filters.subdivisionAria',
   // «Телефон» и «Отчёт» в кыргызском пишутся так же.
   'fields.phone',
+  'login.phone',
   'activity.shiftEdit.report',
   // «Сом» — название валюты, одинаковое в обоих языках.
   'fund.settings.som',

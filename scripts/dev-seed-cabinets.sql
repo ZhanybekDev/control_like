@@ -54,27 +54,19 @@ UPDATE "account" SET "cabinetId" = (SELECT id FROM "cabinet" WHERE "number" = '1
 UPDATE "account" SET "cabinetId" = (SELECT id FROM "cabinet" WHERE "number" = '7а')
  WHERE username = 'demo.trainer1';
 
--- Настоящие ПИНы (пол + дата рождения из карточки), иначе мастер первого
--- входа требует заменить временный ПИН и закрывает собой весь сайт.
-UPDATE "account" SET pin = '11309198500011' WHERE username = 'demo.director';
-UPDATE "account" SET pin = '22010198500022' WHERE username = 'demo.hr';
-UPDATE "account" SET pin = '12611198500033' WHERE username = 'demo.ops';
-UPDATE "account" SET pin = '20201198600044' WHERE username = 'demo.training';
-UPDATE "account" SET pin = '10802198600055' WHERE username = 'demo.recruit';
-
 -- Ещё трое — чтобы посмотреть чат глазами каб. 12 и 7а. У них в дампе нет
--- даты рождения и чата с ботом: без них мастер первого входа тоже закрыл бы
--- сайт. Дата рождения совпадает с датой в ПИНе; чаты с ботом фиктивные, как у
--- остальных демо, — Telegram их не примет, и в логе это будет видно.
-UPDATE "account" SET pin = '11111199000116', "birthDate" = '1990-11-11', "telegramChatId" = '100000127'
+-- даты рождения и чата с ботом: без даты мастер первого входа закрыл бы собой
+-- сайт. Чаты с ботом фиктивные, как у остальных демо, — Telegram их не примет,
+-- и в логе это будет видно.
+UPDATE "account" SET "birthDate" = '1990-11-11', "telegramChatId" = '100000127'
  WHERE username = 'demo.clerk';
-UPDATE "account" SET pin = '21506199200113', "birthDate" = '1992-06-15', "telegramChatId" = '100000124'
+UPDATE "account" SET "birthDate" = '1992-06-15', "telegramChatId" = '100000124'
  WHERE username = 'demo.bish2';
-UPDATE "account" SET pin = '10304199400114', "birthDate" = '1994-04-03', "telegramChatId" = '100000125'
+UPDATE "account" SET "birthDate" = '1994-04-03', "telegramChatId" = '100000125'
  WHERE username = 'demo.trainer1';
 
 -- Общий пароль демо-сотрудников для входа на локальном стенде: chat-demo-2026
--- (bcrypt, 10 раундов). Вход — ПИНом из строк выше и этим паролем.
+-- (bcrypt, 10 раундов). Вход — номером телефона из карточки и этим паролем.
 UPDATE "user" SET "passwordHash" = '$2b$10$iozxhv0DRTZGfy7CC9OVXeontlWsLi/7cmz3LjQuYYnswV9x2n/pC', "mustChangePassword" = false
  WHERE username IN ('demo.director', 'gulnura_k', 'erlan_zhumabekov', 'demo.training', 'demo.recruit',
                     'demo.clerk', 'demo.bish2', 'demo.trainer1');

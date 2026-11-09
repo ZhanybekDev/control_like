@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/shared/lib/test-utils";
+import { pickDate, renderWithProviders } from "@/shared/lib/test-utils";
 import { ApiError } from "@/shared/api";
 
 // The form's data hooks are mocked so the test drives the UI flow (form →
@@ -55,10 +55,10 @@ import { SubmitAccountForm } from "./submit-account-form";
 async function fillValidForm() {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("ФИО"), "Иван Иванов");
-  await user.type(screen.getByLabelText("WhatsApp"), "+996509311322");
+  await user.type(screen.getByLabelText("WhatsApp"), "509311322");
   await user.selectOptions(screen.getByLabelText("Название ПССИ"), "Центральный аппарат");
   await user.selectOptions(screen.getByLabelText("Должность"), "IT специалист");
-  await user.type(screen.getByLabelText("ПИН"), "20910200300383");
+  await pickDate(user, screen.getByLabelText("Дата рождения"), "1990-06-15");
   await user.type(screen.getByLabelText("Instagram"), "zhkanybekuulu");
   await user.type(screen.getByLabelText("Пароль для входа"), "ivanpass1");
 }
@@ -97,36 +97,43 @@ describe("SubmitAccountForm", () => {
     expect(screen.getByLabelText("Instagram")).toBeInTheDocument();
   });
 
-  // The date of birth is not asked for — it is digits 2-9 of the ПИН.
-  it("should_derive_the_birth_date_from_the_pin_instead_of_asking_for_it", async () => {
+  it("should_ask_for_the_birth_date_instead_of_a_pin", () => {
     renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
 
-    expect(screen.queryByLabelText("Дата рождения")).toBeNull();
-
-    await userEvent.type(screen.getByLabelText("ПИН"), "20910200300383");
-
-    expect(screen.getByText("Дата рождения: 09.10.2003")).toBeInTheDocument();
+    expect(screen.getByLabelText("Дата рождения")).toBeInTheDocument();
+    expect(screen.queryByLabelText("ПИН")).toBeNull();
   });
 
-  it("should_refuse_a_pin_whose_date_part_is_not_a_real_date", async () => {
+  it("should_require_the_birth_date", async () => {
     renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText("ФИО"), "Иван Иванов");
+    await user.type(screen.getByLabelText("WhatsApp"), "509311322");
+    await user.selectOptions(screen.getByLabelText("Название ПССИ"), "Центральный аппарат");
+    await user.selectOptions(screen.getByLabelText("Должность"), "IT специалист");
+    await user.type(screen.getByLabelText("Instagram"), "zhkanybekuulu");
+    await user.type(screen.getByLabelText("Пароль для входа"), "ivanpass1");
 
-    // 32 as the day: the length is right, the meaning is not.
-    await userEvent.type(screen.getByLabelText("ПИН"), "13210200300383");
-
-    expect(screen.getByText(/Цифры со 2-й по 9-ю/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Отправить заявку/ })).toBeDisabled();
   });
 
-  it("should_refuse_a_pin_that_starts_with_anything_but_1_or_2", async () => {
+  // Календарь листает и вперёд — будущая дата рождения отвергается здесь же.
+  it("should_refuse_a_birth_date_in_the_future", async () => {
+    const nextYear = new Date().getFullYear() + 1;
+    localStorage.setItem(
+      "control-like:submit-account-draft-v4",
+      JSON.stringify({ birthDate: `${nextYear}-01-01` }),
+    );
+
     renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
 
-    await userEvent.type(screen.getByLabelText("ПИН"), "30910200300383");
-
-    expect(screen.getByText("ПИН начинается с 1 или 2.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Дата рождения — не раньше 1900 года и не в будущем."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Отправить заявку/ })).toBeDisabled();
   });
 
-  it("should_send_the_pin_without_a_separate_birth_date", async () => {
+  it("should_send_the_birth_date_and_the_canonical_phone", async () => {
     stubWindowOpen();
     createMutate.mockImplementation((_payload, opts) => {
       opts.onSuccess({ token: "tok123", telegramLink: "https://t.me/bot" });
@@ -134,11 +141,29 @@ describe("SubmitAccountForm", () => {
 
     renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
     await fillValidForm();
+    expect(screen.getByLabelText("WhatsApp")).toHaveValue("(509) 31-13-22");
     await userEvent.click(screen.getByRole("button", { name: /Отправить заявку/ }));
 
     const [payload] = createMutate.mock.calls[0] as [Record<string, unknown>];
-    expect(payload).not.toHaveProperty("birthDate");
-    expect(payload.pin).toBe("20910200300383");
+    expect(payload.birthDate).toBe("1990-06-15");
+    expect(payload.whatsapp).toBe("+996509311322");
+    expect(payload).not.toHaveProperty("pin");
+  });
+
+  // Черновик старой формы с ПИНом: поле выпадает, а не уезжает обратно в
+  // localStorage.
+  it("should_drop_a_pin_left_in_an_old_draft", () => {
+    localStorage.setItem(
+      "control-like:submit-account-draft-v4",
+      JSON.stringify({ fullName: "Иван", pin: "20910200300383" }),
+    );
+
+    renderWithProviders(<SubmitAccountForm onSuccess={vi.fn()} />);
+
+    expect(screen.getByLabelText("ФИО")).toHaveValue("Иван");
+    expect(localStorage.getItem("control-like:submit-account-draft-v4")).not.toContain(
+      "20910200300383",
+    );
   });
 
   it("should_finish_without_opening_or_offering_telegram", async () => {
@@ -201,7 +226,7 @@ describe("SubmitAccountForm", () => {
     expect(screen.getByText("Вы уже подали заявку")).toBeInTheDocument();
     expect(screen.getByText(/Ничего делать не нужно/)).toBeInTheDocument();
     // The form itself is replaced — there is nothing left to re-submit.
-    expect(screen.queryByLabelText("ПИН")).toBeNull();
+    expect(screen.queryByLabelText("Дата рождения")).toBeNull();
   });
 
   it("should_point_an_existing_account_at_the_login_page", () => {

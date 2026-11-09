@@ -2,8 +2,6 @@ import { Transform } from 'class-transformer';
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { normalizeIsoDate } from '../../common/iso-date.constants';
 import { IsIsoDate } from '../../common/iso-date.validator';
-import { normalizePin } from '../../common/pin.constants';
-import { IsPinWithBirthDate } from '../../common/pin.validator';
 import {
   CONTRACT_NOTE_MAX_LENGTH,
   CONTRACT_NUMBER_MAX_LENGTH,
@@ -20,8 +18,8 @@ const trim = ({ value }: { value: unknown }): unknown =>
  * Данные человека вводит кадровик, а не выбирает из списка: контрактника в
  * системе нет и выбирать не из кого.
  *
- * Все пять полей обязательны здесь, хотя в базе `pin` и `district` nullable, —
- * перенесённые из кадрового списка строки без них существуют, но завести НОВУЮ
+ * Все четыре поля обязательны здесь, хотя в базе `district` nullable, —
+ * перенесённые из кадрового списка строки без него существуют, но завести НОВУЮ
  * такую нельзя.
  */
 export class CreateContractDto {
@@ -30,10 +28,6 @@ export class CreateContractDto {
   @MinLength(1)
   @MaxLength(FULL_NAME_MAX_LENGTH)
   fullName: string;
-
-  @Transform(normalizePin)
-  @IsPinWithBirthDate()
-  pin: string;
 
   @Transform(trim)
   @IsString()
