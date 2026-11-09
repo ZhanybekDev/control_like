@@ -136,11 +136,14 @@ describe('isSeatTaken', () => {
     ).toBe(true);
   });
 
-  // Уникальность ПИНа — другой ответ (409), и глотать её под видом гонки за
+  // Уникальность логина — другой ответ (409), и глотать её под видом гонки за
   // место нельзя.
   it('should_ignore_other_unique_violations', () => {
     expect(
-      isSeatTaken({ code: PG_UNIQUE_VIOLATION, constraint: 'UQ_account_pin' }),
+      isSeatTaken({
+        code: PG_UNIQUE_VIOLATION,
+        constraint: 'UQ_account_username',
+      }),
     ).toBe(false);
     expect(isSeatTaken(new Error('boom'))).toBe(false);
     expect(isSeatTaken(null)).toBe(false);

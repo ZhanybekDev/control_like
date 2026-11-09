@@ -1,5 +1,6 @@
 import { NotificationChannelService } from '../notifications/notification-channel.service';
 import { ConflictException } from '@nestjs/common';
+import { PhoneTakenException } from '../accounts/phone-taken.exception';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
 import { LikesService, type LikeCheckResult } from '../likes/likes.service';
@@ -130,7 +131,17 @@ describe('TelegramCommandsService', () => {
     it('should_report_duplicate', async () => {
       accountsService.create.mockRejectedValue(new ConflictException('dup'));
       const reply = await service.handleAdd('john +996509311322');
-      expect(reply).toMatch(/уже/i);
+      expect(reply).toBe('@john уже в списке');
+    });
+
+    // Занятый номер — тоже 409, но отвечать «@john уже в списке» было бы
+    // неправдой: логин свободен, занят номер.
+    it('should_report_a_phone_taken_by_another_active_employee', async () => {
+      accountsService.create.mockRejectedValue(new PhoneTakenException());
+      const reply = await service.handleAdd('john +996509311322');
+      expect(reply).toBe(
+        'Номер +996509311322 уже у другого действующего сотрудника.',
+      );
     });
   });
 
@@ -428,7 +439,10 @@ describe('TelegramCommandsService', () => {
 
   describe('completeTelegramHandshake', () => {
     it('should_confirm_when_the_token_matches_a_parked_submission', async () => {
-      submissionsService.linkTelegram.mockResolvedValue({ id: 1 });
+      submissionsService.linkTelegram.mockResolvedValue({
+        outcome: 'linked',
+        submission: { id: 1 },
+      });
 
       const result = await service.completeTelegramHandshake(
         'tok',
@@ -446,7 +460,9 @@ describe('TelegramCommandsService', () => {
     });
 
     it('should_report_when_the_token_is_unknown_or_already_linked', async () => {
-      submissionsService.linkTelegram.mockResolvedValue(null);
+      submissionsService.linkTelegram.mockResolvedValue({
+        outcome: 'unknown_token',
+      });
 
       const result = await service.completeTelegramHandshake(
         'nope',
@@ -456,6 +472,62 @@ describe('TelegramCommandsService', () => {
 
       expect(result.ok).toBe(false);
       expect(result.message).toMatch(/недействительна|заново/i);
+    });
+
+    it('should_explain_that_only_a_kyrgyz_number_confirms_the_request', async () => {
+      submissionsService.linkTelegram.mockResolvedValue({
+        outcome: 'foreign_phone',
+      });
+
+      const result = await service.completeTelegramHandshake(
+        'tok',
+        42,
+        '79161234567',
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        message:
+          'Подтвердить заявку можно только с кыргызского номера +996… — с ним вы будете входить в систему.',
+      });
+    });
+
+    it('should_explain_that_the_number_belongs_to_an_active_employee', async () => {
+      submissionsService.linkTelegram.mockResolvedValue({
+        outcome: 'phone_taken',
+      });
+
+      const result = await service.completeTelegramHandshake(
+        'tok',
+        42,
+        '996509311322',
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        message:
+          'Этот номер уже записан у действующего сотрудника, а номер — ключ входа в систему. Подтвердите заявку со своего номера или обратитесь к администратору.',
+      });
+    });
+
+    // Подтверждение подменило бы номер заявки номером из Telegram, а с ним уже
+    // лежит другая незавершённая заявка — второй на тот же ключ входа не будет.
+    it('should_explain_that_another_request_already_carries_the_number', async () => {
+      submissionsService.linkTelegram.mockResolvedValue({
+        outcome: 'already_submitted',
+      });
+
+      const result = await service.completeTelegramHandshake(
+        'tok',
+        42,
+        '996509311322',
+      );
+
+      expect(result).toEqual({
+        ok: false,
+        message:
+          'С этим номером уже есть другая заявка — она ждёт проверки администратором, подтверждать эту не нужно. Если ту заявку подавали не вы, обратитесь к администратору.',
+      });
     });
   });
 
@@ -500,9 +572,10 @@ describe('TelegramCommandsService', () => {
 
   describe('linkByPhone', () => {
     it('should_link_by_the_shared_number_without_asking_for_instagram', async () => {
-      accountsService.linkTelegramChatByPhone.mockResolvedValue(
-        account({ id: 7 }),
-      );
+      accountsService.linkTelegramChatByPhone.mockResolvedValue({
+        outcome: 'linked',
+        account: account({ id: 7 }),
+      });
 
       const result = await service.linkByPhone('+996509311322', 555, 'ivan_tg');
 
@@ -511,13 +584,20 @@ describe('TelegramCommandsService', () => {
         '555',
         'ivan_tg',
       );
-      expect(result?.ok).toBe(true);
+      expect(result).toEqual({
+        linked: true,
+        message:
+          '✅ Готово! Telegram привязан — можно вернуться на сайт. Теперь вам будут приходить напоминания.',
+      });
     });
 
     it('should_canonicalise_a_number_that_arrives_without_a_plus', async () => {
       // Telegram отдаёт номер то с «+», то без; в базе он всегда с «+», и без
       // приведения поиск не находил бы никого при живом сотруднике.
-      accountsService.linkTelegramChatByPhone.mockResolvedValue(account({}));
+      accountsService.linkTelegramChatByPhone.mockResolvedValue({
+        outcome: 'linked',
+        account: account({}),
+      });
 
       await service.linkByPhone('996 509 311 322', 555);
 
@@ -529,13 +609,31 @@ describe('TelegramCommandsService', () => {
     });
 
     it('should_give_up_so_the_bot_can_fall_back_to_instagram', async () => {
-      // null — не ошибка, а сигнал «по номеру не вышло»: бот тогда спрашивает
-      // Instagram, как раньше, и человек не остаётся без привязки.
-      accountsService.linkTelegramChatByPhone.mockResolvedValue(null);
+      // «Не привязано» — не ошибка, а сигнал «по номеру не вышло»: бот тогда
+      // спрашивает Instagram, как раньше, и человек не остаётся без привязки.
+      accountsService.linkTelegramChatByPhone.mockResolvedValue({
+        outcome: 'not_found',
+      });
 
-      await expect(
-        service.linkByPhone('+996500000000', 555),
-      ).resolves.toBeNull();
+      await expect(service.linkByPhone('+996500000000', 555)).resolves.toEqual({
+        linked: false,
+        message:
+          'Этот номер не нашёлся в списке сотрудников. Отправьте свой логин в Instagram (например, john.doe) — попробуем найти по нему.',
+      });
+    });
+
+    // Номер записан у нескольких действующих — по нему закрыт и вход. Человек
+    // должен узнать, что дело в карточках, а не услышать «номер не нашёлся».
+    it('should_say_the_number_is_shared_when_several_active_cards_carry_it', async () => {
+      accountsService.linkTelegramChatByPhone.mockResolvedValue({
+        outcome: 'ambiguous',
+      });
+
+      await expect(service.linkByPhone('+996509311322', 555)).resolves.toEqual({
+        linked: false,
+        message:
+          'Этот номер записан сразу у нескольких сотрудников, поэтому привязать Telegram по нему нельзя. Отправьте свой логин в Instagram (например, john.doe) — найдём по нему. Чтобы входить по номеру, попросите администратора исправить карточки.',
+      });
     });
   });
 

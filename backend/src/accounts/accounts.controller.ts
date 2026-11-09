@@ -58,24 +58,11 @@ export class AccountsController {
     return this.accountsService.create(dto, actor);
   }
 
-  /**
-   * Полный список: имя, контакты, роль. Остальным — `directory` ниже.
-   *
-   * ПИН уходит только тому, у кого есть `accounts.manage`. Право `accounts.view`
-   * для этого мало намеренно: ПИН — ключ входа, и увидеть чужой значит суметь
-   * войти под ним, пока пароль у человека общий. Решает сервер, а не интерфейс:
-   * спрятанное в разметке всё равно доехало бы в браузер, и одна ошибочная
-   * галочка на странице ролей снова раздала бы ПИНы всей организации — так уже
-   * было.
-   */
+  // Полный список: имя, контакты, роль. Остальным — `directory` ниже.
   @RequirePermission('accounts.view')
   @Get()
-  findAll(
-    @CurrentUser() current: AuthenticatedUser,
-  ): Promise<AccountWithRole[]> {
-    const managesAccounts =
-      current.isSuperuser || current.permissions.includes('accounts.manage');
-    return this.accountsService.findAllWithRoles(managesAccounts);
+  findAll(): Promise<AccountWithRole[]> {
+    return this.accountsService.findAllWithRoles();
   }
 
   /**
@@ -152,7 +139,7 @@ export class AccountsController {
     await this.accountsService.removeMyAvatar(user.username);
   }
 
-  // Карточка целиком — тем же, кому и список: здесь ПИН, телефон и Telegram.
+  // Карточка целиком — тем же, кому и список: здесь телефон и Telegram.
   @RequirePermission('accounts.view')
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number): Promise<Account> {

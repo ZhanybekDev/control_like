@@ -9,7 +9,6 @@ import { ExtendContractDialog } from './extend-contract-dialog'
 const contract: EmploymentContract = {
   id: 10,
   fullName: 'Иван Иванов',
-  pin: null,
   position: 'Специалист',
   district: null,
   number: 'К-1',
@@ -68,9 +67,9 @@ describe('ExtendContractDialog', () => {
     expect(screen.queryByLabelText('Район')).not.toBeInTheDocument()
   })
 
-  // Контракт без ПИНа и района — ровно тот случай, в котором прежняя форма не
+  // Контракт без района — ровно тот случай, в котором прежняя форма не
   // отправлялась: она требовала данные, которых в системе никогда не было.
-  it('should_submit_a_contract_that_has_neither_pin_nor_district', async () => {
+  it('should_submit_a_contract_that_has_no_district', async () => {
     const calls = stubApi()
     renderWithProviders(
       <ExtendContractDialog contract={contract} trigger={<Button>Продлить</Button>} />,

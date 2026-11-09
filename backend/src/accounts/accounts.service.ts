@@ -23,9 +23,8 @@ import { todayIsoInAppZone } from '../common/time.constants';
 import { secondmentProblem } from './lib/secondment.validator';
 import { isSeconded } from './lib/secondment';
 import { normalizeTelegramUsername } from '../common/telegram.constants';
-import { isUniqueViolation } from '../common/db.constants';
 import { loginUsernameOf } from '../common/login-username';
-import { birthDateFromPin } from '../common/pin.constants';
+import { PhoneTakenException } from './phone-taken.exception';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
 import {
@@ -57,7 +56,7 @@ export type AccountWithRole = Account & {
 
 /**
  * Что сотруднику можно знать о коллеге: имя, фото, день рождения и Instagram.
- * ПИН, телефон, Telegram, должность и статус подписки сюда не входят — их видит
+ * Телефон, Telegram, должность и статус подписки сюда не входят — их видит
  * только тот, у кого есть право `accounts.view`.
  */
 export interface DirectoryEntry {
@@ -92,6 +91,25 @@ export interface DirectoryEntry {
 // An account plus its avatar flag — the shape the self-service profile endpoint
 // returns (role comes from /users/me, not the account).
 export type AccountWithAvatarFlag = Account & { hasAvatar: boolean };
+
+/**
+ * Чем кончилась привязка Telegram по номеру из «поделиться контактом».
+ *
+ * `not_found` и `ambiguous` различаются, потому что человеку нужен разный
+ * ответ: в первом случае номера просто нет в карточке, во втором он записан у
+ * нескольких действующих сотрудников — по нему же закрыт и вход, и это надо
+ * исправлять в карточках, а не перепечатывать номер.
+ */
+export type TelegramPhoneLinkResult =
+  | { outcome: 'linked'; account: Account }
+  | { outcome: 'not_found' }
+  | { outcome: 'ambiguous' };
+
+// Действующая карточка по номеру: ровно одна, никакой, или несколько.
+type ActivePhoneMatch =
+  | { kind: 'one'; account: Account }
+  | { kind: 'none' }
+  | { kind: 'ambiguous' };
 
 // 24 байта → 48 hex-символов: столько же, сколько у токена заявки, и это
 // укладывается в лимит payload'а Telegram (64 символа).
@@ -140,13 +158,13 @@ export class AccountsService {
     return username.trim().toLowerCase();
   }
 
-  // A tracked person with a Telegram username OR a PIN gets an app login
-  // (created lazily, idempotently). The login is keyed by `loginUsernameFor`
-  // (Telegram handle, else Instagram handle). No Telegram and no PIN → no login.
+  // Логин заводится каждой карточке (лениво, идемпотентно), ключ — по
+  // `loginUsernameFor` (Telegram-хэндл, иначе Instagram-логин). Условия нет:
+  // телефон, по которому входят, обязателен у каждой карточки, значит и логин
+  // нужен каждой — иначе новому сотруднику без Telegram нельзя назначить роль
+  // до его первого входа.
   private async ensureLogin(account: Account): Promise<void> {
-    if (account.telegramUsername || account.pin) {
-      await this.users.ensureLoginUser(this.loginUsernameFor(account));
-    }
+    await this.users.ensureLoginUser(this.loginUsernameFor(account));
   }
 
   // То же, но когда ключ логина мог измениться (проставили/сменили Telegram).
@@ -222,13 +240,8 @@ export class AccountsService {
     }));
   }
 
-  /**
-   * Аккаунты вместе с ролью их логина.
-   *
-   * `withPin` — не косметика: без права управлять учётками ПИН не кладётся в
-   * ответ вовсе. Отфильтровать его на клиенте нельзя, там уже поздно.
-   */
-  async findAllWithRoles(withPin: boolean): Promise<AccountWithRole[]> {
+  // Аккаунты вместе с ролью их логина.
+  async findAllWithRoles(): Promise<AccountWithRole[]> {
     const accounts = await this.findAll();
     const loginByUsername = new Map(
       (await this.users.findAll()).map((user) => [user.username, user]),
@@ -240,7 +253,6 @@ export class AccountsService {
           : undefined) ?? loginByUsername.get(account.username);
       return {
         ...account,
-        pin: withPin ? account.pin : null,
         role: login?.role ?? 'user',
         // Интерфейс обязан знать про владельца заранее: иначе выпадающий список
         // ролей выглядел бы рабочим ровно до отказа сервера.
@@ -350,8 +362,9 @@ export class AccountsService {
       );
     }
     await this.assertUsernameIsFree(username);
-    if (dto.pin) {
-      await this.assertPinIsFree(dto.pin);
+    const isActive = dto.isActive ?? true;
+    if (isActive) {
+      await this.assertPhoneIsFree(dto.phone);
     }
     if (dto.cabinetId !== undefined && dto.cabinetId !== null) {
       await this.assertCabinetExists(dto.cabinetId);
@@ -362,11 +375,10 @@ export class AccountsService {
       fullName: dto.fullName ?? null,
       pssiName,
       position: dto.position ?? null,
-      pin: dto.pin ?? null,
       birthDate: dto.birthDate ?? null,
       telegramUsername: dto.telegramUsername ?? null,
       phone: dto.phone,
-      isActive: dto.isActive ?? true,
+      isActive,
       isContractor: dto.isContractor ?? false,
       cabinetId: dto.cabinetId ?? null,
     });
@@ -410,8 +422,8 @@ export class AccountsService {
   // Instagram login coincides with this handle but whose Telegram is a different
   // handle (its real login) is NOT mis-resolved.
   //
-  // Fail-closed на нескольких совпадениях, тем же правилом, что и поиск по ПИНу
-  // и по номеру. `telegramUsername` уникальным не объявлен, и `findOne` брал
+  // Fail-closed на нескольких совпадениях, тем же правилом, что и вход по
+  // номеру. `telegramUsername` уникальным не объявлен, и `findOne` брал
   // первый попавшийся — то есть при двойнике система молча работала не с тем
   // человеком. На проде так и вышло: тестовая карточка села на чужой Telegram, и
   // персональная ссылка привязки уходила ей, а не владельцу профиля. Отказ здесь
@@ -439,47 +451,58 @@ export class AccountsService {
     return byUsername.length === 1 ? byUsername[0] : null;
   }
 
-  // Looks up the employee behind a PIN. `pin` is unique (UQ_account_pin), so the
-  // personnel record — not the Instagram login — identifies a person.
-  findByPin(pin: string): Promise<Account | null> {
-    return this.accountsRepository.findOne({ where: { pin } });
+  /**
+   * Логин сотрудника, который входит по номеру телефона.
+   *
+   * Только действующие карточки и ровно одно совпадение, иначе `null`. У
+   * вернувшегося сотрудника рядом с новой карточкой остаётся выключенная старая
+   * с тем же номером — без отбора по `isActive` он не вошёл бы вовсе. Две
+   * действующие на один номер — отказ, а не выбор наугад: войти в чужой профиль
+   * хуже, чем не войти. Уникального индекса на `phone` нет (дубли уже есть в
+   * данных), поэтому однозначность проверяется здесь.
+   */
+  async findLoginUsernameByPhone(phone: string): Promise<string | null> {
+    const match = await this.findSingleActiveByPhone(phone);
+    return match.kind === 'one' ? this.loginUsernameFor(match.account) : null;
   }
 
-  // Resolves the login username for an employee who logs in by PIN. `pin` is
-  // unique (UQ_account_pin), so there is at most one match: 0 → null, exactly one
-  // → its `loginUsernameFor`. The ≥2 guard stays as fail-closed defence in depth.
-  async findLoginUsernameByPin(pin: string): Promise<string | null> {
-    const matches = await this.accountsRepository.find({ where: { pin } });
-    if (matches.length !== 1) {
-      return null;
-    }
-    return this.loginUsernameFor(matches[0]);
-  }
-
-  // Проставляет сотруднику его ПИН. Вызывается мастером первого входа: у тех,
-  // кто заведён до появления ПИНа, здесь временный заменяется настоящим.
-  // Занятый ПИН — 409, а не молчаливая перезапись: два человека с одним ПИНом
-  // сделали бы вход по нему неоднозначным, и `findLoginUsernameByPin` перестал
-  // бы пускать обоих.
-  async setPin(accountId: number, pin: string): Promise<void> {
-    const conflict = new ConflictException(
-      'Этот ПИН уже занят другим сотрудником',
+  /**
+   * Единственная действующая карточка с этим номером — общее правило для всех
+   * путей, где номер опознаёт человека (вход, привязка Telegram контактом).
+   *
+   * Номер — ключ входа, поэтому пути обязаны отвечать одинаково: иначе бот
+   * привязал бы Telegram к карточке, под которой человек не может войти, или
+   * отказал вернувшемуся сотруднику, которого вход пускает.
+   */
+  private async findSingleActiveByPhone(
+    phone: string,
+  ): Promise<ActivePhoneMatch> {
+    const matches = await this.accountsRepository.find({
+      where: { phone, isActive: true },
+    });
+    if (matches.length === 1) return { kind: 'one', account: matches[0] };
+    if (matches.length === 0) return { kind: 'none' };
+    this.logger.warn(
+      `Один номер записан у нескольких действующих карточек (${matches
+        .map((account) => account.id)
+        .join(
+          ', ',
+        )}) — вход и привязка Telegram по нему закрыты до исправления карточек`,
     );
+    return { kind: 'ambiguous' };
+  }
 
-    const taken = await this.accountsRepository.findOne({ where: { pin } });
-    if (taken && taken.id !== accountId) {
-      throw conflict;
-    }
-
-    try {
-      await this.accountsRepository.update({ id: accountId }, { pin });
-    } catch (error) {
-      // Проверка и запись не в одной транзакции: одновременный ввод одного ПИНа
-      // проходит findOne у обоих. Проигравшему нужен тот же 409, а не 500 из
-      // UQ_account_pin.
-      if (isUniqueViolation(error)) throw conflict;
-      throw error;
-    }
+  /**
+   * Есть ли действующий сотрудник с этим номером.
+   *
+   * Для повторной заявки на регистрацию: здесь хватает одного совпадения —
+   * человека с таким номером уже завели, второй карточки ему не нужно, даже
+   * если номер по ошибке записан дважды.
+   */
+  hasActiveWithPhone(phone: string): Promise<boolean> {
+    return this.accountsRepository.exists({
+      where: { phone, isActive: true },
+    });
   }
 
   // Resolves an incoming Telegram DM back to the employee who sent it.
@@ -491,7 +514,7 @@ export class AccountsService {
   // There is no unique index on the column, so 0 or ≥2 matches resolve to null
   // rather than picking one arbitrarily: filing somebody's payment against a
   // random colleague is worse than refusing. Same fail-closed shape as
-  // `findLoginUsernameByPin`.
+  // `findLoginUsernameByPhone`.
   async findByTelegramChatId(chatId: string): Promise<Account | null> {
     const matches = await this.accountsRepository.find({
       where: { telegramChatId: chatId },
@@ -572,16 +595,13 @@ export class AccountsService {
     if (dto.position !== undefined) {
       account.position = dto.position;
     }
-    if (dto.pin !== undefined) {
-      if (dto.pin && dto.pin !== account.pin) {
-        await this.assertPinIsFree(dto.pin, account.id);
-      }
-      account.pin = dto.pin;
-      account.birthDate = birthDateFromPin(dto.pin);
-    } else if (dto.birthDate !== undefined) {
+    if (dto.birthDate !== undefined) {
       account.birthDate = dto.birthDate;
     }
     if (dto.phone !== undefined) {
+      if (account.isActive && dto.phone !== account.phone) {
+        await this.assertPhoneIsFree(dto.phone, account.id);
+      }
       account.phone = dto.phone;
     }
     if (dto.showsInstagram !== undefined) {
@@ -614,24 +634,29 @@ export class AccountsService {
    *
    * Номер приходит кнопкой «поделиться контактом», то есть без ввода руками.
    * Спрашивать сверх этого Instagram-логин — лишний шаг, на котором ошибаются в
-   * написании. (Входом по номеру он больше не является: вход остался только по
-   * ПИНу.)
+   * написании.
    *
-   * Fail-closed на 0 и на ≥2 совпадениях, тем же правилом, что у
-   * `findLoginUsernameByPin`. Уникальность номера — свойство данных, а не
-   * схемы: в таблице на `phone` нет уникального индекса, поэтому при двойнике
-   * привязку не делаем вовсе, а не выбираем наугад чужой аккаунт.
+   * Ищется тем же правилом, что и вход (`findSingleActiveByPhone`): только
+   * среди действующих карточек и ровно одна. Выключенная старая карточка
+   * вернувшегося сотрудника не мешает привязке к новой, а при двух действующих
+   * на один номер привязки нет — выбрать наугад значит отдать чужой профиль.
    */
   async linkTelegramChatByPhone(
     phone: string,
     chatId: string,
     telegramUsername?: string,
-  ): Promise<Account | null> {
-    const matches = await this.accountsRepository.find({ where: { phone } });
-    if (matches.length !== 1) {
-      return null;
-    }
-    return this.linkTelegramChat(matches[0], chatId, telegramUsername);
+  ): Promise<TelegramPhoneLinkResult> {
+    const match = await this.findSingleActiveByPhone(phone);
+    if (match.kind === 'none') return { outcome: 'not_found' };
+    if (match.kind === 'ambiguous') return { outcome: 'ambiguous' };
+    return {
+      outcome: 'linked',
+      account: await this.linkTelegramChat(
+        match.account,
+        chatId,
+        telegramUsername,
+      ),
+    };
   }
 
   /**
@@ -741,21 +766,21 @@ export class AccountsService {
     if (dto.position !== undefined) {
       account.position = dto.position;
     }
-    if (dto.pin !== undefined) {
-      if (dto.pin && dto.pin !== account.pin) {
-        await this.assertPinIsFree(dto.pin, account.id);
-      }
-      account.pin = dto.pin;
-    }
     if (dto.birthDate !== undefined) {
       account.birthDate = dto.birthDate;
     }
-    if (dto.phone !== undefined) {
-      account.phone = dto.phone;
+    // Номер проверяется, только когда карточка станет действующей с другим
+    // номером или её включают: правка прочих полей карточки, у которой номер
+    // уже совпадает с чужим, не должна падать на том, чего она не меняла.
+    const nextPhone = dto.phone ?? account.phone;
+    const nextActive = dto.isActive ?? account.isActive;
+    const phoneChanged = nextPhone !== account.phone;
+    const becomesActive = nextActive && !account.isActive;
+    if (nextActive && (phoneChanged || becomesActive)) {
+      await this.assertPhoneIsFree(nextPhone, account.id);
     }
-    if (dto.isActive !== undefined) {
-      account.isActive = dto.isActive;
-    }
+    account.phone = nextPhone;
+    account.isActive = nextActive;
     if (dto.isContractor === true && account.pssiName !== DEFAULT_PSSI_NAME) {
       throw new BadRequestException(
         'Контрактником может быть только сотрудник Центрального аппарата',
@@ -802,7 +827,7 @@ export class AccountsService {
    * окно, а после повтора оно уже занято и в поиск не попадает.
    *
    * Подбор и запись — в одной транзакции: подбор может ЗАВЕСТИ должность, и
-   * порознь неудачная запись карточки (занятый ПИН, занятый логин) оставила бы
+   * порознь неудачная запись карточки (занятый логин) оставила бы
    * в дереве вакантную должность, которую никто не заводил и о которой никому
    * не сообщили. Откат уносит её вместе с собой.
    */
@@ -950,18 +975,21 @@ export class AccountsService {
     }
   }
 
-  // A PIN identifies at most one account (enforced by UQ_account_pin). This gives
-  // a friendly error before the DB constraint would; `excludeId` lets an account
-  // keep its own PIN on update.
-  private async assertPinIsFree(
-    pin: string,
-    excludeId?: number,
+  // Номер — ключ входа, и вход пускает только по единственному совпадению среди
+  // действующих карточек. Второй действующий с тем же номером запер бы обоих,
+  // поэтому запись отказывает заранее. Уникального индекса нет намеренно: дубли
+  // уже есть в данных, а миграция, падающая на них, уронила бы выкатку.
+  // `exceptId` — карточка, которую правят: свой номер ей не помеха.
+  private async assertPhoneIsFree(
+    phone: string,
+    exceptId?: number,
   ): Promise<void> {
-    const existing = await this.accountsRepository.findOne({ where: { pin } });
-    if (existing && existing.id !== excludeId) {
-      throw new ConflictException(
-        `ПИН «${pin}» уже используется другим аккаунтом`,
-      );
+    const holders = await this.accountsRepository.find({
+      select: { id: true },
+      where: { phone, isActive: true },
+    });
+    if (holders.some((holder) => holder.id !== exceptId)) {
+      throw new PhoneTakenException();
     }
   }
 }

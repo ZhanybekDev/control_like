@@ -8,7 +8,7 @@ export const accountKeys = {
   me: () => [...accountKeys.all, 'me'] as const,
 }
 
-// Полный список: ПИН, телефон, Telegram. Сервер отдаёт его только по праву
+// Полный список: телефон, Telegram. Сервер отдаёт его только по праву
 // `accounts.view`, поэтому звать его можно лишь со страниц под этим правом.
 export function useAccounts() {
   return useQuery<Account[]>({

@@ -14,20 +14,17 @@ import {
   DialogTrigger,
   Input,
   Label,
+  PhoneInput,
 } from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
-  formatKgPhoneInput,
-  formatPinInput,
-  isValidBirthDate,
+  isAcceptableBirthDate,
+  kgPhoneFormValue,
   isValidKgPhone,
-  normalizeBirthDate,
   normalizeKgPhone,
-  normalizePin,
-  pinProblemMessage,
-  pinProblemOf,
 } from '@/shared/lib'
 import {
+  isPhoneTakenError,
   secondmentProblem,
   useUpdateMyAccount,
   type Account,
@@ -36,6 +33,7 @@ import { MyAvatarEditor } from '@/features/edit-my-avatar'
 
 function saveErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
+  if (isPhoneTakenError(error)) return t('fields.phoneTaken')
   if (error instanceof ApiError && error.status === 404) {
     return t('profile.notLinked')
   }
@@ -71,7 +69,6 @@ export function EditMyProfileDialog({
   const [fullName, setFullName] = useState('')
   const [pssiName, setPssiName] = useState('')
   const [position, setPosition] = useState('')
-  const [pin, setPin] = useState('')
   const [birthDate, setBirthDate] = useState('')
   const [phone, setPhone] = useState('')
   const [secondedTo, setSecondedTo] = useState('')
@@ -84,9 +81,8 @@ export function EditMyProfileDialog({
     setFullName(account.fullName ?? '')
     setPssiName(account.pssiName)
     setPosition(account.position ?? '')
-    setPin(formatPinInput(account.pin ?? ''))
     setBirthDate(account.birthDate ?? '')
-    setPhone(formatKgPhoneInput(account.phone))
+    setPhone(kgPhoneFormValue(account.phone) ?? '')
     setSecondedTo(account.secondedTo ?? '')
     setSecondedFrom(account.secondedFrom ?? '')
     setSecondedUntil(account.secondedUntil ?? '')
@@ -96,12 +92,16 @@ export function EditMyProfileDialog({
 
   const pssiValid = pssiName.trim().length > 0
   const phoneValid = isValidKgPhone(phone)
-  // ПИН и дата рождения необязательны: пустое поле не блокирует сохранение и не
-  // отправляется; формат проверяется только когда поле заполнено.
-  const pinProblem = pin.trim().length === 0 ? null : pinProblemOf(pin)
-  const pinValid = pinProblem === null
-  const birthDateValid =
-    birthDate.trim().length === 0 || isValidBirthDate(birthDate)
+  // Сохранённый номер не в формате +996 не угадывается маской: поле пустое, а
+  // старое значение видно подсказкой. Сохранить, не введя номер заново, нельзя —
+  // иначе правка других полей молча переписала бы ключ входа.
+  const legacyPhone =
+    kgPhoneFormValue(account.phone) === null && account.phone.trim().length > 0
+      ? account.phone
+      : null
+  // Дата рождения необязательна: пустое поле не блокирует сохранение и не
+  // отправляется; заполненное проверяется тем же правилом, что на сервере.
+  const birthDateValid = birthDate.length === 0 || isAcceptableBirthDate(birthDate)
   // Правило одно на обе формы и зеркалит серверное: показать отказ до отправки
   // честнее, чем после.
   const secondmentProblemText = secondmentProblem(
@@ -111,7 +111,6 @@ export function EditMyProfileDialog({
     const canSave =
     pssiValid &&
     phoneValid &&
-    pinValid &&
     birthDateValid &&
     secondmentProblemText === null
 
@@ -123,8 +122,7 @@ export function EditMyProfileDialog({
         fullName: fullName.trim() || undefined,
         pssiName: pssiName.trim(),
         position: position.trim() || undefined,
-        pin: pin.trim() ? normalizePin(pin) : undefined,
-        birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
+        birthDate: birthDate || undefined,
         phone: normalizeKgPhone(phone),
         // `null` снимает командировку: пустое поле на форме — это команда
         // вернуться в свой район, а не «оставить как было».
@@ -193,25 +191,6 @@ export function EditMyProfileDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="my-pin">{t('fields.pin')}</Label>
-            <Input
-              id="my-pin"
-              value={pin}
-              inputMode="numeric"
-              // Тот же формат, что в мастере первого входа: группы повторяют
-              // смысл ПИНа, и лишние цифры не появляются вовсе.
-              onChange={(event) => setPin(formatPinInput(event.target.value))}
-              placeholder="1 01 01 1991 00123"
-              aria-label={t('fields.pin')}
-              aria-invalid={!pinValid}
-            />
-            <FieldError
-              show={pinProblem !== null}
-              text={pinProblem ? pinProblemMessage(pinProblem) : ''}
-            />
-          </div>
-
-          <div className="space-y-2">
             <Label htmlFor="my-birth-date">{t('fields.birthDate')}</Label>
             <DatePicker
               className="w-full"
@@ -221,6 +200,7 @@ export function EditMyProfileDialog({
               value={birthDate}
               onChange={setBirthDate}
             />
+            <FieldError show={!birthDateValid} text={t('fields.birthDateInvalid')} />
           </div>
 
           {/* Командировку сотрудник оформляет себе сам: кадровик не всегда
@@ -287,23 +267,20 @@ export function EditMyProfileDialog({
 
           <div className="space-y-2">
             <Label htmlFor="my-phone">WhatsApp</Label>
-            <Input
+            <PhoneInput
               id="my-phone"
               value={phone}
-              type="tel"
-              inputMode="tel"
               autoComplete="tel"
-              onChange={(event) =>
-                setPhone(formatKgPhoneInput(event.target.value))
-              }
-              placeholder="+996 XXX XXX XXX"
+              onChange={setPhone}
               aria-label="WhatsApp"
               aria-invalid={!phoneValid}
             />
-            <FieldError
-              show={!phoneValid}
-              text="Введи номер в формате +996 XXX XXX XXX."
-            />
+            <FieldError show={!phoneValid} text={t('register.phoneFormat')} />
+            {legacyPhone !== null ? (
+              <p className="text-sm text-muted-foreground">
+                {t('fields.phoneLegacy', { phone: legacyPhone })}
+              </p>
+            ) : null}
           </div>
 
           {errorMessage !== null ? (

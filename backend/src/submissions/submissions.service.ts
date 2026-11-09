@@ -9,7 +9,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { randomInt } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import {
@@ -23,10 +23,14 @@ import {
   TELEGRAM_SENDER,
   type TelegramSender,
 } from '../telegram/telegram-sender';
-import { birthDateFromPin } from '../common/pin.constants';
 import { loginUsernameOf } from '../common/login-username';
+import { BCRYPT_ROUNDS } from '../common/password-hash.constants';
 import { UsersService } from '../users/users.service';
-import { normalizeTelegramPhone } from '../common/phone.constants';
+import {
+  KYRGYZSTAN_PHONE_REGEX,
+  formatKgPhone,
+  normalizeTelegramPhone,
+} from '../common/phone.constants';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { VerifySubmissionDto } from './dto/verify-submission.dto';
 import {
@@ -53,8 +57,8 @@ const tooManyRequests = (message: string): HttpException =>
 // reused rather than blocking.
 //
 // `approved` is deliberately NOT here. An approved request means "registered"
-// only for as long as the account exists — and that is what `findByPin` checks
-// first. Once an admin deletes the employee, the approved row is history: keeping
+// only for as long as the account exists — and that is what `hasActiveWithPhone`
+// checks first. Once an admin deletes the employee, the approved row is history: keeping
 // it blocking would tell them «вы уже зарегистрированы» and send them to log into
 // an account that no longer exists.
 const ALREADY_APPLIED_STATUSES = ['awaiting_telegram', 'pending'] as const;
@@ -86,23 +90,18 @@ const conflict = (code: string, message: string): ConflictException =>
 // только тем, кто подал заявку до того, как пароль стали спрашивать в форме.
 const APP_LOGIN_URL = 'https://ssi-dev.com';
 
-// Та же стоимость, что у остальных паролей в системе (UsersService).
-const BCRYPT_ROUNDS = 10;
 const DEFAULT_LOGIN_PASSWORD = '123456';
 
-// Сообщение об одобрении: ссылка и ПИН. Пароль в переписку не попадает, если
-// человек назвал его сам в заявке — он его знает, а сообщение в Telegram живёт
-// в истории чата вечно. Старым заявкам (поданным до выбора пароля) по-прежнему
-// нужен временный: без него человеку нечем войти.
-function buildApprovedMessage(
-  pin: string | null,
-  passwordChosen: boolean,
-): string {
+// Сообщение об одобрении: ссылка и номер, по которому входить. Пароль в
+// переписку не попадает, если человек назвал его сам в заявке — он его знает, а
+// сообщение в Telegram живёт в истории чата вечно. Старым заявкам (поданным до
+// выбора пароля) по-прежнему нужен временный: без него человеку нечем войти.
+function buildApprovedMessage(phone: string, passwordChosen: boolean): string {
   return [
     '✅ Ваша заявка одобрена! Аккаунт добавлен.',
     '',
     `Вход: ${APP_LOGIN_URL}`,
-    ...(pin ? [`ПИН: ${pin}`] : []),
+    `Вход по номеру: ${formatKgPhone(phone)}`,
     ...(passwordChosen
       ? ['Пароль: тот, что вы задали при подаче заявки.']
       : [
@@ -112,6 +111,32 @@ function buildApprovedMessage(
         ]),
   ].join('\n');
 }
+
+/**
+ * Чем кончилось подтверждение заявки контактом в Telegram.
+ *
+ * `foreign_phone` — номер из контакта не кыргызский. Он стал бы телефоном
+ * карточки, то есть ключом входа, а в маску входа вводится только
+ * `+996XXXXXXXXX`: одобренный человек не смог бы войти вовсе. Заявка остаётся
+ * ждать подтверждения с подходящего номера.
+ *
+ * `phone_taken` — номер из контакта уже у действующего сотрудника. Одобрение
+ * всё равно упало бы на нём (`PhoneTakenException`): номер — ключ входа, и
+ * двойник запер бы обоих. Человек узнаёт об этом сразу, а не после «✅ Заявка
+ * подтверждена» и молчаливого отказа модератора; заявка остаётся ждать.
+ *
+ * `already_submitted` — с номером из контакта уже лежит другая незавершённая
+ * заявка. Подтверждение подменяет введённый в форме номер номером из Telegram,
+ * и без этой проверки у модератора оказались бы две заявки на один ключ входа
+ * (одобрение второй упало бы на `PhoneTakenException`). Эта заявка остаётся
+ * ждать, как и при других отказах.
+ */
+export type TelegramLinkResult =
+  | { outcome: 'linked'; submission: AccountSubmission }
+  | { outcome: 'unknown_token' }
+  | { outcome: 'foreign_phone' }
+  | { outcome: 'phone_taken' }
+  | { outcome: 'already_submitted' };
 
 function generateCode(): string {
   let code = '';
@@ -141,8 +166,10 @@ export class SubmissionsService {
   ): Promise<{ code: string; instagramUsername: string }> {
     await this.assertNotAlreadyApplied(dto);
 
+    // Переиспользуемая строка ищется по номеру: им заявитель и опознаётся, и
+    // на нём же держится кулдаун повторной выдачи кода.
     const existing = await this.repo.findOne({
-      where: { pin: dto.pin, status: 'awaiting_code' },
+      where: { whatsapp: dto.whatsapp, status: 'awaiting_code' },
     });
     if (existing && this.withinCooldown(existing)) {
       throw tooManyRequests(
@@ -164,9 +191,7 @@ export class SubmissionsService {
     submission.whatsapp = dto.whatsapp;
     submission.pssiName = dto.pssiName;
     submission.position = dto.position;
-    submission.pin = dto.pin;
-    // Validated by `IsPinWithBirthDate`, so the ПИН always yields a date here.
-    submission.birthDate = birthDateFromPin(dto.pin);
+    submission.birthDate = dto.birthDate;
     submission.telegramUsername = null;
     submission.instagramUsername = dto.instagramUsername;
     submission.status = 'awaiting_code';
@@ -188,8 +213,7 @@ export class SubmissionsService {
       whatsapp: dto.whatsapp,
       pssiName: dto.pssiName,
       position: dto.position,
-      pin: dto.pin,
-      birthDate: birthDateFromPin(dto.pin),
+      birthDate: dto.birthDate,
       telegramUsername: null,
       telegramChatId: null,
       telegramDeepLinkToken: null,
@@ -218,14 +242,14 @@ export class SubmissionsService {
 
   // Called by the Telegram bot when an applicant presses Start on the deep link.
   // Captures their Telegram identity and moves the row into the moderation queue.
-  // Returns null when the token matches no `awaiting_telegram` row (unknown token,
-  // or a replay after the row was already linked — the status filter excludes it),
-  // so the bot can reply gracefully rather than erroring.
+  // `unknown_token` when the token matches no `awaiting_telegram` row (unknown
+  // token, or a replay after the row was already linked — the status filter
+  // excludes it), so the bot can reply gracefully rather than erroring.
   async linkTelegram(
     token: string,
     chatId: number,
     phone: string,
-  ): Promise<AccountSubmission | null> {
+  ): Promise<TelegramLinkResult> {
     const submission = await this.repo.findOne({
       where: {
         telegramDeepLinkToken: token,
@@ -233,18 +257,36 @@ export class SubmissionsService {
       },
     });
     if (!submission) {
-      return null;
+      return { outcome: 'unknown_token' };
+    }
+    // The applicant confirms by sharing their real Telegram phone number, which
+    // becomes the account's phone — the key they will log in with. The Telegram
+    // @username is deliberately NOT captured — a username is optional in
+    // Telegram, the phone always is not.
+    const whatsapp = normalizeTelegramPhone(phone);
+    if (!KYRGYZSTAN_PHONE_REGEX.test(whatsapp)) {
+      return { outcome: 'foreign_phone' };
+    }
+    if (await this.accounts.hasActiveWithPhone(whatsapp)) {
+      return { outcome: 'phone_taken' };
+    }
+    const anotherInFlight = await this.repo.exists({
+      where: {
+        id: Not(submission.id),
+        whatsapp,
+        status: In([...ALREADY_APPLIED_STATUSES]),
+      },
+    });
+    if (anotherInFlight) {
+      return { outcome: 'already_submitted' };
     }
     submission.telegramChatId = String(chatId);
-    // The applicant confirms by sharing their real Telegram phone number, which
-    // becomes the account's contact. The Telegram @username is deliberately NOT
-    // captured — a username is optional in Telegram, the phone always is not.
-    submission.whatsapp = normalizeTelegramPhone(phone);
+    submission.whatsapp = whatsapp;
     submission.telegramUsername = null;
     submission.status = 'pending';
     // Token is deliberately kept (not nulled): the frontend polls status by it,
     // and the `status = awaiting_telegram` filter above already blocks replay.
-    return this.repo.save(submission);
+    return { outcome: 'linked', submission: await this.repo.save(submission) };
   }
 
   // Public: lets the applicant's browser poll for handshake completion. Keyed by
@@ -331,7 +373,6 @@ export class SubmissionsService {
       phone: submission.whatsapp,
       pssiName: submission.pssiName,
       position: submission.position,
-      pin: submission.pin ?? undefined,
       birthDate: submission.birthDate ?? undefined,
       telegramUsername: submission.telegramUsername ?? undefined,
     });
@@ -363,13 +404,16 @@ export class SubmissionsService {
     submission.status = 'approved';
     await this.repo.save(submission);
 
-    // Notify the applicant on Telegram with their PIN. Best effort: a send
-    // failure (or no bot token) never blocks the approval.
+    // Notify the applicant on Telegram with the number they log in by. Best
+    // effort: a send failure (or no bot token) never blocks the approval.
     if (submission.telegramChatId && this.telegram.isConfigured()) {
       await this.telegram.sendReminders([
         {
           chatId: submission.telegramChatId,
-          text: buildApprovedMessage(submission.pin, passwordHash !== null),
+          text: buildApprovedMessage(
+            submission.whatsapp,
+            passwordHash !== null,
+          ),
         },
       ]);
     }
@@ -432,30 +476,41 @@ export class SubmissionsService {
     return submission;
   }
 
-  // Refuses a repeat registration. A person is identified by their PIN — the
-  // personnel record — not by their Instagram login: the same employee may come
-  // back with a different login, and this app is the chief's staff panel, so the
-  // human is the identity. The Instagram login is still checked against live
-  // accounts, because `account.username` is unique and approval would otherwise
-  // fail later with nothing the applicant could have done about it.
+  // Refuses a repeat registration. A person is identified by their phone number
+  // — the key they log in with — not by their Instagram login: the same employee
+  // may come back with a different login, and this app is the chief's staff
+  // panel, so the human is the identity. The Instagram login is still checked
+  // against live accounts, because `account.username` is unique and approval
+  // would otherwise fail later with nothing the applicant could have done about
+  // it.
+  //
+  // Незавершённая заявка ищется и по номеру, и по Instagram-логину. Номер в
+  // заявке — тот, что в ней сейчас лежит, а подтверждение контактом в Telegram
+  // (`linkTelegram`) заменяет введённый в форме номер номером из Telegram. Без
+  // второго условия тот же человек со своим прежним номером подал бы заявку
+  // повторно. Чужого честного заявителя логин не задевает: он уникален у
+  // карточки, и вторая заявка на него всё равно не прошла бы одобрение.
   private async assertNotAlreadyApplied(
     dto: CreateSubmissionDto,
   ): Promise<void> {
-    const account = await this.accounts.findByPin(dto.pin);
-    if (account) {
+    if (await this.accounts.hasActiveWithPhone(dto.whatsapp)) {
       throw conflict(
         CONFLICT_ALREADY_REGISTERED,
-        `PIN ${dto.pin} already belongs to an account`,
+        `Phone ${dto.whatsapp} already belongs to an active account`,
       );
     }
 
+    const inFlight = In([...ALREADY_APPLIED_STATUSES]);
     const submission = await this.repo.findOne({
-      where: { pin: dto.pin, status: In([...ALREADY_APPLIED_STATUSES]) },
+      where: [
+        { whatsapp: dto.whatsapp, status: inFlight },
+        { instagramUsername: dto.instagramUsername, status: inFlight },
+      ],
     });
     if (submission) {
       throw conflict(
         CONFLICT_ALREADY_SUBMITTED,
-        `PIN ${dto.pin} has already been submitted`,
+        `Phone ${dto.whatsapp} or Instagram login "${dto.instagramUsername}" has already been submitted`,
       );
     }
 

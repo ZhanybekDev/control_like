@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 // Визуальная проверка панели фильтров на странице «Пользователи». Сессия и
 // список сотрудников подставляются на сетевом уровне Playwright: вход в
-// приложении только по ПИН, локального пароля у проверки нет, а рендерится при
+// приложении по номеру телефона, локального пароля у проверки нет, а рендерится при
 // этом ровно боевой код.
 const CENTRAL = 'Центральный аппарат'
 
@@ -18,7 +18,6 @@ function person(
     fullName,
     pssiName,
     position,
-    pin: null,
     birthDate: '1990-07-31',
     telegramUsername: null,
     telegramChatId: null,
@@ -81,7 +80,6 @@ async function stubApi(page: Page) {
           permissions: [],
           isSuperuser: true,
           mustChangePassword: false,
-          mustSetPin: false,
           missingProfile: [],
         },
       }),

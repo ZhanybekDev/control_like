@@ -29,7 +29,6 @@ function account(
     fullName: `Сотрудник ${id}`,
     pssiName,
     position,
-    pin: null,
     birthDate: null,
     telegramUsername: null,
     telegramChatId: null,

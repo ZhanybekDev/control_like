@@ -20,7 +20,7 @@ import { ContractExtension } from './contract-extension.entity';
  * реестр людей — кадровый документ обязан помнить, кем человек был на момент
  * подписания, и не меняться следом за чужой карточкой.
  *
- * `pin` и `district` nullable: в кадровом списке 2026 года их нет ни у одной
+ * `district` nullable: в кадровом списке 2026 года его нет ни у одной
  * строки. Обязательность живёт в DTO и в форме — новую запись без них завести
  * нельзя, а перенесённая честно показывает пробел.
  *
@@ -39,13 +39,6 @@ export class EmploymentContract {
 
   @Column({ type: 'varchar', nullable: true })
   position: string | null;
-
-  // ПИН — единственное, чем один человек надёжно отличается от другого: ФИО в
-  // кадровом списке сокращены до инициалов, и однофамильцы неразличимы. По нему
-  // же ищется пересечение сроков, поэтому он проиндексирован.
-  @Index()
-  @Column({ type: 'varchar', nullable: true })
-  pin: string | null;
 
   @Column({ type: 'varchar', nullable: true })
   district: string | null;

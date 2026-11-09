@@ -12,10 +12,27 @@ import { Account } from '../accounts/entities/account.entity';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
 import { RolesService } from '../roles/roles.service';
+import { BCRYPT_ROUNDS } from '../common/password-hash.constants';
 import {
   encryptAccountPassword,
   decryptAccountPassword,
 } from '../common/account-password';
+
+// `compare` и `hash` обёрнуты в mock с настоящей реализацией: свойства
+// пространства имён модуля не переопределить через `jest.spyOn`, а считать
+// вызовы bcrypt и подменять сбой хеширования нужно.
+jest.mock('bcrypt', () => {
+  const actual = jest.requireActual<typeof import('bcrypt')>('bcrypt');
+  const compare = jest.fn<Promise<boolean>, [string | Buffer, string]>();
+  compare.mockImplementation((data, encrypted) =>
+    actual.compare(data, encrypted),
+  );
+  const hash = jest.fn<Promise<string>, [string | Buffer, string | number]>();
+  hash.mockImplementation((data, saltOrRounds) =>
+    actual.hash(data, saltOrRounds),
+  );
+  return { ...actual, compare, hash };
+});
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -252,6 +269,124 @@ describe('UsersService', () => {
 
   // Пароль человек выбирает при подаче заявки; при одобрении готовый хэш
   // переносится на логин, и мастер первого входа ему уже не показывается.
+  // Каждый отказ входа стоит ровно одну проверку bcrypt с хешем тех же раундов:
+  // по времени ответа не видно ни «номер не заведён», ни «логин не заводился —
+  // пароль временный».
+  describe('проверка пароля при входе', () => {
+    const ROUNDS_PREFIX = `$2b$${String(BCRYPT_ROUNDS).padStart(2, '0')}$`;
+    const compare = bcrypt.compare as unknown as jest.Mock;
+    let findWithPassword: jest.SpyInstance;
+    let ensureLogin: jest.SpyInstance;
+
+    const activeUser = async (password: string): Promise<User> =>
+      ({
+        id: 7,
+        username: 'ivan',
+        role: 'user',
+        mustChangePassword: false,
+        disabledAt: null,
+        passwordHash: await bcrypt.hash(password, 4),
+      }) as User;
+
+    beforeEach(() => {
+      compare.mockClear();
+      findWithPassword = jest.spyOn(service, 'findByUsernameWithPassword');
+      ensureLogin = jest
+        .spyOn(service, 'ensureLoginUser')
+        .mockResolvedValue(undefined);
+    });
+
+    const comparedHash = (call: number): string =>
+      (compare.mock.calls[call] as [string, string])[1];
+
+    it('should_spend_one_compare_against_a_same_rounds_hash', async () => {
+      await service.spendPasswordCheck('anything');
+
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(comparedHash(0).startsWith(ROUNDS_PREFIX)).toBe(true);
+    });
+
+    // Сбой хеширования временного пароля не должен застревать в кеше: иначе
+    // каждый вход без логина падал бы до перезапуска процесса.
+    it('should_retry_hashing_the_temporary_password_after_a_failure', async () => {
+      const hash = bcrypt.hash as unknown as jest.Mock;
+      hash.mockRejectedValueOnce(new Error('bcrypt unavailable'));
+
+      await expect(service.spendPasswordCheck('anything')).rejects.toThrow(
+        'bcrypt unavailable',
+      );
+      await expect(
+        service.spendPasswordCheck('anything'),
+      ).resolves.toBeUndefined();
+
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(comparedHash(0).startsWith(ROUNDS_PREFIX)).toBe(true);
+    });
+
+    it('should_return_the_user_when_the_password_matches', async () => {
+      const user = await activeUser('right');
+      findWithPassword.mockResolvedValue(user);
+
+      await expect(service.verifyLoginPassword('ivan', 'right')).resolves.toBe(
+        user,
+      );
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(ensureLogin).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_a_wrong_password_with_one_compare', async () => {
+      findWithPassword.mockResolvedValue(await activeUser('right'));
+
+      await expect(
+        service.verifyLoginPassword('ivan', 'wrong'),
+      ).resolves.toBeNull();
+      expect(compare).toHaveBeenCalledTimes(1);
+    });
+
+    // Логин ещё не заведён: прежде он заводился до проверки, и свежий хеш
+    // удваивал время отказа. Теперь отказ — одна проверка и ничего не пишется.
+    it('should_refuse_a_missing_login_with_one_compare_and_no_provisioning', async () => {
+      findWithPassword.mockResolvedValue(null);
+
+      await expect(
+        service.verifyLoginPassword('ivan', 'wrong'),
+      ).resolves.toBeNull();
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(comparedHash(0).startsWith(ROUNDS_PREFIX)).toBe(true);
+      expect(ensureLogin).not.toHaveBeenCalled();
+    });
+
+    // Неудачная попытка не должна сбрасывать отключённому логину пароль и роль.
+    it('should_refuse_a_disabled_login_without_reviving_it', async () => {
+      findWithPassword.mockResolvedValue({
+        ...(await activeUser('old-password')),
+        disabledAt: new Date('2026-08-12T00:00:00.000Z'),
+      });
+
+      await expect(
+        service.verifyLoginPassword('ivan', 'old-password'),
+      ).resolves.toBeNull();
+      expect(compare).toHaveBeenCalledTimes(1);
+      expect(ensureLogin).not.toHaveBeenCalled();
+    });
+
+    it('should_provision_a_missing_login_after_the_temporary_password', async () => {
+      const provisioned = {
+        ...(await activeUser('123456')),
+        mustChangePassword: true,
+      };
+      findWithPassword
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(provisioned);
+
+      await expect(service.verifyLoginPassword('ivan', '123456')).resolves.toBe(
+        provisioned,
+      );
+      expect(ensureLogin).toHaveBeenCalledWith('ivan');
+      expect(compare).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('revealAccountPassword', () => {
     it('returns the current encrypted password for the account login', async () => {
       accountRepo.findOne.mockResolvedValue({
@@ -344,7 +479,8 @@ describe('UsersService', () => {
       expect(patch.disabledAt).toBeInstanceOf(Date);
     });
 
-    // Сотрудник без ПИНа и Telegram логина не имеет — удалять такого нормально.
+    // У сотрудника, который ни разу не входил, логина может не быть — удалять
+    // такого нормально.
     it('should_not_fail_when_the_person_never_had_a_login', async () => {
       repo.update.mockResolvedValue({ affected: 0 });
 

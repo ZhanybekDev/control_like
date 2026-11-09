@@ -3,7 +3,6 @@ import {
   daysBetween,
   daysLeftOf,
   effectiveEndOf,
-  rangesOverlap,
   shouldNotify,
   thresholdFor,
   todayIsoInZone,
@@ -120,35 +119,6 @@ describe('contractStatusOf', () => {
     expect(
       contractStatusOf(contract('2026-08-17', '2026-12-31'), '2026-08-17'),
     ).toBe('active');
-  });
-});
-
-describe('rangesOverlap', () => {
-  it('соседние периоды не пересекаются', () => {
-    expect(
-      rangesOverlap(
-        { start: '2026-06-01', end: '2026-08-31' },
-        { start: '2026-09-01', end: '2026-11-30' },
-      ),
-    ).toBe(false);
-  });
-
-  it('общий день — уже пересечение', () => {
-    expect(
-      rangesOverlap(
-        { start: '2026-06-01', end: '2026-08-31' },
-        { start: '2026-08-31', end: '2026-11-30' },
-      ),
-    ).toBe(true);
-  });
-
-  it('вложенный период считается пересечением', () => {
-    expect(
-      rangesOverlap(
-        { start: '2026-06-01', end: '2026-12-31' },
-        { start: '2026-08-01', end: '2026-08-10' },
-      ),
-    ).toBe(true);
   });
 });
 

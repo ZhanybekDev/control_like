@@ -6,8 +6,7 @@ import {
   CV_GENDERS,
   CV_LANGUAGE_LEVEL_MAX,
 } from '@/entities/cv-application'
-import { formatKgPhoneInput } from '@/shared/lib'
-import { DatePicker, Input } from '@/shared/ui'
+import { DatePicker, Input, PhoneInput } from '@/shared/ui'
 import {
   emptyEducationRow,
   emptyLanguageRow,
@@ -206,15 +205,12 @@ export function SectionData({ id, title }: { id: string; title: string }) {
               required
               error={errors.phone?.message}
             >
-              <Input
+              <PhoneInput
                 id="phone"
-                inputMode="tel"
-                placeholder="+996 XXX XXX XXX"
+                autoComplete="tel"
                 aria-invalid={!!errors.phone}
                 value={field.value}
-                onChange={(event) =>
-                  field.onChange(formatKgPhoneInput(event.target.value))
-                }
+                onChange={field.onChange}
               />
             </Field>
           )}

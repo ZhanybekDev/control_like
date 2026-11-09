@@ -58,7 +58,6 @@ const account: Account = {
   fullName: "Иван Иванов",
   pssiName: "ПССИ",
   position: null,
-  pin: null,
   birthDate: null,
   telegramUsername: null,
   telegramChatId: null,

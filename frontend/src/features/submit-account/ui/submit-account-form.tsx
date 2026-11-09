@@ -18,20 +18,23 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { ApiError } from '@/shared/api'
-import { Button, Input, Label, PasswordInput, PrefixedInput } from '@/shared/ui'
+import {
+  Button,
+  DatePicker,
+  Input,
+  Label,
+  PasswordInput,
+  PhoneInput,
+  PrefixedInput,
+} from '@/shared/ui'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import {
-  formatKgPhoneInput,
+  isAcceptableBirthDate,
   isValidInstagramUsername,
   isValidKgPhone,
   normalizeInstagramUsername,
   filterInstagramInput,
   normalizeKgPhone,
-  normalizePin,
-  parsePin,
-  PIN_DIGITS,
-  pinProblemMessage,
-  formatBirthDate,
 } from '@/shared/lib'
 import {
   submissionConflictCode,
@@ -58,7 +61,9 @@ const RESEND_COOLDOWN_MS = 30 * 1000
 // and reloaded on return). Cleared on successful submission.
 // v3: the typed Telegram field was removed (identity is now captured via the bot
 // deep-link handshake), so the key is bumped to avoid loading a stale-shaped draft.
-// v4: the date-of-birth field is gone — it is read out of the ПИН.
+// v4: the date of birth used to be derived from another field. It is its own
+// field again; the key stays, because the draft is read field by field
+// (`loadDraft`) and anything the form no longer has drops out on the next save.
 const DRAFT_KEY = 'control-like:submit-account-draft-v4'
 
 // Пароль в черновик не входит намеренно: черновик лежит в localStorage до
@@ -69,7 +74,7 @@ type FormDraft = {
   whatsapp: string
   pssiName: string
   position: string
-  pin: string
+  birthDate: string
   instagram: string
 }
 
@@ -78,16 +83,26 @@ const EMPTY_DRAFT: FormDraft = {
   whatsapp: '',
   pssiName: '',
   position: '',
-  pin: '',
+  birthDate: '',
   instagram: '',
 }
 
+const DRAFT_FIELDS = Object.keys(EMPTY_DRAFT) as (keyof FormDraft)[]
+
+// Only the known fields, only strings: a draft saved by an older form must not
+// carry a field it no longer has into the state or back into storage.
 function loadDraft(): FormDraft {
   try {
     const raw = localStorage.getItem(DRAFT_KEY)
     if (!raw) return EMPTY_DRAFT
-    const parsed = JSON.parse(raw) as Partial<FormDraft>
-    return { ...EMPTY_DRAFT, ...parsed }
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null) return EMPTY_DRAFT
+    const draft = { ...EMPTY_DRAFT }
+    for (const field of DRAFT_FIELDS) {
+      const value = (parsed as Record<string, unknown>)[field]
+      if (typeof value === 'string') draft[field] = value
+    }
+    return draft
   } catch {
     // Storage unavailable (private mode) or corrupt JSON — start with an empty form.
     return EMPTY_DRAFT
@@ -128,21 +143,16 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
 
   const [form, setForm] = useState<FormDraft>(loadDraft)
   const [password, setPassword] = useState('')
-  const { fullName, whatsapp, pssiName, position, pin, instagram } = form
+  const { fullName, whatsapp, pssiName, position, birthDate, instagram } = form
 
   const update =
     (field: keyof FormDraft) => (e: ChangeEvent<HTMLInputElement>) =>
       setForm((prev) => ({ ...prev, [field]: e.target.value }))
 
-  // Sets a field to an already-filtered value (used for PIN digits and the
-  // latin-only Instagram username).
+  // Sets a field to an already-filtered value (the masked phone, the picked
+  // date, the latin-only Instagram username).
   const setField = (field: keyof FormDraft, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }))
-
-  // WhatsApp is auto-formatted to "+996 XXX XXX XXX" as the user types so the
-  // country code and grouping are enforced at input time, not just on submit.
-  const updateWhatsapp = (e: ChangeEvent<HTMLInputElement>) =>
-    setForm((prev) => ({ ...prev, whatsapp: formatKgPhoneInput(e.target.value) }))
 
   useEffect(() => {
     try {
@@ -161,11 +171,10 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   const whatsappTouched = whatsapp.trim().length > 0
   const instagramValid = isValidInstagramUsername(instagram)
   const instagramTouched = instagram.trim().length > 0
-  // The ПИН carries the date of birth, so it is parsed rather than merely
-  // counted: the applicant sees the date the server will store, and a typo in
-  // the middle of the number is caught here instead of by an admin later.
-  const parsedPin = parsePin(pin)
-  const pinTouched = pin.trim().length > 0
+  // Та же планка, что у сервера (IsBirthDate): реальная дата, не раньше 1900
+  // года и не в будущем.
+  const birthDateValid = isAcceptableBirthDate(birthDate)
+  const birthDateTouched = birthDate.length > 0
 
   // Пароль не подрезается по краям: пробел внутри него значащий, и обрежь мы
   // его здесь, человек не смог бы войти тем, что видел при наборе.
@@ -176,7 +185,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     fullName.trim().length > 0 &&
     pssiName.trim().length > 0 &&
     position.trim().length > 0 &&
-    parsedPin.ok &&
+    birthDateValid &&
     whatsappValid &&
     instagramValid &&
     passwordValid
@@ -187,7 +196,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
     whatsapp: normalizeKgPhone(whatsapp),
     pssiName: pssiName.trim(),
     position: position.trim(),
-    pin: normalizePin(pin),
+    birthDate,
     password,
     instagramUsername: username,
   }
@@ -266,14 +275,11 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
 
       <div className="space-y-1.5">
         <Label htmlFor="whatsapp">WhatsApp</Label>
-        <Input
+        <PhoneInput
           id="whatsapp"
-          type="tel"
-          inputMode="tel"
           autoComplete="tel"
           value={whatsapp}
-          onChange={updateWhatsapp}
-          placeholder="+996 XXX XXX XXX"
+          onChange={(value) => setField('whatsapp', value)}
           aria-invalid={whatsappTouched && !whatsappValid}
         />
         {whatsappTouched && !whatsappValid ? (
@@ -304,26 +310,16 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="pin">{t('fields.pin')}</Label>
-        <Input
-          id="pin"
-          inputMode="numeric"
-          value={pin}
-          onChange={(e) =>
-            setField('pin', e.target.value.replace(/\D/g, '').slice(0, PIN_DIGITS))
-          }
-          placeholder="14 цифр"
-          aria-invalid={pinTouched && !parsedPin.ok}
+        <Label htmlFor="birthDate">{t('fields.birthDate')}</Label>
+        <DatePicker
+          id="birthDate"
+          className="w-full"
+          value={birthDate}
+          onChange={(value) => setField('birthDate', value)}
+          invalid={birthDateTouched && !birthDateValid}
         />
-        {pinTouched && !parsedPin.ok ? (
-          <p className="text-sm text-destructive">
-            {pinProblemMessage(parsedPin.problem)}
-          </p>
-        ) : null}
-        {parsedPin.ok ? (
-          <p className="text-sm text-muted-foreground">
-            {`Дата рождения: ${formatBirthDate(parsedPin.birthDate)}`}
-          </p>
+        {birthDateTouched && !birthDateValid ? (
+          <p className="text-sm text-destructive">{t('fields.birthDateInvalid')}</p>
         ) : null}
       </div>
 
@@ -395,7 +391,7 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
   )
 }
 
-// Shown when the ПИН already has a request or an account. Deliberately styled as
+// Shown when the phone number already has a request or an account. Deliberately styled as
 // good news, not as an error: the applicant did everything right, they simply did
 // it twice.
 function AlreadyAppliedNotice({

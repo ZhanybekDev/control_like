@@ -7,7 +7,7 @@ export type AccountRole = string
 
 /**
  * Что сотруднику можно знать о коллеге: имя, фото, день рождения и Instagram.
- * ПИН, телефон, Telegram, должность и статус подписки сюда не входят — их
+ * Телефон, Telegram, должность и статус подписки сюда не входят — их
  * отдаёт только полный `Account` тем, у кого есть право `accounts.view`.
  *
  * `pssiName` и `isActive` нужны не для показа: по ним лента дней рождения
@@ -39,8 +39,6 @@ export interface Account {
   pssiName: string
   // Job title ("Должность"). null = not captured (legacy rows, bot-added accounts).
   position: string | null
-  // Personal ID number ("ПИН") — 14 digits. null = not captured.
-  pin: string | null
   // Date of birth ("Дата рождения") — ISO "YYYY-MM-DD". null = not captured.
   birthDate: string | null
   // Telegram @username for group mentions. null = not set — and often stays null
@@ -91,7 +89,6 @@ export interface CreateAccountPayload {
   fullName?: string
   pssiName?: string
   position?: string
-  pin?: string
   birthDate?: string
   // null explicitly clears the stored value on update (undefined = leave as is).
   telegramUsername?: string | null
@@ -114,7 +111,6 @@ export interface MyProfilePayload {
   fullName?: string
   pssiName?: string
   position?: string
-  pin?: string
   birthDate?: string
   phone?: string
   // Показывать ли Instagram-логин коллегам. Сам логин отсюда не меняется —

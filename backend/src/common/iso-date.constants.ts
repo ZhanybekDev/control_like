@@ -15,8 +15,7 @@ export const normalizeIsoDate = ({ value }: { value: unknown }): unknown =>
  *
  * Одной регулярки мало: «2026-02-31» её проходит, а `Date.UTC(2026, 1, 31)`
  * молча отдаёт 3 марта. Дата, которой нет, уехала бы в базу, и объяснить её
- * потом было бы некому — поэтому проверка идёт round-trip'ом через UTC, тем же
- * приёмом, что и разбор даты рождения из ПИНа.
+ * потом было бы некому — поэтому проверка идёт round-trip'ом через UTC.
  */
 export function isRealIsoDate(value: string): boolean {
   if (!ISO_DATE_REGEX.test(value)) return false;

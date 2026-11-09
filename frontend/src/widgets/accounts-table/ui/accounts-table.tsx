@@ -78,7 +78,6 @@ function matchesQuery(
     account.position,
     account.phone,
     account.telegramUsername,
-    account.pin,
     ...accountRegions(account, subdivisions).map((region) => region.name),
   ]
     .filter(Boolean)

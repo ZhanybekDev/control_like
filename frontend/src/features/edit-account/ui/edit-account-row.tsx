@@ -8,6 +8,7 @@ import {
   DatePicker,
   Input,
   Label,
+  PhoneInput,
   PrefixedInput,
   Switch,
   UserAvatar,
@@ -16,16 +17,11 @@ import { CabinetSelect, cabinetIdOf, cabinetValueOf } from '@/entities/cabinet'
 import { ConfigOptionSelect } from '@/entities/config-option'
 import { ConnectTelegramButton } from '@/features/connect-telegram'
 import {
-  formatKgPhoneInput,
+  kgPhoneFormValue,
   isValidKgPhone,
   normalizeKgPhone,
   filterInstagramInput,
-  pinProblemMessage,
-  isGenuinePin,
-  pinProblemOf,
-  normalizePin,
-  isValidBirthDate,
-  normalizeBirthDate,
+  isAcceptableBirthDate,
   MAX_IMAGE_INPUT_BYTES,
   CENTRAL_OFFICE_PSSI_NAME,
   isHeic,
@@ -33,6 +29,7 @@ import {
 } from '@/shared/lib'
 import {
   AccountAvatar,
+  isPhoneTakenError,
   secondmentProblem,
   useRemoveAccountAvatar,
   useUpdateAccount,
@@ -43,6 +40,7 @@ import {
 // Maps the update endpoint's status codes to localized copy.
 function updateErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
+  if (isPhoneTakenError(error)) return t('fields.phoneTaken')
   if (error instanceof ApiError) {
     if (error.status === 409)
       return t('accounts.edit.duplicate')
@@ -133,9 +131,14 @@ export function EditAccountRow({
   const [fullName, setFullName] = useState(account.fullName ?? '')
   const [pssiName, setPssiName] = useState(account.pssiName)
   const [position, setPosition] = useState(account.position ?? '')
-  const [pin, setPin] = useState(account.pin ?? '')
   const [birthDate, setBirthDate] = useState(account.birthDate ?? '')
-  const [phone, setPhone] = useState(() => formatKgPhoneInput(account.phone))
+  // Сохранённый номер не в формате +996 не угадывается маской: поле пустое, а
+  // старое значение видно подсказкой. Сохранить карточку, не введя номер
+  // заново, нельзя — иначе правка ФИО молча переписала бы ключ входа.
+  const storedPhoneForm = kgPhoneFormValue(account.phone)
+  const legacyPhone =
+    storedPhoneForm === null && account.phone.trim().length > 0 ? account.phone : null
+  const [phone, setPhone] = useState(() => storedPhoneForm ?? '')
   const [isContractor, setIsContractor] = useState(account.isContractor)
   const [secondedTo, setSecondedTo] = useState(account.secondedTo ?? '')
   const [secondedFrom, setSecondedFrom] = useState(account.secondedFrom ?? '')
@@ -153,25 +156,14 @@ export function EditAccountRow({
   const usernameValid = username.trim().length > 0
   const phoneValid = isValidKgPhone(phone)
   const pssiValid = pssiName.trim().length > 0
-  // ПИН и дата рождения необязательны при редактировании: у старых аккаунтов их
-  // может не быть, и это не должно блокировать правку других полей (напр. логина).
-  // Проверяем формат только когда поле заполнено; пустое — оставляем как есть.
-  // Временный ПИН (ведущие нули вместо номера) строгую проверку не проходит, но
-  // ошибкой здесь не является: его выдала сама система, а настоящего админ не
-  // знает — за ним и затевалась рассылка. Считать его ошибкой значило бы
-  // запереть правку телефона, должности и ФИО у всех, кому он назначен.
-  const pinUnchanged = pin === (account.pin ?? '')
-  const pinProblem =
-    pin.trim().length === 0 || pinUnchanged ? null : pinProblemOf(pin)
-  const pinIsTemporary = pinUnchanged && !isGenuinePin(pin)
-  const pinValid = pinProblem === null
-  const birthDateValid =
-    birthDate.trim().length === 0 || isValidBirthDate(birthDate)
+  // Дата рождения необязательна при редактировании: у старых аккаунтов её может
+  // не быть, и это не должно блокировать правку других полей (напр. логина).
+  // Проверяем только заполненную; пустое — оставляем как есть.
+  const birthDateValid = birthDate.length === 0 || isAcceptableBirthDate(birthDate)
   const canSave =
     usernameValid &&
     phoneValid &&
     pssiValid &&
-    pinValid &&
     birthDateValid &&
     secondmentValid
 
@@ -191,9 +183,8 @@ export function EditAccountRow({
           fullName: fullName.trim() || undefined,
           pssiName: pssiName.trim(),
           position: position.trim() || undefined,
-          // Пустое поле → не отправляем (оставляем как было); непустое → нормализуем.
-          pin: pin.trim() ? normalizePin(pin) : undefined,
-          birthDate: birthDate.trim() ? normalizeBirthDate(birthDate) : undefined,
+          // Пустое поле → не отправляем (оставляем как было).
+          birthDate: birthDate || undefined,
           phone: normalizeKgPhone(phone),
           isContractor:
             pssiName === CENTRAL_OFFICE_PSSI_NAME ? isContractor : false,
@@ -420,28 +411,6 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`pin-${account.id}`}>{t('fields.pin')}</Label>
-        <Input
-          id={`pin-${account.id}`}
-          value={pin}
-          inputMode="numeric"
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 14))}
-          placeholder="14 цифр"
-          aria-label={t('fields.pin')}
-          aria-invalid={!pinValid}
-        />
-        {pinProblem ? (
-          <p className="text-sm text-destructive">
-            {pinProblemMessage(pinProblem)}
-          </p>
-        ) : pinIsTemporary ? (
-          <p className="text-xs text-muted-foreground">
-            {t('accounts.vremennyyPinSotrudnikZamenit')}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="space-y-1.5">
         <Label htmlFor={`birthDate-${account.id}`}>{t('fields.birthDate')}</Label>
         <DatePicker
           id={`birthDate-${account.id}`}
@@ -452,6 +421,9 @@ export function EditAccountRow({
           value={birthDate}
           onChange={setBirthDate}
         />
+        {birthDate.length > 0 && !birthDateValid ? (
+          <p className="text-sm text-destructive">{t('fields.birthDateInvalid')}</p>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">
@@ -469,20 +441,22 @@ export function EditAccountRow({
 
       <div className="space-y-1.5">
         <Label htmlFor={`phone-${account.id}`}>{t('fields.phone')}</Label>
-        <Input
+        <PhoneInput
           id={`phone-${account.id}`}
           value={phone}
-          type="tel"
-          inputMode="tel"
           autoComplete="tel"
-          onChange={(e) => setPhone(formatKgPhoneInput(e.target.value))}
-          placeholder="+996 XXX XXX XXX"
+          onChange={setPhone}
           aria-label={t('fields.phone')}
           aria-invalid={!phoneValid}
         />
         {!phoneValid ? (
           <p className="text-sm text-destructive">
             {t('register.phoneFormat')}
+          </p>
+        ) : null}
+        {legacyPhone !== null ? (
+          <p className="text-sm text-muted-foreground">
+            {t('fields.phoneLegacy', { phone: legacyPhone })}
           </p>
         ) : null}
       </div>

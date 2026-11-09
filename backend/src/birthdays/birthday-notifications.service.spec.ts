@@ -62,7 +62,6 @@ function account(overrides: Partial<Account> & { id: number }): Account {
     fullName: `Сотрудник ${overrides.id}`,
     pssiName: CENTRAL,
     position: null,
-    pin: null,
     birthDate: null,
     telegramUsername: null,
     avatar: null,

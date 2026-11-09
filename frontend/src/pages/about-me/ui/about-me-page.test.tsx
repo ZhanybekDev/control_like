@@ -35,7 +35,6 @@ const account = {
   fullName: "Иван Иванов",
   pssiName: "Центральный аппарат",
   position: "IT специалист",
-  pin: "20910200300383",
   birthDate: "2003-10-09",
   telegramUsername: "ivan_tg",
   telegramChatId: null,

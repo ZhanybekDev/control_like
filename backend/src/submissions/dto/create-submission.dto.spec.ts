@@ -16,7 +16,7 @@ const valid = (
   whatsapp: '+996509311322',
   pssiName: 'Маркетинг',
   position: 'SMM',
-  pin: '20910200300383',
+  birthDate: '1990-06-15',
   password: 'ivanpass1',
   instagramUsername: 'ivan',
   ...over,
@@ -29,27 +29,38 @@ const messagesFor = (payload: Record<string, unknown>): string[] =>
   errorsFor(payload).flatMap((error) => Object.values(error.constraints ?? {}));
 
 describe('CreateSubmissionDto', () => {
-  it('should_accept_a_registration_without_a_birth_date_field', () => {
+  it('should_accept_a_registration_with_a_birth_date', () => {
     expect(errorsFor(valid())).toHaveLength(0);
   });
 
-  it('should_reject_a_stray_birth_date_instead_of_silently_dropping_it', () => {
-    // The date now comes out of the ПИН; a client sending its own could only
-    // ever disagree with it, so the whitelist rejects the payload outright.
-    const errors = errorsFor(valid({ birthDate: '1990-06-15' }));
-    expect(errors.map((error) => error.property)).toContain('birthDate');
-  });
+  it('should_require_a_birth_date', () => {
+    const payload = valid();
+    delete payload.birthDate;
 
-  it('should_accept_a_pin_typed_with_spaces', () => {
-    expect(errorsFor(valid({ pin: '2091 0200 3003 83' }))).toHaveLength(0);
+    expect(errorsFor(payload).map((error) => error.property)).toContain(
+      'birthDate',
+    );
   });
 
   it.each([
-    ['2091020030038', '14 digits'],
-    ['30910200300383', '1 or 2'],
-    ['13202200300383', 'DDMMYYYY'],
-  ])('should_reject_pin_%s_naming_the_broken_part', (pin, expected) => {
-    expect(messagesFor(valid({ pin })).join(' ')).toContain(expected);
+    ['2026-02-31', 'несуществующая дата'],
+    ['1899-12-31', 'раньше 1900 года'],
+    ['2999-01-01', 'в будущем'],
+    ['15.06.1990', 'не ISO'],
+  ])('should_reject_birth_date_%s_(%s)', (birthDate) => {
+    expect(
+      errorsFor(valid({ birthDate })).map((error) => error.property),
+    ).toContain('birthDate');
+  });
+
+  // ПИНа в заявке больше нет: клиент со старой формой получает 400, а не
+  // молчаливо отброшенное поле.
+  it('should_reject_a_stray_pin', () => {
+    expect(
+      errorsFor(valid({ pin: '20910200300383' })).map(
+        (error) => error.property,
+      ),
+    ).toContain('pin');
   });
 
   // Пароль задаётся при подаче заявки, чтобы регистрация заканчивалась в одну

@@ -17,7 +17,7 @@ export const sessionApi = {
     newPassword: string,
   ): Promise<void> =>
     apiPost<void>('/users/me/password', { currentPassword, newPassword }),
-  // Мастер первого входа: ПИН и постоянный пароль одним запросом.
+  // Мастер первого входа: постоянный пароль и недостающий профиль одним запросом.
   completeSetup: (payload: CompleteSetupPayload): Promise<void> =>
     apiPost<void>('/auth/setup', payload),
 }

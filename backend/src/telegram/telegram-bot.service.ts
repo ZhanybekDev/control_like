@@ -419,7 +419,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         reply_markup: keyboard,
       });
     });
-    // Шаг 1 → шаг 2: получили контакт (номер) — просим Instagram-логин.
+    // Получили контакт: подтверждаем им заявку с сайта или привязываем Telegram
+    // по номеру; Instagram-логин спрашиваем, только если по номеру не вышло.
     bot.on('message:contact', async (ctx) => {
       if (ctx.chat?.type !== 'private') return;
       const from = ctx.from;
@@ -448,35 +449,12 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         });
         return;
       }
-      // Номер уже однозначно указывает на сотрудника — по нему же человек
-      // входит в систему. Спрашивать сверх этого Instagram-логин незачем: его
-      // надо вспомнить и написать без опечатки, а при промахе бот отвечал
-      // «логин не найден», и привязка не доходила до конца.
-      const byPhone = await this.commands.linkByPhone(
-        contact.phone_number,
+      await this.linkBySharedPhone(
+        ctx,
         from.id,
         from.username,
+        contact.phone_number,
       );
-      if (byPhone) {
-        this.logger.log(
-          `linked by phone id=${from.id} phone=${contact.phone_number}`,
-        );
-        await ctx.reply(byPhone.message, {
-          reply_markup: { remove_keyboard: true },
-        });
-        return;
-      }
-
-      // Номер не нашёлся (или нашёлся у двоих) — спрашиваем Instagram, как
-      // раньше. Запасной путь обязателен: без него человек с незаполненным
-      // номером остался бы без привязки вообще.
-      this.awaitingLogin.add(from.id);
-      this.logger.log(
-        `contact from id=${from.id} username=@${from.username ?? '-'} phone=${contact.phone_number} — awaiting login`,
-      );
-      await ctx.reply(this.commands.loginPromptText(), {
-        reply_markup: { remove_keyboard: true },
-      });
     });
     // Привязать/сменить Telegram. Доступна всем в личке, в отличие от /start:
     // тот для «своих» (whitelist) отвечает справкой и до привязки не доводит, а
@@ -620,6 +598,40 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
    * методом, чтобы guard приватного чата можно было покрыть тестом: именно он
    * не даёт боту принять фото из рабочей группы за чек и ответить туда же.
    */
+  /**
+   * Привязка по номеру из «поделиться контактом» — без вопроса про Instagram.
+   *
+   * Номер однозначно указывает на сотрудника — по нему же человек входит в
+   * систему. Спрашивать сверх этого Instagram-логин незачем: его надо вспомнить
+   * и написать без опечатки, а при промахе бот отвечал «логин не найден», и
+   * привязка не доходила до конца. Если по номеру не вышло (номера нет или он
+   * записан у нескольких действующих), бот ждёт Instagram-логин, а ответ
+   * объясняет, почему не вышло по номеру.
+   */
+  async linkBySharedPhone(
+    ctx: Context,
+    userId: number,
+    telegramUsername: string | undefined,
+    phone: string,
+  ): Promise<void> {
+    const byPhone = await this.commands.linkByPhone(
+      phone,
+      userId,
+      telegramUsername,
+    );
+    if (byPhone.linked) {
+      this.logger.log(`linked by phone id=${userId} phone=${phone}`);
+    } else {
+      this.awaitingLogin.add(userId);
+      this.logger.log(
+        `contact from id=${userId} username=@${telegramUsername ?? '-'} phone=${phone} — awaiting login`,
+      );
+    }
+    await ctx.reply(byPhone.message, {
+      reply_markup: { remove_keyboard: true },
+    });
+  }
+
   /**
    * Смена пароля из личного чата: `/newpassword <пароль>`.
    *

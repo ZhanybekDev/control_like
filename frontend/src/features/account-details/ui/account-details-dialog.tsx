@@ -14,7 +14,6 @@ import {
   APP_TIME_ZONE,
   cn,
   formatBirthDate,
-  formatPinForDisplay,
 } from '@/shared/lib'
 import { cabinetLabel, useCabinets } from '@/entities/cabinet'
 import { useHasPermission } from '@/entities/session'
@@ -78,15 +77,14 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
  * Карточка коллеги. Две формы, и решает не эта страница, а право.
  *
  * Без `accounts.view` — только то, что сотруднику можно знать о сотруднике:
- * имя, фото, день рождения, Instagram. ПИН, телефон, Telegram и должность сюда
+ * имя, фото, день рождения, Instagram. Телефон, Telegram и должность сюда
  * не попадают, и не «скрываются в разметке», а физически не приходят: лента и
  * календарь тянут `GET /accounts/directory`, где этих полей нет вовсе. Прятать
  * их только здесь было бы обманом — данные всё равно лежали бы в браузере.
  *
- * Служебная часть — ПИН, статус, подписка и даты — отделена ещё раз, уже по
- * `accounts.manage`. ПИН это ключ входа, а не справочная строка: увидеть чужой
- * значит суметь войти под ним, пока пароль у человека общий. Право просмотра
- * есть и у заместителя директора, право управления — только у администратора.
+ * Служебная часть — пароль для входа, статус, подписка и даты — отделена ещё
+ * раз, уже по `accounts.manage`. Право просмотра есть и у заместителя
+ * директора, право управления — только у администратора.
  */
 export function AccountDetailsDialog({
   account,
@@ -191,13 +189,6 @@ export function AccountDetailsDialog({
                 ? cabinetLabel(t, cabinet)
                 : t('cabinets.none')}
             </Row>
-            {canManage ? (
-              <Row label={t('fields.pin')}>
-                <span className="tabular-nums">
-                  {full.pin ? formatPinForDisplay(full.pin) : '—'}
-                </span>
-              </Row>
-            ) : null}
             {canManage ? (
               <Row label="Пароль для входа">
                 <div className="space-y-2">

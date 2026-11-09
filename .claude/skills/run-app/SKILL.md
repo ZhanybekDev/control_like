@@ -78,15 +78,15 @@ curl -s http://localhost:5175/api/health                       # {"status":"ok",
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5175/api/accounts   # 401 — гард жив
 
 curl -s -c /tmp/c.txt -X POST http://localhost:5175/api/auth/login \
-  -H 'Content-Type: application/json' -d '{"username":"<ПИН или +996…>","password":"<пароль>"}'
+  -H 'Content-Type: application/json' -d '{"phone":"+996XXXXXXXXX","password":"<пароль>"}'
 curl -s -b /tmp/c.txt http://localhost:5175/api/accounts | head -c 200   # реальные записи из БД
 rm -f /tmp/c.txt   # в файле сессионная кука — не оставляй
 ```
 
-### Логина по username больше нет
+### Вход только по номеру телефона
 
-Поле DTO по-прежнему зовётся `username`, но `AuthService.resolveLogin` принимает только **14-значный ПИН** или **номер KG** (`+996…`) и резолвит его в аккаунт. Всё остальное — включая старое `admin`/`admin` из прежней версии этого скилла — даёт generic `401 Invalid username or password`; по коду ответа не отличить «не тот идентификатор» от «не тот пароль», это сделано намеренно.
+`POST /api/auth/login` принимает `phone` (`+996XXXXXXXXX` или маску `+996 (XXX) XX-XX-XX`) и `password`. Номер резолвится только в единственную действующую карточку; неизвестный, двойной или выключенный номер, как и неверный пароль, — один и тот же `401 Неверный номер или пароль`. Старое поле `username` (и `admin`/`admin` из прежней версии скилла) — 400. 10 неудач по одному номеру за 15 минут — 429 до конца окна.
 
-Идентификаторы живых аккаунтов: `psql -U postgres -h localhost -d control_like -c "SELECT username, phone, pin FROM account WHERE pin IS NOT NULL;"`. Пароли — bcrypt-хэши в таблице `"user"` (в кавычках — `user` зарезервирован), подобрать нельзя; для полного прохода логина нужен реальный пароль сотрудника. Без него доказательства «жив» — `/api/health` = 200 и `/api/accounts` = 401 (гард работает).
+Номера живых аккаунтов: `psql -U postgres -h localhost -d control_like -c 'SELECT username, phone FROM account WHERE "isActive" ORDER BY phone;'`. Пароли — bcrypt-хэши в таблице `"user"` (в кавычках — `user` зарезервирован), подобрать нельзя; для полного прохода логина нужен реальный пароль сотрудника. Без него доказательства «жив» — `/api/health` = 200 и `/api/accounts` = 401 (гард работает).
 
 Фронт в браузере: http://localhost:5175, заголовок `<title>SSI</title>`.

@@ -2,8 +2,6 @@ import { Transform } from 'class-transformer';
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { normalizeIsoDate } from '../../common/iso-date.constants';
 import { IsIsoDate } from '../../common/iso-date.validator';
-import { normalizePin } from '../../common/pin.constants';
-import { IsPinWithBirthDate } from '../../common/pin.validator';
 import {
   CONTRACT_NOTE_MAX_LENGTH,
   CONTRACT_NUMBER_MAX_LENGTH,
@@ -24,11 +22,6 @@ export class UpdateContractDto {
   @MinLength(1)
   @MaxLength(FULL_NAME_MAX_LENGTH)
   fullName?: string;
-
-  @Transform(normalizePin)
-  @IsOptional()
-  @IsPinWithBirthDate()
-  pin?: string;
 
   @Transform(trim)
   @IsOptional()

@@ -17,7 +17,6 @@ const submission = {
   whatsapp: "+996509311322",
   pssiName: "Маркетинг",
   position: "SMM",
-  pin: "12345678901234",
   birthDate: "1990-06-15",
   telegramUsername: "ivan_tg",
   instagramUsername: "john.doe",
@@ -51,9 +50,9 @@ describe("SubmissionsReview", () => {
     expect(screen.getByText("+996509311322")).toBeInTheDocument();
     expect(screen.getByText("Маркетинг")).toBeInTheDocument();
     expect(screen.getByText("SMM")).toBeInTheDocument();
-    expect(screen.getByText("12345678901234")).toBeInTheDocument();
     expect(screen.getByText("15.06.1990")).toBeInTheDocument();
     expect(screen.getByText("@ivan_tg")).toBeInTheDocument();
+    expect(screen.queryByText(/ПИН/)).not.toBeInTheDocument();
     expect(screen.getByText(/на модерации/i)).toBeInTheDocument();
   });
 

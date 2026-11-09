@@ -18,7 +18,6 @@ function account(
     fullName,
     pssiName,
     position: null,
-    pin: null,
     birthDate: null,
     telegramUsername: null,
     telegramChatId: null,

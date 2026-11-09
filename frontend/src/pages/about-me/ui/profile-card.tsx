@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Pencil } from 'lucide-react'
 import { Button, WhatsappLink } from '@/shared/ui'
 import { ChangePasswordButton } from '@/features/change-password'
-import { formatBirthDate, formatPinForDisplay } from '@/shared/lib'
+import { formatBirthDate } from '@/shared/lib'
 import { isSeconded, SecondmentDetails, type Account } from '@/entities/account'
 import {
   EditMyProfileDialog,
@@ -52,10 +52,6 @@ export function ProfileCard({
         </Field>
 
         <Field label={t('profile.position')}>{account.position || DASH}</Field>
-
-        <Field label={t('profile.pin')}>
-          {account.pin ? formatPinForDisplay(account.pin) : DASH}
-        </Field>
 
         <Field label={t('profile.birthDate')}>
           {account.birthDate ? formatBirthDate(account.birthDate) : DASH}

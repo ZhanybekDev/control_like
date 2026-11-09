@@ -6,8 +6,8 @@ import {
   PHONE_FORMAT_MESSAGE,
   normalizePhone,
 } from '../../common/phone.constants';
-import { normalizePin } from '../../common/pin.constants';
-import { IsPinWithBirthDate } from '../../common/pin.validator';
+import { normalizeBirthDate } from '../../common/birth-date.constants';
+import { IsBirthDate } from '../../common/birth-date.validator';
 
 // Та же планка, что у мастера первого входа и у команды бота: пароль, годный
 // при регистрации, обязан быть годным и везде дальше.
@@ -45,13 +45,12 @@ export class CreateSubmissionDto {
   @MaxLength(255)
   position: string;
 
-  // Personal ID number ("ПИН") — 14 digits that also carry the date of birth in
-  // digits 2-9, which is why the form has no separate date field: the server
-  // derives it (see `birthDateFromPin`) rather than trusting a second input.
-  @Transform(normalizePin)
+  // Дата рождения — ISO «ГГГГ-ММ-ДД», реальная, не раньше 1900 года и не в
+  // будущем. Обязательна: по ней работают поздравления и сбор на подарок.
+  @Transform(normalizeBirthDate)
   @IsString()
-  @IsPinWithBirthDate()
-  pin: string;
+  @IsBirthDate()
+  birthDate: string;
 
   // Пароль для входа. Задаётся здесь, чтобы регистрация заканчивалась в одну
   // сессию: раньше человек получал временный пароль в чат и менял его мастером

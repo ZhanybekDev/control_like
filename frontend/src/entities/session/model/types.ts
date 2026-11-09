@@ -19,11 +19,6 @@ export interface SessionUser {
   isSuperuser: boolean
   // True until the user sets their own password — forces the change dialog.
   mustChangePassword: boolean
-  // У сотрудника нет настоящего ПИНа — либо его нет вовсе, либо он временный
-  // (четырнадцать цифр с ведущими нулями, выданные вместо номера). Тот же
-  // диалог просит указать настоящий.
-  // false у логина без привязанного профиля (служебный admin).
-  mustSetPin: boolean
   // Какие поля профиля пусты — мастер спрашивает ровно их.
   missingProfile: ProfileField[]
 }
@@ -37,10 +32,10 @@ export type ProfileField =
   | 'position'
   | 'telegram'
 
-// Мастер первого входа: ПИН и/или постоянный пароль. Поля независимы, потому
-// что показываются по разным условиям (нет ПИНа / пароль ещё временный).
+// Мастер первого входа: постоянный пароль и/или недостающие поля профиля. Поля
+// независимы, потому что показываются по разным условиям (пароль ещё временный
+// / поле профиля пустое).
 export interface CompleteSetupPayload {
-  pin?: string
   newPassword?: string
   telegramUsername?: string
   fullName?: string
@@ -48,7 +43,8 @@ export interface CompleteSetupPayload {
   birthDate?: string
 }
 
+// Вход — номер в каноническом виде «+996XXXXXXXXX» и пароль.
 export interface LoginPayload {
-  username: string
+  phone: string
   password: string
 }

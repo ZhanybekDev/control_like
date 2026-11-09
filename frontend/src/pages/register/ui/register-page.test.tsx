@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import { screen } from "@testing-library/react";
-import { renderWithProviders } from "@/shared/lib/test-utils";
+import { pickDate, renderWithProviders } from "@/shared/lib/test-utils";
 
 // The option dropdown is covered in its own test; here it is a plain select so
 // the registration flow can pick values without a network round-trip.
@@ -35,11 +35,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   // Wait for the form (the page renders null until the no-session check resolves).
   await user.type(await screen.findByLabelText("ФИО"), "Иванов Иван");
-  // The field auto-prepends "+996", so the user types only the national part.
+  // "+996" stands outside the field, so the user types only the national part.
   await user.type(screen.getByLabelText(/WhatsApp/i), "509311322");
   await user.selectOptions(screen.getByLabelText("Название ПССИ"), "Маркетинг");
   await user.selectOptions(screen.getByLabelText("Должность"), "SMM");
-  await user.type(screen.getByLabelText(/^ПИН$/i), "11506199000001");
+  await pickDate(user, screen.getByLabelText("Дата рождения"), "1990-06-15");
   await user.type(screen.getByLabelText(/Instagram/i), "john.doe");
   await user.type(screen.getByLabelText("Пароль для входа"), "ivanpass1");
 }
@@ -93,12 +93,11 @@ describe("RegisterPage", () => {
       whatsapp: "+996509311322",
       pssiName: "Маркетинг",
       position: "SMM",
-      pin: "11506199000001",
+      birthDate: "1990-06-15",
       password: "ivanpass1",
     });
     expect(JSON.parse(options?.body as string)).not.toHaveProperty("telegramUsername");
-    // The date of birth lives inside the ПИН; the server reads it from there.
-    expect(JSON.parse(options?.body as string)).not.toHaveProperty("birthDate");
+    expect(JSON.parse(options?.body as string)).not.toHaveProperty("pin");
   });
 
   it("keeps the submit button disabled until the form is valid", async () => {
@@ -113,12 +112,12 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText(/WhatsApp/i), "123");
     await user.selectOptions(screen.getByLabelText("Название ПССИ"), "Маркетинг");
     await user.selectOptions(screen.getByLabelText("Должность"), "SMM");
-    await user.type(screen.getByLabelText(/^ПИН$/i), "11506199000001");
+    await pickDate(user, screen.getByLabelText("Дата рождения"), "1990-06-15");
     await user.type(screen.getByLabelText(/Instagram/i), "john");
     await user.type(screen.getByLabelText("Пароль для входа"), "ivanpass1");
 
     expect(screen.getByRole("button", { name: /отправить заявку/i })).toBeDisabled();
-    expect(screen.getByText(/\+996 XXX XXX XXX/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+996 \(XXX\) XX-XX-XX/i)).toBeInTheDocument();
     // Cross-link back to the login page for users who already have an account.
     expect(screen.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
   });

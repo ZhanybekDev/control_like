@@ -38,11 +38,6 @@ export class AccountSubmission {
   @Column()
   position: string;
 
-  // Kyrgyzstan personal ID number ("ПИН") — 14 digits. Nullable so legacy
-  // submissions created before this field survive.
-  @Column({ type: 'varchar', nullable: true })
-  pin: string | null;
-
   // Date of birth ("Дата рождения") — ISO YYYY-MM-DD. Nullable for legacy submissions.
   @Column({ type: 'varchar', nullable: true })
   birthDate: string | null;

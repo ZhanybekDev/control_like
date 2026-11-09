@@ -12,7 +12,6 @@ export interface AccountSubmission {
   // Unit name ("Название ПССИ"). Was previously "Подразделение".
   pssiName: string
   position: string
-  pin: string | null
   birthDate: string | null
   telegramUsername: string | null
   instagramUsername: string
@@ -28,14 +27,13 @@ export type SubmissionConflictCode =
   | 'ALREADY_REGISTERED'
   | 'INSTAGRAM_TAKEN'
 
-// No date of birth: it is encoded in the ПИН (digits 2-9) and derived on the
-// server, so sending it separately could only ever disagree with the ПИН.
 export interface CreateSubmissionPayload {
   fullName: string
   whatsapp: string
   pssiName: string
   position: string
-  pin: string
+  // Дата рождения — ISO «ГГГГ-ММ-ДД», не раньше 1900 года и не в будущем.
+  birthDate: string
   // Пароль для входа. Задаётся при подаче, чтобы регистрация заканчивалась в
   // одну сессию: сервер хранит только его bcrypt-хэш и переносит на логин при
   // одобрении — временного пароля в переписке больше нет.

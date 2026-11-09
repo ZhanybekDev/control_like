@@ -16,7 +16,7 @@ export function WebPushPrompt({ embedded = false }: { embedded?: boolean }) {
   const push = useWebPush()
   const [dismissedFor, setDismissedFor] = useState<number | null>(null)
   if (!user || push.state !== 'off' || dismissedFor === user.id) return null
-  if (!embedded && (user.mustSetPin || user.mustChangePassword || user.missingProfile.length > 0))
+  if (!embedded && (user.mustChangePassword || user.missingProfile.length > 0))
     return null
   const offeredKey = `push:offered:${user.id}`
   try {

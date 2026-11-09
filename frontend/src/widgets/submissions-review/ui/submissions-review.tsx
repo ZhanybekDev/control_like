@@ -6,7 +6,6 @@ import {
   Building2,
   Calendar,
   Check,
-  Fingerprint,
   Loader2,
   Phone,
   Send,
@@ -25,7 +24,7 @@ import {
   DEFAULT_PAGE_SIZE,
   Pagination,
 } from '@/shared/ui'
-import { accountKeys } from '@/entities/account'
+import { accountKeys, isPhoneTakenError } from '@/entities/account'
 import { ViewAccountPassword } from '@/entities/account-password'
 import { useHasPermission } from '@/entities/session'
 import {
@@ -112,10 +111,13 @@ export function SubmissionsReview() {
         : null
 
   // Approving an already-registered login returns 409 — surface that distinctly.
+  // The phone of another active employee is a 409 too, with its own code.
   const actionError = approve.isError
-    ? approve.error instanceof ApiError && approve.error.status === 409
-      ? 'Пользователь с таким username уже добавлен.'
-      : approve.error.message
+    ? isPhoneTakenError(approve.error)
+      ? t('fields.phoneTaken')
+      : approve.error instanceof ApiError && approve.error.status === 409
+        ? 'Пользователь с таким username уже добавлен.'
+        : approve.error.message
     : reject.isError
       ? reject.error.message
       : remove.isError
@@ -221,9 +223,6 @@ function SubmissionCard({
           <Field icon={<Phone className="size-4" />} value={item.whatsapp} />
           <Field icon={<Building2 className="size-4" />} value={item.pssiName} />
           <Field icon={<Briefcase className="size-4" />} value={item.position} />
-          {item.pin ? (
-            <Field icon={<Fingerprint className="size-4" />} value={item.pin} />
-          ) : null}
           {item.birthDate ? (
             <Field
               icon={<Calendar className="size-4" />}

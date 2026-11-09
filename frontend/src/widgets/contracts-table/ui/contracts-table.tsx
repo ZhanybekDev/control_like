@@ -47,7 +47,7 @@ const FILTERS: { value: ContractStatus | 'all'; labelKey: string }[] = [
   { value: 'terminated', labelKey: CONTRACT_STATUS_LABEL_KEYS.terminated },
 ]
 
-const COLUMN_COUNT = 7
+const COLUMN_COUNT = 6
 
 function matchesQuery(contract: EmploymentContract, query: string): boolean {
   if (!query) return true
@@ -55,7 +55,6 @@ function matchesQuery(contract: EmploymentContract, query: string): boolean {
     contract.fullName,
     contract.district,
     contract.position,
-    contract.pin,
     contract.number,
   ]
     .filter(Boolean)
@@ -226,7 +225,6 @@ export function ContractsTable() {
               <TableRowNumberHead />
               <TableHead>{t('activity.summary.employee')}</TableHead>
               <TableHead>{t('accounts.filters.subdivision')}</TableHead>
-              <TableHead>{t('fields.pin')}</TableHead>
               <TableHead>{t('contracts.columns.term')}</TableHead>
               <TableHead>{t('contracts.columns.left')}</TableHead>
               <TableHead className="text-right">{t('accounts.columns.actions')}</TableHead>
@@ -269,9 +267,6 @@ export function ContractsTable() {
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {contract.district ?? <MissingField label={t('contracts.noDistrict')} />}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">
-                    {contract.pin ?? <MissingField label={t('contracts.noPin')} />}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="flex flex-col">

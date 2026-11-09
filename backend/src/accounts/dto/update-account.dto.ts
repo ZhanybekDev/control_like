@@ -14,13 +14,8 @@ import {
   PHONE_FORMAT_MESSAGE,
   normalizePhone,
 } from '../../common/phone.constants';
-import { normalizePin } from '../../common/pin.constants';
-import { IsPinWithBirthDate } from '../../common/pin.validator';
-import {
-  BIRTH_DATE_REGEX,
-  BIRTH_DATE_FORMAT_MESSAGE,
-  normalizeBirthDate,
-} from '../../common/birth-date.constants';
+import { normalizeBirthDate } from '../../common/birth-date.constants';
+import { IsBirthDate } from '../../common/birth-date.validator';
 
 const INSTAGRAM_USERNAME = /^[a-zA-Z0-9._]{1,30}$/;
 
@@ -59,15 +54,9 @@ export class UpdateAccountDto extends SecondmentFieldsDto {
   position?: string;
 
   @IsOptional()
-  @Transform(normalizePin)
-  @IsString()
-  @IsPinWithBirthDate()
-  pin?: string;
-
-  @IsOptional()
   @Transform(normalizeBirthDate)
   @IsString()
-  @Matches(BIRTH_DATE_REGEX, { message: BIRTH_DATE_FORMAT_MESSAGE })
+  @IsBirthDate()
   birthDate?: string;
 
   @IsOptional()

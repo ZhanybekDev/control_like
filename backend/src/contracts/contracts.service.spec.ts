@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ContractsService } from './contracts.service';
@@ -17,7 +13,6 @@ const row = (overrides: Partial<EmploymentContract> = {}): EmploymentContract =>
   ({
     id: 10,
     fullName: 'Иван Иванов',
-    pin: '20910200300383',
     position: 'Специалист',
     district: 'Центральный аппарат',
     number: 'К-1',
@@ -38,7 +33,6 @@ const row = (overrides: Partial<EmploymentContract> = {}): EmploymentContract =>
 
 const dto = (overrides: Record<string, unknown> = {}) => ({
   fullName: 'Пётр Петров',
-  pin: '20910200300383',
   position: 'Бухгалтер',
   district: 'Ленинский район',
   startDate: '2026-09-01',
@@ -60,8 +54,6 @@ describe('ContractsService', () => {
   };
 
   // Репозитории, которые получает колбэк транзакции.
-  const txQuery = jest.fn().mockResolvedValue(undefined);
-
   const txContracts = {
     find: jest.fn(),
     findOne: jest.fn(),
@@ -78,6 +70,9 @@ describe('ContractsService', () => {
     txContracts.save.mockImplementation((data: EmploymentContract) =>
       Promise.resolve({ id: 10, ...data }),
     );
+    contractsRepo.save.mockImplementation((data: EmploymentContract) =>
+      Promise.resolve({ id: 10, ...data }),
+    );
     contractsRepo.manager.transaction.mockImplementation(
       (callback: (manager: unknown) => unknown) =>
         callback({
@@ -85,7 +80,6 @@ describe('ContractsService', () => {
           // и общий мок скрыл бы перепутанные вызовы.
           getRepository: (entity: unknown) =>
             entity === ContractExtension ? txExtensions : txContracts,
-          query: txQuery,
         }),
     );
 
@@ -109,22 +103,19 @@ describe('ContractsService', () => {
 
       expect(view).toMatchObject({
         fullName: 'Иван Иванов',
-        pin: '20910200300383',
         position: 'Специалист',
         district: 'Центральный аппарат',
       });
+      expect(view).not.toHaveProperty('pin');
     });
 
-    it('should_keep_a_row_imported_without_pin_and_district', async () => {
-      // Кадровый список 2026 года не содержит ни ПИНа, ни района — такие строки
-      // обязаны читаться, а не отваливаться.
-      contractsRepo.find.mockResolvedValue([
-        row({ pin: null, district: null }),
-      ]);
+    it('should_keep_a_row_imported_without_district', async () => {
+      // Кадровый список 2026 года не содержит района — такие строки обязаны
+      // читаться, а не отваливаться.
+      contractsRepo.find.mockResolvedValue([row({ district: null })]);
 
       const [view] = await service.findAll(NOW);
 
-      expect(view.pin).toBeNull();
       expect(view.district).toBeNull();
       expect(view.fullName).toBe('Иван Иванов');
     });
@@ -154,10 +145,9 @@ describe('ContractsService', () => {
 
       await service.create(dto({ number: 'К-2' }), 5, NOW);
 
-      expect(txContracts.create).toHaveBeenCalledWith(
+      expect(contractsRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({
           fullName: 'Пётр Петров',
-          pin: '20910200300383',
           position: 'Бухгалтер',
           district: 'Ленинский район',
           startDate: '2026-09-01',
@@ -167,42 +157,10 @@ describe('ContractsService', () => {
           hrNotifiedDaysLeft: null,
         }),
       );
-    });
-
-    it('should_not_compare_periods_when_the_pin_is_empty', async () => {
-      // 27 строк, перенесённых из кадрового списка, ПИНа не имеют. Считать их
-      // контрактами «одного человека с пустым ПИНом» значит запретить завести
-      // второго такого же — а это ровно то, чем список и заполнен.
-      txContracts.find.mockResolvedValue([row({ pin: null })]);
-      contractsRepo.findOne.mockResolvedValue(row({ id: 13, pin: null }));
-
-      await expect(
-        service.create(
-          {
-            ...dto({ startDate: '2026-06-01', endDate: '2026-08-31' }),
-            pin: '',
-          },
-          5,
-          NOW,
-        ),
-      ).resolves.toMatchObject({ id: 13 });
-      // Ни поиска соседей, ни замка: запирать «пустоту» значило бы выстроить
-      // все такие строки в одну очередь.
-      expect(txContracts.find).not.toHaveBeenCalled();
-      expect(txQuery).not.toHaveBeenCalled();
-    });
-
-    it('should_take_a_shared_lock_on_the_pin_before_checking', async () => {
-      // Без общего замка два одновременных сохранения оба прочитали бы
-      // «пересечений нет»: незакоммиченную строку соседа транзакция не видит.
-      contractsRepo.findOne.mockResolvedValue(row());
-
-      await service.create(dto(), 5, NOW);
-
-      expect(txQuery).toHaveBeenCalledWith(
-        'SELECT pg_advisory_xact_lock(hashtext($1))',
-        ['20910200300383'],
-      );
+      const [created] = contractsRepo.create.mock.calls[0] as [
+        Record<string, unknown>,
+      ];
+      expect(created).not.toHaveProperty('pin');
     });
 
     it('should_reject_an_end_date_before_the_start_date', async () => {
@@ -213,11 +171,17 @@ describe('ContractsService', () => {
           NOW,
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(txContracts.save).not.toHaveBeenCalled();
+      expect(contractsRepo.save).not.toHaveBeenCalled();
     });
 
-    it('should_reject_a_period_overlapping_an_existing_contract', async () => {
-      txContracts.find.mockResolvedValue([row()]);
+    // Надёжного ключа человека у контракта нет, а по ФИО сверять нельзя — там
+    // инициалы. Пересечение сроков не проверяется: оба договора сохраняются,
+    // контроль — на кадровике.
+    it('should_save_two_contracts_with_overlapping_periods', async () => {
+      contractsRepo.find.mockResolvedValue([row()]);
+      contractsRepo.findOne
+        .mockResolvedValueOnce(row({ id: 11 }))
+        .mockResolvedValueOnce(row({ id: 12 }));
 
       await expect(
         service.create(
@@ -225,33 +189,16 @@ describe('ContractsService', () => {
           5,
           NOW,
         ),
-      ).rejects.toBeInstanceOf(ConflictException);
-    });
-
-    it('should_accept_a_contract_starting_the_day_after_the_previous_one_ends', async () => {
-      txContracts.find.mockResolvedValue([row()]);
-      contractsRepo.findOne.mockResolvedValue(row({ id: 11 }));
-
-      await expect(
-        service.create(
-          dto({ startDate: '2026-09-01', endDate: '2026-11-30' }),
-          5,
-          NOW,
-        ),
       ).resolves.toMatchObject({ id: 11 });
-    });
-
-    it('should_free_the_remainder_of_a_contract_terminated_early', async () => {
-      txContracts.find.mockResolvedValue([row({ terminatedOn: '2026-07-15' })]);
-      contractsRepo.findOne.mockResolvedValue(row({ id: 12 }));
-
       await expect(
         service.create(
-          dto({ startDate: '2026-07-16', endDate: '2026-10-16' }),
+          dto({ startDate: '2026-08-31', endDate: '2026-11-30' }),
           5,
           NOW,
         ),
       ).resolves.toMatchObject({ id: 12 });
+      expect(contractsRepo.save).toHaveBeenCalledTimes(2);
+      expect(contractsRepo.find).not.toHaveBeenCalled();
     });
 
     it('should_reset_the_reminder_memory_when_the_period_moves', async () => {
@@ -281,14 +228,17 @@ describe('ContractsService', () => {
       );
     });
 
-    it('should_ignore_the_contract_being_edited_when_checking_overlaps', async () => {
+    it('should_save_a_period_overlapping_another_contract', async () => {
       txContracts.findOne.mockResolvedValue(row());
-      txContracts.find.mockResolvedValue([row()]);
+      txContracts.find.mockResolvedValue([
+        row({ id: 11, startDate: '2026-09-01', endDate: '2026-12-31' }),
+      ]);
       contractsRepo.findOne.mockResolvedValue(row());
 
       await expect(
         service.update(10, { endDate: '2026-09-30' }, NOW),
       ).resolves.toBeDefined();
+      expect(txContracts.find).not.toHaveBeenCalled();
     });
 
     it('should_reject_an_unknown_contract', async () => {
@@ -359,14 +309,14 @@ describe('ContractsService', () => {
     });
 
     // Продление — единственный момент, когда кадровик и так возвращается к
-    // строке. Строки из кадрового списка пришли без ПИНа и района, а именно ПИН
-    // связывает контракты одного человека: без него проверка пересечений не
-    // работает вовсе.
+    // строке. Строки из кадрового списка пришли без района.
     it('should_refuse_to_extend_a_contract_with_missing_required_fields', async () => {
-      txContracts.findOne.mockResolvedValue(row({ pin: null, district: null }));
+      txContracts.findOne.mockResolvedValue(
+        row({ position: null, district: null }),
+      );
 
       await expect(service.extend(10, extendDto, 7, NOW)).rejects.toThrow(
-        /не хватает ПИН, район/,
+        /не хватает должность, район\./,
       );
       expect(txExtensions.insert).not.toHaveBeenCalled();
     });
@@ -401,16 +351,17 @@ describe('ContractsService', () => {
       expect(txExtensions.insert).not.toHaveBeenCalled();
     });
 
-    it('should_refuse_when_the_new_term_overlaps_another_contract_of_the_same_pin', async () => {
+    it('should_extend_even_when_the_new_term_overlaps_another_contract', async () => {
       txContracts.findOne.mockResolvedValue(row());
       txContracts.find.mockResolvedValue([
         row({ id: 11, startDate: '2026-10-01', endDate: '2026-12-31' }),
       ]);
+      contractsRepo.findOne.mockResolvedValue(row({ endDate: '2026-11-30' }));
 
-      await expect(
-        service.extend(10, extendDto, 7, NOW),
-      ).rejects.toBeInstanceOf(ConflictException);
-      expect(txExtensions.insert).not.toHaveBeenCalled();
+      await service.extend(10, extendDto, 7, NOW);
+
+      expect(txExtensions.insert).toHaveBeenCalled();
+      expect(txContracts.find).not.toHaveBeenCalled();
     });
 
     it('should_fail_when_the_contract_is_gone', async () => {

@@ -4,14 +4,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcrypt';
 import { AccountsService } from '../accounts/accounts.service';
-import {
-  PIN_DIGITS,
-  isGenuinePin,
-  parsePin,
-  pinProblemMessage,
-} from '../common/pin.constants';
 import { RolesService } from '../roles/roles.service';
 import { UsersService } from '../users/users.service';
 import { CompleteSetupDto } from './dto/complete-setup.dto';
@@ -23,6 +16,9 @@ import {
   SessionUser,
 } from './auth.types';
 import { Account } from '../accounts/entities/account.entity';
+import { LoginAttemptLimiter } from './login-attempt-limiter';
+
+const INVALID_CREDENTIALS_MESSAGE = 'Неверный номер или пароль';
 
 function missingProfileOf(account: Account): ProfileField[] {
   const missing: ProfileField[] = ACCOUNT_PROFILE_FIELDS.filter((field) => {
@@ -39,43 +35,44 @@ export class AuthService {
     private readonly accounts: AccountsService,
     private readonly jwt: JwtService,
     private readonly roles: RolesService,
+    private readonly attempts: LoginAttemptLimiter,
   ) {}
 
-  // Verifies credentials. `identifier` is either the employee's 14-digit PIN or
-  // their WhatsApp number, resolved to the login it belongs to (fail-closed).
-  // There is no username login. Throws the SAME UnauthorizedException on every
-  // failure — unrecognised input, unknown/ambiguous identifier, or wrong
-  // password — so nothing leaks which part was wrong.
+  /**
+   * Проверяет номер телефона и пароль.
+   *
+   * Номер приходит уже в каноническом виде `+996XXXXXXXXX` (`LoginDto`). Каждый
+   * отказ — неизвестный номер, номер у нескольких действующих карточек, номер
+   * только у выключенной, неверный пароль — один и тот же 401 с одним текстом и
+   * одной проверкой bcrypt: ни по ответу, ни по времени нельзя понять, какая
+   * часть неверна и заведён ли номер.
+   *
+   * Попытка засчитывается в лимит первым шагом, синхронно — до поиска номера и
+   * до первого `await`: иначе пачка одновременных запросов прошла бы проверку
+   * лимита раньше, чем записалась первая неудача, а неизвестный номер отвечал бы
+   * 401 там, где известный после десяти неудач отвечает 429.
+   */
   async validateCredentials(
-    identifier: string,
+    phone: string,
     password: string,
   ): Promise<AuthenticatedUser> {
-    const login = await this.resolveLogin(identifier);
+    this.attempts.consume(phone);
+
+    const login = await this.accounts.findLoginUsernameByPhone(phone);
     if (login === null) {
-      throw new UnauthorizedException('Invalid username or password');
+      await this.users.spendPasswordCheck(password);
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    // Большинство сотрудников заведены без ПИНа и без Telegram, поэтому логина у
-    // них ещё нет — он создаётся здесь, при первом входе по номеру, с временным
-    // паролем и флагом mustChangePassword. Аккаунт при этом уже разрешён по
-    // номеру, так что произвольного пользователя этим не создать.
-    //
     // Отдельной проверки «логин отключён» здесь нет и быть не должно: сюда не
-    // дойти без живого аккаунта (шаг выше ищет ПИН/номер именно в нём), а если
-    // аккаунт с таким ключом снова существует — значит человека завели заново, и
-    // логин обязан ожить (с нуля: новый временный пароль, роль по умолчанию).
-    await this.users.ensureLoginUser(login);
-
-    const user = await this.users.findByUsernameWithPassword(login);
-    if (!user) {
-      throw new UnauthorizedException('Invalid username or password');
+    // дойти без действующей карточки, а если карточку с этим номером снова
+    // завели — логин обязан ожить (с временным паролем, см. verifyLoginPassword).
+    const user = await this.users.verifyLoginPassword(login, password);
+    if (user === null) {
+      throw new UnauthorizedException(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    const passwordMatches = await bcrypt.compare(password, user.passwordHash);
-    if (!passwordMatches) {
-      throw new UnauthorizedException('Invalid username or password');
-    }
-
+    this.attempts.recordSuccess(phone);
     const access = await this.roles.accessFor(user.role);
     return {
       id: user.id,
@@ -88,93 +85,46 @@ export class AuthService {
     };
   }
 
-  /**
-   * Находит логин по введённому идентификатору. Идентификатор один — ПИН.
-   *
-   * Разбор структуры (`parsePin`) здесь НЕ применяется, хотя раньше применялся:
-   * у сотрудников, заведённых до появления ПИНа, он временный — четырнадцать
-   * цифр, начинающихся с нуля, — и строгую проверку не проходит. Источник
-   * истины — хранимое значение: если оно есть в базе, это рабочий
-   * идентификатор. Ноль в начале при этом сам означает «временный», потому что
-   * настоящий ПИН начинается с 1 или 2.
-   *
-   * Вход по номеру телефона убран: он был запасным путём для тех, у кого ПИНа
-   * не было, а теперь ПИН есть у всех.
-   *
-   * Пробелы снимаются, чтобы обе формы, которым учит интерфейс, —
-   * «1234 5678 9012 34» и слитная — работали одинаково.
-   */
-  private async resolveLogin(identifier: string): Promise<string | null> {
-    const digits = identifier.replace(/\D/g, '');
-    if (digits.length !== PIN_DIGITS) {
-      return null;
-    }
-    return this.accounts.findLoginUsernameByPin(digits);
-  }
-
-  // Дополняет пользователя признаком «ПИН ещё не задан» для ответов /login и
+  // Дополняет пользователя недостающими полями профиля для ответов /login и
   // /me. Отдельным запросом и только здесь — см. комментарий к SessionUser.
   async toSessionUser(user: AuthenticatedUser): Promise<SessionUser> {
     const account = await this.accounts.findByLoginUsername(user.username);
     return {
       ...user,
-      // «ПИНа нет» и «ПИН временный» для мастера — одно и то же: и там, и там
-      // настоящего ПИНа система не знает. Признак выводится из значения, а не
-      // из отдельной колонки: временный ПИН не проходит `parsePin`, потому что
-      // начинается с нуля, а настоящий — с 1 или 2. Флаг рядом со значением
-      // однажды разошёлся бы с ним.
-      mustSetPin: account !== null && !isGenuinePin(account.pin),
       missingProfile: account === null ? [] : missingProfileOf(account),
     };
   }
 
-  // Мастер первого входа: сотрудник задаёт свой ПИН и пароль. Оба поля
+  // Мастер первого входа: постоянный пароль и недостающие поля профиля. Поля
   // необязательны по отдельности, потому что показываются по разным условиям
-  // (нет ПИНа / временный пароль), но пустой вызов бессмыслен — это 400.
+  // (временный пароль / пустые поля), но пустой вызов бессмыслен — это 400.
   async completeSetup(
     user: AuthenticatedUser,
     dto: CompleteSetupDto,
   ): Promise<void> {
-    // ПИН несёт дату рождения (цифры 2–9), и мастер её отдельно не спрашивает,
-    // когда спрашивает ПИН. Выведенная дата перекрывает присланную: два
-    // источника одной даты разошлись бы, а верен из них только ПИН.
-    const pinParsed = dto.pin ? parsePin(dto.pin) : null;
-    if (pinParsed && !pinParsed.ok) {
-      // Сюда доходит только то, что прошло `IsPinWithBirthDate`. Если проверку
-      // когда-нибудь снимут, честный 400 лучше профиля, записанного без даты.
-      throw new BadRequestException(pinProblemMessage(pinParsed.problem));
-    }
-
     const profile = {
       fullName: dto.fullName,
-      birthDate: pinParsed?.ok ? pinParsed.birthDate : dto.birthDate,
+      birthDate: dto.birthDate,
       position: dto.position,
     };
     const hasProfile = Object.values(profile).some(
       (value) => value !== undefined,
     );
-    const touchesAccount = hasProfile || Boolean(dto.pin);
 
-    if (!touchesAccount && !dto.newPassword) {
+    if (!hasProfile && !dto.newPassword) {
       throw new BadRequestException('Заполнять нечего — все поля пусты');
     }
 
-    if (touchesAccount) {
+    if (hasProfile) {
       const account = await this.accounts.findByLoginUsername(user.username);
       if (!account) {
         throw new BadRequestException(
           'К этому логину не привязан профиль сотрудника — заполнять нечего',
         );
       }
-
-      // Обычные поля профиля идут через тот же путь, что и страница «Обо мне»,
-      // — второй ветки для тех же полей заводить незачем.
-      if (hasProfile) {
-        await this.accounts.updateMyProfile(user.username, profile);
-      }
-      if (dto.pin) {
-        await this.accounts.setPin(account.id, dto.pin);
-      }
+      // Тот же путь, что и страница «Обо мне», — второй ветки для тех же полей
+      // заводить незачем.
+      await this.accounts.updateMyProfile(user.username, profile);
     }
 
     if (dto.newPassword) {

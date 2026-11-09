@@ -61,7 +61,6 @@ const account: Account = {
   fullName: "Иван Иванов",
   pssiName: "Центральный аппарат",
   position: "SMM-специалист",
-  pin: "20910200300383",
   birthDate: "1990-06-15",
   telegramUsername: null,
   telegramChatId: null,
@@ -84,11 +83,19 @@ function jsonResponse(body: unknown, status = 200): Response {
 describe("EditAccountRow", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("prefills the phone in the +996 XXX XXX XXX display format", () => {
+  it("prefills the phone in the (XXX) XX-XX-XX mask next to a fixed +996", () => {
     vi.stubGlobal("fetch", vi.fn());
     renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
 
-    expect(screen.getByLabelText("Телефон")).toHaveValue("+996 509 311 322");
+    expect(screen.getByLabelText("Телефон")).toHaveValue("(509) 31-13-22");
+    expect(screen.getByText("+996")).toBeInTheDocument();
+  });
+
+  it("has no PIN field", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
+
+    expect(screen.queryByLabelText("ПИН")).not.toBeInTheDocument();
   });
 
   it("saves the normalized payload and calls onDone", async () => {
@@ -117,10 +124,10 @@ describe("EditAccountRow", () => {
       username: "john.doe",
       fullName: "Пётр Петров",
       pssiName: "Центральный аппарат",
-      pin: "20910200300383",
       birthDate: "1990-06-15",
       phone: "+996509311322",
     });
+    expect(JSON.parse(options?.body as string)).not.toHaveProperty("pin");
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -162,8 +169,8 @@ describe("EditAccountRow", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("lets a legacy account (no PIN / birth date) save a login change", async () => {
-    const legacy: Account = { ...account, pin: null, birthDate: null };
+  it("lets a legacy account (no birth date) save a login change", async () => {
+    const legacy: Account = { ...account, birthDate: null };
     const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () =>
       jsonResponse({ ...legacy, username: "new.login" }),
     );
@@ -185,8 +192,7 @@ describe("EditAccountRow", () => {
     if (!patch) throw new Error("no PATCH request was made");
     const body = JSON.parse(patch[1]?.body as string) as Record<string, unknown>;
     expect(body.username).toBe("new.login");
-    // Empty PIN / birth date are omitted, not sent as invalid empty strings.
-    expect("pin" in body).toBe(false);
+    // An empty birth date is omitted, not sent as an invalid empty string.
     expect("birthDate" in body).toBe(false);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
@@ -201,7 +207,47 @@ describe("EditAccountRow", () => {
     await user.type(phone, "123");
 
     expect(screen.getByRole("button", { name: /сохранить/i })).toBeDisabled();
-    expect(screen.getByText(/\+996 XXX XXX XXX/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+996 \(XXX\) XX-XX-XX/i)).toBeInTheDocument();
+  });
+
+  // Номер не в формате +996 маской не угадывается: «+79161234567» стал бы
+  // правдоподобным «(791) 61-23-45», и сохранение ФИО молча переписало бы ключ
+  // входа.
+  it("does not guess a stored phone outside +996 and blocks a silent overwrite", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderWithProviders(
+      <EditAccountRow account={{ ...account, phone: "+79161234567" }} onDone={() => {}} />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByLabelText("Телефон")).toHaveValue("");
+    expect(
+      screen.getByText("Сохранённый номер «+79161234567» не в формате +996 — введите номер заново."),
+    ).toBeInTheDocument();
+
+    const name = screen.getByLabelText("Имя");
+    await user.clear(name);
+    await user.type(name, "Пётр Петров");
+
+    expect(screen.getByRole("button", { name: /сохранить/i })).toBeDisabled();
+  });
+
+  it("saves a legacy-phone card once the number is entered again", async () => {
+    const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () =>
+      jsonResponse({ ...account, phone: "+996700111222" }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderWithProviders(
+      <EditAccountRow account={{ ...account, phone: "+79161234567" }} onDone={() => {}} />,
+    );
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText("Телефон"), "700111222");
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
+
+    const save = fetchMock.mock.calls.find(([, options]) => options?.method === "PATCH");
+    if (!save) throw new Error("no PATCH request was made");
+    expect(JSON.parse(save[1]?.body as string)).toMatchObject({ phone: "+996700111222" });
   });
 
   it("surfaces a duplicate-username conflict from the server", async () => {
@@ -217,5 +263,29 @@ describe("EditAccountRow", () => {
     await user.click(screen.getByRole("button", { name: /сохранить/i }));
 
     expect(await screen.findByText(/username уже существует/i)).toBeInTheDocument();
+  });
+
+  // Номер — ключ входа: двойник у действующего сотрудника запер бы обоих.
+  it("surfaces a phone taken by another active employee", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(
+        {
+          statusCode: 409,
+          code: "PHONE_TAKEN",
+          message: "Этот номер уже у другого действующего сотрудника",
+        },
+        409,
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: /сохранить/i }));
+
+    expect(
+      await screen.findByText("Этот номер уже у другого действующего сотрудника."),
+    ).toBeInTheDocument();
   });
 });

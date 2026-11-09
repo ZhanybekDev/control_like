@@ -10,6 +10,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { IsNull } from 'typeorm';
 import { AccountsService } from './accounts.service';
+import { PhoneTakenException } from './phone-taken.exception';
 import { Account } from './entities/account.entity';
 import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
@@ -37,6 +38,7 @@ type MockRepository = {
   create: jest.Mock;
   save: jest.Mock;
   find: jest.Mock;
+  exists: jest.Mock;
   findOne: jest.Mock;
   remove: jest.Mock;
   manager: { transaction: jest.Mock };
@@ -50,7 +52,6 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   pssiName: 'Центральный аппарат',
   position: null,
   positionId: null,
-  pin: null,
   birthDate: null,
   telegramUsername: null,
   telegramChatId: null,
@@ -88,7 +89,10 @@ describe('AccountsService', () => {
     repository = {
       create: jest.fn(),
       save: jest.fn((row: Account) => Promise.resolve(row)),
-      find: jest.fn(),
+      // Пустой ответ по умолчанию: проверка номера при записи спрашивает
+      // `find`, и тест, который о ней не думает, получает «номер свободен».
+      find: jest.fn().mockResolvedValue([]),
+      exists: jest.fn(),
       findOne: jest.fn(async () => {
         const saved = (await repository.save.mock.results.at(-1)?.value) as
           | Account
@@ -164,7 +168,7 @@ describe('AccountsService', () => {
   });
 
   describe('directory', () => {
-    // Список полей проверяется целиком, а не «нет ли ПИНа»: новая колонка в
+    // Список полей проверяется целиком, а не «нет ли телефона»: новая колонка в
     // `Account` не должна утечь молча, а при явном `select` она сюда и не
     // попадёт — тест фиксирует именно это.
     it('should_select_only_the_columns_a_colleague_may_see', async () => {
@@ -210,7 +214,7 @@ describe('AccountsService', () => {
       expect(entries[1]).not.toHaveProperty('showsInstagram');
     });
 
-    it('should_never_expose_the_pin_the_phone_or_telegram', async () => {
+    it('should_never_expose_the_phone_or_telegram', async () => {
       repository.find.mockResolvedValue([
         {
           id: 1,
@@ -227,7 +231,6 @@ describe('AccountsService', () => {
       const [entry] = await service.directory();
 
       for (const forbidden of [
-        'pin',
         'phone',
         'telegramUsername',
         'telegramChatId',
@@ -241,35 +244,19 @@ describe('AccountsService', () => {
     });
   });
 
-  describe('findAllWithRoles — ПИН', () => {
-    /**
-     * ПИН это ключ входа: увидеть чужой значит суметь войти под ним, пока
-     * пароль у человека общий. Право «просматривать» для этого мало, и решает
-     * сервер — вырезать поле на клиенте поздно, оно уже в браузере.
-     *
-     * Это не теория: право `accounts.view` однажды оказалось у роли «Сотрудник»,
-     * и 33 человека получали ПИНы всей организации.
-     */
-    it('should_not_hand_out_pins_without_the_manage_right', async () => {
+  describe('findAllWithRoles', () => {
+    it('should_attach_the_role_of_the_login_to_each_account', async () => {
       repository.find.mockResolvedValue([
-        buildAccount({ id: 1, username: 'john', pin: '20910200300383' }),
+        buildAccount({ id: 1, username: 'john' }),
+        buildAccount({ id: 2, username: 'jane' }),
       ]);
-      users.findAll.mockResolvedValue([]);
-
-      const [entry] = await service.findAllWithRoles(false);
-
-      expect(entry.pin).toBeNull();
-    });
-
-    it('should_hand_out_pins_to_someone_who_manages_accounts', async () => {
-      repository.find.mockResolvedValue([
-        buildAccount({ id: 1, username: 'john', pin: '20910200300383' }),
+      users.findAll.mockResolvedValue([
+        { username: 'john', role: 'hr', isOwner: false },
       ]);
-      users.findAll.mockResolvedValue([]);
 
-      const [entry] = await service.findAllWithRoles(true);
+      const entries = await service.findAllWithRoles();
 
-      expect(entry.pin).toBe('20910200300383');
+      expect(entries.map((entry) => entry.role)).toEqual(['hr', 'user']);
     });
   });
 
@@ -295,7 +282,6 @@ describe('AccountsService', () => {
           fullName: null,
           pssiName: 'Центральный аппарат',
           position: null,
-          pin: null,
           birthDate: null,
           telegramUsername: null,
           phone: '+996509311322',
@@ -322,7 +308,7 @@ describe('AccountsService', () => {
       expect(repository.create).not.toHaveBeenCalled();
     });
 
-    it('should_persist_pssi_pin_and_birth_date_when_provided', async () => {
+    it('should_persist_pssi_and_birth_date_when_provided', async () => {
       repository.findOne.mockResolvedValue(null);
       repository.create.mockImplementation((data: Partial<Account>) => data);
       repository.save.mockImplementation((data: Account) =>
@@ -334,7 +320,6 @@ describe('AccountsService', () => {
         phone: '+996509311322',
         pssiName: 'УВД Чуйской области',
         position: 'Инспектор',
-        pin: '12345678901234',
         birthDate: '1990-06-15',
       });
 
@@ -342,7 +327,6 @@ describe('AccountsService', () => {
         expect.objectContaining({
           pssiName: 'УВД Чуйской области',
           position: 'Инспектор',
-          pin: '12345678901234',
           birthDate: '1990-06-15',
         }),
       );
@@ -408,10 +392,10 @@ describe('AccountsService', () => {
     it('should_not_retry_on_an_unrelated_unique_violation', async () => {
       repository.findOne.mockResolvedValue(null);
       repository.create.mockImplementation((data: Partial<Account>) => data);
-      const pinTaken = {
-        driverError: { code: '23505', constraint: 'UQ_account_pin' },
+      const usernameTaken = {
+        driverError: { code: '23505', constraint: 'UQ_account_username' },
       };
-      repository.save.mockRejectedValueOnce(pinTaken);
+      repository.save.mockRejectedValueOnce(usernameTaken);
 
       await expect(
         service.create({
@@ -420,11 +404,11 @@ describe('AccountsService', () => {
           pssiName: 'ПССИ Нарын',
           position: 'Инспектор',
         }),
-      ).rejects.toBe(pinTaken);
+      ).rejects.toBe(usernameTaken);
       expect(resolvePosition).toHaveBeenCalledTimes(1);
     });
 
-    it('should_default_pssi_to_central_office_and_leave_pin_birth_date_null', async () => {
+    it('should_default_pssi_to_central_office_and_leave_birth_date_null', async () => {
       repository.findOne.mockResolvedValue(null);
       repository.create.mockImplementation((data: Partial<Account>) => data);
       repository.save.mockImplementation((data: Account) =>
@@ -436,7 +420,6 @@ describe('AccountsService', () => {
       expect(repository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           pssiName: 'Центральный аппарат',
-          pin: null,
           birthDate: null,
         }),
       );
@@ -482,19 +465,48 @@ describe('AccountsService', () => {
       expect(repository.save).not.toHaveBeenCalled();
     });
 
-    it('should_throw_conflict_when_the_pin_is_already_used', async () => {
-      repository.findOne
-        .mockResolvedValueOnce(null) // username free
-        .mockResolvedValueOnce(buildAccount({ id: 9, pin: '12345678901234' })); // pin taken
+    // Номер — ключ входа: второй действующий с тем же номером запер бы обоих.
+    it('should_refuse_the_phone_of_another_active_employee', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([buildAccount({ id: 9 })]);
 
       await expect(
-        service.create({
-          username: 'jane',
-          phone: '+996509311322',
-          pin: '12345678901234',
-        }),
-      ).rejects.toBeInstanceOf(ConflictException);
+        service.create({ username: 'jane', phone: '+996509311322' }),
+      ).rejects.toBeInstanceOf(PhoneTakenException);
+      expect(repository.find).toHaveBeenCalledWith({
+        select: { id: true },
+        where: { phone: '+996509311322', isActive: true },
+      });
       expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_answer_the_phone_conflict_with_409_and_a_code', () => {
+      const error = new PhoneTakenException();
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(error.getResponse()).toEqual({
+        statusCode: 409,
+        code: 'PHONE_TAKEN',
+        message: 'Этот номер уже у другого действующего сотрудника',
+      });
+    });
+
+    // Выключенная карточка ключом входа не служит — её номер ничего не держит.
+    it('should_not_check_the_phone_of_an_inactive_card', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.find.mockResolvedValue([buildAccount({ id: 9 })]);
+      repository.create.mockImplementation((data: Partial<Account>) => data);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(buildAccount(data)),
+      );
+
+      await service.create({
+        username: 'jane',
+        phone: '+996509311322',
+        isActive: false,
+      });
+
+      expect(repository.save).toHaveBeenCalled();
     });
   });
 
@@ -632,7 +644,7 @@ describe('AccountsService', () => {
   });
 
   describe('linkTelegramChatByPhone', () => {
-    it('should_bind_the_chat_to_the_only_account_with_that_number', async () => {
+    it('should_bind_the_chat_to_the_only_active_account_with_that_number', async () => {
       const acc = buildAccount({ username: 'jane', phone: '+996509311322' });
       repository.find.mockResolvedValue([acc]);
       repository.save.mockImplementation((data: Account) =>
@@ -645,31 +657,76 @@ describe('AccountsService', () => {
         '@Jane_TG',
       );
 
-      expect(result?.telegramChatId).toBe('12345');
-      expect(result?.telegramUsername).toBe('jane_tg');
+      expect(result.outcome).toBe('linked');
+      const linked = (result as { account: Account }).account;
+      expect(linked.telegramChatId).toBe('12345');
+      expect(linked.telegramUsername).toBe('jane_tg');
+      // То же правило, что у входа: только действующие карточки.
+      expect(repository.find).toHaveBeenCalledWith({
+        where: { phone: '+996509311322', isActive: true },
+      });
     });
 
-    it('should_refuse_when_the_number_belongs_to_nobody', async () => {
+    // Вернувшийся сотрудник: рядом с новой карточкой осталась выключенная
+    // старая с тем же номером. Вход его пускает — привязка не должна отказывать.
+    // Выключенная отсекается запросом, поэтому в выборку попадает только новая.
+    it('should_ignore_the_disabled_old_card_of_a_returning_employee', async () => {
+      const current = buildAccount({
+        id: 2,
+        username: 'jane_new',
+        phone: '+996509311322',
+        isActive: true,
+      });
+      repository.find.mockImplementation(
+        ({ where }: { where: { isActive?: boolean } }) =>
+          Promise.resolve(
+            where.isActive === true
+              ? [current]
+              : [
+                  buildAccount({
+                    id: 1,
+                    username: 'jane_old',
+                    isActive: false,
+                  }),
+                  current,
+                ],
+          ),
+      );
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.linkTelegramChatByPhone(
+        '+996509311322',
+        '12345',
+      );
+
+      expect(result).toEqual({ outcome: 'linked', account: current });
+      expect(current.telegramChatId).toBe('12345');
+    });
+
+    it('should_report_not_found_when_no_active_account_has_the_number', async () => {
       repository.find.mockResolvedValue([]);
 
       await expect(
         service.linkTelegramChatByPhone('+996500000000', '12345'),
-      ).resolves.toBeNull();
+      ).resolves.toEqual({ outcome: 'not_found' });
       expect(repository.save).not.toHaveBeenCalled();
     });
 
-    it('should_refuse_when_two_people_share_the_number', async () => {
+    it('should_refuse_when_two_active_cards_share_the_number', async () => {
       // Уникальность номера — свойство данных, а не схемы: на `phone` нет
       // уникального индекса. Выбрать одного наугад значит привязать чужой
-      // Telegram к чужому профилю, поэтому не привязываем вовсе.
+      // Telegram к чужому профилю, поэтому не привязываем вовсе — и говорим
+      // об этом отдельным исходом, а не «номер не нашёлся».
       repository.find.mockResolvedValue([
-        buildAccount({ username: 'jane' }),
-        buildAccount({ username: 'john' }),
+        buildAccount({ id: 1, username: 'jane' }),
+        buildAccount({ id: 2, username: 'john' }),
       ]);
 
       await expect(
         service.linkTelegramChatByPhone('+996509311322', '12345'),
-      ).resolves.toBeNull();
+      ).resolves.toEqual({ outcome: 'ambiguous' });
       expect(repository.save).not.toHaveBeenCalled();
     });
   });
@@ -732,14 +789,59 @@ describe('AccountsService', () => {
       expect(events.emit).not.toHaveBeenCalled();
     });
 
-    it('should_throw_conflict_when_changing_pin_to_one_in_use', async () => {
-      repository.findOne
-        .mockResolvedValueOnce(buildAccount({ id: 1, pin: '11111111111111' })) // findOne(id)
-        .mockResolvedValueOnce(buildAccount({ id: 2, pin: '12345678901234' })); // pin taken
+    it('should_refuse_changing_the_phone_to_one_of_another_active_employee', async () => {
+      repository.findOne.mockResolvedValueOnce(buildAccount({ id: 1 }));
+      repository.find.mockResolvedValue([buildAccount({ id: 2 })]);
 
       await expect(
-        service.update(1, { pin: '12345678901234' }),
-      ).rejects.toBeInstanceOf(ConflictException);
+        service.update(1, { phone: '+996700111222' }),
+      ).rejects.toBeInstanceOf(PhoneTakenException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('should_refuse_enabling_a_card_whose_phone_another_active_employee_has', async () => {
+      repository.findOne.mockResolvedValueOnce(
+        buildAccount({ id: 1, isActive: false }),
+      );
+      repository.find.mockResolvedValue([buildAccount({ id: 2 })]);
+
+      await expect(
+        service.update(1, { isActive: true }),
+      ).rejects.toBeInstanceOf(PhoneTakenException);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    // Дубль уже лежит в данных — правка прочих полей не должна падать на том,
+    // чего она не меняла.
+    it('should_not_check_the_phone_when_neither_it_nor_the_status_changes', async () => {
+      repository.findOne.mockResolvedValueOnce(buildAccount({ id: 1 }));
+      repository.find.mockResolvedValue([buildAccount({ id: 2 })]);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.update(1, {
+        fullName: 'John Doe',
+        phone: '+996509311322',
+        isActive: true,
+      });
+
+      expect(result.fullName).toBe('John Doe');
+      expect(repository.find).not.toHaveBeenCalled();
+    });
+
+    it('should_keep_its_own_phone_free_for_itself', async () => {
+      repository.findOne.mockResolvedValueOnce(
+        buildAccount({ id: 1, isActive: false }),
+      );
+      repository.find.mockResolvedValue([buildAccount({ id: 1 })]);
+      repository.save.mockImplementation((data: Account) =>
+        Promise.resolve(data),
+      );
+
+      const result = await service.update(1, { isActive: true });
+
+      expect(result.isActive).toBe(true);
     });
 
     it('should_apply_changed_fields', async () => {
@@ -1047,38 +1149,22 @@ describe('AccountsService', () => {
   });
 
   describe('ensureLogin provisioning (via create)', () => {
-    it('should_provision_a_login_when_the_account_has_a_pin_but_no_telegram', async () => {
+    // Телефон есть у каждой карточки — значит и логин нужен каждой: иначе
+    // новому сотруднику без Telegram нельзя назначить роль до первого входа.
+    it('should_provision_a_login_even_without_telegram', async () => {
       repository.findOne.mockResolvedValue(null);
       repository.create.mockImplementation((data: Partial<Account>) => data);
       repository.save.mockImplementation((data: Account) =>
         Promise.resolve(buildAccount({ ...data, telegramUsername: null })),
       );
 
-      await service.create({
-        username: 'ivan',
-        phone: '+996509311322',
-        pin: '12345678901234',
-      });
+      await service.create({ username: 'ivan', phone: '+996509311322' });
 
       // Keyed by the Instagram handle, since there is no Telegram username.
       expect(users.ensureLoginUser).toHaveBeenCalledWith('ivan');
     });
 
-    it('should_not_provision_a_login_when_the_account_has_neither_pin_nor_telegram', async () => {
-      repository.findOne.mockResolvedValue(null);
-      repository.create.mockImplementation((data: Partial<Account>) => data);
-      repository.save.mockImplementation((data: Account) =>
-        Promise.resolve(
-          buildAccount({ ...data, pin: null, telegramUsername: null }),
-        ),
-      );
-
-      await service.create({ username: 'ivan', phone: '+996509311322' });
-
-      expect(users.ensureLoginUser).not.toHaveBeenCalled();
-    });
-
-    it('should_key_the_login_by_telegram_handle_when_both_pin_and_telegram_exist', async () => {
+    it('should_key_the_login_by_telegram_handle_when_telegram_exists', async () => {
       repository.findOne.mockResolvedValue(null);
       repository.create.mockImplementation((data: Partial<Account>) => data);
       repository.save.mockImplementation((data: Account) =>
@@ -1088,7 +1174,6 @@ describe('AccountsService', () => {
       await service.create({
         username: 'ivan',
         phone: '+996509311322',
-        pin: '12345678901234',
         telegramUsername: 'ivan_tg',
       });
 
@@ -1096,55 +1181,63 @@ describe('AccountsService', () => {
     });
   });
 
-  describe('findLoginUsernameByPin', () => {
-    it('should_return_the_instagram_login_for_a_single_pin_match', async () => {
+  describe('findLoginUsernameByPhone', () => {
+    it('should_return_the_instagram_login_for_a_single_active_match', async () => {
       repository.find.mockResolvedValue([
-        buildAccount({
-          username: 'ivan',
-          telegramUsername: null,
-          pin: '12345678901234',
-        }),
+        buildAccount({ username: 'ivan', telegramUsername: null }),
       ]);
 
       await expect(
-        service.findLoginUsernameByPin('12345678901234'),
+        service.findLoginUsernameByPhone('+996509311322'),
       ).resolves.toBe('ivan');
       expect(repository.find).toHaveBeenCalledWith({
-        where: { pin: '12345678901234' },
+        where: { phone: '+996509311322', isActive: true },
       });
     });
 
     it('should_prefer_the_telegram_handle_as_the_login_username', async () => {
       repository.find.mockResolvedValue([
-        buildAccount({
-          username: 'ivan',
-          telegramUsername: 'ivan_tg',
-          pin: '12345678901234',
-        }),
+        buildAccount({ username: 'ivan', telegramUsername: 'ivan_tg' }),
       ]);
 
       await expect(
-        service.findLoginUsernameByPin('12345678901234'),
+        service.findLoginUsernameByPhone('+996509311322'),
       ).resolves.toBe('ivan_tg');
     });
 
-    it('should_return_null_when_no_account_matches', async () => {
+    // Номер только у выключенной карточки отбирается запросом: `isActive` в
+    // условии, а не фильтр после выборки.
+    it('should_return_null_when_no_active_account_matches', async () => {
       repository.find.mockResolvedValue([]);
 
       await expect(
-        service.findLoginUsernameByPin('12345678901234'),
+        service.findLoginUsernameByPhone('+996509311322'),
       ).resolves.toBeNull();
     });
 
-    it('should_return_null_when_the_pin_is_ambiguous', async () => {
+    // Войти в чужой профиль хуже, чем не войти.
+    it('should_return_null_when_two_active_accounts_share_the_phone', async () => {
       repository.find.mockResolvedValue([
-        buildAccount({ id: 1, username: 'a', pin: '12345678901234' }),
-        buildAccount({ id: 2, username: 'b', pin: '12345678901234' }),
+        buildAccount({ id: 1, username: 'a' }),
+        buildAccount({ id: 2, username: 'b' }),
       ]);
 
       await expect(
-        service.findLoginUsernameByPin('12345678901234'),
+        service.findLoginUsernameByPhone('+996509311322'),
       ).resolves.toBeNull();
+    });
+  });
+
+  describe('hasActiveWithPhone', () => {
+    it('should_ask_only_about_active_accounts', async () => {
+      repository.exists.mockResolvedValue(true);
+
+      await expect(service.hasActiveWithPhone('+996509311322')).resolves.toBe(
+        true,
+      );
+      expect(repository.exists).toHaveBeenCalledWith({
+        where: { phone: '+996509311322', isActive: true },
+      });
     });
   });
 
@@ -1335,7 +1428,6 @@ describe('AccountsService', () => {
         fullName: 'Иван Иванов',
         pssiName: 'Маркетинг',
         position: 'SMM',
-        pin: '20910200300383',
         birthDate: '1990-06-15',
         phone: '+996700111222',
       });
@@ -1345,8 +1437,7 @@ describe('AccountsService', () => {
           fullName: 'Иван Иванов',
           pssiName: 'Маркетинг',
           position: 'SMM',
-          pin: '20910200300383',
-          birthDate: '2003-10-09',
+          birthDate: '1990-06-15',
           phone: '+996700111222',
           // Identity / permission fields are never touched by self-edit.
           username: 'john',
@@ -1354,6 +1445,18 @@ describe('AccountsService', () => {
           isActive: true,
         }),
       );
+    });
+
+    it('should_refuse_a_phone_that_another_active_employee_has', async () => {
+      const account = buildAccount({ id: 1, telegramUsername: 'john_tg' });
+      repository.find
+        .mockResolvedValueOnce([account])
+        .mockResolvedValueOnce([buildAccount({ id: 2 })]);
+
+      await expect(
+        service.updateMyProfile('john_tg', { phone: '+996700111222' }),
+      ).rejects.toBeInstanceOf(PhoneTakenException);
+      expect(repository.save).not.toHaveBeenCalled();
     });
 
     // Командировку сотрудник оформляет себе сам — так решил заказчик: кадровик

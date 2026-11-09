@@ -72,7 +72,6 @@ const contract = (overrides: Partial<EmploymentContract> = {}) =>
   ({
     id: 10,
     fullName: 'Иван Иванов',
-    pin: '20910200300383',
     position: 'Специалист',
     district: 'Центральный аппарат',
     startDate: '2026-06-01',
