@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Check,
-  ChevronRight,
   Copy,
   Loader2,
   MessageCircle,
@@ -15,11 +14,6 @@ import {
   Button,
   Card,
   CardContent,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
   PageContainer,
 } from '@/shared/ui'
 import { useHasPermission } from '@/entities/session'
@@ -47,9 +41,9 @@ export function MonitoringPostPage() {
   }
 
   const backLink = (
-    // Reopens the posts modal on the monitoring dashboard (the list lives there).
+    // Назад к списку: посты лежат прямо на странице «Мониторинг».
     <Link
-      to="/monitoring?posts=1"
+      to="/monitoring"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
     >
       <ArrowLeft className="size-4" />
@@ -111,8 +105,9 @@ export function MonitoringPostPage() {
   )
 }
 
-// Collapsed comments row: shows "commented N of M" and opens the list of
-// comments (who commented + what) in a modal on click.
+// Комментарии поста прямо на странице: «оставили N из M», кнопка копирования
+// напоминания не прокомментировавшим и сами комментарии — без промежуточной
+// модалки, ради которой раньше приходилось нажимать лишний раз.
 function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
   const { t } = useTranslation()
   if (post.checked === 0) {
@@ -146,70 +141,57 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
 
   return (
     <div className="space-y-1.5">
-      <Dialog>
-        <DialogTrigger asChild>
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-3 rounded-xl border bg-card p-4 text-left text-card-foreground ring-1 ring-foreground/10 shadow-sm transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <span className="flex items-center gap-2.5">
+      <Card>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2.5 font-medium">
               <MessageCircle className="size-5 text-muted-foreground" />
-              <span className="font-medium">{t('monitoring.comments')}</span>
+              {t('monitoring.ktoOstavilKommentariy')}
+            </h2>
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+              <MessageCircle className="size-4 text-sky-500" />
+              {commentedCount} из {post.checked}
             </span>
-            <span className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                <MessageCircle className="size-4 text-sky-500" />
-                {commentedCount} из {post.checked}
-              </span>
-              <ChevronRight className="size-4" />
-            </span>
-          </button>
-        </DialogTrigger>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t('monitoring.ktoOstavilKommentariy')}</DialogTitle>
-          </DialogHeader>
+          </div>
 
           <CopyNonCommentersButton
             nonCommenters={post.nonCommenters}
             postUrl={post.postUrl}
           />
 
-          <div className="max-h-[60vh] overflow-y-auto">
-            {post.comments.length === 0 ? (
-              <p className="py-2 text-sm text-muted-foreground">
-                {t('monitoring.niktoIzPolzovateleyNe')}
-              </p>
-            ) : (
-              <ul className="space-y-3">
-                {post.comments.map((comment, index) => (
-                  <li
-                    key={`${comment.id}-${index}`}
-                    className="rounded-lg border bg-card/50 p-3"
-                  >
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className="font-medium">@{comment.username}</span>
-                        {comment.fullName ? (
-                          <span className="text-sm text-muted-foreground">
-                            {comment.fullName}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {formatCheckedAt(comment.commentedAt)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm whitespace-pre-wrap break-words">
-                      {comment.text}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+          {post.comments.length === 0 ? (
+            <p className="py-2 text-sm text-muted-foreground">
+              {t('monitoring.niktoIzPolzovateleyNe')}
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {post.comments.map((comment, index) => (
+                <li
+                  key={`${comment.id}-${index}`}
+                  className="rounded-lg border bg-card/50 p-3"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="font-medium">@{comment.username}</span>
+                      {comment.fullName ? (
+                        <span className="text-sm text-muted-foreground">
+                          {comment.fullName}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {formatCheckedAt(comment.commentedAt)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm whitespace-pre-wrap break-words">
+                    {comment.text}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
       <p className="px-1 text-xs text-muted-foreground">
         {t('monitoring.commentsCheckedAt', {
           date: formatCheckedAt(post.commentsCheckedAt),

@@ -1,5 +1,6 @@
 export { cn } from './utils'
 export { useMediaQuery } from './use-media-query'
+export { useNearViewport } from './use-near-viewport'
 export { IDLE_AFTER_MS, isAttentive, useAttention } from './attention'
 export { APP_TIME_ZONE } from './datetime'
 export {

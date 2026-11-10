@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
 import { Button, Input } from '@/shared/ui'
-import { cn } from '@/shared/lib'
 import { useHasPermission } from '@/entities/session'
 import {
   MonitoredPostCard,
@@ -10,24 +9,16 @@ import {
   useMonitoredPosts,
   useRemoveMonitoredPost,
   useSyncMonitoredPosts,
-  type MonitoredPostMediaType,
 } from '@/entities/monitoring'
 
-// Подпись вкладки «Посты» — ключ перевода, «Reels» — имя собственное и не
-// переводится ни на один язык.
-const TABS: { key: MonitoredPostMediaType; labelKey?: string; label?: string }[] = [
-  { key: 'post', labelKey: 'monitoring.posts' },
-  { key: 'reel', label: 'Reels' },
-]
-
-// Monitored posts block (modal body on the monitoring dashboard): the add form
-// and a one-click sync of the org account's posts and comments through the
-// official API (admin), plus the tracked media split into «Посты» / «Reels» tabs.
+// Посты на странице «Мониторинг» под шапкой профиля: форма добавления и
+// синхронизация постов и комментариев через официальный API (админ), ниже —
+// одна общая сетка публикаций на всю ширину: посты и Reels вперемешку, от
+// новых к старым, как лента профиля. Reels отличает значок на карточке.
 export function MonitoredPosts() {
   const { t } = useTranslation()
   const isAdmin = useHasPermission('monitoring.manage')
   const [url, setUrl] = useState('')
-  const [tab, setTab] = useState<MonitoredPostMediaType>('post')
   const posts = useMonitoredPosts()
   const add = useAddMonitoredPost()
   const sync = useSyncMonitoredPosts()
@@ -55,13 +46,9 @@ export function MonitoredPosts() {
     if (window.confirm(t('monitoring.deletePostConfirm'))) remove.mutate(id)
   }
 
-  const all = posts.data ?? []
-  const counts = {
-    post: all.filter((p) => p.mediaType === 'post').length,
-    reel: all.filter((p) => p.mediaType === 'reel').length,
-  }
-  // Server returns newest-first (by Instagram publish date); render as-is.
-  const visible = all.filter((p) => p.mediaType === tab)
+  // Сервер уже отдаёт посты и Reels вместе, от новых к старым по дате
+  // публикации в Instagram, — показываем как есть.
+  const visible = posts.data ?? []
 
   return (
     <div className="space-y-4">
@@ -128,23 +115,6 @@ export function MonitoredPosts() {
         </div>
       ) : null}
 
-      <div className="flex gap-1 rounded-lg border p-1">
-        {TABS.map(({ key, label }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={cn(
-              'flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-              tab === key
-                ? 'bg-accent text-accent-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {label} ({counts[key]})
-          </button>
-        ))}
-      </div>
 
       {posts.isPending ? (
         <div className="flex justify-center py-12">
@@ -157,12 +127,10 @@ export function MonitoredPosts() {
         </div>
       ) : visible.length === 0 ? (
         <p className="py-12 text-center text-muted-foreground">
-          {tab === 'reel'
-            ? t('monitoring.noReels')
-            : t('monitoring.noPosts')}
+          {t('monitoring.noPosts')}
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {visible.map((post) => (
             <MonitoredPostCard
               key={post.id}

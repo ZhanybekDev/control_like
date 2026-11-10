@@ -426,33 +426,24 @@
     "sbrosit": "Сбросить"
   },
   "monitoring": {
-    "subtitle": "Подключение к Instagram, проверка подписок, отслеживаемые посты и виральные видео.",
+    "subtitle": "Аккаунт компании в Instagram, проверка подписок и отслеживаемые посты.",
     "status": {
       "ok": "Подключено",
       "expired": "Сессия истекла",
       "error": "Ошибка"
     },
-    "subscriptions": "Подписки",
-    "activeCount": "активных",
     "subscriptionsHint": "Кто из пользователей подписан на @ssi.gp.kg. Проверка — по каждому.",
-    "posts": "Посты",
-    "postsCount": "постов",
     "trackedPosts": "Отслеживаемые посты",
     "postsHint": "Посты аккаунта компании и комментарии под ними.",
     "remindCommentersConfirm": "Отправить напоминание тем, кто не оставил комментарий? Список считается по последней проверке поста.",
     "noCaption": "Без подписи",
-    "likes": "Лайки",
     "comments": "Комментарии",
     "remindComment": "Напомнить о комментарии",
     "sending": "Отправляю…",
     "deletePostConfirm": "Удалить пост из мониторинга?",
     "syncHint": "Посты, Reels и комментарии через официальный API. Автоматически — каждые 15 минут.",
     "syncFromInstagram": "Обновить из Instagram",
-    "noReels": "Пока нет отслеживаемых Reels.",
     "noPosts": "Пока нет отслеживаемых постов.",
-    "viral": "Виральные видео",
-    "viralHint": "Поиск виральных Reels в Instagram по хештегу.",
-    "views": "Просмотры",
     "refreshSubscription": "Обновить статус подписки",
     "kSpisku": "К списку",
     "ktoOstavilKommentariy": "Кто оставил комментарий",
@@ -460,8 +451,6 @@
     "netAktivnyhPolzovateley": "Нет активных пользователей.",
     "niktoIzPolzovateleyNe": "Никто из пользователей не оставил комментарий под этим постом.",
     "postNeNaydenVozmozhno": "Пост не найден — возможно, ссылка устарела.",
-    "reklama": "Реклама",
-    "collectingViral": "Собираем виральные видео…",
     "syncResult_one": "Добавлен {{count}} новый пост, уже отслеживались {{skipped}} из {{seen}}.",
     "syncResult_few": "Добавлено {{count}} новых поста, уже отслеживались {{skipped}} из {{seen}}.",
     "syncResult_many": "Добавлено {{count}} новых постов, уже отслеживались {{skipped}} из {{seen}}.",
@@ -469,7 +458,22 @@
     "syncFailed_few": "Комментарии не обновились у {{count}} постов — подробности в статусе официального API.",
     "syncFailed_many": "Комментарии не обновились у {{count}} постов — подробности в статусе официального API.",
     "commentsNotChecked": "Комментарии ещё не проверялись — они появятся после ближайшей синхронизации (до 15 минут) или после «Обновить данные».",
-    "commentsCheckedAt": "Комментарии обновлены: {{date}}"
+    "commentsCheckedAt": "Комментарии обновлены: {{date}}",
+    "connection": "Подключение",
+    "profile": {
+      "posts_one": "публикация",
+      "posts_few": "публикации",
+      "posts_many": "публикаций",
+      "followers_one": "подписчик",
+      "followers_few": "подписчика",
+      "followers_many": "подписчиков",
+      "following_one": "подписка",
+      "following_few": "подписки",
+      "following_many": "подписок",
+      "notConnected": "Официальный API Instagram не подключён — никнейм и подписчики появятся после подключения.",
+      "connect": "Подключить",
+      "employeeSubscriptions": "Подписки сотрудников"
+    }
   },
   "roles": {
     "create": {
@@ -528,8 +532,6 @@
     },
     "title": "Сбор на дни рождения",
     "hint": "Сумма, QR для оплаты и кто скинулся в этом месяце.",
-    "collections": "сборов",
-    "perPerson": "сом с человека",
     "qrNeZagruzhen": "QR не загружен",
     "neSkinulis": "Не скинулись",
     "neUdalosZagruzitVznosy": "Не удалось загрузить взносы.",
@@ -860,7 +862,6 @@
     "avtovhod": "Автовход",
     "vruchnuyu": "Вручную",
     "loginInstagram": "Логин Instagram",
-    "obnovitCookie": "Обновить cookie",
     "obnovlenieSessiiInstagram": "Обновление сессии Instagram",
     "otmenitIzmenenie": "Отменить изменение",
     "ochistit": "Очистить",
@@ -879,12 +880,7 @@
     "graphTokenPlaceholder": "Долгоживущий токен из App Dashboard",
     "graphTokenHint": "Новый токен заменит сохранённый. Он хранится в зашифрованном виде и в браузер не возвращается.",
     "graphSaved": "Токен сохранён.",
-    "graphStatusConnected": "Официальный API подключён — @{{username}}. Посты и комментарии обновляются каждые 15 минут.",
-    "graphStatusNotConnected": "Официальный API не подключён — посты и комментарии не обновляются автоматически.",
-    "graphConnect": "Подключить / обновить токен",
     "dialogDescription": "Сессия для проверки подписок и сбора Reels (автовход или cookie из браузера) и токен официального API для постов и комментариев.",
-    "sessionActive": "Сессия активна. Проверка подписок и сбор Reels работают.",
-    "sessionActiveAs": "Сессия активна — @{{username}}. Проверка подписок и сбор Reels работают.",
     "graphRefreshError": "Продление токена не удалось: {{error}}. Если ошибка повторяется, вставьте новый токен — иначе через 60 дней синхронизация остановится."
   },
   "avatar": {
@@ -933,9 +929,6 @@
     "zapolniteVseRazdelyEto": "Заполните все разделы — это займёт около 20 минут."
   },
   "misc": {
-    "viralnyhVideoNeNaydeno": "Виральных видео не найдено.",
-    "zagruzkaVideo": "Загрузка видео…",
-    "zapustiteSborPoHeshtegu": "Запустите сбор по хештегу, чтобы увидеть виральные видео.",
     "izmenitZadanie": "Изменить задание",
     "opisanie": "Описание",
     "seychas": "Сейчас",

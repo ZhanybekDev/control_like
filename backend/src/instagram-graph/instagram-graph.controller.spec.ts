@@ -5,6 +5,7 @@ import { PERMISSIONS_KEY } from '../auth/auth.constants';
 import { VALIDATION_PIPE_OPTIONS } from '../common/validation-pipe.options';
 import { UpdateGraphTokenDto } from './dto/update-graph-token.dto';
 import { InstagramGraphController } from './instagram-graph.controller';
+import { InstagramGraphProfileService } from './instagram-graph-profile.service';
 import { InstagramGraphTokenService } from './instagram-graph-token.service';
 
 const STATUS = {
@@ -36,12 +37,35 @@ describe('InstagramGraphController', () => {
     getStatus: jest.fn(() => STATUS),
     save: jest.fn(() => Promise.resolve(STATUS)),
   };
+  const profile = {
+    getProfile: jest.fn(),
+    getPicture: jest.fn(),
+  };
+
+  interface FakeResponse {
+    status: jest.Mock<FakeResponse, [number]>;
+    end: jest.Mock<FakeResponse, []>;
+    setHeader: jest.Mock<FakeResponse, [string, string]>;
+    send: jest.Mock<FakeResponse, [Buffer]>;
+  }
+
+  function fakeResponse(): FakeResponse {
+    const res = {} as FakeResponse;
+    res.status = jest.fn<FakeResponse, [number]>(() => res);
+    res.end = jest.fn<FakeResponse, []>(() => res);
+    res.setHeader = jest.fn<FakeResponse, [string, string]>(() => res);
+    res.send = jest.fn<FakeResponse, [Buffer]>(() => res);
+    return res;
+  }
 
   beforeEach(async () => {
     jest.clearAllMocks();
     const module = await Test.createTestingModule({
       controllers: [InstagramGraphController],
-      providers: [{ provide: InstagramGraphTokenService, useValue: tokens }],
+      providers: [
+        { provide: InstagramGraphTokenService, useValue: tokens },
+        { provide: InstagramGraphProfileService, useValue: profile },
+      ],
     }).compile();
     controller = module.get(InstagramGraphController);
   });
@@ -69,6 +93,41 @@ describe('InstagramGraphController', () => {
       ).toEqual(['monitoring.manage']);
     },
   );
+
+  // Профиль публичен в самом Instagram — его видит каждый, кому открыт
+  // «Мониторинг», а не только администратор.
+  it.each(['getProfile', 'getPicture'] as const)(
+    'should_open_%s_to_monitoring_viewers',
+    (handler) => {
+      expect(
+        Reflect.getMetadata(
+          PERMISSIONS_KEY,
+          InstagramGraphController.prototype[handler],
+        ),
+      ).toEqual(['monitoring.view']);
+    },
+  );
+
+  it('should_send_the_cached_avatar_with_its_type', async () => {
+    const buffer = Buffer.from('jpeg');
+    profile.getPicture.mockResolvedValue({ buffer, mime: 'image/jpeg' });
+    const res = fakeResponse();
+
+    await controller.getPicture(res as never);
+
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'image/jpeg');
+    expect(res.send).toHaveBeenCalledWith(buffer);
+  });
+
+  it('should_answer_404_when_there_is_no_avatar', async () => {
+    profile.getPicture.mockResolvedValue(null);
+    const res = fakeResponse();
+
+    await controller.getPicture(res as never);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).not.toHaveBeenCalled();
+  });
 
   describe('UpdateGraphTokenDto', () => {
     it('should_trim_the_pasted_token', async () => {

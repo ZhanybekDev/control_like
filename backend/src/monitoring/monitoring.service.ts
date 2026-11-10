@@ -6,7 +6,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsSelect, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { MailingRecipientsService } from '../mailings/mailing-recipients.service';
 import { MailingTemplatesService } from '../mailings/mailing-templates.service';
@@ -92,6 +92,20 @@ export interface NonCommentersResult {
   nonCommenters: NonCommenterAccount[];
 }
 
+// Колонки, из которых собирается `MonitoredPostSummary` (плюс ключи сортировки).
+const SUMMARY_COLUMNS = {
+  id: true,
+  shortcode: true,
+  postUrl: true,
+  mediaType: true,
+  caption: true,
+  thumbnailMime: true,
+  commentCount: true,
+  commentsCheckedAt: true,
+  takenAt: true,
+  createdAt: true,
+} as const satisfies FindOptionsSelect<MonitoredPost>;
+
 @Injectable()
 export class MonitoringService {
   constructor(
@@ -127,7 +141,10 @@ export class MonitoringService {
   async findAll(): Promise<MonitoredPostSummary[]> {
     // Newest-first by Instagram publish time (like Instagram); rows without a
     // captured `takenAt` sort last, then most-recently-added first.
+    // Только поля карточки: снимок комментариев (`comments`, jsonb) растёт с
+    // каждым постом, а в ленте не нужен — его читает лишь страница поста.
     const posts = await this.repo.find({
+      select: SUMMARY_COLUMNS,
       order: {
         takenAt: { direction: 'DESC', nulls: 'LAST' },
         createdAt: 'DESC',

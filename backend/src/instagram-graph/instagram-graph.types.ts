@@ -32,6 +32,17 @@ export interface RawGraphMe {
   username?: string;
 }
 
+export interface RawGraphProfile {
+  id?: string;
+  user_id?: string;
+  username?: string;
+  name?: string;
+  profile_picture_url?: string;
+  followers_count?: number;
+  follows_count?: number;
+  media_count?: number;
+}
+
 export interface RawGraphChild {
   media_type?: GraphMediaType;
   media_url?: string;
@@ -70,6 +81,18 @@ export interface GraphMe {
   // ID профессионального аккаунта Instagram (`user_id`), а не app-scoped `id`.
   userId: string;
   username: string;
+}
+
+// Профиль аккаунта компании для шапки страницы «Мониторинг». Счётчики —
+// `null`, если Graph их не отдал (у аккаунта без прав на insights поля бывают
+// пустыми), а не ноль: ноль подписчиков — это другая правда.
+export interface GraphProfile {
+  username: string;
+  name: string | null;
+  pictureUrl: string | null;
+  followersCount: number | null;
+  followsCount: number | null;
+  mediaCount: number | null;
 }
 
 export interface GraphMediaChild {

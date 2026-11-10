@@ -5,6 +5,7 @@ export type {
   InstagramCookieField,
   InstagramCredentialsStatus,
   InstagramGraphStatus,
+  InstagramProfile,
   UpdateInstagramCredentials,
   LoginStep,
   LoginEvent,
@@ -16,7 +17,9 @@ export {
   useInstagramCookies,
   useInstagramCredentials,
   useInstagramGraphStatus,
+  useInstagramProfile,
 } from './model/queries'
+export { InstagramProfileAvatar } from './ui/instagram-profile-avatar'
 export {
   useUpdateInstagramCookies,
   useUpdateInstagramCredentials,

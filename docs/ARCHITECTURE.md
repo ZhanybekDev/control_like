@@ -71,7 +71,6 @@ JwtStrategy: перечитывает user из БД, проверяет disable
 | `instagram` | — | Cookie-сессия Instagram, автологин, шифрование учётных данных (`INSTAGRAM_CRED_KEY`). Подписки, хэштеги, скачивание превью. |
 | `instagram-graph` | `app_setting` (`instagram.graph.*`) | Официальный Instagram API: токен (зашифрован тем же `INSTAGRAM_CRED_KEY`), его еженедельное продление, клиент `graph.instagram.com`. См. `INSTAGRAM_GRAPH.md`. |
 | `monitoring` | `monitored_post` | Посты аккаунта компании, кто из сотрудников прокомментировал, напоминание остальным (`mail.comments`). Всё приходит из официального API (крон каждые 15 минут + кнопки «Обновить»). |
-| `scraper` | `scrape_task`, `scrape_topic`, `scraped_video` | Сбор видео по темам. |
 
 ### Кадры
 | Модуль | Таблицы | Назначение |

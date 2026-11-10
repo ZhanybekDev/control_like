@@ -73,7 +73,6 @@ describe('Каталог прав и его применение в коде', (
       // Было 6: `POST :id/remind` (напоминание о лайке) удалён вместе с лайками.
       'monitoring/monitoring.controller.ts': 5,
       'instagram/instagram.controller.ts': 6,
-      'scraper/scraper.controller.ts': 1,
       // Было 11: учёт присутствия отменён, и вместе с ним ушли графики смен
       // (три маршрута) и правка/удаление смены сменились правкой КПД.
       'kpd/kpd-admin.controller.ts': 7,

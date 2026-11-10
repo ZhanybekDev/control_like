@@ -41,6 +41,25 @@ describe("MonitoredPostCard", () => {
     expect(screen.queryByText(/лайк/i)).not.toBeInTheDocument();
   });
 
+  // В общей ленте Reels отличается от поста с первого взгляда: своя (оранжевая)
+  // карточка и значок «Reels»; у поста ни того, ни другого.
+  it("marks a reel with its own card style and badge, unlike a post", async () => {
+    const { container, rerender } = renderWithProviders(
+      <MonitoredPostCard post={post} onDelete={vi.fn()} />,
+    );
+    await screen.findByLabelText("Комментарии");
+    const card = () => container.querySelector('[data-slot="card"]');
+    expect(card()).toHaveAttribute("data-media-type", "post");
+    expect(card()?.className).not.toMatch(/orange/);
+    expect(screen.queryByRole("img", { name: "Reels" })).not.toBeInTheDocument();
+
+    rerender(<MonitoredPostCard post={{ ...post, mediaType: "reel" }} onDelete={vi.fn()} />);
+
+    expect(card()).toHaveAttribute("data-media-type", "reel");
+    expect(card()?.className).toMatch(/orange/);
+    expect(screen.getByRole("img", { name: "Reels" })).toBeInTheDocument();
+  });
+
   // Время — последнего снимка комментариев (крон каждые 15 минут), в часовом
   // поясе Бишкека.
   it("shows when the comments were last checked", async () => {

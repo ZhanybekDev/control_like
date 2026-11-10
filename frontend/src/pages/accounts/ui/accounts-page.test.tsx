@@ -15,6 +15,16 @@ vi.mock('virtua', () => ({
   }) => <Container style={{}}>{data.map((value, index) => <Item key={index} index={index} style={{}}>{children(value, index)}</Item>)}</Container>,
 }))
 
+// Регионы по умолчанию свёрнуты, а содержимое свёрнутого не монтируется вовсе
+// (иначе ~500 строк строились бы при каждом входе на страницу). Чтобы увидеть
+// строки, тест разворачивает регионы — как человек кнопкой «Развернуть все».
+// После смены фильтра могут появиться новые, ещё свёрнутые регионы — поэтому
+// хелпер жмёт кнопку, только если она предлагает развернуть.
+async function expandAllRegions(user: ReturnType<typeof userEvent.setup>) {
+  const toggle = await screen.findByRole('button', { name: /^(Развернуть все|Свернуть все)$/ })
+  if (toggle.textContent?.includes('Развернуть')) await user.click(toggle)
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -42,8 +52,10 @@ describe("AccountsPage", () => {
     ))
     renderWithProviders(<AccountsPage />)
     const user = userEvent.setup()
+    await expandAllRegions(user)
     expect(await screen.findByText('В центре')).toBeInTheDocument()
     await pickOption(user, screen.getByLabelText('Область'), /^Нарынская область/)
+    await expandAllRegions(user)
     expect(await screen.findByText('В Нарыне')).toBeInTheDocument()
     expect(screen.queryByText('В центре')).not.toBeInTheDocument()
     expect(screen.queryByText('В Чуйской')).not.toBeInTheDocument()
@@ -52,10 +64,12 @@ describe("AccountsPage", () => {
     await user.type(screen.getByLabelText('Поиск по пользователям'), 'Чуйская область')
     expect(screen.getByText('Ничего не найдено по заданным фильтрам.')).toBeInTheDocument()
     await pickOption(user, screen.getByLabelText('Область'), /^Все области/)
+    await expandAllRegions(user)
     expect(await screen.findByText('В Чуйской')).toBeInTheDocument()
     expect(screen.queryByText('В Нарыне')).not.toBeInTheDocument()
     expect(screen.queryByText('В центре')).not.toBeInTheDocument()
     await user.clear(screen.getByLabelText('Поиск по пользователям'))
+    await expandAllRegions(user)
     expect(await screen.findByText('В Нарыне')).toBeInTheDocument()
     expect(screen.getByText('В центре')).toBeInTheDocument()
   })
@@ -67,8 +81,8 @@ describe("AccountsPage", () => {
     ].map((account) => ({ ...account, pssiName: CENTRAL_OFFICE_PSSI_NAME, position: 'Специалист', phone: '+996509311322', isActive: true, createdAt: '', updatedAt: '' }))
     vi.stubGlobal('fetch', vi.fn(async (url: string) => jsonResponse(url.endsWith('/auth/me') ? adminUser : url.endsWith('/accounts') ? accounts : [])))
     renderWithProviders(<AccountsPage />)
+    await expandAllRegions(userEvent.setup())
     await screen.findByText('Асанов Асан')
-    await userEvent.click(screen.getByRole('button', { name: 'Развернуть все' }))
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent('Асанов Асан')
@@ -146,6 +160,7 @@ describe("AccountsPage", () => {
     await user.type(within(dialog).getByLabelText(/телефон|phone/i), "509311322");
     await user.click(within(dialog).getByRole("button", { name: /добавить|add/i }));
 
+    await expandAllRegions(user);
     await waitFor(() => expect(screen.getByText("@john")).toBeInTheDocument());
     // Modal closes automatically after a successful create.
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -210,6 +225,7 @@ describe("AccountsPage", () => {
     renderWithProviders(<AccountsPage />);
     const user = userEvent.setup();
 
+    await expandAllRegions(user);
     await screen.findByText("@john"); // list loaded
     await user.click(
       await screen.findByRole("button", {
@@ -252,6 +268,7 @@ describe("AccountsPage", () => {
     const user = userEvent.setup();
 
     // Умолчание — центральный аппарат: нарынского сотрудника в таблице нет.
+    await expandAllRegions(user);
     expect(await screen.findByText("Асанов Асан")).toBeInTheDocument();
     expect(screen.getByText("Бакиев Бакыт")).toBeInTheDocument();
     expect(screen.queryByText("Ниязов Нияз")).not.toBeInTheDocument();
@@ -264,6 +281,7 @@ describe("AccountsPage", () => {
     // «Все районы» + «Все должности» возвращают весь список.
     await pickOption(user, screen.getByLabelText("Должность"), /Все должности/);
     await pickOption(user, screen.getByLabelText("Район (ПССИ)"), /^Все районы/);
+    await expandAllRegions(user);
     expect(await screen.findByText("Ниязов Нияз")).toBeInTheDocument();
     expect(screen.getByText("Асанов Асан")).toBeInTheDocument();
   });
@@ -303,13 +321,43 @@ describe("AccountsPage", () => {
     );
 
     renderWithProviders(<AccountsPage />);
+    const user = userEvent.setup();
 
     // Сотрудник остаётся виден своему району и принимающему.
+    await expandAllRegions(user);
     expect(await screen.findByText("Осмонов Осмон")).toBeInTheDocument();
 
-    await pickOption(userEvent.setup(), screen.getByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
+    await pickOption(user, screen.getByLabelText("Район (ПССИ)"), /^ПССИ Нарын/);
+    await expandAllRegions(user);
     expect(await screen.findByText("Осмонов Осмон")).toBeInTheDocument();
     expect(screen.getByText("Откомандирован")).toBeInTheDocument();
+  });
+
+  // Производительность: свёрнутый регион и свёрнутый отдел не держат строки в
+  // DOM. Раньше они только схлопывались по высоте — и все ~500 строк со
+  // списками ролей строились при каждом входе на страницу.
+  it("не монтирует строки свёрнутых регионов и отделов", async () => {
+    const accounts = [
+      { id: 1, username: "a", fullName: "Асанов Асан" },
+      { id: 2, username: "b", fullName: "Бакиев Бакыт" },
+    ].map((account) => ({ ...account, pssiName: CENTRAL_OFFICE_PSSI_NAME, position: "Специалист", phone: "+996509311322", isActive: true, createdAt: "", updatedAt: "" }));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => jsonResponse(url.endsWith("/auth/me") ? adminUser : url.endsWith("/accounts") ? accounts : [])));
+    renderWithProviders(<AccountsPage />);
+    const user = userEvent.setup();
+
+    const expand = await screen.findByRole("button", { name: "Развернуть все" });
+    expect(screen.queryByText("Асанов Асан")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("row")).toHaveLength(0);
+    expect(screen.queryAllByRole("combobox", { name: /^Роль:/ })).toHaveLength(0);
+
+    await user.click(expand);
+    expect(await screen.findByText("Асанов Асан")).toBeInTheDocument();
+    expect(screen.getAllByRole("combobox", { name: /^Роль:/ })).toHaveLength(2);
+
+    // Свернуть отдел внутри развёрнутого региона — его строки уходят из DOM.
+    await user.click(screen.getByRole("button", { name: new RegExp(CENTRAL_OFFICE_PSSI_NAME) }));
+    expect(screen.queryByText("Асанов Асан")).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("combobox", { name: /^Роль:/ })).toHaveLength(0);
   });
 
   it("marks contractors in the employee table", async () => {
@@ -349,6 +397,7 @@ describe("AccountsPage", () => {
     );
 
     renderWithProviders(<AccountsPage />);
+    await expandAllRegions(userEvent.setup());
 
     const contractorRow = (await screen.findByText("Контрактный Сотрудник")).closest('[role="row"]');
     const staffRow = screen.getByText("Штатный Сотрудник").closest('[role="row"]');

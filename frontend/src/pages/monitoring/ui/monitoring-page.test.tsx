@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/shared/lib/test-utils";
+import { renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
+import { useInstagramModalStore } from "@/shared/store";
 import { MonitoringPage } from "./monitoring-page";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -11,93 +12,176 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-const task = (over: Record<string, unknown>) => ({
-  id: 1,
-  hotWord: "bishkek",
-  status: "completed",
-  totalVideos: 2,
-  processedVideos: 2,
-  progress: 100,
-  platform: "instagram",
-  error: null,
-  lastRunAt: "2026-07-20T10:00:00.000Z",
-  createdAt: "2026-07-20T10:00:00.000Z",
-  updatedAt: "2026-07-20T10:00:00.000Z",
-  ...over,
-});
+const PROFILE = {
+  configured: true,
+  username: "ssi.gp.kg",
+  name: "ССИ",
+  followersCount: 1520,
+  followsCount: 12,
+  mediaCount: 340,
+  hasPicture: false,
+  fetchedAt: "2026-11-10T05:00:00.000Z",
+};
 
-// The page mounts four tiles at once; every tile's query needs an answer so the
-// scraper tile isn't asserted against a page still stuck in loading.
-function stubFetch(tasks: unknown[]) {
+const NOT_CONFIGURED = {
+  configured: false,
+  username: null,
+  name: null,
+  followersCount: null,
+  followsCount: null,
+  mediaCount: null,
+  hasPicture: false,
+  fetchedAt: null,
+};
+
+const POST = {
+  id: 7,
+  shortcode: "ABC",
+  postUrl: "https://www.instagram.com/p/ABC/",
+  mediaType: "post",
+  caption: "Пост компании",
+  hasThumbnail: false,
+  commentCount: 3,
+  commentsCheckedAt: null,
+};
+
+function stubApi({
+  profile = PROFILE as unknown,
+  profileStatus = 200,
+  permissions = ["monitoring.view"],
+  cookieStatus = "ok",
+}: {
+  profile?: unknown;
+  profileStatus?: number;
+  permissions?: string[];
+  cookieStatus?: string;
+} = {}) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
-      if (url.endsWith("/instagram/status")) return jsonResponse({ status: "ok" });
-      if (url.endsWith("/accounts")) return jsonResponse([]);
-      if (url.endsWith("/monitoring")) return jsonResponse([]);
-      if (url.endsWith("/scraper/tasks")) return jsonResponse(tasks);
-      if (/\/scraper\/tasks\/\d+$/.test(url)) return jsonResponse(tasks[0]);
-      if (url.includes("/scraper/videos")) return jsonResponse([]);
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/auth/me")) return jsonResponse(sessionFixture({ permissions }));
+      if (url.endsWith("/instagram/status"))
+        return jsonResponse({ status: cookieStatus, username: "ssi.gp.kg" });
+      if (url.endsWith("/instagram/graph/profile")) return jsonResponse(profile, profileStatus);
+      if (url.endsWith("/accounts"))
+        return jsonResponse([{ id: 1, username: "a", fullName: "А", isActive: true }]);
+      if (url.endsWith("/monitoring")) return jsonResponse([POST]);
       return jsonResponse({}, 404);
     }),
   );
 }
 
-describe("MonitoringPage — виральные видео tile", () => {
+const ADMIN = ["monitoring.view", "monitoring.manage"];
+
+describe("MonitoringPage", () => {
+  beforeEach(() => useInstagramModalStore.setState({ open: false, tab: "auto" }));
   afterEach(() => vi.unstubAllGlobals());
 
-  it("should_show_the_collection_count_when_nothing_is_running", async () => {
-    stubFetch([task({}), task({ id: 2, hotWord: "osh" })]);
+  it("показывает шапку профиля компании со счётчиками", async () => {
+    stubApi();
     renderWithProviders(<MonitoringPage />);
 
-    expect(await screen.findByText("сборов")).toBeInTheDocument();
-    expect(screen.getByText("2")).toBeInTheDocument();
-    expect(screen.queryByText(/идёт сбор/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "@ssi.gp.kg" })).toBeInTheDocument();
+    expect(screen.getByText("ССИ")).toBeInTheDocument();
+    expect(screen.getByText("340")).toBeInTheDocument();
+    expect(screen.getByText("публикаций")).toBeInTheDocument();
+    expect(screen.getByText(/^1\s520$/)).toBeInTheDocument();
+    expect(screen.getByText("подписчиков")).toBeInTheDocument();
+    expect(screen.getByText("12")).toBeInTheDocument();
+    expect(screen.getByText("подписок")).toBeInTheDocument();
   });
 
-  it("should_show_progress_of_the_single_running_collection", async () => {
-    stubFetch([task({ status: "running", progress: 42 })]);
+  it("показывает посты прямо на странице, без модального окна", async () => {
+    stubApi();
     renderWithProviders(<MonitoringPage />);
 
-    expect(await screen.findByText("идёт сбор · 42%")).toBeInTheDocument();
-    expect(screen.queryByText("сборов")).not.toBeInTheDocument();
+    expect(await screen.findByText("Пост компании")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("should_count_running_collections_instead_of_showing_one_progress", async () => {
-    stubFetch([
-      task({ status: "running", progress: 42 }),
-      task({ id: 2, hotWord: "osh", status: "pending", progress: 0 }),
-    ]);
+  // Виральные видео и сбор на дни рождения со страницы убраны.
+  it("не показывает виральные видео и сбор на дни рождения", async () => {
+    stubApi();
     renderWithProviders(<MonitoringPage />);
 
-    expect(await screen.findByText("идёт сбор · 2")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "@ssi.gp.kg" });
+    expect(screen.queryByText(/Виральные видео/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Сбор на дни рождения/)).not.toBeInTheDocument();
   });
 
-  it("should_flag_an_error_instead_of_reporting_zero_collections", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) =>
-        url.endsWith("/scraper/tasks")
-          ? jsonResponse({ message: "Сервис недоступен" }, 500)
-          : jsonResponse([]),
-      ),
-    );
+  it("без токена объясняет, что API не подключён, и предлагает подключить админу", async () => {
+    stubApi({ profile: NOT_CONFIGURED, permissions: ADMIN });
     renderWithProviders(<MonitoringPage />);
 
-    expect(await screen.findByText("Ошибка")).toBeInTheDocument();
-    expect(screen.queryByText("сборов")).not.toBeInTheDocument();
-  });
-
-  it("should_open_the_scraper_panel_in_a_modal_on_click", async () => {
-    stubFetch([]);
-    renderWithProviders(<MonitoringPage />);
-
-    await userEvent.click(await screen.findByRole("button", { name: /Виральные видео/ }));
-
-    const dialog = await screen.findByRole("dialog");
     expect(
-      await screen.findByRole("button", { name: /Найти виральные видео/ }),
+      await screen.findByText(/Официальный API Instagram не подключён/),
     ).toBeInTheDocument();
-    expect(dialog).toHaveTextContent("Поиск виральных Reels");
+    expect(await screen.findByRole("button", { name: /^Подключить/ })).toBeInTheDocument();
+  });
+
+  it("не предлагает подключение тому, у кого нет права управлять мониторингом", async () => {
+    stubApi({ profile: NOT_CONFIGURED });
+    renderWithProviders(<MonitoringPage />);
+
+    await screen.findByText(/Официальный API Instagram не подключён/);
+    expect(screen.queryByRole("button", { name: /^Подключить/ })).not.toBeInTheDocument();
+  });
+
+  it("показывает ошибку Instagram API вместо пустой шапки", async () => {
+    stubApi({
+      profile: { message: "Токен Instagram API недействителен: expired" },
+      profileStatus: 503,
+    });
+    renderWithProviders(<MonitoringPage />);
+
+    expect(await screen.findByText(/Токен Instagram API недействителен/)).toBeInTheDocument();
+  });
+
+  // Кнопка подключения одна — под никнеймом; в заголовке страницы её больше нет.
+  it("даёт админу одну кнопку подключения рядом с аватаром", async () => {
+    stubApi({ permissions: ADMIN });
+    renderWithProviders(<MonitoringPage />);
+    const user = userEvent.setup();
+
+    await screen.findByRole("heading", { name: "@ssi.gp.kg" });
+    const buttons = await screen.findAllByRole("button", { name: /Подключ/ });
+    expect(buttons).toHaveLength(1);
+
+    await user.click(buttons[0]);
+
+    expect(useInstagramModalStore.getState()).toMatchObject({ open: true, tab: "graph" });
+  });
+
+  // Протухла cookie-сессия при живом API — чинить надо автовход.
+  it("при протухшей cookie-сессии открывает подключение на автовходе", async () => {
+    stubApi({ permissions: ADMIN, cookieStatus: "expired" });
+    renderWithProviders(<MonitoringPage />);
+    const user = userEvent.setup();
+
+    await screen.findByRole("img", { name: /истек/i });
+    await user.click(screen.getByRole("button", { name: /Подключение/ }));
+
+    expect(useInstagramModalStore.getState()).toMatchObject({ open: true, tab: "auto" });
+  });
+
+  it("не показывает кнопку подключения сотруднику без права управлять", async () => {
+    stubApi();
+    renderWithProviders(<MonitoringPage />);
+
+    await screen.findByRole("heading", { name: "@ssi.gp.kg" });
+    expect(screen.queryByRole("button", { name: /Подключ/ })).not.toBeInTheDocument();
+  });
+
+  it("открывает проверку подписок сотрудников из шапки профиля", async () => {
+    stubApi();
+    renderWithProviders(<MonitoringPage />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: /Подписки сотрудников/ }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Подписки сотрудников" }),
+    ).toBeInTheDocument();
   });
 });

@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Loader2, MessageCircle, Trash2 } from 'lucide-react'
+import { Clapperboard, Loader2, MessageCircle, Trash2 } from 'lucide-react'
 import { Button, Card } from '@/shared/ui'
+import { cn } from '@/shared/lib'
 import {
   formatCheckedAt,
   formatCommentsOutcome,
@@ -35,14 +36,39 @@ export function MonitoredPostCard({
     }
   }
 
+  const isReel = post.mediaType === 'reel'
+
   return (
-    <Card className="group/post relative gap-0 py-0">
+    // Посты и Reels в общей ленте различаются цветом карточки с первого
+    // взгляда: пост — светлая нейтральная, Reels — оранжевая. Тема тёмная,
+    // поэтому это оттенки поверх фона, а не сплошной белый: кнопки и подписи
+    // внутри рассчитаны на тёмную подложку.
+    <Card
+      data-media-type={post.mediaType}
+      className={cn(
+        'group/post relative gap-0 py-0 ring-2',
+        isReel
+          ? 'bg-orange-500/15 ring-orange-500/60'
+          : 'bg-white/10 ring-white/40',
+      )}
+    >
       <Link to={`/monitoring/${post.id}`} className="block">
         <MonitoredThumbnail
           id={post.id}
           hasThumbnail={post.hasThumbnail}
           className="aspect-square w-full"
         />
+        {/* В общей ленте Reels отличает значок, как в сетке профиля Instagram. */}
+        {isReel ? (
+          <span
+            className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-orange-500 px-1.5 py-0.5 text-xs font-semibold text-white shadow"
+            role="img"
+            aria-label="Reels"
+          >
+            <Clapperboard className="size-3.5" aria-hidden />
+            Reels
+          </span>
+        ) : null}
         <div className="space-y-2 p-3">
           <p className="line-clamp-2 min-h-10 text-sm font-medium">
             {post.caption || t('monitoring.noCaption')}
@@ -79,7 +105,12 @@ export function MonitoredPostCard({
       )}
 
       {readOnly ? null : (
-      <div className="space-y-2 border-t p-3">
+      <div
+        className={cn(
+          'space-y-2 border-t p-3',
+          isReel ? 'border-orange-500/40' : 'border-white/20',
+        )}
+      >
         <Button
           variant="outline"
           size="sm"

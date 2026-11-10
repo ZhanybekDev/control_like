@@ -49,6 +49,21 @@ export interface InstagramGraphStatus {
   refreshError: string | null
 }
 
+// Профиль аккаунта компании для шапки «Мониторинга». Счётчик `null` —
+// Instagram его не отдал, а не ноль. Аватар — отдельным запросом
+// `GET /instagram/graph/profile/picture`, когда `hasPicture`.
+export interface InstagramProfile {
+  configured: boolean
+  username: string | null
+  name: string | null
+  followersCount: number | null
+  followsCount: number | null
+  mediaCount: number | null
+  hasPicture: boolean
+  // ISO-время снятия профиля; меняется — аватар перезагружается.
+  fetchedAt: string | null
+}
+
 // Omitted field = leave unchanged; empty string = clear. Never null — the API
 // rejects it, so the form must send one of the two.
 export interface UpdateInstagramCredentials {

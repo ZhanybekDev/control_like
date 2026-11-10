@@ -4,6 +4,7 @@ import type {
   InstagramCookies,
   InstagramCredentialsStatus,
   InstagramGraphStatus,
+  InstagramProfile,
   InstagramStatus,
 } from './types'
 
@@ -15,7 +16,11 @@ export const instagramKeys = {
   cookies: () => [...instagramKeys.all, 'cookies'] as const,
   credentials: () => [...instagramKeys.all, 'credentials'] as const,
   graphStatus: () => [...instagramKeys.all, 'graph-status'] as const,
+  profile: () => [...instagramKeys.all, 'profile'] as const,
 }
+
+// Сервер держит профиль в кэше четверть часа — чаще спрашивать бессмысленно.
+const PROFILE_STALE_MS = 5 * 60_000
 
 // Live Instagram session status, polled so a session that lapses while the app
 // is open eventually flips the indicator to red.
@@ -61,6 +66,16 @@ export function useInstagramGraphStatus(enabled: boolean) {
     queryKey: instagramKeys.graphStatus(),
     queryFn: ({ signal }) => instagramApi.graphStatus(signal),
     enabled,
+    retry: 0,
+  })
+}
+
+// Профиль аккаунта компании (никнейм, аватар, подписчики) — шапка «Мониторинга».
+export function useInstagramProfile() {
+  return useQuery<InstagramProfile>({
+    queryKey: instagramKeys.profile(),
+    queryFn: ({ signal }) => instagramApi.profile(signal),
+    staleTime: PROFILE_STALE_MS,
     retry: 0,
   })
 }

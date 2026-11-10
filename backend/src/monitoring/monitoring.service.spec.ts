@@ -778,11 +778,33 @@ describe('MonitoringService', () => {
 
       await service.findAll();
 
-      expect(repo.find).toHaveBeenCalledWith({
-        order: {
-          takenAt: { direction: 'DESC', nulls: 'LAST' },
-          createdAt: 'DESC',
-        },
+      expect(repo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          order: {
+            takenAt: { direction: 'DESC', nulls: 'LAST' },
+            createdAt: 'DESC',
+          },
+        }),
+      );
+    });
+
+    // Снимок комментариев растёт с каждым постом, а ленте не нужен: список не
+    // должен тянуть его (и превью) из базы.
+    it('should_not_load_the_comment_snapshot_or_thumbnail_for_the_list', async () => {
+      repo.find.mockResolvedValue([]);
+
+      await service.findAll();
+
+      const [options] = repo.find.mock.calls[0] as [
+        { select: Record<string, boolean> },
+      ];
+      expect(options.select).not.toHaveProperty('comments');
+      expect(options.select).not.toHaveProperty('thumbnail');
+      expect(options.select).toMatchObject({
+        id: true,
+        caption: true,
+        thumbnailMime: true,
+        commentCount: true,
       });
     });
   });

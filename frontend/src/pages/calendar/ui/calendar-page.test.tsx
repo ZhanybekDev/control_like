@@ -40,18 +40,20 @@ function stubApi({
   accounts,
   me,
   accountsStatus = 200,
+  permissions = [],
 }: {
   accounts: Account[];
   // null = логин без привязанного профиля (служебный admin).
   me: Account | null;
   accountsStatus?: number;
+  permissions?: string[];
 }) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
       // Сессия обязательна: карточка коллеги спрашивает право `accounts.view`.
       if (String(input).includes("/auth/me"))
-        return jsonResponse(sessionFixture());
+        return jsonResponse(sessionFixture({ permissions }));
       if (String(input).includes("/accounts/me")) return jsonResponse(me);
       return accountsStatus === 200
         ? jsonResponse(accounts)
@@ -91,6 +93,38 @@ describe("CalendarPage", () => {
 
     expect(await screen.findByText(/ПССИ неизвестно/)).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Месяц" })).not.toBeInTheDocument();
+  });
+
+  // Сбор на дни рождения переехал сюда с «Мониторинга» — рядом с самими днями
+  // рождения, но только для тех, кому сбор открыт.
+  it("should_offer_the_birthday_fund_to_fund_viewers", async () => {
+    stubApi({ accounts: [account({ id: 1 })], me: ME, permissions: ["fund.view"] });
+    renderWithProviders(<CalendarPage />);
+
+    expect(
+      await screen.findByRole("button", { name: /Сбор на дни рождения/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("should_hide_the_birthday_fund_without_the_permission", async () => {
+    stubApi({ accounts: [account({ id: 1 })], me: ME });
+    renderWithProviders(<CalendarPage />);
+
+    await screen.findByRole("tab", { name: "Месяц" });
+    expect(
+      screen.queryByRole("button", { name: /Сбор на дни рождения/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  // Служебный логин без ПССИ календаря не видит, но сбором управлять должен.
+  it("should_keep_the_birthday_fund_for_a_login_without_profile", async () => {
+    stubApi({ accounts: [account({ id: 1 })], me: null, permissions: ["fund.view"] });
+    renderWithProviders(<CalendarPage />);
+
+    await screen.findByText(/ПССИ неизвестно/);
+    expect(
+      await screen.findByRole("button", { name: /Сбор на дни рождения/ }),
+    ).toBeInTheDocument();
   });
 
   it("should_name_the_viewers_unit_in_the_description", async () => {

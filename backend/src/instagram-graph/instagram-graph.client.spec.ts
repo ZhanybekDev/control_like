@@ -69,6 +69,55 @@ describe('InstagramGraphClient', () => {
       expect(calls[0].searchParams.get('fields')).toBe('user_id,username');
     });
 
+    it('should_read_the_company_profile_with_counters', async () => {
+      const calls = captureFetch(() =>
+        json({
+          user_id: '1784',
+          username: 'ssi.gp.kg',
+          name: 'ССИ',
+          profile_picture_url: 'https://cdn/avatar.jpg',
+          followers_count: 1520,
+          follows_count: 12,
+          media_count: 340,
+        }),
+      );
+
+      await expect(client.getProfile(TOKEN)).resolves.toEqual({
+        username: 'ssi.gp.kg',
+        name: 'ССИ',
+        pictureUrl: 'https://cdn/avatar.jpg',
+        followersCount: 1520,
+        followsCount: 12,
+        mediaCount: 340,
+      });
+      expect(calls[0].pathname).toBe('/v27.0/me');
+      expect(calls[0].searchParams.get('fields')).toBe(
+        'user_id,username,name,profile_picture_url,followers_count,follows_count,media_count',
+      );
+    });
+
+    // Пустой счётчик — «Graph не сказал», а не ноль подписчиков.
+    it('should_keep_missing_profile_fields_as_null', async () => {
+      captureFetch(() => json({ user_id: '1784', username: 'ssi.gp.kg' }));
+
+      await expect(client.getProfile(TOKEN)).resolves.toEqual({
+        username: 'ssi.gp.kg',
+        name: null,
+        pictureUrl: null,
+        followersCount: null,
+        followsCount: null,
+        mediaCount: null,
+      });
+    });
+
+    it('should_reject_a_profile_without_username', async () => {
+      captureFetch(() => json({ user_id: '1784', followers_count: 1 }));
+
+      await expect(client.getProfile(TOKEN)).rejects.toBeInstanceOf(
+        InstagramGraphRequestError,
+      );
+    });
+
     it('should_abort_a_request_after_the_timeout', async () => {
       const timeout = jest.spyOn(AbortSignal, 'timeout');
       captureFetch(() => json({ user_id: '1', username: 'x' }));

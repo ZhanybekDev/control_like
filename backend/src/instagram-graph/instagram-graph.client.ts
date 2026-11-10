@@ -9,12 +9,14 @@ import type {
   GraphMe,
   GraphMedia,
   GraphMediaPage,
+  GraphProfile,
   GraphRefreshedToken,
   RawGraphComment,
   RawGraphError,
   RawGraphList,
   RawGraphMe,
   RawGraphMedia,
+  RawGraphProfile,
   RawGraphRefreshedToken,
 } from './instagram-graph.types';
 
@@ -43,6 +45,15 @@ const MEDIA_FIELDS = [
   'caption',
   'comments_count',
   'children{media_type,media_url,thumbnail_url}',
+].join(',');
+const PROFILE_FIELDS = [
+  'user_id',
+  'username',
+  'name',
+  'profile_picture_url',
+  'followers_count',
+  'follows_count',
+  'media_count',
 ].join(',');
 const COMMENT_FIELDS = 'id,text,timestamp,username,from';
 const COMMENT_WITH_REPLIES_FIELDS = `${COMMENT_FIELDS},replies{${COMMENT_FIELDS}}`;
@@ -73,6 +84,24 @@ export class InstagramGraphClient {
       );
     }
     return { userId, username: raw.username };
+  }
+
+  // Профиль аккаунта компании: имя, аватар и счётчики для шапки «Мониторинга».
+  async getProfile(token: string): Promise<GraphProfile> {
+    const raw = await this.request<RawGraphProfile>(token, `${GRAPH_BASE}/me`, {
+      fields: PROFILE_FIELDS,
+    });
+    if (!raw.username) {
+      throw new InstagramGraphRequestError('ответ /me без username');
+    }
+    return {
+      username: raw.username,
+      name: raw.name || null,
+      pictureUrl: raw.profile_picture_url || null,
+      followersCount: countOrNull(raw.followers_count),
+      followsCount: countOrNull(raw.follows_count),
+      mediaCount: countOrNull(raw.media_count),
+    };
   }
 
   async listMedia(
@@ -369,4 +398,8 @@ function describe(error: unknown): string {
 // такой текст уходит и в лог, и в `last_error`, который видит администратор.
 function redact(text: string, token: string): string {
   return token.length > 0 ? text.split(token).join('***') : text;
+}
+
+function countOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }

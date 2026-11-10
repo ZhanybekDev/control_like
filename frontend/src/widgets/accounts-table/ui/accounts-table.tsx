@@ -1,4 +1,13 @@
-import { useMemo, useState, type CSSProperties, type Ref } from 'react'
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   WindowVirtualizer,
@@ -15,7 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/shared/ui'
-import { formatBirthDate } from '@/shared/lib'
+import { formatBirthDate, useNearViewport } from '@/shared/lib'
 import {
   AccountAvatar,
   isSeconded,
@@ -37,6 +46,34 @@ import {
   accountRegions,
   type AccountsFilters,
 } from '@/features/filter-accounts'
+
+// Производительность. В таблице ~500 сотрудников, у админа в каждой строке —
+// выпадающий список ролей и кнопки с подсказками. Поэтому:
+// - содержимое свёрнутого региона и отдела не монтируется вовсе. Раньше оно
+//   лишь сжималось до нулевой высоты: все виртуальные списки оказывались в
+//   одной точке у верха окна, каждый считал себя видимым и рисовал все строки —
+//   ~18 тыс. DOM-узлов и секунда «зависания» при входе на страницу;
+// - регион, отдел и строка мемоизированы, а обработчики стабильны: щелчок по
+//   одному заголовку перерисовывает только его, а не всю таблицу;
+// - поиск фильтрует по отложенному значению (`useDeferredValue`), поэтому поле
+//   ввода откликается сразу, а таблица догоняет следом.
+
+type AccountGroup = { name: string; members: Account[] }
+type RegionGroup = { name: string; subdivisions: AccountGroup[]; count: number }
+
+// Появление развёрнутого содержимого. Сворачивание мгновенное: содержимое
+// размонтируется, анимировать уже нечего.
+const REVEAL_ANIMATION = 'animate-in fade-in-0 slide-in-from-top-1 duration-200'
+
+const ADMIN_COLUMNS = {
+  '--accounts-grid': '3rem minmax(20rem,2fr) minmax(12rem,1fr) minmax(18rem,1.5fr) 9rem 13rem 6rem',
+  '--accounts-min-width': '80rem',
+} as CSSProperties
+
+const USER_COLUMNS = {
+  '--accounts-grid': '3rem minmax(20rem,2fr) minmax(12rem,1fr) minmax(18rem,1.5fr) 9rem',
+  '--accounts-min-width': '60rem',
+} as CSSProperties
 
 function VirtualTableRow({ children, ref, style }: CustomItemComponentProps) {
   return (
@@ -86,6 +123,266 @@ function matchesQuery(
   return haystack.includes(query.toLowerCase())
 }
 
+type RowContext = {
+  isAdmin: boolean
+  currentUsername: string | undefined
+  rowNumberById: ReadonlyMap<number, number>
+  onView: (account: Account) => void
+  onEdit: (account: Account) => void
+}
+
+const AccountRowCells = memo(function AccountRowCells({
+  account,
+  rowNumber,
+  isAdmin,
+  currentUsername,
+  onView,
+  onEdit,
+}: {
+  account: Account
+  rowNumber: number | undefined
+} & Omit<RowContext, 'rowNumberById'>) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <div role="cell" className="border-r px-2 py-3 text-center tabular-nums text-muted-foreground">{rowNumber}</div>
+      <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
+        <button
+          type="button"
+          onClick={() => onView(account)}
+          className="flex items-center gap-3 text-left transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
+          title={t('accounts.fullInfo')}
+        >
+          <AccountAvatar
+            account={account}
+            className="size-9 text-xs"
+          />
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="truncate font-medium">
+              {account.fullName || `@${account.username}`}
+            </span>
+            {account.isContractor ? (
+              <Badge variant="outline" className="font-normal">
+                {t('accounts.contractor.badge')}
+              </Badge>
+            ) : null}
+          </span>
+        </button>
+      </div>
+      <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
+        {isSeconded(account) ? (
+          <div className="space-y-1.5">
+            <Badge variant="secondary" className="font-normal">
+              <Plane className="size-3" />
+              {t('secondment.badge')}
+            </Badge>
+            <SecondmentDetails account={account} showOrigin />
+          </div>
+        ) : (
+          account.pssiName || '—'
+        )}
+      </div>
+      <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
+        {account.position || '—'}
+      </div>
+      <div role="cell" className="px-2 py-2 tabular-nums">
+        {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
+      </div>
+      {isAdmin ? (
+        <div role="cell" className="min-w-0 px-2 py-2">
+          <AccountRoleSelect
+            account={account}
+            currentUsername={currentUsername}
+          />
+        </div>
+      ) : null}
+      {isAdmin ? (
+        <div role="cell" className="px-2 py-2">
+          <div className="flex items-center justify-end gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={t('common.edit')}
+                  onClick={() => onEdit(account)}
+                >
+                  <Pencil />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('common.edit')}</TooltipContent>
+            </Tooltip>
+            <DeleteAccountButton account={account} />
+          </div>
+        </div>
+      ) : null}
+    </>
+  )
+})
+
+const SubdivisionGroup = memo(function SubdivisionGroup({
+  group,
+  collapsed,
+  onToggle,
+  isAdmin,
+  currentUsername,
+  rowNumberById,
+  onView,
+  onEdit,
+}: {
+  group: AccountGroup
+  collapsed: boolean
+  onToggle: (name: string) => void
+} & RowContext) {
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <button
+        type="button"
+        className="flex w-full items-center gap-3 bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        onClick={() => onToggle(group.name)}
+        aria-expanded={!collapsed}
+      >
+        <span className="grid size-7 place-items-center rounded-md bg-background text-muted-foreground shadow-sm">
+          {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+        </span>
+        <span className="font-semibold">{group.name}</span>
+        <Badge variant="secondary" className="ml-auto gap-1 bg-background font-normal shadow-sm">
+          <Users className="size-3" />
+          {group.members.length}
+        </Badge>
+      </button>
+      {collapsed ? null : (
+        <GroupRows
+          members={group.members}
+          isAdmin={isAdmin}
+          currentUsername={currentUsername}
+          rowNumberById={rowNumberById}
+          onView={onView}
+          onEdit={onEdit}
+        />
+      )}
+    </section>
+  )
+})
+
+// Высота строки и шапки таблицы — только для заглушки, пока группа далеко за
+// экраном. Точность не важна: заглушка заменяется строками раньше, чем до неё
+// дойдёт прокрутка.
+const ESTIMATED_ROW_HEIGHT = 52
+const ESTIMATED_TABLE_CHROME = 70
+
+function GroupRows({
+  members,
+  isAdmin,
+  currentUsername,
+  rowNumberById,
+  onView,
+  onEdit,
+}: { members: Account[] } & RowContext) {
+  const { t } = useTranslation()
+  const ref = useRef<HTMLDivElement>(null)
+  // Мелкие группы виртуальный список не спасает: на первом рендере он
+  // отрисовывает экран строк, а в отделе их 4–9. Поэтому группы ниже экрана
+  // строятся только при приближении прокрутки — «Развернуть все» больше не
+  // создаёт сразу все ~500 строк.
+  const near = useNearViewport(ref)
+
+  if (!near) {
+    return (
+      <div
+        ref={ref}
+        aria-hidden
+        className="bg-muted/25"
+        style={{ height: members.length * ESTIMATED_ROW_HEIGHT + ESTIMATED_TABLE_CHROME }}
+      />
+    )
+  }
+
+  return (
+    <div ref={ref} className={`bg-muted/25 p-2 sm:p-3 ${REVEAL_ANIMATION}`}>
+      <div
+        className="overflow-x-auto rounded-lg bg-background"
+        role="table"
+        style={isAdmin ? ADMIN_COLUMNS : USER_COLUMNS}
+      >
+        <div role="rowgroup" className="w-full [min-width:var(--accounts-min-width)]">
+          <div role="row" className="grid w-full [grid-template-columns:var(--accounts-grid)] border-b text-muted-foreground">
+            <div role="columnheader" className="border-r px-2 py-3 text-center font-medium">№</div>
+            <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.user')}</div>
+            <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.pssi')}</div>
+            <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.position')}</div>
+            <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.birthDate')}</div>
+            {isAdmin ? <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.role')}</div> : null}
+            {isAdmin ? <div role="columnheader" className="px-2 py-3 text-right font-medium">{t('accounts.columns.actions')}</div> : null}
+          </div>
+        </div>
+        <WindowVirtualizer
+          data={members}
+          as={VirtualTableBody}
+          item={VirtualTableRow}
+          bufferSize={480}
+        >
+          {(account) => (
+            <AccountRowCells
+              account={account}
+              rowNumber={rowNumberById.get(account.id)}
+              isAdmin={isAdmin}
+              currentUsername={currentUsername}
+              onView={onView}
+              onEdit={onEdit}
+            />
+          )}
+        </WindowVirtualizer>
+      </div>
+    </div>
+  )
+}
+
+const RegionSection = memo(function RegionSection({
+  region,
+  open,
+  onToggle,
+  collapsedGroups,
+  onToggleGroup,
+  ...rowContext
+}: {
+  region: RegionGroup
+  open: boolean
+  onToggle: (name: string) => void
+  collapsedGroups: ReadonlySet<string>
+  onToggleGroup: (name: string) => void
+} & RowContext) {
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <button
+        type="button"
+        className="flex w-full items-center gap-3 bg-muted px-4 py-4 text-left transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        onClick={() => onToggle(region.name)}
+        aria-expanded={open}
+      >
+        <span className="grid size-8 place-items-center rounded-lg bg-background shadow-sm">
+          {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+        </span>
+        <span className="font-semibold">{region.name}</span>
+        <Badge className="ml-auto gap-1 font-normal"><Users className="size-3" />{region.count}</Badge>
+      </button>
+      {open ? (
+        <div className={`space-y-3 bg-muted/20 p-3 ${REVEAL_ANIMATION}`}>
+          {region.subdivisions.map((group) => (
+            <SubdivisionGroup
+              key={group.name}
+              group={group}
+              collapsed={collapsedGroups.has(group.name)}
+              onToggle={onToggleGroup}
+              {...rowContext}
+            />
+          ))}
+        </div>
+      ) : null}
+    </section>
+  )
+})
+
 export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   const { t } = useTranslation()
   const isAdmin = useHasPermission('accounts.manage')
@@ -93,6 +390,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   const { data: accounts, isLoading } = useAccounts()
   const hierarchy = useSubdivisionHierarchy()
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [viewMode, setViewMode] = useState<'grouped' | 'flat'>('grouped')
   const [openRegions, setOpenRegions] = useState<Set<string>>(() => new Set())
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
@@ -103,12 +401,13 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
 
   const filtered = useMemo(() => {
     if (!accounts) return []
+    const subdivisions = hierarchy.data ?? []
     return accounts.filter(
       (account) =>
         matchesAccountFilters(account, filters, hierarchy.data) &&
-        matchesQuery(account, query, hierarchy.data ?? []),
+        matchesQuery(account, deferredQuery, subdivisions),
     )
-  }, [accounts, filters, query, hierarchy.data])
+  }, [accounts, filters, deferredQuery, hierarchy.data])
 
   const groups = useMemo(() => {
     const grouped = new Map<string, Account[]>()
@@ -131,14 +430,14 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
       }))
   }, [filtered, t])
 
-  const regionGroups = useMemo(() => {
+  const regionGroups = useMemo<RegionGroup[]>(() => {
     const regionBySubdivision = new Map(
       (hierarchy.data ?? []).map((item) => [
         item.value,
         item.region?.name ?? t('accounts.withoutRegion'),
       ]),
     )
-    const regions = new Map<string, typeof groups>()
+    const regions = new Map<string, AccountGroup[]>()
     for (const group of groups) {
       const region = regionBySubdivision.get(group.name) ?? t('accounts.withoutRegion')
       const subdivisions = regions.get(region)
@@ -154,6 +453,11 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
       }))
   }, [groups, hierarchy.data, t])
 
+  const flatGroup = useMemo<AccountGroup>(
+    () => ({ name: t('accounts.allUsers'), members: filtered }),
+    [filtered, t],
+  )
+
   const allRegionsExpanded = regionGroups.every((region) => openRegions.has(region.name))
   const rowNumberById = useMemo(
     () => new Map(
@@ -165,27 +469,23 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
     [filtered, regionGroups, viewMode],
   )
 
-  const setQueryFromStart = (value: string) => {
-    setQuery(value)
-  }
-
-  const toggleGroup = (name: string) => {
+  const toggleGroup = useCallback((name: string) => {
     setCollapsedGroups((current) => {
       const next = new Set(current)
       if (next.has(name)) next.delete(name)
       else next.add(name)
       return next
     })
-  }
+  }, [])
 
-  const toggleRegion = (name: string) => {
+  const toggleRegion = useCallback((name: string) => {
     setOpenRegions((current) => {
       const next = new Set(current)
       if (next.has(name)) next.delete(name)
       else next.add(name)
       return next
     })
-  }
+  }, [])
 
   const toggleAllRegions = () => {
     setOpenRegions(
@@ -195,13 +495,15 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
     )
   }
 
-  const containers = viewMode === 'grouped'
-    ? regionGroups
-    : [{
-        name: '',
-        subdivisions: [{ name: t('accounts.allUsers'), members: filtered }],
-        count: filtered.length,
-      }]
+  // `setEditing`/`setViewing` стабильны — мемоизированные строки не
+  // перерисовываются из-за новых функций на каждом рендере таблицы.
+  const rowContext: RowContext = {
+    isAdmin,
+    currentUsername: me?.username,
+    rowNumberById,
+    onView: setViewing,
+    onEdit: setEditing,
+  }
 
   return (
     <div className="space-y-4">
@@ -210,7 +512,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(e) => setQueryFromStart(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder={t('accounts.searchPlaceholder')}
             className="pl-8"
             aria-label={t('accounts.searchLabel')}
@@ -246,161 +548,27 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
             ? t('accounts.emptyFiltered')
             : t('accounts.empty')}
         </div>
-      ) : (
+      ) : viewMode === 'grouped' ? (
         <div className="space-y-3">
-          {containers.map((container) => {
-            const regionOpen = viewMode === 'flat' || openRegions.has(container.name)
-            return <section key={container.name || 'flat'} className={viewMode === 'grouped' ? 'overflow-hidden rounded-xl border bg-card shadow-sm' : ''}>
-              {viewMode === 'grouped' ? (
-                <button type="button" className="flex w-full items-center gap-3 bg-muted px-4 py-4 text-left transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" onClick={() => toggleRegion(container.name)} aria-expanded={regionOpen}>
-                  <span className="grid size-8 place-items-center rounded-lg bg-background shadow-sm">
-                    {regionOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                  </span>
-                  <span className="font-semibold">{container.name}</span>
-                  <Badge className="ml-auto gap-1 font-normal"><Users className="size-3" />{container.count}</Badge>
-                </button>
-              ) : null}
-              <div inert={!regionOpen} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${regionOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-                <div className="overflow-hidden">
-                  <div className={viewMode === 'grouped' ? 'space-y-3 bg-muted/20 p-3' : 'space-y-3'}>
-          {container.subdivisions.map((group) => {
-            const collapsed = collapsedGroups.has(group.name)
-            return (
-              <section key={group.name} className="overflow-hidden rounded-xl border bg-card shadow-sm">
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 bg-muted/70 px-4 py-3.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  onClick={() => toggleGroup(group.name)}
-                  aria-expanded={!collapsed}
-                >
-                  <span className="grid size-7 place-items-center rounded-md bg-background text-muted-foreground shadow-sm">
-                    {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
-                  </span>
-                  <span className="font-semibold">{group.name}</span>
-                  <Badge variant="secondary" className="ml-auto gap-1 bg-background font-normal shadow-sm">
-                    <Users className="size-3" />
-                    {group.members.length}
-                  </Badge>
-                </button>
-                <div inert={collapsed} className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${collapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}>
-                  <div className="overflow-hidden">
-                    <div className="bg-muted/25 p-2 sm:p-3">
-                      <div
-                        className="overflow-x-auto rounded-lg bg-background"
-                        role="table"
-                        style={{
-                          '--accounts-grid': isAdmin
-                            ? '3rem minmax(20rem,2fr) minmax(12rem,1fr) minmax(18rem,1.5fr) 9rem 13rem 6rem'
-                            : '3rem minmax(20rem,2fr) minmax(12rem,1fr) minmax(18rem,1.5fr) 9rem',
-                          '--accounts-min-width': isAdmin ? '80rem' : '60rem',
-                        } as CSSProperties}
-                      >
-                          <div role="rowgroup" className="w-full [min-width:var(--accounts-min-width)]">
-                            <div role="row" className="grid w-full [grid-template-columns:var(--accounts-grid)] border-b text-muted-foreground">
-                              <div role="columnheader" className="border-r px-2 py-3 text-center font-medium">№</div>
-                              <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.user')}</div>
-                              <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.pssi')}</div>
-                              <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.position')}</div>
-                              <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.birthDate')}</div>
-                              {isAdmin ? <div role="columnheader" className="px-2 py-3 font-medium">{t('accounts.columns.role')}</div> : null}
-                              {isAdmin ? <div role="columnheader" className="px-2 py-3 text-right font-medium">{t('accounts.columns.actions')}</div> : null}
-                            </div>
-                          </div>
-                          <WindowVirtualizer
-                            data={group.members}
-                            as={VirtualTableBody}
-                            item={VirtualTableRow}
-                            bufferSize={480}
-                          >
-                            {(account) => (
-                <>
-                  <div role="cell" className="border-r px-2 py-3 text-center tabular-nums text-muted-foreground">{rowNumberById.get(account.id)}</div>
-                  <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
-                    <button
-                      type="button"
-                      onClick={() => setViewing(account)}
-                      className="flex items-center gap-3 text-left transition-colors hover:text-primary focus-visible:text-primary focus-visible:outline-none"
-                      title={t('accounts.fullInfo')}
-                    >
-                      <AccountAvatar
-                        account={account}
-                        className="size-9 text-xs"
-                      />
-                      <span className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="truncate font-medium">
-                          {account.fullName || `@${account.username}`}
-                        </span>
-                        {account.isContractor ? (
-                          <Badge variant="outline" className="font-normal">
-                            {t('accounts.contractor.badge')}
-                          </Badge>
-                        ) : null}
-                      </span>
-                    </button>
-                  </div>
-                  <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
-                    {isSeconded(account) ? (
-                      <div className="space-y-1.5">
-                        <Badge variant="secondary" className="font-normal">
-                          <Plane className="size-3" />
-                          {t('secondment.badge')}
-                        </Badge>
-                        <SecondmentDetails account={account} showOrigin />
-                      </div>
-                    ) : (
-                      account.pssiName || '—'
-                    )}
-                  </div>
-                  <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
-                    {account.position || '—'}
-                  </div>
-                  <div role="cell" className="px-2 py-2 tabular-nums">
-                    {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
-                  </div>
-                  {isAdmin ? (
-                    <div role="cell" className="min-w-0 px-2 py-2">
-                      <AccountRoleSelect
-                        account={account}
-                        currentUsername={me?.username}
-                      />
-                    </div>
-                  ) : null}
-                  {isAdmin ? (
-                    <div role="cell" className="px-2 py-2">
-                      <div className="flex items-center justify-end gap-1">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon-sm"
-                              variant="ghost"
-                              aria-label={t('common.edit')}
-                              onClick={() => setEditing(account)}
-                            >
-                              <Pencil />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t('common.edit')}</TooltipContent>
-                        </Tooltip>
-                        <DeleteAccountButton account={account} />
-                      </div>
-                    </div>
-                  ) : null}
-                </>
-                            )}
-                          </WindowVirtualizer>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )
-          })}
-                  </div>
-                </div>
-              </div>
-            </section>
-          })}
+          {regionGroups.map((region) => (
+            <RegionSection
+              key={region.name}
+              region={region}
+              open={openRegions.has(region.name)}
+              onToggle={toggleRegion}
+              collapsedGroups={collapsedGroups}
+              onToggleGroup={toggleGroup}
+              {...rowContext}
+            />
+          ))}
         </div>
+      ) : (
+        <SubdivisionGroup
+          group={flatGroup}
+          collapsed={collapsedGroups.has(flatGroup.name)}
+          onToggle={toggleGroup}
+          {...rowContext}
+        />
       )}
 
       <EditAccountDialog

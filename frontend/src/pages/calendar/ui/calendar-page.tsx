@@ -1,8 +1,21 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Loader2, TriangleAlert } from 'lucide-react'
-import { PageContainer, Tabs, TabsContent } from '@/shared/ui'
+import { Banknote, Loader2, TriangleAlert } from 'lucide-react'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  PageContainer,
+  Tabs,
+  TabsContent,
+} from '@/shared/ui'
+import { useHasPermission } from '@/entities/session'
+import { FundPanel } from '@/widgets/fund-status'
 import {
   MonthGrid,
   MonthPanel,
@@ -147,8 +160,35 @@ function CalendarBoard({
   )
 }
 
+// Сбор на дни рождения — рядом с самими днями рождения. Кнопка в шапке
+// календаря, видна только с правом `fund.view`: календарь открыт всем, а сбор —
+// нет.
+function FundButton() {
+  const { t } = useTranslation()
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          <Banknote />
+          {t('fund.title')}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85vh] max-w-4xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('fund.title')}</DialogTitle>
+          <DialogDescription>{t('fund.hint')}</DialogDescription>
+        </DialogHeader>
+        <FundPanel />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function CalendarPage() {
   const { t } = useTranslation()
+  // Во всех состояниях страницы: служебный логин без ПССИ календаря не видит,
+  // но сбором управлять обязан.
+  const actions = useHasPermission('fund.view') ? <FundButton /> : undefined
   // Момент запуска страницы фиксируется один раз: иначе «сегодня» поехало бы
   // при каждой перерисовке.
   const today = useMemo(() => todayInAppZone(new Date()), [])
@@ -166,7 +206,7 @@ export function CalendarPage() {
 
   if (accountsQuery.isPending || myAccountQuery.isPending) {
     return (
-      <PageContainer title={t('nav.calendar')}>
+      <PageContainer title={t('nav.calendar')} actions={actions}>
         <div className="flex items-center gap-2 py-8 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> {t('common.loadingShort')}
         </div>
@@ -176,7 +216,7 @@ export function CalendarPage() {
 
   if (accountsQuery.isError || myAccountQuery.isError) {
     return (
-      <PageContainer title={t('nav.calendar')}>
+      <PageContainer title={t('nav.calendar')} actions={actions}>
         <div className="flex items-center gap-2 py-8 text-destructive">
           <TriangleAlert className="size-4 shrink-0" />
           {t('calendar.loadFailed')}
@@ -190,7 +230,7 @@ export function CalendarPage() {
   // подразделение нечем.
   if (scope === null) {
     return (
-      <PageContainer title={t('nav.calendar')}>
+      <PageContainer title={t('nav.calendar')} actions={actions}>
         <p className="py-8 text-muted-foreground">
           {t('calendar.noPssi')}{' '}
           <Link to="/profile" className="font-medium text-primary hover:underline">
@@ -206,6 +246,7 @@ export function CalendarPage() {
     <PageContainer
       title={t('nav.calendar')}
       description={t('calendar.subtitle', { pssiName: scope.pssiName })}
+      actions={actions}
     >
       <CalendarBoard accounts={accountsQuery.data} scope={scope} />
     </PageContainer>

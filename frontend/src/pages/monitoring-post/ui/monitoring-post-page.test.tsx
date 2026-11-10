@@ -84,7 +84,7 @@ describe("MonitoringPostPage", () => {
     renderWithProviders(<MonitoringPostPage />);
 
     expect(
-      await screen.findByRole("button", { name: /комментарии/i }),
+      await screen.findByRole("heading", { name: /кто оставил комментарий/i }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /участники/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/лайк/i)).not.toBeInTheDocument();
@@ -122,21 +122,16 @@ describe("MonitoringPostPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("opens comments in a modal with who commented and what they wrote", async () => {
+  // Комментарии видны сразу, без промежуточной модалки.
+  it("shows who commented and what they wrote right on the page", async () => {
     stubPost(detail);
     renderWithProviders(<MonitoringPostPage />);
-    const user = userEvent.setup();
-
-    // The comment is hidden until the comments modal is opened.
-    const trigger = await screen.findByRole("button", { name: /комментарии/i });
-    expect(trigger).toHaveTextContent("1 из 3");
-    expect(screen.queryByText("Отличный пост!")).not.toBeInTheDocument();
-
-    await user.click(trigger);
 
     expect(await screen.findByText("Отличный пост!")).toBeInTheDocument();
     expect(screen.getByText("@carol")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /кто оставил комментарий/i })).toBeInTheDocument();
+    expect(screen.getByText("1 из 3")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("copies the server's non-commenters as a numbered ФИО list, skipping accounts without a name", async () => {
@@ -144,8 +139,6 @@ describe("MonitoringPostPage", () => {
     renderWithProviders(<MonitoringPostPage />);
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
-
-    await user.click(await screen.findByRole("button", { name: /комментарии/i }));
 
     // alice и bob с ФИО, у dave ФИО нет — в список два имени.
     const copyButton = await screen.findByRole("button", {

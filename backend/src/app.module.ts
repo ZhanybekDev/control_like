@@ -28,7 +28,6 @@ import { InstagramGraphModule } from './instagram-graph/instagram-graph.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { OrgModule } from './org/org.module';
 import { SubmissionsModule } from './submissions/submissions.module';
-import { ScraperModule } from './scraper/scraper.module';
 import { TasksModule } from './tasks/tasks.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { UsersModule } from './users/users.module';
@@ -75,7 +74,6 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     MonitoringModule,
     OrgModule,
     SubmissionsModule,
-    ScraperModule,
     TasksModule,
     TelegramModule,
     WhatsappModule,

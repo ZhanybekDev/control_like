@@ -3,6 +3,7 @@ import type {
   InstagramCookies,
   InstagramCredentialsStatus,
   InstagramGraphStatus,
+  InstagramProfile,
   InstagramStatus,
   UpdateInstagramCredentials,
 } from '../model/types'
@@ -22,6 +23,8 @@ export const instagramApi = {
     apiPatch<InstagramCredentialsStatus>('/instagram/credentials', payload),
   graphStatus: (signal?: AbortSignal): Promise<InstagramGraphStatus> =>
     apiGet<InstagramGraphStatus>('/instagram/graph/status', { signal }),
+  profile: (signal?: AbortSignal): Promise<InstagramProfile> =>
+    apiGet<InstagramProfile>('/instagram/graph/profile', { signal }),
   updateGraphToken: (token: string): Promise<InstagramGraphStatus> =>
     apiPut<InstagramGraphStatus>('/instagram/graph/token', { token }),
 }

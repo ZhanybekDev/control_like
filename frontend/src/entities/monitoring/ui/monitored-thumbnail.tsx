@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImageOff } from 'lucide-react'
 import { ENV } from '@/shared/config'
-import { cn } from '@/shared/lib'
+import { cn, useNearViewport } from '@/shared/lib'
 
 interface Props {
   id: number
@@ -20,13 +20,19 @@ interface Props {
  * `commentsCheckedAt` would re-download the blob on every 15-minute cron tick.
  * The `hasThumbnail` false→true transition (preview stored later) still
  * restarts the load.
+ *
+ * Превью качается, только когда карточка подошла к экрану (с запасом): лента
+ * растёт без предела, и грузить сразу все картинки, до которых никто не
+ * долистает, — лишние мегабайты и запросы к серверу.
  */
 export function MonitoredThumbnail({ id, hasThumbnail, className }: Props) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const placeholderRef = useRef<HTMLDivElement>(null)
+  const near = useNearViewport(placeholderRef)
 
   useEffect(() => {
-    if (!hasThumbnail) return
+    if (!hasThumbnail || !near) return
 
     let active = true
     let created: string | null = null
@@ -56,11 +62,12 @@ export function MonitoredThumbnail({ id, hasThumbnail, className }: Props) {
       controller.abort()
       if (created) URL.revokeObjectURL(created)
     }
-  }, [id, hasThumbnail])
+  }, [id, hasThumbnail, near])
 
   if (!hasThumbnail || failed || !objectUrl) {
     return (
       <div
+        ref={placeholderRef}
         className={cn(
           'flex items-center justify-center bg-muted text-muted-foreground',
           className,

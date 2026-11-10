@@ -18,10 +18,6 @@ import {
   WEB_APP_ID,
 } from './device.constants';
 
-const MOBILE_API_BASE = 'https://i.instagram.com';
-const MOBILE_APP_ID = '567067343352427';
-const DEFAULT_MOBILE_UA =
-  'Instagram 297.0.0.0.51 Android (33/13; 420dpi; 1080x2400; Google; Pixel 6; oriole; google; ru_RU; 461519910)';
 const WWW_CLAIM_TTL = 5 * 60 * 1000;
 // How long a resolved subscription-target id stays cached.
 const TARGET_ID_TTL = 60 * 60 * 1000;
@@ -34,19 +30,6 @@ export type InstagramConnectionStatus =
   | { status: 'ok'; username: string }
   | { status: 'expired'; message?: string }
   | { status: 'error'; message: string };
-
-// Raw envelope from the hashtag `tags/<tag>/sections/` endpoint. The section /
-// media contents are deeply dynamic Instagram objects that the scraper narrows;
-// here we type only the pagination + section envelope.
-export interface IgHashtagEnvelope {
-  sections?: unknown[];
-  media_grid?:
-    | { sections?: unknown[]; next_max_id?: string | null; has_more?: boolean }
-    | unknown[];
-  items?: unknown[];
-  next_max_id?: string | null;
-  has_more?: boolean;
-}
 
 @Injectable()
 export class InstagramService {
@@ -160,76 +143,6 @@ export class InstagramService {
     // 200 with a non-ok payload (login_required / generic fail) means Instagram
     // did not accept the session.
     return { status: 'expired' };
-  }
-
-  /**
-   * Searches viral Reels for a hashtag via the `tags/<tag>/sections/` endpoint
-   * (web first-party XHR headers, then a mobile-API fallback). Returns the raw
-   * sections envelope for the scraper to parse. Throws INSTAGRAM_SESSION_EXPIRED
-   * on 401/403 so the UI can prompt for fresh cookies; ServiceUnavailable when
-   * both APIs soft-fail. Reuses the shared cookie/wwwClaim/header machinery.
-   */
-  async searchHashtagReels(
-    hashtag: string,
-    maxId?: string | null,
-  ): Promise<IgHashtagEnvelope> {
-    await this.ensureWwwClaim();
-    const clean = hashtag.replace(/^#+/, '');
-    const encoded = encodeURIComponent(clean);
-    const path = `/api/v1/tags/${encoded}/sections/`;
-    const referer = `/explore/tags/${encoded}/`;
-    const body = new URLSearchParams({ tab: 'clips', surface: 'grid' });
-    if (maxId) body.append('max_id', maxId);
-    const formType = 'application/x-www-form-urlencoded; charset=UTF-8';
-
-    const web = await this.postHashtagSections(`${WEB_API_BASE}${path}`, body, {
-      ...this.webXhrHeaders(referer),
-      'Content-Type': formType,
-    });
-    if (web) return web;
-
-    const mobile = await this.postHashtagSections(
-      `${MOBILE_API_BASE}${path}`,
-      body,
-      { ...this.mobileHeaders(), 'Content-Type': formType },
-    );
-    if (mobile) return mobile;
-
-    throw new ServiceUnavailableException(
-      `Instagram hashtag "${clean}" search failed`,
-    );
-  }
-
-  // One hashtag sections request; null on a soft failure (worth trying the other
-  // API). 401/403 throws INSTAGRAM_SESSION_EXPIRED — both APIs share the session,
-  // so there is no point retrying the fallback on an auth failure.
-  private async postHashtagSections(
-    url: string,
-    body: URLSearchParams,
-    headers: Record<string, string>,
-  ): Promise<IgHashtagEnvelope | null> {
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body: body.toString(),
-        signal: AbortSignal.timeout(30000),
-      });
-    } catch {
-      return null;
-    }
-    if (response.status === 401 || response.status === 403) {
-      throw new UnauthorizedException({
-        message: 'Instagram session rejected — cookies are invalid or expired',
-        code: INSTAGRAM_SESSION_EXPIRED,
-      });
-    }
-    const contentType = response.headers.get('content-type') ?? '';
-    if (!response.ok || !contentType.includes('json')) {
-      return null;
-    }
-    return (await response.json()) as IgHashtagEnvelope;
   }
 
   /** Downloads an image URL into a buffer; null on any failure or non-image. */
@@ -470,27 +383,6 @@ export class InstagramService {
       'Sec-Fetch-Site': 'same-origin',
       'Sec-Fetch-Mode': 'cors',
       'Sec-Fetch-Dest': 'empty',
-    };
-  }
-
-  private mobileHeaders(): Record<string, string> {
-    const cookies = this.cookies();
-    return {
-      'User-Agent':
-        this.settings.get('instagram.mobile_user_agent') || DEFAULT_MOBILE_UA,
-      Accept: '*/*',
-      'Accept-Language': ACCEPT_LANGUAGE,
-      'X-IG-App-ID': MOBILE_APP_ID,
-      'X-ASBD-ID': ASBD_ID,
-      'X-IG-Device-ID': cookies.ig_did || cookies.mid,
-      'X-IG-Android-ID': cookies.mid,
-      'X-IG-Capabilities': '3brTvw==',
-      'X-CSRFToken': cookies.csrftoken,
-      'X-IG-WWW-Claim': this.wwwClaim ?? '0',
-      'X-Requested-With': 'XMLHttpRequest',
-      Referer: `${WEB_API_BASE}/`,
-      Origin: WEB_API_BASE,
-      Cookie: this.cookieString(),
     };
   }
 

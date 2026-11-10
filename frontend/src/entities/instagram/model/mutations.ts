@@ -42,8 +42,10 @@ export function useUpdateInstagramGraphToken() {
   return useMutation<InstagramGraphStatus, Error, string>({
     mutationFn: (token) => instagramApi.updateGraphToken(token),
     onSuccess: (status) => {
-      // Ответ PUT — уже свежий статус, перезапрашивать незачем.
+      // Ответ PUT — уже свежий статус, перезапрашивать незачем. Профиль в шапке
+      // мог смениться вместе с токеном (другой аккаунт или первое подключение).
       qc.setQueryData(instagramKeys.graphStatus(), status)
+      void qc.invalidateQueries({ queryKey: instagramKeys.profile() })
     },
   })
 }
