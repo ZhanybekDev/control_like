@@ -68,12 +68,6 @@ export const PERMISSION_SECTIONS: readonly PermissionSection[] = [
     ],
   },
   {
-    code: 'cv',
-    name: 'Анкеты',
-    hint: 'Анкеты кандидатов: персональные данные, фотографии, сканы документов, статусы.',
-    extras: [],
-  },
-  {
     code: 'configuration',
     name: 'Конфигурация',
     hint: 'Справочники подразделений и должностей, предложения сотрудников.',

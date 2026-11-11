@@ -21,11 +21,9 @@ import { AboutMePage } from '@/pages/about-me'
 import { HomePage } from '@/pages/home'
 import { ConfigurationPage } from '@/pages/configuration'
 import { ContractsPage } from '@/pages/contracts'
-import { CvPage } from '@/pages/cv'
-import { CvPrintPage } from '@/pages/cv-print'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
-import { ApplyPage } from '@/pages/apply'
+import { NotFoundPage } from '@/pages/not-found'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import type { Permission } from '@/shared/model'
 import { MailingsPage } from '@/pages/mailings'
@@ -122,19 +120,8 @@ export function RouterProvider() {
         <Route path="/login" element={<LoginPage />} />
         {/* Public self-registration — no auth, outside the app shell. */}
         <Route path="/register" element={<RegisterPage />} />
-        {/* Public candidate questionnaire — open to anyone with the link. */}
-        <Route path="/apply" element={<ApplyPage />} />
         {/* /app здесь нет намеренно: у Telegram Mini App своя точка входа
             (app.html → app/miniapp), чтобы телефон не грузил ради неё админку. */}
-        {/* Printable CV, outside the app shell so the sidebar never prints. */}
-        <Route
-          path="/cv/:id/print"
-          element={
-            <RequirePermission permission="cv.view">
-              <CvPrintPage />
-            </RequirePermission>
-          }
-        />
         <Route
           element={
             <RequireAuth>
@@ -193,14 +180,6 @@ export function RouterProvider() {
             }
           />
           <Route
-            path="/cv"
-            element={
-              <RequirePermission permission="cv.view">
-                <CvPage />
-              </RequirePermission>
-            }
-          />
-          <Route
             path="/contracts"
             element={
               <RequirePermission permission="contracts.view">
@@ -226,6 +205,9 @@ export function RouterProvider() {
           />
           <Route path="/about" element={<AboutPage />} />
         </Route>
+        {/* Любой другой адрес — «Такой страницы нет» вне оболочки и без входа:
+            по старой публичной ссылке может прийти человек без учётки. */}
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   )

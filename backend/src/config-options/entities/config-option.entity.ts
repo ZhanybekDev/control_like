@@ -10,16 +10,11 @@ import {
 } from 'typeorm';
 import { SubdivisionRegion } from './subdivision-region.entity';
 
-// The controlled-vocabulary fields backed by editable option lists:
-// 'subdivision' → «Подразделение»  (account.pssiName),
-// 'position'    → «Должность»      (account.position) and «Вакантная должность»
-//                                  on the candidate questionnaire — one list,
-//                                  edited on the Configuration page,
-// 'city'        → «Город / регион» (cv_application.city).
-//
-// 'city' is seeded empty on purpose: it is filled from the «Анкеты» page before
-// the public form link is shared.
-export const CONFIG_CATEGORIES = ['subdivision', 'position', 'city'] as const;
+// The controlled-vocabulary fields backed by editable option lists, edited on
+// the Configuration page:
+// 'subdivision' → «Подразделение»  (account.pssiName, employment_contract.district),
+// 'position'    → «Должность»      (account.position, employment_contract.position).
+export const CONFIG_CATEGORIES = ['subdivision', 'position'] as const;
 export type ConfigCategory = (typeof CONFIG_CATEGORIES)[number];
 
 // Hierarchy extends the same picklist records; IDs and stored values stay intact.

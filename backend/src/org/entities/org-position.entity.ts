@@ -35,8 +35,15 @@ import {
  * уносить ветку — подчинённые становятся корнями и попадаются на глаза.
  * Ацикличность держит `OrgService`, а не база: ограничением «не бывает петель»
  * в SQL не выражается. Запросы поверх `parentId` обязаны нести `CYCLE`.
+ *
+ * Исключение из «одинаковых мест сколько угодно» — директор: его место одно
+ * на организацию, и это держит частичный индекс `UQ_org_position_director`.
  */
 @Entity('org_position')
+@Index('UQ_org_position_director', ['title'], {
+  unique: true,
+  where: `"title" = 'Директор'`,
+})
 export class OrgPosition {
   @PrimaryGeneratedColumn()
   id: number;

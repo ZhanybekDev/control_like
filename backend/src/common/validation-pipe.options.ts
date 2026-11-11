@@ -6,9 +6,8 @@ import type { ValidationPipeOptions } from '@nestjs/common';
 // 400, not something quietly dropped, so a payload can never smuggle a column
 // the DTO does not declare.
 //
-// Shared rather than written twice: the global pipe in main.ts covers ordinary
-// @Body() params, while a custom param decorator has to attach its own pipe
-// (global pipes are not applied to custom decorators). Two literals would drift.
+// Shared rather than written twice: the global pipe in main.ts and the specs
+// that rebuild the same pipe must validate identically. Two literals would drift.
 export const VALIDATION_PIPE_OPTIONS: ValidationPipeOptions = {
   whitelist: true,
   forbidNonWhitelisted: true,

@@ -115,6 +115,19 @@ describe('buildTree', () => {
     expect(tree.childrenOf.get(1)).toEqual([2, 3, 4])
   })
 
+  // Корни стоят одним рядом: директор с подчинёнными — первым, а не по
+  // алфавиту среди сотен никому не подчинённых должностей.
+  it('should_put_branches_before_single_nodes', () => {
+    const tree = shapeOf([
+      { ...node(1, null, 'Директор'), childCount: 2 },
+      node(2, null, 'Архивариус'),
+      node(3, null, 'Бухгалтер'),
+      { ...node(4, null, 'Юрист'), childCount: 1 },
+    ])
+
+    expect(tree.roots).toEqual([1, 4, 2, 3])
+  })
+
   // Заготовка карточки без имени — не человек, которого ищут глазами.
   it('should_push_nameless_nodes_to_the_end', () => {
     const tree = shapeOf([

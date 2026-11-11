@@ -29,6 +29,7 @@ import {
 } from '@/shared/lib'
 import {
   AccountAvatar,
+  directorTakenBy,
   isLoginTakenError,
   isPhoneTakenError,
   secondmentProblem,
@@ -43,6 +44,8 @@ function updateErrorMessage(error: Error | null, t: TFunction): string | null {
   if (!error) return null
   if (isPhoneTakenError(error)) return t('fields.phoneTaken')
   if (isLoginTakenError(error)) return t('fields.loginTaken')
+  const director = directorTakenBy(error)
+  if (director !== null) return t('fields.directorTaken', { name: director })
   if (error instanceof ApiError) {
     if (error.status === 409)
       return t('accounts.edit.duplicate')
@@ -281,7 +284,7 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`fullName-${account.id}`}>{t('cvForm.firstName')}</Label>
+        <Label htmlFor={`fullName-${account.id}`}>{t('fields.fullName')}</Label>
         <Input
           id={`fullName-${account.id}`}
           value={fullName}

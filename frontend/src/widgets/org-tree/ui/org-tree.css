@@ -1,10 +1,11 @@
 /*
- * Дерево растёт слева направо: карточка, за ней столбец подчинённых.
+ * Дерево растёт сверху вниз: директор наверху, под ним ряд подчинённых, под
+ * каждым — свой ряд (решение владельца, раньше дерево росло слева направо).
  *
- * Горизонталь выбрана не из вкуса. В пирамиде сверху вниз каждый новый уровень
- * умножает ширину на число детей, и уже на третьем уровне строка не помещается
- * ни в один экран. Вбок дерево растёт линейно: уровень добавляет одну колонку
- * постоянной ширины, а высоту набирает столбец.
+ * Цена пирамиды известна: каждый уровень умножает ширину на число детей, и
+ * широкий уровень в экран не помещается. Её закрывает полотно — панорама,
+ * масштаб и «Вписать дерево в окно», — а ленивое раскрытие показывает только
+ * те ветки, которые человек открыл сам.
  *
  * Места карточек считает `model/layout.ts` («аккуратное дерево»): родитель
  * стоит ровно посередине между карточками первого и последнего ребёнка, при
@@ -18,11 +19,11 @@
  * места экрана не сходит — холст сдвигается на его сдвиг тем же переходом,
  * что едут карточки (`model/use-tree-layout.ts`).
  *
- * Линии связей — рамки псевдоэлементов. Отрезок от родителя и вертикаль
- * рисует уровень: он стоит у правого края карточки родителя на её середине,
- * а размах вертикали (`--org-fan`) и расстояние до неё (`--org-reach`)
- * получает от раскладки. Отрезок к ребёнку рисует сама карточка ребёнка: он
- * всегда одной длины. Цвет — из токена темы, иначе линии не менялись бы
+ * Линии связей — рамки псевдоэлементов. Отрезок вниз от родителя и
+ * перекладину рисует уровень: он стоит у нижнего края карточки родителя на её
+ * середине, а размах перекладины (`--org-fan`) и расстояние до неё
+ * (`--org-reach`) получает от раскладки. Отрезок вниз к ребёнку рисует сама
+ * карточка ребёнка: он всегда одной длины. Цвет — из токена темы, иначе линии не менялись бы
  * вместе с тёмной темой.
  *
  * Расстояния (`--org-gap`, `--org-elbow`) приходят из `model/layout.ts`
@@ -115,40 +116,40 @@
   transition: translate 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-/* Уровень: точка отсчёта для детей и начало линии — правый край карточки
+/* Уровень: точка отсчёта для детей и начало линии — нижний край карточки
    родителя, её середина. */
 .org-tree-viewport[data-layout='canvas'] .org-tree-level {
   position: absolute;
-  top: 50%;
-  left: 100%;
+  top: 100%;
+  left: 50%;
   width: 0;
   height: 0;
 }
 
-/* Отрезок от карточки родителя до вертикали уровня. */
+/* Отрезок вниз от карточки родителя до перекладины уровня. */
 .org-tree-viewport[data-layout='canvas'] .org-tree-level::before {
   content: '';
   position: absolute;
   top: 0;
   left: 0;
-  width: var(--org-reach);
-  border-top: var(--org-line);
-  transition: width 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  height: var(--org-reach);
+  border-left: var(--org-line);
+  transition: height 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-/* Вертикаль уровня: от середины первого ребёнка до середины последнего, без
+/* Перекладина уровня: от середины первого ребёнка до середины последнего, без
    уголков на концах — их рисуют сами крайние дети. Единственному ребёнку
-   вертикаль не нужна: размах ноль, и высота не уходит в минус. */
+   перекладина не нужна: размах ноль, и ширина не уходит в минус. */
 .org-tree-viewport[data-layout='canvas'] .org-tree-level::after {
   content: '';
   position: absolute;
-  top: calc(var(--org-elbow) - var(--org-fan));
-  left: var(--org-reach);
-  height: max(0px, calc(var(--org-fan) * 2 - var(--org-elbow) * 2));
-  border-left: var(--org-line);
+  top: var(--org-reach);
+  left: calc(var(--org-elbow) - var(--org-fan));
+  width: max(0px, calc(var(--org-fan) * 2 - var(--org-elbow) * 2));
+  border-top: var(--org-line);
   transition:
     top 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    height 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
     left 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
@@ -160,45 +161,52 @@
   transition: none;
 }
 
-/* Отрезок от вертикали к карточке ребёнка — на самой карточке, в её середину.
-   На карточке, а не на ветке, ради списка: там карточка стоит сверху своей
-   ветки, и середина ветки с её серединой уже не совпадает. */
+/* Отрезок от перекладины вниз к карточке ребёнка — на самой карточке, в
+   середину её верхнего края. На карточке, а не на ветке, ради списка: там у
+   линии своя форма (ниже). Подпись карточки выступает над рамкой и ложится
+   поверх отрезка: линия уходит под подпись, как под `legend`. */
 .org-tree-node {
   position: relative;
 }
 
-.org-tree-level > .org-tree-branch > .org-tree-node::before {
+.org-tree-viewport[data-layout='canvas']
+  .org-tree-level
+  > .org-tree-branch
+  > .org-tree-node::before {
   content: '';
   position: absolute;
-  top: 50%;
-  left: calc(var(--org-gap) / -2);
-  width: calc(var(--org-gap) / 2);
-  border-top: var(--org-line);
+  top: calc(var(--org-gap) / -2);
+  left: 50%;
+  height: calc(var(--org-gap) / 2);
+  border-left: var(--org-line);
 }
 
 /*
- * У крайних детей отрезок и поворот вертикали — это один уголок, а не стык
+ * У крайних детей поворот перекладины и отрезок — это один уголок, а не стык
  * тавром: прямой угол в развилке читается как ошибка отрисовки, скруглённый —
- * как линия.
+ * как линия. У первого ребёнка уголок уходит вправо, к перекладине, у
+ * последнего — влево.
  */
-.org-tree-level
+.org-tree-viewport[data-layout='canvas']
+  .org-tree-level
   > .org-tree-branch:first-child:not(:only-child)
   > .org-tree-node::before {
-  height: var(--org-elbow);
-  border-left: var(--org-line);
+  width: var(--org-elbow);
+  border-top: var(--org-line);
   border-top-left-radius: var(--org-elbow);
 }
 
-.org-tree-level
+.org-tree-viewport[data-layout='canvas']
+  .org-tree-level
   > .org-tree-branch:last-child:not(:only-child)
   > .org-tree-node::before {
-  top: auto;
-  bottom: 50%;
-  height: var(--org-elbow);
-  border-top: none;
-  border-bottom: var(--org-line);
-  border-left: var(--org-line);
-  border-bottom-left-radius: var(--org-elbow);
+  left: auto;
+  right: 50%;
+  width: var(--org-elbow);
+  border-top: var(--org-line);
+  border-left: none;
+  border-right: var(--org-line);
+  border-top-right-radius: var(--org-elbow);
 }
 
 /*
@@ -209,7 +217,7 @@
 @keyframes org-branch-in {
   from {
     opacity: 0;
-    translate: -0.75rem 0;
+    translate: 0 -0.75rem;
   }
   to {
     opacity: 1;
@@ -240,8 +248,8 @@
 }
 
 /*
- * Узкий экран: коридор в 44 пикселя на каждом уровне съедает телефон за три
- * шага, а полотно с панорамой пальцем воюет с прокруткой страницы. Дерево
+ * Узкий экран: ряд широких карточек в телефон не помещается уже на втором
+ * уровне, а полотно с панорамой пальцем воюет с прокруткой страницы. Дерево
  * разворачивается в список с отступом — та же связь «родитель → дети», только
  * уголками «вниз и вправо». Список живёт на странице, раскрытие никого не
  * двигает, и держать нечего. Порог — в `ui/org-tree.tsx`, он же `md`.
@@ -298,6 +306,8 @@
   .org-tree-level
   > .org-tree-branch:last-child:not(:only-child)
   > .org-tree-node::before {
+  content: '';
+  position: absolute;
   top: calc(var(--org-row-gap) * -1);
   bottom: auto;
   left: calc(var(--org-gap) * -1);

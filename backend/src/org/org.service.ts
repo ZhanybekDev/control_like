@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { isUniqueViolation } from '../common/db.constants';
 import { todayIsoInAppZone } from '../common/time.constants';
 import type { CreatePositionDto } from './dto/create-position.dto';
 import type { OrgNode, OrgUnplaced, OrgSecondment } from './dto/org-node.dto';
@@ -25,7 +26,7 @@ import {
 import { monthRange, secondmentPeriod } from './month-range';
 import { ORG_SECONDMENTS_SQL } from './org-secondments.sql';
 import { TASK_STATUS_ACCEPTED } from './org.sql';
-import { positionKey } from './position-resolver';
+import { DIRECTOR_TITLE, positionKey } from './position-resolver';
 
 /**
  * Право, по которому в узле дерева показывается роль логина.
@@ -198,9 +199,26 @@ export class OrgService {
         throw new NotFoundException('Вышестоящая должность не найдена');
     }
 
-    const created = await this.positions.save(
-      this.positions.create({ ...key, parentId }),
+    const directorTaken = new ConflictException(
+      'Должность «Директор» уже есть — она может быть только одна',
     );
+    if (
+      key.title === DIRECTOR_TITLE &&
+      (await this.positions.exists({ where: { title: DIRECTOR_TITLE } }))
+    ) {
+      throw directorTaken;
+    }
+
+    // Проверка выше — ради понятного ответа; от гонки двух запросов держит
+    // индекс `UQ_org_position_director`, и его отказ — тот же 409.
+    const created = await this.positions
+      .save(this.positions.create({ ...key, parentId }))
+      .catch((error: unknown) => {
+        if (key.title === DIRECTOR_TITLE && isUniqueViolation(error)) {
+          throw directorTaken;
+        }
+        throw error;
+      });
     this.logger.log(
       `Должность «${key.title}» (${key.pssiName}) заведена как #${created.id}` +
         ` под #${parentId ?? 'корень'}; завёл ${actor.username} (#${actor.id})`,

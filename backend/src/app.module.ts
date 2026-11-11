@@ -18,7 +18,6 @@ import { TokenScopeGuard } from './auth/guards/token-scope.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { ConfigOptionsModule } from './config-options/config-options.module';
 import { ContractsModule } from './contracts/contracts.module';
-import { CvApplicationsModule } from './cv-applications/cv-applications.module';
 import { FundModule } from './fund/fund.module';
 import { ProposalsModule } from './proposals/proposals.module';
 import { MailingsModule } from './mailings/mailings.module';
@@ -61,7 +60,6 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     ChatModule,
     ConfigOptionsModule,
     ContractsModule,
-    CvApplicationsModule,
     FundModule,
     ProposalsModule,
     // Раньше подключался только через модули-потребители — он был чистым

@@ -19,6 +19,7 @@ import {
   useUpdateContract,
   type EmploymentContract,
 } from '@/entities/employment-contract'
+import { ConfigOptionSelect } from '@/entities/config-option'
 import { contractEndAfterMonths } from '../lib/contract-dates'
 
 // Типовые сроки контракта в организации. Кнопка, а не автоподстановка:
@@ -37,9 +38,12 @@ type Mode =
   | { kind: 'edit'; contract: EmploymentContract }
 
 /**
- * Данные человека кадровик вводит руками, а не выбирает из списка: контрактник
- * в системе не заводится, доступа к приложению у него нет, и выбирать было бы
- * не из кого.
+ * ФИО кадровик вводит руками, а не выбирает человека из списка: контрактник в
+ * системе не заводится, доступа к приложению у него нет, и выбирать было бы не
+ * из кого. Должность и район — из «Конфигурации», как у сотрудников: свободный
+ * текст давал «ПССИ Ленинского района» рядом с «Бишкек шаарынын Ленин райондук
+ * САКБ», и реестр нельзя было ни искать, ни сверять. Старое значение, которого
+ * в конфигурации нет, список показывает как есть и при правке не теряет.
  */
 export function ContractFormDialog({
   mode,
@@ -151,21 +155,21 @@ export function ContractFormDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="contract-position">{t('fields.position')}</Label>
-            <Input
+            <ConfigOptionSelect
               id="contract-position"
+              category="position"
               value={position}
-              maxLength={300}
-              onChange={(event) => setPosition(event.target.value)}
+              onChange={setPosition}
             />
           </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="contract-district">{t('accounts.filters.subdivision')}</Label>
-            <Input
+            <ConfigOptionSelect
               id="contract-district"
+              category="subdivision"
               value={district}
-              maxLength={200}
-              onChange={(event) => setDistrict(event.target.value)}
+              onChange={setDistrict}
             />
           </div>
 

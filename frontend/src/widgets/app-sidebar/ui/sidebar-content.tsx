@@ -5,7 +5,6 @@ import {
   ClipboardList,
   FileSignature,
   Network,
-  FileUser,
   Home,
   Info,
   MessagesSquare,
@@ -80,13 +79,6 @@ const NAV_ITEMS: readonly {
     icon: FileSignature,
     end: false,
     permission: 'contracts.view',
-  },
-  {
-    to: '/cv',
-    labelKey: 'nav.cv',
-    icon: FileUser,
-    end: false,
-    permission: 'cv.view',
   },
   { to: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, end: false },
   {

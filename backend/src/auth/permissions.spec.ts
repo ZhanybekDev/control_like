@@ -80,7 +80,6 @@ describe('Каталог прав и его применение в коде', (
       // раньше классовый @Roles закрывал первые шесть скопом, продление
       // добавилось вместе с историей продлений.
       'contracts/contracts.controller.ts': 7,
-      'cv-applications/cv-applications.controller.ts': 6,
       'config-options/config-options.controller.ts': 5,
       'proposals/proposals.controller.ts': 2,
       'fund/fund.controller.ts': 5,

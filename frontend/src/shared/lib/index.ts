@@ -35,7 +35,6 @@ export {
   isAcceptableBirthDate,
   EARLIEST_BIRTH_DATE,
   formatBirthDate,
-  ageFromBirthDate,
 } from './birth-date'
 export {
   MAX_IMAGE_INPUT_BYTES,

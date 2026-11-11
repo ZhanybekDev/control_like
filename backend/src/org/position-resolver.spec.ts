@@ -1,8 +1,11 @@
+import { ConflictException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { PG_UNIQUE_VIOLATION } from '../common/db.constants';
 import type { OrgPosition } from './entities/org-position.entity';
 import {
+  DIRECTOR_TITLE,
   isSeatTaken,
+  ONE_DIRECTOR,
   ONE_HOLDER_PER_POSITION,
   positionKey,
   resolvePositionId,
@@ -118,6 +121,82 @@ describe('positionKey', () => {
   });
 });
 
+// Директор один на организацию: его место ищется по названию, без
+// подразделения, и второму человеку не заводится.
+describe('resolvePositionId — директор', () => {
+  const positions = {
+    findOne: jest.fn(),
+    query: jest.fn(),
+    create: jest.fn((row: object) => row),
+    save: jest.fn(),
+  };
+  const repository = positions as unknown as Repository<OrgPosition>;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    positions.create.mockImplementation((row: object) => row);
+  });
+
+  it('should_take_the_vacant_director_seat_from_any_unit', async () => {
+    positions.query.mockResolvedValue([{ id: 3, holder: null }]);
+
+    await expect(
+      resolvePositionId(repository, null, 'ПССИ Ош', ` ${DIRECTOR_TITLE} `),
+    ).resolves.toBe(3);
+    expect(positions.query).toHaveBeenCalledWith(expect.any(String), [
+      DIRECTOR_TITLE,
+    ]);
+    expect(positions.save).not.toHaveBeenCalled();
+  });
+
+  it('should_keep_the_director_on_his_own_seat', async () => {
+    positions.query.mockResolvedValue([{ id: 3, holder: 'Асанов Асан' }]);
+
+    await expect(
+      resolvePositionId(
+        repository,
+        { positionId: 3 },
+        'Центральный аппарат',
+        DIRECTOR_TITLE,
+      ),
+    ).resolves.toBe(3);
+  });
+
+  it('should_refuse_a_second_director_and_name_the_current_one', async () => {
+    positions.query.mockResolvedValue([{ id: 3, holder: 'Асанов Асан' }]);
+
+    const attempt = resolvePositionId(
+      repository,
+      { positionId: 8 },
+      'Центральный аппарат',
+      DIRECTOR_TITLE,
+    );
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await expect(attempt).rejects.toMatchObject({
+      response: { code: 'DIRECTOR_TAKEN', holder: 'Асанов Асан' },
+    });
+    expect(positions.save).not.toHaveBeenCalled();
+  });
+
+  it('should_create_the_director_seat_when_there_is_none', async () => {
+    positions.query.mockResolvedValue([]);
+    positions.save.mockResolvedValue({ id: 40 });
+
+    await expect(
+      resolvePositionId(
+        repository,
+        null,
+        'Центральный аппарат',
+        DIRECTOR_TITLE,
+      ),
+    ).resolves.toBe(40);
+    expect(positions.save).toHaveBeenCalledWith({
+      pssiName: 'Центральный аппарат',
+      title: DIRECTOR_TITLE,
+    });
+  });
+});
+
 describe('isSeatTaken', () => {
   it('should_recognise_the_one_holder_index_wherever_the_driver_put_it', () => {
     expect(
@@ -133,6 +212,13 @@ describe('isSeatTaken', () => {
           constraint: ONE_HOLDER_PER_POSITION,
         },
       }),
+    ).toBe(true);
+  });
+
+  // Две карточки разом завели место директора — повтор найдёт заведённое.
+  it('should_recognise_the_one_director_index', () => {
+    expect(
+      isSeatTaken({ code: PG_UNIQUE_VIOLATION, constraint: ONE_DIRECTOR }),
     ).toBe(true);
   });
 

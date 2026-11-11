@@ -45,8 +45,8 @@ export interface TreeLayoutOptions {
  *
  * Главное правило движения: раскрыл узел — его дети встают в середину окна
  * (`centerBranch`). Человек раскрывает ветку, чтобы смотреть на детей, а не
- * на родителя: дети появляются справа и расходятся от узла вверх и вниз, и у
- * края окна они оказывались за ним — нажатие выглядело так, будто ничего не
+ * на родителя: дети появляются под ним и расходятся от узла влево и вправо, и
+ * у края окна они оказывались за ним — нажатие выглядело так, будто ничего не
  * произошло (замечание владельца).
  *
  * Второе правило: узел, который человек свернул, с места экрана не сходит.
@@ -57,7 +57,7 @@ export interface TreeLayoutOptions {
  * при раскрытии на первом кадре, когда детей ещё нет, а в карточке уже
  * появился скелетон, и в первые секунды после: метрики детей приезжают и
  * меняют высоты, но заново в середину ничего не ставится — человек мог уже
- * потянуть полотно, и дёргать его обратно было бы самоуправством. Столбец
+ * потянуть полотно, и дёргать его обратно было бы самоуправством. Ряд детей
  * растёт от родителя в обе стороны, так что удержание родителя держит и
  * середину детей. Держится только узел, нажатый человеком: подгрузка корней
  * и раскрытие по умолчанию никого не держат — там дерево ещё только
@@ -168,7 +168,7 @@ export function useTreeLayout({
         layout.inset,
       )
       if (before.size === 0) {
-        zoom.set(firstView(layout.height, zoom.viewport().height), false)
+        zoom.set(firstView(layout.width, zoom.viewport().width), false)
       } else {
         const appeared = visibleIds.filter((id) => !before.has(id))
         const vanished = [...before.keys()].filter((id) => !next.has(id))
@@ -227,15 +227,15 @@ export function useTreeLayout({
         const box = next.get(id)
         const branch = branches.get(id)
         if (box === undefined || branch === undefined) continue
-        // Ветка ребёнка лежит в уровне, а уровень стоит у правого края
+        // Ветка ребёнка лежит в уровне, а уровень стоит у нижнего края
         // карточки родителя на её середине — там, где начинается линия.
         // Корень показа лежит в корне дерева, даже если родитель у него есть,
         // но не показан.
         const parent = parents.get(id) ?? null
         const parentBox = parent === null ? undefined : next.get(parent)
-        const originX = parentBox === undefined ? 0 : parentBox.x + parentBox.width
-        const originY =
-          parentBox === undefined ? 0 : parentBox.y + parentBox.height / 2
+        const originX =
+          parentBox === undefined ? 0 : parentBox.x + parentBox.width / 2
+        const originY = parentBox === undefined ? 0 : parentBox.y + parentBox.height
         settle(
           branch,
           { '--org-x': box.x - originX, '--org-y': box.y - originY },
@@ -250,19 +250,21 @@ export function useTreeLayout({
         if (level === null) {
           throw new Error(`Оргструктура: у узла ${id} есть дети, но нет уровня`)
         }
-        // Вертикаль уровня идёт от середины первого ребёнка до середины
+        // Перекладина уровня идёт от середины первого ребёнка до середины
         // последнего, а родитель стоит ровно между ними — значит, от его
-        // середины она расходится на равный размах вверх и вниз.
+        // середины она расходится на равный размах влево и вправо. Ряд выровнен
+        // по верху, и низ карточки родителя — свой у каждого: отрезок вниз до
+        // перекладины меряется от него.
         settle(
           level,
           {
-            '--org-fan': (centerOf(last).y - centerOf(first).y) / 2,
-            '--org-reach': first.x - (box.x + box.width) - SPACING.column / 2,
+            '--org-fan': (centerOf(last).x - centerOf(first).x) / 2,
+            '--org-reach': first.y - (box.y + box.height) - SPACING.level / 2,
           },
           fresh,
         )
       }
-      container.style.setProperty('--org-gap', `${SPACING.column}px`)
+      container.style.setProperty('--org-gap', `${SPACING.level}px`)
       container.style.setProperty('--org-elbow', `${SPACING.elbow}px`)
 
       // Новым элементам место записано вместе с запретом перехода, но переход
@@ -318,30 +320,30 @@ function centerOf(box: Box): { x: number; y: number } {
 }
 
 /**
- * Первый показ: масштаб 1:1, слева с отступом. Дерево короче окна стоит по
- * центру, а не у верхнего края: у верхнего узла тогда есть куда раскрыться
- * вверх. Дерево выше окна показывается с начала — середина у него ничем не
+ * Первый показ: масштаб 1:1, сверху с отступом — вершина дерева у верхнего
+ * края, подчинённым есть куда раскрыться вниз. Дерево уже окна стоит по
+ * центру; шире окна — показывается с начала, середина у него ничем не
  * примечательна.
  */
-function firstView(treeHeight: number, viewportHeight: number): ZoomTransform {
-  const y = Math.max(VIEW_MARGIN_PX, (viewportHeight - treeHeight) / 2)
-  return new ZoomTransform(1, VIEW_MARGIN_PX, y)
+export function firstView(treeWidth: number, viewportWidth: number): ZoomTransform {
+  const x = Math.max(VIEW_MARGIN_PX, (viewportWidth - treeWidth) / 2)
+  return new ZoomTransform(1, x, VIEW_MARGIN_PX)
 }
 
 /**
  * Раскрытые дети — в середину окна.
  *
- * Середина столбца детей — от верха первого до низа последнего — встаёт в
- * середину окна по обеим осям. Столбец выше окна тоже: так видно больше
- * всего детей, поровну сверху и снизу. Полотно едет всегда, даже если дети
+ * Середина ряда детей — от левого края первого до правого края последнего —
+ * встаёт в середину окна по обеим осям. Ряд шире окна тоже: так видно больше
+ * всего детей, поровну слева и справа. Полотно едет всегда, даже если дети
  * и так были видны: человек раскрыл ветку, чтобы смотреть на неё, и ждёт,
  * что она окажется перед глазами, а не где-то на экране.
  *
- * Родителя это может увести за левый край — на полотне уже, чем родитель с
+ * Родителя это может увести за верхний край — на полотне ниже, чем родитель с
  * коридором и половиной ребёнка, то есть на ноутбуке. Нарочно: середина
  * окна отдана детям, как и просили, а родитель угадывается по линиям, что
  * ведут к нему, и возвращается одним движением. Держать его в окне значило
- * бы ставить детей правее середины и резать их краем — ровно то, на что
+ * бы ставить детей ниже середины и резать их краем — ровно то, на что
  * жаловались.
  *
  * Границы панорамы (`keepInView`) применит `set`: здесь они не нужны.
@@ -352,15 +354,15 @@ export function centerBranch(
   viewport: Size,
 ): ZoomTransform {
   if (children.length === 0) return view
-  const column = {
+  const row = {
     left: Math.min(...children.map((box) => box.x)),
     top: Math.min(...children.map((box) => box.y)),
     right: Math.max(...children.map((box) => box.x + box.width)),
     bottom: Math.max(...children.map((box) => box.y + box.height)),
   }
   const shift = {
-    x: viewport.width / 2 - view.applyX((column.left + column.right) / 2),
-    y: viewport.height / 2 - view.applyY((column.top + column.bottom) / 2),
+    x: viewport.width / 2 - view.applyX((row.left + row.right) / 2),
+    y: viewport.height / 2 - view.applyY((row.top + row.bottom) / 2),
   }
   if (shift.x === 0 && shift.y === 0) return view
   return view.translate(shift.x / view.k, shift.y / view.k)

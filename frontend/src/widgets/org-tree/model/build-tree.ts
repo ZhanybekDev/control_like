@@ -27,7 +27,14 @@ export type ChildComparator<T> = (
 ) => number
 
 /**
- * Порядок по умолчанию — по имени, при равенстве по идентификатору.
+ * Порядок по умолчанию: сначала ветки, потом одиночные узлы; внутри — по
+ * имени, при равенстве по идентификатору.
+ *
+ * Ветки впереди — ради вершины. Дерево растёт сверху вниз, корни стоят одним
+ * рядом, и пока иерархия заполнена не вся, рядом с директором стоят сотни
+ * никому не подчинённых должностей. По алфавиту директор уезжал за десяток
+ * экранов вправо; ветка (узел с подчинёнными, `childCount`) открывается
+ * первой. Так же и ниже: начальники отделов — впереди специалистов.
  *
  * Вторая ступень обязательна: сортировка без неё не стабильна, и два
  * однофамильца менялись бы местами между перерисовками. Безымянные уходят в
@@ -36,7 +43,10 @@ export type ChildComparator<T> = (
 export function defaultChildOrder<T>(
   labelOf: (node: OrgTreeNode<T>) => string | null,
 ): ChildComparator<T> {
+  const isBranch = (node: OrgTreeNode<T>): number => ((node.childCount ?? 0) > 0 ? 1 : 0)
   return (a, b) => {
+    const byBranch = isBranch(b) - isBranch(a)
+    if (byBranch !== 0) return byBranch
     const left = labelOf(a)
     const right = labelOf(b)
     if (left === null || left === '') return right === null || right === '' ? a.id - b.id : 1

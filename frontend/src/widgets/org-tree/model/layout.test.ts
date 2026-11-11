@@ -17,22 +17,49 @@ const sizes = (over: Partial<Record<number, [number, number]>> = {}) =>
   )
 
 describe('layoutTree', () => {
+  // Сверху вниз: директор наверху, подчинённые рядом под ним.
+  it('should_put_children_in_a_row_below_the_parent', () => {
+    const { boxes } = layoutTree([1], childrenOf, sizes())
+    const director = boxes.get(1)!
+    const first = boxes.get(2)!
+    const last = boxes.get(3)!
+    const grandchild = boxes.get(4)!
+
+    expect(director.y).toBe(0)
+    expect(first.y).toBe(director.height + SPACING.level)
+    expect(last.y).toBe(first.y)
+    expect(grandchild.y).toBe(first.y + first.height + SPACING.level)
+  })
+
   it('should_put_the_parent_halfway_between_the_first_and_last_child', () => {
     const { boxes } = layoutTree([1], childrenOf, sizes())
     const director = boxes.get(1)!
     const first = boxes.get(2)!
     const last = boxes.get(3)!
 
-    const middle = (box: { y: number; height: number }) => box.y + box.height / 2
+    const middle = (box: { x: number; width: number }) => box.x + box.width / 2
     expect(middle(director)).toBeCloseTo((middle(first) + middle(last)) / 2)
   })
 
   it('should_keep_the_sibling_gap_between_card_edges', () => {
-    const { boxes } = layoutTree([1], childrenOf, sizes({ 2: [320, 100] }))
+    const { boxes } = layoutTree([1], childrenOf, sizes({ 2: [400, 60] }))
     const first = boxes.get(2)!
     const last = boxes.get(3)!
 
-    expect(last.y - (first.y + first.height)).toBeCloseTo(SPACING.sibling)
+    expect(last.x - (first.x + first.width)).toBeCloseTo(SPACING.sibling)
+  })
+
+  // Ряд стоит по самой высокой карточке: у второго уровня перекладина к детям
+  // на одной высоте, сколько бы метрик ни было у соседа.
+  it('should_size_a_row_by_its_tallest_card', () => {
+    const { boxes, height } = layoutTree(
+      [1],
+      childrenOf,
+      sizes({ 2: [320, 60], 3: [320, 120] }),
+    )
+
+    expect(boxes.get(4)!.y).toBe(60 + SPACING.level + 120 + SPACING.level)
+    expect(height).toBe(boxes.get(4)!.y + 60)
   })
 
   // Половины крайних карточек — то, на сколько середина крайней карточки
@@ -41,12 +68,12 @@ describe('layoutTree', () => {
     const { inset } = layoutTree(
       [1],
       childrenOf,
-      sizes({ 1: [300, 60], 2: [320, 80], 3: [320, 40], 4: [340, 50] }),
+      sizes({ 1: [300, 60], 2: [320, 80], 3: [340, 40], 4: [300, 50] }),
     )
 
-    // Слева — директор, он один в первом столбце; справа — менеджер, самый
-    // дальний; сверху — зам (первый ребёнок); снизу — кадры.
-    expect(inset).toEqual({ left: 150, right: 170, top: 40, bottom: 20 })
+    // Сверху — директор, он один в первом ряду; снизу — подчинённый зама,
+    // самый нижний; слева — зам (первый ребёнок); справа — кадры.
+    expect(inset).toEqual({ left: 160, right: 170, top: 30, bottom: 25 })
   })
 
   it('should_report_zero_insets_for_an_empty_tree', () => {

@@ -26,6 +26,7 @@ describe('OrgService', () => {
 
   const positions = {
     findOne: jest.fn(),
+    exists: jest.fn(),
     update: jest.fn(),
     query: jest.fn(),
     count: jest.fn(),
@@ -225,6 +226,50 @@ describe('OrgService', () => {
       expect(positions.save).toHaveBeenCalledWith({
         title: 'Специалист',
         pssiName: 'ПССИ Нарын',
+        parentId: null,
+      });
+    });
+  });
+
+  describe('create — директор', () => {
+    it('should_refuse_a_second_director_position', async () => {
+      positions.exists.mockResolvedValueOnce(true);
+
+      await expect(
+        service.create(
+          { title: 'Директор', pssiName: 'Центральный аппарат' },
+          actor(),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(positions.save).not.toHaveBeenCalled();
+    });
+
+    // Гонка двух запросов: проверку прошли оба, второй упёрся в индекс.
+    it('should_turn_the_director_index_violation_into_a_conflict', async () => {
+      positions.exists.mockResolvedValueOnce(false);
+      positions.save.mockRejectedValueOnce({ code: '23505' });
+
+      await expect(
+        service.create(
+          { title: 'Директор', pssiName: 'Центральный аппарат' },
+          actor(),
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('should_create_the_director_position_when_there_is_none', async () => {
+      positions.exists.mockResolvedValueOnce(false);
+      positions.save.mockResolvedValueOnce({ id: 11 });
+      nodeRow(11);
+
+      await service.create(
+        { title: 'Директор', pssiName: 'Центральный аппарат' },
+        actor(),
+      );
+
+      expect(positions.save).toHaveBeenCalledWith({
+        title: 'Директор',
+        pssiName: 'Центральный аппарат',
         parentId: null,
       });
     });

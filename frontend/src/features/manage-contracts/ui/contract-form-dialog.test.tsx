@@ -30,6 +30,24 @@ const contract: EmploymentContract = {
   createdAt: "2026-06-01T00:00:00.000Z",
 };
 
+const CONFIG_OPTIONS = [
+  { id: 1, category: "position", value: "Бухгалтер" },
+  { id: 2, category: "position", value: "Короочу" },
+  { id: 3, category: "subdivision", value: "Центральный аппарат", regionId: null },
+  {
+    id: 4,
+    category: "subdivision",
+    value: "Бишкек шаарынын Ленин райондук САКБ",
+    regionId: null,
+  },
+];
+
+// Ответ на GET: варианты «Конфигурации» для списков должности и района,
+// для остальных запросов — пустой список.
+function getResponse(url: string): Response {
+  return jsonResponse(url.includes("/config-options") ? CONFIG_OPTIONS : []);
+}
+
 function stubApi() {
   const calls: { url: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -42,24 +60,33 @@ function stubApi() {
         });
         return jsonResponse(contract);
       }
-      return jsonResponse([]);
+      return getResponse(url);
     }),
   );
   return calls;
 }
 
+async function pick(
+  user: ReturnType<typeof userEvent.setup>,
+  label: string,
+  option: string,
+) {
+  await user.click(screen.getByLabelText(label));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
 async function fillPerson(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("ФИО"), "Пётр Петров");
-  await user.type(screen.getByLabelText("Должность"), "Бухгалтер");
-  await user.type(screen.getByLabelText("Район"), "Ленинский район");
+  await pick(user, "Должность", "Бухгалтер");
+  await pick(user, "Район", "Бишкек шаарынын Ленин райондук САКБ");
 }
 
 describe("ContractFormDialog", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("should_take_the_person_data_by_hand_without_picking_anyone", async () => {
-    // Контрактника в системе нет — выбирать не из кого, поэтому список
-    // сотрудников в форме отсутствует как таковой.
+  it("should_take_the_name_by_hand_and_position_and_district_from_configuration", async () => {
+    // Контрактника в системе нет — выбирать не из кого, поэтому списка
+    // сотрудников в форме нет. Должность и район — из «Конфигурации».
     const calls = stubApi();
     renderWithProviders(
       <ContractFormDialog mode={{ kind: "create" }} trigger={<Button>Оформить</Button>} />,
@@ -78,7 +105,7 @@ describe("ContractFormDialog", () => {
     expect(calls[0].body).toMatchObject({
       fullName: "Пётр Петров",
       position: "Бухгалтер",
-      district: "Ленинский район",
+      district: "Бишкек шаарынын Ленин райондук САКБ",
       startDate: "2026-09-01",
       endDate: "2026-11-30",
     });
@@ -103,6 +130,22 @@ describe("ContractFormDialog", () => {
     await pickDate(user, screen.getByLabelText("Действует с"), "2026-09-01");
     await user.click(screen.getByRole("button", { name: "3 мес." }));
     expect(submit).toBeEnabled();
+  });
+
+  it("should_offer_only_configured_districts_instead_of_free_text", async () => {
+    stubApi();
+    renderWithProviders(
+      <ContractFormDialog mode={{ kind: "create" }} trigger={<Button>Оформить</Button>} />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Оформить" }));
+
+    expect(screen.getByLabelText("Район")).not.toHaveAttribute("type", "text");
+    await user.click(screen.getByLabelText("Район"));
+    expect(await screen.findByRole("option", { name: "Центральный аппарат" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Бишкек шаарынын Ленин райондук САКБ" })).toBeInTheDocument();
+    // Должности в список района не попадают.
+    expect(screen.queryByRole("option", { name: "Бухгалтер" })).not.toBeInTheDocument();
   });
 
   it("should_not_ask_for_a_pin", async () => {
@@ -136,8 +179,9 @@ describe("ContractFormDialog", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Изменить" }));
 
-    expect(screen.getByLabelText("Должность")).toHaveValue("Специалист");
-    expect(screen.getByLabelText("Район")).toHaveValue("Центральный аппарат");
+    // «Специалист» в конфигурации нет — старое значение показано, а не потеряно.
+    expect(screen.getByLabelText("Должность")).toHaveTextContent("Специалист");
+    expect(screen.getByLabelText("Район")).toHaveTextContent("Центральный аппарат");
     expect(screen.getByLabelText("по")).toHaveValue("31.08.2026");
 
     await user.click(screen.getByRole("button", { name: "Сохранить" }));
@@ -153,7 +197,7 @@ describe("ContractFormDialog", () => {
         if ((options?.method ?? "GET") !== "GET") {
           return jsonResponse({ message: "Дата окончания раньше даты начала контракта" }, 400);
         }
-        return jsonResponse([]);
+        return getResponse(_url);
       }),
     );
     renderWithProviders(

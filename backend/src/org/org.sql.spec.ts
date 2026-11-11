@@ -63,15 +63,15 @@ interface Person {
  * не отличил бы от «метрики не приехали».
  */
 const POSTS: { title: string; chief: string | null }[] = [
-  { title: 'Директор', chief: null },
-  { title: 'Зам', chief: 'Директор' },
+  { title: 'Начальник', chief: null },
+  { title: 'Зам', chief: 'Начальник' },
   { title: 'Менеджер', chief: 'Зам' },
   { title: 'Сам по себе', chief: null },
   { title: 'Вакансия', chief: 'Зам' },
 ];
 
 const PEOPLE: Person[] = [
-  { login: 'sqlspec-dir', name: 'Директор', post: 'Директор', tasks: [] },
+  { login: 'sqlspec-dir', name: 'Начальник', post: 'Начальник', tasks: [] },
   {
     login: 'sqlspec-zam',
     name: 'Зам',
@@ -241,12 +241,12 @@ describe('SQL оргструктуры против настоящего Postgre
     ]);
 
   it('should_count_the_whole_subtree_and_the_holder_apart', async () => {
-    const rows = await metrics(['Директор', 'Зам', 'Менеджер']);
+    const rows = await metrics(['Начальник', 'Зам', 'Менеджер']);
     const byPost = (title: string): MetricsRow =>
       rows.find((row) => Number(row.positionId) === postOf.get(title))!;
 
     // У директора своих задач нет вовсе, но отдел за него отчитывается: 2 из 5.
-    expect(byPost('Директор')).toMatchObject({
+    expect(byPost('Начальник')).toMatchObject({
       subtreeTotal: 5,
       subtreeDone: 2,
       ownTotal: 0,
@@ -298,7 +298,7 @@ describe('SQL оргструктуры против настоящего Postgre
     const rows = await dataSource.query<MetricsRow[]>(
       SUBTREE_TASK_METRICS_SQL,
       [
-        [postOf.get('Директор')],
+        [postOf.get('Начальник')],
         new Date('2026-10-01T00:00:00Z'),
         new Date('2026-11-01T00:00:00Z'),
         TASK_STATUS_ACCEPTED,
@@ -315,7 +315,7 @@ describe('SQL оргструктуры против настоящего Postgre
       [
         postOf.get('Менеджер')!,
         postOf.get('Зам')!,
-        postOf.get('Директор')!,
+        postOf.get('Начальник')!,
       ].sort(),
     );
   });
@@ -340,7 +340,7 @@ describe('SQL оргструктуры против настоящего Postgre
       await dataSource
         .getRepository(OrgPosition)
         .update(
-          { id: postOf.get('Директор') },
+          { id: postOf.get('Начальник') },
           { parentId: postOf.get('Менеджер') },
         );
     });
@@ -348,7 +348,7 @@ describe('SQL оргструктуры против настоящего Postgre
     afterAll(async () => {
       await dataSource
         .getRepository(OrgPosition)
-        .update({ id: postOf.get('Директор') }, { parentId: null });
+        .update({ id: postOf.get('Начальник') }, { parentId: null });
     });
 
     it('should_stop_instead_of_hanging_when_walking_up_a_loop', async () => {
@@ -362,7 +362,7 @@ describe('SQL оргструктуры против настоящего Postgre
     });
 
     it('should_stop_instead_of_hanging_when_aggregating_a_loop', async () => {
-      const [row] = await metrics(['Директор']);
+      const [row] = await metrics(['Начальник']);
       // Пять задач, а не бесконечность: каждый узел учтён однажды.
       expect(row.subtreeTotal).toBe(5);
       expect(row.subtreeDone).toBe(2);
@@ -378,7 +378,7 @@ describe('SQL оргструктуры против настоящего Postgre
     it('should_count_subordinate_positions_including_vacant_ones', async () => {
       const rows = await nodes(false);
 
-      expect(find(rows, 'Директор').childCount).toBe(1);
+      expect(find(rows, 'Начальник').childCount).toBe(1);
       // Под замом менеджер и вакансия: вакансия — тоже место в структуре.
       expect(find(rows, 'Зам').childCount).toBe(2);
       // Лист: кнопки раскрытия у него не будет.
@@ -420,7 +420,7 @@ describe('SQL оргструктуры против настоящего Postgre
         null,
       ]);
       const ours = rows.filter((row) =>
-        [postOf.get('Директор'), postOf.get('Сам по себе')].includes(
+        [postOf.get('Начальник'), postOf.get('Сам по себе')].includes(
           Number(row.id),
         ),
       );
@@ -432,7 +432,7 @@ describe('SQL оргструктуры против настоящего Postgre
       const rows = await dataSource.query<NodeRow[]>(CHILDREN_SQL, [
         TODAY,
         false,
-        postOf.get('Директор'),
+        postOf.get('Начальник'),
       ]);
       expect(rows.map((row) => Number(row.id))).toEqual([postOf.get('Зам')]);
     });

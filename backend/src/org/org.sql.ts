@@ -120,6 +120,18 @@ export const NODE_BY_ID_SQL = `
 `;
 
 /**
+ * Место директора и кто на нём, в одной строке. Подразделение не участвует:
+ * директор один на всю организацию (`UQ_org_position_director`).
+ */
+export const DIRECTOR_SEAT_SQL = `
+  SELECT p."id", a."fullName" AS "holder"
+  FROM "org_position" p
+  LEFT JOIN "account" a ON a."positionId" = p."id"
+  WHERE p."title" = $1
+  LIMIT 1
+`;
+
+/**
  * Свободное место с таким названием в таком подразделении — самое давнее.
  *
  * Занято место, пока на него ссылается хоть одна карточка, выключенная тоже:
