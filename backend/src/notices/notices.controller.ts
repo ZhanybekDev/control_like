@@ -1,0 +1,82 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+} from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RequirePermission } from '../auth/decorators/require-permission.decorator';
+import { CreateNoticeDto } from './dto/create-notice.dto';
+import {
+  NoticesService,
+  type NoticeRecipient,
+  type NoticeView,
+  type PendingNotice,
+} from './notices.service';
+
+/**
+ * Обязательные уведомления.
+ *
+ * `pending` и `ack` — любому авторизованному: это его собственные
+ * уведомления. Список, отчёт «кто принял» — `notices.view`; создать и снять
+ * — `notices.manage`.
+ *
+ * Порядок маршрутов: `pending` объявлен раньше `:id`, иначе Nest принял бы
+ * слово за идентификатор.
+ */
+@Controller('notices')
+export class NoticesController {
+  constructor(private readonly notices: NoticesService) {}
+
+  @Get('pending')
+  pending(@CurrentUser() user: AuthenticatedUser): Promise<PendingNotice[]> {
+    return this.notices.pending(user);
+  }
+
+  @Post(':id/ack')
+  @HttpCode(204)
+  ack(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    return this.notices.ack(id, user);
+  }
+
+  @RequirePermission('notices.view')
+  @Get()
+  list(): Promise<NoticeView[]> {
+    return this.notices.list();
+  }
+
+  @RequirePermission('notices.view')
+  @Get(':id')
+  detail(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ notice: NoticeView; recipients: NoticeRecipient[] }> {
+    return this.notices.detail(id);
+  }
+
+  @RequirePermission('notices.manage')
+  @Post()
+  create(
+    @Body() dto: CreateNoticeDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<NoticeView> {
+    return this.notices.create(dto, actor);
+  }
+
+  @RequirePermission('notices.manage')
+  @Delete(':id')
+  @HttpCode(204)
+  archive(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<void> {
+    return this.notices.archive(id, actor);
+  }
+}

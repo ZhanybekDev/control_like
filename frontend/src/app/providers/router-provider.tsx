@@ -9,6 +9,7 @@ import { AppHeader } from '@/widgets/app-header'
 import { useLanguageFromProfile } from '@/features/switch-language'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
 import { AccountSetupDialog } from '@/features/account-setup'
+import { MandatoryNoticeGate } from '@/features/mandatory-notice-gate'
 import { AccountsPage } from '@/pages/accounts'
 import { ActivityPage } from '@/pages/activity'
 import { MonitoringPage } from '@/pages/monitoring'
@@ -27,6 +28,7 @@ import { NotFoundPage } from '@/pages/not-found'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import type { Permission } from '@/shared/model'
 import { MailingsPage } from '@/pages/mailings'
+import { NoticesPage } from '@/pages/notices'
 import { OrgPage } from '@/pages/org'
 import { RolesPage } from '@/pages/roles'
 import { ChatsPage } from '@/pages/chats'
@@ -107,6 +109,8 @@ function AppLayout() {
       <InstagramConnectionDialog />
       {/* Forces a first-login password change for anyone still on the default. */}
       <AccountSetupDialog />
+      {/* Обязательные уведомления: окно с кнопкой «Сделал» на любой странице. */}
+      <MandatoryNoticeGate />
       <RealtimeBridge />
       <WebPushSync />
     </div>
@@ -192,6 +196,14 @@ export function RouterProvider() {
             element={
               <RequirePermission permission="mailings.view">
                 <MailingsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="/notices"
+            element={
+              <RequirePermission permission="notices.view">
+                <NoticesPage />
               </RequirePermission>
             }
           />

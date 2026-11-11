@@ -1,5 +1,6 @@
 import {
   Activity,
+  BellRing,
   CalendarClock,
   CalendarDays,
   ClipboardList,
@@ -87,6 +88,13 @@ const NAV_ITEMS: readonly {
     icon: Send,
     end: false,
     permission: 'mailings.view',
+  },
+  {
+    to: '/notices',
+    labelKey: 'nav.notices',
+    icon: BellRing,
+    end: false,
+    permission: 'notices.view',
   },
   {
     to: '/roles',

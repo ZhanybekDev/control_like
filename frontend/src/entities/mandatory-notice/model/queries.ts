@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { noticesApi } from '../api/notices-api'
+import type {
+  CreateNoticePayload,
+  MandatoryNotice,
+  NoticeDetail,
+  PendingNotice,
+} from './types'
+
+export const noticeKeys = {
+  all: ['notices'] as const,
+  pending: () => [...noticeKeys.all, 'pending'] as const,
+  list: () => [...noticeKeys.all, 'list'] as const,
+  detail: (id: number) => [...noticeKeys.all, 'detail', id] as const,
+}
+
+/**
+ * Что ещё не принято. Перепроверяется при возврате на вкладку и раз в пять
+ * минут: уведомление, созданное, пока человек сидит на странице, должно
+ * появиться, а не ждать перезахода.
+ */
+export function usePendingNotices() {
+  return useQuery<PendingNotice[]>({
+    queryKey: noticeKeys.pending(),
+    queryFn: ({ signal }) => noticesApi.pending(signal),
+    refetchOnWindowFocus: true,
+    refetchInterval: 5 * 60 * 1000,
+  })
+}
+
+export function useNotices() {
+  return useQuery<MandatoryNotice[]>({
+    queryKey: noticeKeys.list(),
+    queryFn: ({ signal }) => noticesApi.list(signal),
+  })
+}
+
+export function useNoticeDetail(id: number | null) {
+  return useQuery<NoticeDetail>({
+    queryKey: noticeKeys.detail(id ?? 0),
+    queryFn: ({ signal }) => noticesApi.detail(id!, signal),
+    enabled: id !== null,
+  })
+}
+
+/** «Сделал»: уведомление уходит из очереди сразу, не дожидаясь перезапроса. */
+export function useAckNotice() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, number>({
+    mutationFn: (id) => noticesApi.ack(id),
+    onSuccess: (_, id) => {
+      qc.setQueryData<PendingNotice[]>(noticeKeys.pending(), (current) =>
+        current?.filter((notice) => notice.id !== id),
+      )
+      void qc.invalidateQueries({ queryKey: noticeKeys.list() })
+    },
+  })
+}
+
+export function useCreateNotice() {
+  const qc = useQueryClient()
+  return useMutation<MandatoryNotice, Error, CreateNoticePayload>({
+    mutationFn: (payload) => noticesApi.create(payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: noticeKeys.all }),
+  })
+}
+
+export function useArchiveNotice() {
+  const qc = useQueryClient()
+  return useMutation<void, Error, number>({
+    mutationFn: (id) => noticesApi.archive(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: noticeKeys.all }),
+  })
+}

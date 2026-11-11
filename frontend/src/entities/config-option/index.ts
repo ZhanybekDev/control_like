@@ -13,5 +13,6 @@ export {
   useDeleteConfigOption,
 } from './model/mutations'
 export { ConfigOptionSelect } from './ui/config-option-select'
+export { PositionsPicker } from './ui/positions-picker'
 
 export { useSubdivisionRegions } from './model/queries'

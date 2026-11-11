@@ -1,0 +1,187 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { IsNull, Repository } from 'typeorm';
+import type { AuthenticatedUser } from '../auth/auth.types';
+import { isUniqueViolation } from '../common/db.constants';
+import type { CreateNoticeDto } from './dto/create-notice.dto';
+import {
+  MandatoryNotice,
+  MandatoryNoticeAck,
+} from './entities/mandatory-notice.entity';
+import {
+  ACCOUNT_OF_SESSION_SQL,
+  KNOWN_POSITIONS_SQL,
+  NOTICE_RECIPIENTS_SQL,
+  NOTICES_SQL,
+  PENDING_SQL,
+} from './notices.sql';
+
+export interface NoticeView {
+  id: number;
+  title: string;
+  body: string;
+  linkUrl: string | null;
+  positions: string[];
+  createdAt: Date;
+  archivedAt: Date | null;
+  createdBy: string | null;
+  total: number;
+  acked: number;
+}
+
+export interface NoticeRecipient {
+  accountId: number;
+  fullName: string | null;
+  position: string | null;
+  pssiName: string | null;
+  phone: string | null;
+  ackedAt: Date | null;
+}
+
+export interface PendingNotice {
+  id: number;
+  title: string;
+  body: string;
+  linkUrl: string | null;
+  createdAt: Date;
+}
+
+/**
+ * Обязательные уведомления: админ создаёт для должностей, человек при входе
+ * видит модальное окно и закрывает его только кнопкой «Сделал»; админ видит,
+ * кто принял, а кто нет.
+ */
+@Injectable()
+export class NoticesService {
+  private readonly logger = new Logger(NoticesService.name);
+
+  constructor(
+    @InjectRepository(MandatoryNotice)
+    private readonly notices: Repository<MandatoryNotice>,
+    @InjectRepository(MandatoryNoticeAck)
+    private readonly acks: Repository<MandatoryNoticeAck>,
+  ) {}
+
+  list(): Promise<NoticeView[]> {
+    return this.notices.query<NoticeView[]>(NOTICES_SQL);
+  }
+
+  async detail(
+    id: number,
+  ): Promise<{ notice: NoticeView; recipients: NoticeRecipient[] }> {
+    const notice = (await this.list()).find((row) => row.id === id);
+    if (!notice) throw new NotFoundException('Уведомление не найдено');
+    const recipients = await this.notices.query<NoticeRecipient[]>(
+      NOTICE_RECIPIENTS_SQL,
+      [id],
+    );
+    return { notice, recipients };
+  }
+
+  async create(
+    dto: CreateNoticeDto,
+    actor: AuthenticatedUser,
+  ): Promise<NoticeView> {
+    const body = dto.body ?? '';
+    const linkUrl = dto.linkUrl ?? null;
+    if (body === '' && linkUrl === null) {
+      throw new BadRequestException('Нужен текст или ссылка');
+    }
+    const positions = await this.knownPositions(dto.positions);
+    const saved = await this.notices.save(
+      this.notices.create({
+        title: dto.title,
+        body,
+        linkUrl,
+        positions,
+        createdById: actor.id,
+      }),
+    );
+    this.logger.log(
+      `Обязательное уведомление #${saved.id} «${saved.title}» для ${positions.length} должностей; ${actor.username}`,
+    );
+    return (await this.list()).find((row) => row.id === saved.id)!;
+  }
+
+  /** Снять: больше никому не показывается, отчёт остаётся. */
+  async archive(id: number, actor: AuthenticatedUser): Promise<void> {
+    const result = await this.notices.update(
+      { id, archivedAt: IsNull() },
+      { archivedAt: new Date() },
+    );
+    if (!result.affected) {
+      throw new NotFoundException('Уведомление не найдено или уже снято');
+    }
+    this.logger.log(`Обязательное уведомление #${id} снято; ${actor.username}`);
+  }
+
+  /** Что ещё не принято. Логин без карточки (служебный) — ничего. */
+  async pending(user: AuthenticatedUser): Promise<PendingNotice[]> {
+    const account = await this.accountOf(user);
+    if (account === null || account.position === null) return [];
+    return this.notices.query<PendingNotice[]>(PENDING_SQL, [
+      account.id,
+      account.position,
+    ]);
+  }
+
+  /**
+   * «Сделал». Принять можно только то, что адресовано тебе и не снято;
+   * повторное нажатие (два окна, двойной клик) — не ошибка.
+   */
+  async ack(id: number, user: AuthenticatedUser): Promise<void> {
+    const account = await this.accountOf(user);
+    if (account === null) {
+      throw new ForbiddenException('К логину не привязана карточка сотрудника');
+    }
+    const pending = await this.pending(user);
+    if (!pending.some((notice) => notice.id === id)) {
+      const already = await this.acks.exists({
+        where: { noticeId: id, accountId: account.id },
+      });
+      if (already) return;
+      throw new NotFoundException('Уведомление не найдено');
+    }
+    try {
+      await this.acks.insert({ noticeId: id, accountId: account.id });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+  }
+
+  private async accountOf(
+    user: AuthenticatedUser,
+  ): Promise<{ id: number; position: string | null } | null> {
+    const [row] = await this.notices.query<
+      { id: number; position: string | null }[]
+    >(ACCOUNT_OF_SESSION_SQL, [user.id]);
+    return row === undefined
+      ? null
+      : { id: Number(row.id), position: row.position };
+  }
+
+  /** Должности — только из справочника: опечатка разослала бы никому. */
+  private async knownPositions(
+    positions: readonly string[],
+  ): Promise<string[]> {
+    const unique = [...new Set(positions)];
+    const rows = await this.notices.query<{ value: string }[]>(
+      KNOWN_POSITIONS_SQL,
+      [unique],
+    );
+    const known = new Set(rows.map((row) => row.value));
+    const unknown = unique.filter((title) => !known.has(title));
+    if (unknown.length > 0) {
+      throw new BadRequestException(
+        `Нет в справочнике должностей: ${unknown.join(', ')}`,
+      );
+    }
+    return unique.sort((a, b) => a.localeCompare(b, 'ru'));
+  }
+}

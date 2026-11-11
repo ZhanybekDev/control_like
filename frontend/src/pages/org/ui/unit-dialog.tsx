@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
-import { useConfigOptions } from '@/entities/config-option'
+import { PositionsPicker, useConfigOptions } from '@/entities/config-option'
 import {
   descendantsOf,
   useCreateOrgUnit,
@@ -79,25 +78,10 @@ export function UnitDialog({
     }
     return map
   }, [units, unit])
-  const positionOptions = useMemo(
-    () =>
-      (options ?? [])
-        .filter(
-          (option) =>
-            option.category === 'position' && !positions.includes(option.value),
-        )
-        .map((option) => ({
-          value: option.value,
-          label: option.value,
-          hint: owners.has(option.value)
-            ? t('orgUnits.positionTaken', {
-                names: owners.get(option.value)!.join(', '),
-              })
-            : undefined,
-        }))
-        .sort((a, b) => a.label.localeCompare(b.label, 'ru')),
-    [options, positions, owners, t],
-  )
+  const takenBy = (title: string): string | undefined =>
+    owners.has(title)
+      ? t('orgUnits.positionTaken', { names: owners.get(title)!.join(', ') })
+      : undefined
 
   const suggestions = useMemo(
     () =>
@@ -193,50 +177,15 @@ export function UnitDialog({
               <p className="text-xs text-muted-foreground">
                 {t('orgUnits.positionsHint')}
               </p>
-              {positions.length > 0 ? (
-                <ul className="flex flex-wrap gap-1.5">
-                  {positions.map((title) => (
-                    <li
-                      key={title}
-                      className="flex max-w-full items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-xs"
-                    >
-                      <span className="min-w-0 break-words">
-                        {title}
-                        {owners.has(title) ? (
-                          <span className="text-amber-500">
-                            {' · '}
-                            {t('orgUnits.positionShared')}
-                          </span>
-                        ) : null}
-                      </span>
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-6 shrink-0"
-                        aria-label={t('orgUnits.removePosition', { title })}
-                        onClick={() =>
-                          setPositions((current) =>
-                            current.filter((value) => value !== title),
-                          )
-                        }
-                      >
-                        <X />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <SearchableSelect
+              <PositionsPicker
                 id="org-unit-positions"
-                value=""
-                onChange={(value) =>
-                  setPositions((current) => [...current, value])
-                }
-                options={positionOptions}
+                value={positions}
+                onChange={setPositions}
                 placeholder={t('orgUnits.addPosition')}
-                ariaLabel={t('orgUnits.addPosition')}
-                wrapLabels
+                hintOf={takenBy}
+                warningOf={(title) =>
+                  owners.has(title) ? t('orgUnits.positionShared') : undefined
+                }
               />
             </div>
           )}

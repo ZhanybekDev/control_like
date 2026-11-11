@@ -1,0 +1,83 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+  Unique,
+} from 'typeorm';
+import { Account } from '../../accounts/entities/account.entity';
+import { User } from '../../users/entities/user.entity';
+
+/**
+ * Обязательное уведомление: при входе человек видит его модальным окном,
+ * закрыть которое можно только кнопкой «Сделал».
+ *
+ * Кому — по должностям (`positions`, значения справочника «Конфигурация →
+ * Должность»). Получатели считаются вживую: сотрудник, которому должность
+ * проставят завтра, тоже увидит уведомление. Снятое (`archivedAt`) больше
+ * никому не показывается, но в списке остаётся — с тем, кто успел принять.
+ */
+@Entity('mandatory_notice')
+export class MandatoryNotice {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Column({ type: 'varchar' })
+  title: string;
+
+  /** Произвольный текст; может быть пустым, если есть ссылка. */
+  @Column({ type: 'text', default: '' })
+  body: string;
+
+  /** Ссылка, по которой человек переходит из уведомления; `null` — без неё. */
+  @Column({ type: 'varchar', nullable: true })
+  linkUrl: string | null;
+
+  @Column({ type: 'varchar', array: true })
+  positions: string[];
+
+  @Column({ type: 'int', nullable: true })
+  createdById: number | null;
+
+  @ManyToOne(() => User, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'createdById' })
+  createdBy: User | null;
+
+  @CreateDateColumn()
+  createdAt: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  archivedAt: Date | null;
+}
+
+/**
+ * «Сделал» — отметка человека (карточки), а не логина: логин меняется вместе
+ * с Telegram, а отчёт кадровику — про людей.
+ */
+@Entity('mandatory_notice_ack')
+@Unique('UQ_mandatory_notice_ack', ['noticeId', 'accountId'])
+export class MandatoryNoticeAck {
+  @PrimaryGeneratedColumn()
+  id: number;
+
+  @Index('IDX_mandatory_notice_ack_notice')
+  @Column({ type: 'int' })
+  noticeId: number;
+
+  @ManyToOne(() => MandatoryNotice, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'noticeId' })
+  notice: MandatoryNotice;
+
+  @Column({ type: 'int' })
+  accountId: number;
+
+  @ManyToOne(() => Account, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'accountId' })
+  account: Account;
+
+  @CreateDateColumn()
+  ackedAt: Date;
+}
