@@ -65,7 +65,6 @@ describe('шаблоны .env', () => {
       'CHAT_MAX_FILE_MB',
       'INSTAGRAM_SESSIONID',
       'INSTAGRAM_CRED_KEY',
-      'ORG_NUDGE_COOLDOWN_MINUTES',
       'WHATSAPP_MIN_DELAY_MS',
     ]) {
       expect(read).toContain(key);

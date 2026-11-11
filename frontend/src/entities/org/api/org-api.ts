@@ -1,57 +1,39 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/shared/api'
 import type {
-  CreatePositionPayload,
-  NudgeResult,
-  OrgNode,
-  OrgNodeMetrics,
-  OrgSecondment,
-  OrgUnplaced,
+  CreateOrgUnitPayload,
+  OrgCandidate,
+  OrgPeopleTarget,
+  OrgPerson,
+  OrgUnit,
+  TerritorialUnit,
+  UpdateOrgUnitPayload,
 } from '../model/types'
 
 export const orgApi = {
-  /** Всё дерево разом — для онбординга: должностей десятки. */
-  tree: (signal?: AbortSignal): Promise<OrgNode[]> =>
-    apiGet<OrgNode[]>('/org/tree', { signal }),
-  /** Подчинённые должности узла; `null` — корни дерева. */
-  children: (
-    parentId: number | null,
+  units: (signal?: AbortSignal): Promise<OrgUnit[]> =>
+    apiGet<OrgUnit[]>('/org/units', { signal }),
+  territorial: (signal?: AbortSignal): Promise<TerritorialUnit[]> =>
+    apiGet<TerritorialUnit[]>('/org/territorial', { signal }),
+  people: (
+    target: OrgPeopleTarget,
     signal?: AbortSignal,
-  ): Promise<OrgNode[]> =>
-    apiGet<OrgNode[]>(
-      parentId === null
-        ? '/org/children'
-        : `/org/children?parentId=${parentId}`,
+  ): Promise<OrgPerson[]> =>
+    apiGet<OrgPerson[]>(
+      target.kind === 'unit'
+        ? `/org/units/${target.id}/people`
+        : `/org/subdivisions/${target.id}/people`,
       { signal },
     ),
-  secondments: (
-    month?: string,
-    signal?: AbortSignal,
-  ): Promise<OrgSecondment[]> =>
-    apiGet<OrgSecondment[]>(
-      `/org/secondments${month === undefined ? '' : `?month=${month}`}`,
-      { signal },
-    ),
-  metrics: (
-    nodeIds: readonly number[],
-    month: string,
-    signal?: AbortSignal,
-    includeSecondments = false,
-  ): Promise<OrgNodeMetrics[]> =>
-    apiGet<OrgNodeMetrics[]>(
-      `/org/metrics?nodeIds=${nodeIds.join(',')}&month=${month}${includeSecondments ? '&includeSecondments=true' : ''}`,
-      { signal },
-    ),
-  /** Сотрудники без должности — кадровику, чтобы дерево не казалось полным. */
-  unplaced: (signal?: AbortSignal): Promise<OrgUnplaced[]> =>
-    apiGet<OrgUnplaced[]>('/org/unplaced', { signal }),
-  createPosition: (payload: CreatePositionPayload): Promise<OrgNode> =>
-    apiPost<OrgNode>('/org/positions', payload),
-  setParent: (id: number, parentId: number | null): Promise<OrgNode> =>
-    apiPatch<OrgNode>(`/org/positions/${id}/parent`, { parentId }),
-  deletePosition: (id: number): Promise<void> =>
-    apiDelete(`/org/positions/${id}`),
-  // Текст сообщения собирает сервер: клиент не должен уметь написать сотруднику
-  // что угодно от чужого имени. Адресат — человек на должности, не должность.
-  nudge: (accountId: number): Promise<NudgeResult> =>
-    apiPost<NudgeResult>(`/org/holders/${accountId}/nudge`, {}),
+  candidates: (signal?: AbortSignal): Promise<OrgCandidate[]> =>
+    apiGet<OrgCandidate[]>('/org/candidates', { signal }),
+  /** Ответ правок блоков — все блоки заново: меняются и соседи. */
+  createUnit: (payload: CreateOrgUnitPayload): Promise<OrgUnit[]> =>
+    apiPost<OrgUnit[]>('/org/units', payload),
+  updateUnit: (id: number, payload: UpdateOrgUnitPayload): Promise<OrgUnit[]> =>
+    apiPatch<OrgUnit[]>(`/org/units/${id}`, payload),
+  deleteUnit: (id: number): Promise<void> => apiDelete(`/org/units/${id}`),
+  addMembers: (id: number, accountIds: number[]): Promise<void> =>
+    apiPost<void>(`/org/units/${id}/members`, { accountIds }),
+  removeMember: (id: number, accountId: number): Promise<void> =>
+    apiDelete(`/org/units/${id}/members/${accountId}`),
 }

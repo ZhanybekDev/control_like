@@ -29,7 +29,6 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
-import { OrgPosition } from '../org/entities/org-position.entity';
 import { RolesService } from '../roles/roles.service';
 import { Role } from '../roles/entities/role.entity';
 import { RolePermission } from '../roles/entities/role-permission.entity';
@@ -175,7 +174,6 @@ describe('Child cabinets, persistent audit and observation (PostgreSQL)', () => 
     );
     accounts = new AccountsService(
       db.getRepository(Account),
-      db.getRepository(OrgPosition),
       db.getRepository(Cabinet),
       new InstagramService(settings),
       settings,

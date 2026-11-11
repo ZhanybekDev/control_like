@@ -6,7 +6,6 @@ import { DataSource, In } from 'typeorm';
 import { Cabinet } from '../cabinets/cabinet.entity';
 import { dataSourceOptions } from '../config/typeorm.config';
 import { InstagramService } from '../instagram/instagram.service';
-import { OrgPosition } from '../org/entities/org-position.entity';
 import { RolesService } from '../roles/roles.service';
 import { SettingsService } from '../settings/settings.service';
 import { User } from '../users/entities/user.entity';
@@ -70,10 +69,6 @@ describe('AccountsService — ключ логина (PostgreSQL)', () => {
           useValue: db.getRepository(Account),
         },
         { provide: getRepositoryToken(User), useValue: db.getRepository(User) },
-        {
-          provide: getRepositoryToken(OrgPosition),
-          useValue: db.getRepository(OrgPosition),
-        },
         {
           provide: getRepositoryToken(Cabinet),
           useValue: db.getRepository(Cabinet),

@@ -13,27 +13,12 @@ import { AccountsService } from './accounts.service';
 import { LoginTakenException } from './login-taken.exception';
 import { PhoneTakenException } from './phone-taken.exception';
 import { Account } from './entities/account.entity';
-import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
 import { CHAT_MEMBER_CHANGED } from '../common/domain-events';
-import {
-  ONE_HOLDER_PER_POSITION,
-  resolvePositionId,
-} from '../org/position-resolver';
 import { InstagramService } from '../instagram/instagram.service';
 import { SettingsService } from '../settings/settings.service';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
-
-// Подбор места в дереве — забота `position-resolver.spec.ts`; здесь важно
-// лишь, что карточка спрашивает его с верными данными и сажает себя на ответ.
-jest.mock('../org/position-resolver', () => ({
-  ...jest.requireActual<typeof import('../org/position-resolver')>(
-    '../org/position-resolver',
-  ),
-  resolvePositionId: jest.fn(),
-}));
-const resolvePosition = resolvePositionId as jest.Mock;
 
 type MockRepository = {
   create: jest.Mock;
@@ -52,7 +37,6 @@ const buildAccount = (overrides: Partial<Account> = {}): Account => ({
   fullName: null,
   pssiName: 'Центральный аппарат',
   position: null,
-  positionId: null,
   birthDate: null,
   telegramUsername: null,
   telegramChatId: null,
@@ -71,7 +55,6 @@ describe('AccountsService', () => {
   let repository: MockRepository;
   const instagram = { isFollowerOf: jest.fn() };
   const settings = { get: jest.fn() };
-  const positions = { findOne: jest.fn(), query: jest.fn(), save: jest.fn() };
   const cabinets = { exists: jest.fn() };
   const events = { emit: jest.fn() };
   const users = {
@@ -105,13 +88,12 @@ describe('AccountsService', () => {
         return saved ? { ...saved, cabinetId: saved.cabinetId ?? null } : null;
       }),
       remove: jest.fn(),
-      // Подбор места и запись карточки идут одной транзакцией. Менеджер здесь
-      // — те же моки: проверки на `repository.save` и `positions` остаются в
-      // силе, а транзакция лишь оборачивает их.
+      // Запись карточки со сменой кабинета идёт транзакцией. Менеджер здесь
+      // — те же моки: проверки на `repository.save` остаются в силе, а
+      // транзакция лишь оборачивает их.
       manager: {
         transaction: jest.fn((run: (manager: unknown) => unknown) =>
           run({
-            getRepository: () => positions,
             query: jest.fn(() => Promise.resolve([])),
             exists: () => Promise.resolve(true),
             findOne: () =>
@@ -138,15 +120,6 @@ describe('AccountsService', () => {
         ),
       },
     };
-    // Как настоящий подбор: без должности места нет, с должностью — есть.
-    resolvePosition.mockImplementation(
-      (
-        _positions: unknown,
-        _held: unknown,
-        _unit: string,
-        title: string | null,
-      ) => Promise.resolve(title === null || title.trim() === '' ? null : 7),
-    );
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -160,7 +133,6 @@ describe('AccountsService', () => {
           },
         },
         { provide: getRepositoryToken(Account), useValue: repository },
-        { provide: getRepositoryToken(OrgPosition), useValue: positions },
         { provide: getRepositoryToken(Cabinet), useValue: cabinets },
         { provide: EventEmitter2, useValue: events },
         { provide: InstagramService, useValue: instagram },
@@ -323,10 +295,6 @@ describe('AccountsService', () => {
           isContractor: false,
         }),
       );
-      // Без должности человек в дереве не стоит — и ни к какой не прикреплён.
-      expect(repository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ positionId: null }),
-      );
       expect(result.username).toBe('john.doe');
     });
 
@@ -366,63 +334,7 @@ describe('AccountsService', () => {
       );
     });
 
-    // Должность в карточке — это место в оргструктуре: место подбирается по
-    // паре «подразделение + название», и карточка садится на него. Новая
-    // карточка места ещё не занимает — подбор идёт без «текущего».
-    it('should_seat_the_account_on_the_position_of_its_unit', async () => {
-      repository.findOne.mockResolvedValue(null);
-      repository.create.mockImplementation((data: Partial<Account>) => data);
-      repository.save.mockImplementation((data: Account) =>
-        Promise.resolve(buildAccount(data)),
-      );
-      resolvePosition.mockResolvedValue(42);
-
-      await service.create({
-        username: 'jane',
-        phone: '+996509311322',
-        pssiName: 'ПССИ Нарын',
-        position: 'Инспектор',
-      });
-
-      expect(resolvePosition).toHaveBeenCalledWith(
-        positions,
-        null,
-        'ПССИ Нарын',
-        'Инспектор',
-      );
-      expect(repository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ positionId: 42 }),
-      );
-    });
-
-    // Между подбором свободного места и записью — окно: вторая карточка с
-    // той же должностью успевает занять то же место. Ответ — подобрать
-    // заново, а не пятисотка: кадровик ничего не сделал не так.
-    it('should_pick_another_position_when_the_chosen_one_got_taken', async () => {
-      repository.findOne.mockResolvedValue(null);
-      repository.create.mockImplementation((data: Partial<Account>) => data);
-      repository.save
-        .mockRejectedValueOnce({
-          driverError: { code: '23505', constraint: ONE_HOLDER_PER_POSITION },
-        })
-        .mockImplementationOnce((data: Account) =>
-          Promise.resolve(buildAccount(data)),
-        );
-      resolvePosition.mockResolvedValueOnce(42).mockResolvedValueOnce(43);
-
-      const saved = await service.create({
-        username: 'jane',
-        phone: '+996509311322',
-        pssiName: 'ПССИ Нарын',
-        position: 'Инспектор',
-      });
-
-      expect(resolvePosition).toHaveBeenCalledTimes(2);
-      expect(saved.positionId).toBe(43);
-    });
-
-    // Любая другая уникальность — не гонка за место, и подбирать заново
-    // нечего: ошибка уходит наверх как есть.
+    // Занятый логин — ошибка уходит наверх как есть, без повторов.
     it('should_not_retry_on_an_unrelated_unique_violation', async () => {
       repository.findOne.mockResolvedValue(null);
       repository.create.mockImplementation((data: Partial<Account>) => data);
@@ -439,7 +351,6 @@ describe('AccountsService', () => {
           position: 'Инспектор',
         }),
       ).rejects.toBe(usernameTaken);
-      expect(resolvePosition).toHaveBeenCalledTimes(1);
     });
 
     it('should_default_pssi_to_central_office_and_leave_birth_date_null', async () => {
@@ -1267,36 +1178,6 @@ describe('AccountsService', () => {
       const result = await service.update(1, { pssiName: 'ПССИ Нарын' });
 
       expect(result.isContractor).toBe(false);
-    });
-
-    // Перевод в другое подразделение или на другую должность — это переезд
-    // на другое место дерева. Подбору сообщается, какое место карточка
-    // занимает В БАЗЕ: от этого зависит, остаётся ли она на нём. Снятие
-    // должности снимает и с дерева.
-    it('should_move_the_account_to_the_position_matching_its_new_fields', async () => {
-      const account = buildAccount({
-        pssiName: 'ПССИ Нарын',
-        position: 'Инспектор',
-        positionId: 7,
-      });
-      repository.findOne.mockResolvedValue(account);
-      repository.save.mockImplementation((data: Account) =>
-        Promise.resolve(data),
-      );
-      resolvePosition.mockResolvedValue(9);
-
-      const moved = await service.update(1, { pssiName: 'ПССИ Ош' });
-      expect(resolvePosition).toHaveBeenCalledWith(
-        positions,
-        { positionId: 7 },
-        'ПССИ Ош',
-        'Инспектор',
-      );
-      expect(moved.positionId).toBe(9);
-
-      resolvePosition.mockResolvedValue(null);
-      const dropped = await service.update(1, { position: '' });
-      expect(dropped.positionId).toBeNull();
     });
 
     it('should_update_phone_when_provided', async () => {

@@ -189,6 +189,12 @@ export interface OrgTreeProps<T> {
   loadingIds?: ReadonlySet<number>
   errorIds?: ReadonlySet<number>
 
+  /**
+   * Подчинённые без своих подчинённых — столбиком посередине ряда, а ветки —
+   * в ряд по бокам (как отделы директора между замами на схеме структуры).
+   */
+  stackLeaves?: boolean
+
   thresholds?: StatusThresholds
   /** Свой расчёт статуса вместо порогов. */
   getStatus?: (node: OrgTreeNode<T>) => OrgNodeStatus

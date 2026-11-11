@@ -1,87 +1,70 @@
+/** Вид блока: руководство (имя в блоке), подразделение, территориальные ПССИ. */
+export type OrgUnitKind = 'leadership' | 'unit' | 'territorial'
+
 /**
- * Узел оргструктуры — должность в подразделении и тот, кто её занимает.
- *
- * Зеркалит `backend/src/org/dto/org-node.dto.ts`. Узел — ДОЛЖНОСТЬ, а не
- * человек: подчинение идёт между должностями, поэтому смена руководителя не
- * оставляет его отдел сиротами — место остаётся, и преемник его занимает.
- * Место персональное: на нём один человек или никого — тогда это вакансия.
+ * Блок оргструктуры — подразделение: «Директор», «Заместитель директора»,
+ * управление, отдел, сектор. Люди ЦА сидят в блоках; ПССИ — внутри блока
+ * «Территориальные подразделения» по своему подразделению.
  */
-export interface OrgNode {
+export interface OrgUnit {
   id: number
-  /** `null` — корень: директор либо должность, которую ещё не подвесили. */
+  name: string
+  kind: OrgUnitKind
+  /**
+   * Должности блока из «Конфигурации»: сотрудник ЦА с такой должностью стоит
+   * в блоке сам. Должность у нескольких блоков — люди с ней закрепляются.
+   */
+  positions: string[]
   parentId: number | null
-  title: string
-  pssiName: string
-  /** Сколько подчинённых должностей — по должностям, а не по людям. `0` — раскрывать нечего. */
-  childCount: number
-  /** Кто занимает должность; `null` — вакансия. */
-  holder: OrgHolder | null
+  sortOrder: number
+  staffQuota: number | null
+  /** Действующие люди в самом блоке, без подчинённых блоков. */
+  ownCount: number
+  /** Имя единственного человека в блоке руководства — пишется в блоке. */
+  holderName: string | null
 }
 
-/** Человек на должности — то, что сервер отдаёт про коллегу любому авторизованному. */
-export interface OrgHolder {
+/** ПССИ из «Конфигурации» с областью и числом людей. */
+export interface TerritorialUnit {
   id: number
+  name: string
+  regionId: number | null
+  regionName: string | null
+  count: number
+}
+
+export interface OrgPerson {
+  accountId: number
   fullName: string | null
-  /** `null` — сотрудник скрыл Instagram от коллег. */
-  username: string | null
-  /** Подразделение на сегодня: командировка уже учтена сервером. */
-  pssiName: string
-  /** Выключенный сотрудник место не освобождает — показывается приглушённым. */
-  isActive: boolean
+  position: string | null
+  pssiName: string | null
   hasAvatar: boolean
-  /** Метка кэша аватара — без неё браузер показывал бы прежнее фото. */
   updatedAt: string
-  /** Название роли логина; `null` — спрашивающему её видеть не положено. */
-  roleName: string | null
-  homePssiName?: string
-  secondedTo?: string | null
+  /** Закреплён вручную, а не стоит по должности. */
+  pinned: boolean
 }
 
-/** Сотрудник, которого в дереве нет: должность в карточке не проставлена. */
-export interface OrgUnplaced {
-  id: number
-  fullName: string | null
-  pssiName: string
+/** Сотрудник ЦА и где он стоит сейчас — по должности или закреплению. */
+export interface OrgCandidate extends OrgPerson {
+  orgUnitId: number | null
+  orgUnitName: string | null
+  /** У скольких блоков его должность: 0 — ни у одного, 2+ — спорная. */
+  titleUnits: number
 }
 
-/** Что нужно, чтобы завести вакантную должность. */
-export interface CreatePositionPayload {
-  title: string
-  pssiName: string
+export interface CreateOrgUnitPayload {
+  name: string
+  kind: 'leadership' | 'unit'
+  positions: string[]
   parentId: number | null
+  staffQuota?: number | null
 }
 
-/** Пара «сделано / всего». */
-export interface TaskCount {
-  done: number
-  total: number
-}
+export type UpdateOrgUnitPayload = Partial<
+  CreateOrgUnitPayload & { sortOrder: number }
+>
 
-export interface OrgNodeMetrics {
-  positionId: number
-  /** Задачи того, кто стоит на этой должности; у вакансии — нули. */
-  own: TaskCount
-  /** Держатель плюс все должности под ним на любой глубине. */
-  subtree: TaskCount
-}
-
-/** Успех оповещения: когда ушло и когда можно повторить. */
-export interface NudgeResult {
-  sentAt: string
-  nextAllowedAt: string
-}
-
-export interface OrgSecondment {
-  sourcePositionId: number | null
-  targetPositionId: number | null
-  positionTitle: string | null
-  homePssiName: string
-  secondedTo: string
-  holder: OrgHolder
-  metrics: TaskCount | null
-}
-
-export interface ProjectedOrgNode extends OrgNode {
-  projection?: 'secondment' | 'secondment-group'
-  metrics?: TaskCount | null
-}
+/** Чьих людей показать: блока или ПССИ. */
+export type OrgPeopleTarget =
+  | { kind: 'unit'; id: number }
+  | { kind: 'subdivision'; id: number }

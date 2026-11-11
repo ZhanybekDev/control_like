@@ -29,7 +29,6 @@ import {
 } from '../common/login-username';
 import { LoginTakenException } from './login-taken.exception';
 import { PhoneTakenException } from './phone-taken.exception';
-import { OrgPosition } from '../org/entities/org-position.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
 import {
   LOCK_CABINET_TREE_SQL,
@@ -40,11 +39,6 @@ import {
   CHAT_MEMBER_CHANGED,
   type ChatMemberChangedEvent,
 } from '../common/domain-events';
-import {
-  isSeatTaken,
-  resolvePositionId,
-  type HeldPosition,
-} from '../org/position-resolver';
 
 // Settings key holding the Instagram account every login is expected to follow.
 const SUBSCRIPTION_TARGET_KEY = 'subscription.target_username';
@@ -147,8 +141,6 @@ export class AccountsService {
   constructor(
     @InjectRepository(Account)
     private readonly accountsRepository: Repository<Account>,
-    @InjectRepository(OrgPosition)
-    private readonly positions: Repository<OrgPosition>,
     @InjectRepository(Cabinet)
     private readonly cabinets: Repository<Cabinet>,
     private readonly instagram: InstagramService,
@@ -417,8 +409,7 @@ export class AccountsService {
     // Сотрудника заводят и уже откомандированным — принять поля и потерять их
     // молча значило бы ответить «создан» на запрос, который выполнен наполовину.
     this.applySecondment(account, dto);
-    // Новая карточка места ещё не занимает.
-    const saved = await this.saveOnPosition(account, null, {
+    const saved = await this.saveAccount(account, {
       actor,
       operation: 'create',
     });
@@ -616,8 +607,6 @@ export class AccountsService {
     if (!account) {
       throw new NotFoundException('Профиль не привязан к аккаунту');
     }
-    const held: HeldPosition | null =
-      account.positionId === null ? null : { positionId: account.positionId };
     if (dto.fullName !== undefined) {
       account.fullName = dto.fullName;
     }
@@ -643,7 +632,7 @@ export class AccountsService {
       account.language = dto.language;
     }
     this.applySecondment(account, dto);
-    return this.saveOnPosition(account, held);
+    return this.saveAccount(account);
   }
 
   /**
@@ -797,10 +786,6 @@ export class AccountsService {
     // Ключ логина считается ДО правок: и Telegram, и Instagram-логин входят в
     // него, поэтому смена любого из них должна переносить логин, а не плодить.
     const previousLogin = this.loginUsernameFor(account);
-    // Место в дереве — тоже ДО правок: это то, что карточка занимает в базе,
-    // и от него решается, остаётся ли она на нём.
-    const held: HeldPosition | null =
-      account.positionId === null ? null : { positionId: account.positionId };
 
     if (dto.username !== undefined) {
       const username = this.normalizeUsername(dto.username);
@@ -860,9 +845,8 @@ export class AccountsService {
     }
     this.applySecondment(account, dto);
 
-    const saved = await this.saveOnPosition(
+    const saved = await this.saveAccount(
       account,
-      held,
       dto.cabinetId === undefined ? undefined : { actor, operation: 'update' },
     );
     await this.syncLogin(saved, previousLogin);
@@ -873,44 +857,11 @@ export class AccountsService {
   }
 
   /**
-   * Запись карточки вместе с её местом в оргструктуре.
-   *
-   * Место следует из карточки: подразделение плюс должность. Оно подбирается
-   * перед каждой записью этих полей — так узел дерева появляется сам, а не
-   * заводится кадровиком отдельно, и текст должности в карточке не может
-   * разойтись с названием узла. Пустая должность снимает человека с дерева.
-   *
-   * Между подбором свободного места и записью есть окно: две карточки с одной
-   * должностью, заведённые одновременно, находят одно и то же место, и вторая
-   * упирается в индекс «одно место — один человек». Тогда место подбирается
-   * заново — то уже занято, найдётся следующее свободное или заведётся новое.
-   * Одного повтора хватает: занять место может лишь тот, кто искал его в то же
-   * окно, а после повтора оно уже занято и в поиск не попадает.
-   *
-   * Подбор и запись — в одной транзакции: подбор может ЗАВЕСТИ должность, и
-   * порознь неудачная запись карточки (занятый логин) оставила бы
-   * в дереве вакантную должность, которую никто не заводил и о которой никому
-   * не сообщили. Откат уносит её вместе с собой.
+   * Запись карточки; со сменой кабинета — вместе с записью в журнал доступа,
+   * в одной транзакции под замком дерева кабинетов.
    */
-  private async saveOnPosition(
+  private saveAccount(
     account: Account,
-    held: HeldPosition | null,
-    audit?: {
-      actor: CabinetAuditActor | undefined;
-      operation: 'create' | 'update';
-    },
-  ): Promise<Account> {
-    try {
-      return await this.placeAndSave(account, held, audit);
-    } catch (error) {
-      if (!isSeatTaken(error)) throw error;
-      return this.placeAndSave(account, held, audit);
-    }
-  }
-
-  private placeAndSave(
-    account: Account,
-    held: HeldPosition | null,
     audit?: {
       actor: CabinetAuditActor | undefined;
       operation: 'create' | 'update';
@@ -935,12 +886,6 @@ export class AccountsService {
       ) {
         throw new BadRequestException('Кабинет не найден');
       }
-      account.positionId = await resolvePositionId(
-        manager.getRepository(OrgPosition),
-        held,
-        account.pssiName,
-        account.position,
-      );
       const saved = await manager.save(Account, {
         ...account,
         cabinetId: audit ? account.cabinetId : undefined,

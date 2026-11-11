@@ -1,61 +1,63 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { accountKeys } from '@/entities/account'
 import { orgApi } from '../api/org-api'
 import { orgKeys } from './queries'
-import type { CreatePositionPayload, NudgeResult, OrgNode } from './types'
+import type {
+  CreateOrgUnitPayload,
+  OrgUnit,
+  UpdateOrgUnitPayload,
+} from './types'
 
-/**
- * Любая правка структуры сбрасывает всё дерево, а не один узел.
- *
- * Перевешивание должности меняет `childCount` у прежней вышестоящей и у новой,
- * а их на экране может не быть вовсе; новая должность появляется в списке
- * кандидатов у всех остальных; удалённая пропадает отовсюду. Заодно
- * справочник — карточка сотрудника показывает то же поле должности.
- */
-function useOrgInvalidation(): () => void {
+export function useCreateOrgUnit() {
   const qc = useQueryClient()
-  return () => {
-    void qc.invalidateQueries({ queryKey: orgKeys.all })
-    void qc.invalidateQueries({ queryKey: accountKeys.all })
-  }
-}
-
-/** Смена вышестоящей должности. */
-export function useSetParent() {
-  const invalidate = useOrgInvalidation()
-  return useMutation<OrgNode, Error, { id: number; parentId: number | null }>({
-    mutationFn: ({ id, parentId }) => orgApi.setParent(id, parentId),
-    onSuccess: invalidate,
+  return useMutation<OrgUnit[], Error, CreateOrgUnitPayload>({
+    mutationFn: (payload) => orgApi.createUnit(payload),
+    onSuccess: (units) => qc.setQueryData(orgKeys.units(), units),
   })
 }
 
-/** Вакантная должность — ради структуры: занятые появляются из карточек. */
-export function useCreatePosition() {
-  const invalidate = useOrgInvalidation()
-  return useMutation<OrgNode, Error, CreatePositionPayload>({
-    mutationFn: (payload) => orgApi.createPosition(payload),
-    onSuccess: invalidate,
+export function useUpdateOrgUnit() {
+  const qc = useQueryClient()
+  return useMutation<
+    OrgUnit[],
+    Error,
+    { id: number } & UpdateOrgUnitPayload
+  >({
+    mutationFn: ({ id, ...payload }) => orgApi.updateUnit(id, payload),
+    onSuccess: (units) => qc.setQueryData(orgKeys.units(), units),
   })
 }
 
-/** Удаление пустой должности без подчинённых. */
-export function useDeletePosition() {
-  const invalidate = useOrgInvalidation()
+export function useDeleteOrgUnit() {
+  const qc = useQueryClient()
   return useMutation<void, Error, number>({
-    mutationFn: (id) => orgApi.deletePosition(id),
-    onSuccess: invalidate,
+    mutationFn: (id) => orgApi.deleteUnit(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: orgKeys.units() }),
   })
 }
 
 /**
- * Оповестить руководителя в Telegram.
- *
- * Кэш не трогает намеренно: отправленное сообщение ничего не меняет в дереве и
- * в метриках. Пауза до следующего раза живёт в ответе, и её держит у себя тот,
- * кто нажимал, — перезагружать ради неё весь экран незачем.
+ * Посадка и снятие людей: меняются числа в блоках, списки людей и список
+ * кандидатов (у перенесённого — новый блок).
  */
-export function useNudgeManager() {
-  return useMutation<NudgeResult, Error, number>({
-    mutationFn: (accountId) => orgApi.nudge(accountId),
+function useMembersInvalidation(): () => Promise<void> {
+  const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: orgKeys.all })
+}
+
+export function useAddOrgUnitMembers() {
+  const invalidate = useMembersInvalidation()
+  return useMutation<void, Error, { unitId: number; accountIds: number[] }>({
+    mutationFn: ({ unitId, accountIds }) =>
+      orgApi.addMembers(unitId, accountIds),
+    onSuccess: invalidate,
+  })
+}
+
+export function useRemoveOrgUnitMember() {
+  const invalidate = useMembersInvalidation()
+  return useMutation<void, Error, { unitId: number; accountId: number }>({
+    mutationFn: ({ unitId, accountId }) =>
+      orgApi.removeMember(unitId, accountId),
+    onSuccess: invalidate,
   })
 }

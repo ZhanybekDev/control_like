@@ -76,6 +76,7 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
   const root = useRef<HTMLUListElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
+  const links = useRef<SVGPathElement>(null)
   const { register, elements } = useNodeRegistry()
   const bindViewport = usePanelHeight(viewport)
   const wideScreen = useMediaQuery(CANVAS_MEDIA_QUERY)
@@ -93,6 +94,8 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
     lastToggled: api.lastToggled,
     zoom,
     enabled: layoutEnabled,
+    links,
+    stackLeaves: props.stackLeaves ?? false,
   })
 
   const activate = useCallback(
@@ -127,6 +130,11 @@ export function OrgTree<T>(props: OrgTreeViewProps<T>) {
         data-layout={onCanvas ? 'canvas' : 'list'}
       >
         <div ref={canvas} className="org-tree-canvas">
+          {onCanvas ? (
+            <svg className="org-tree-links" aria-hidden="true">
+              <path ref={links} />
+            </svg>
+          ) : null}
           <ul
             ref={root}
             role="tree"

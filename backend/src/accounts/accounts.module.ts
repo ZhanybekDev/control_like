@@ -7,15 +7,11 @@ import { UsersModule } from '../users/users.module';
 import { AccountsController } from './accounts.controller';
 import { AccountsService } from './accounts.service';
 import { Cabinet } from '../cabinets/cabinet.entity';
-import { OrgPosition } from '../org/entities/org-position.entity';
 import { Account } from './entities/account.entity';
 
 @Module({
   imports: [
-    // Должность — сущность оргструктуры, но прикрепляет к ней карточку именно
-    // этот модуль: репозиторий берётся напрямую, без импорта `OrgModule`, —
-    // тот сам зависит от `AccountsModule`, и импорт замкнул бы круг.
-    TypeOrmModule.forFeature([Account, OrgPosition, Cabinet]),
+    TypeOrmModule.forFeature([Account, Cabinet]),
     InstagramModule,
     RolesModule,
     SettingsModule,

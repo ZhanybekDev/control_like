@@ -19,16 +19,11 @@
  * места экрана не сходит — холст сдвигается на его сдвиг тем же переходом,
  * что едут карточки (`model/use-tree-layout.ts`).
  *
- * Линии связей — рамки псевдоэлементов. Отрезок вниз от родителя и
- * перекладину рисует уровень: он стоит у нижнего края карточки родителя на её
- * середине, а размах перекладины (`--org-fan`) и расстояние до неё
- * (`--org-reach`) получает от раскладки. Отрезок вниз к ребёнку рисует сама
- * карточка ребёнка: он всегда одной длины. Цвет — из токена темы, иначе линии не менялись бы
- * вместе с тёмной темой.
- *
- * Расстояния (`--org-gap`, `--org-elbow`) приходят из `model/layout.ts`
- * инлайном на корень: они нужны и расчёту, и линиям, а два экземпляра одной
- * константы разошлись бы.
+ * Линии связей на полотне — один SVG-путь под карточками (`.org-tree-links`),
+ * его строит раскладка (`model/layout.ts` → `links`) из тех же мест, что и
+ * карточек. Псевдоэлементы с CSS-переменными не годились, когда подчинённые
+ * без своих подчинённых встали столбиком: линия к столбику одна, порядок в
+ * разметке с порядком на экране уже не совпадает. Цвет — из токена темы.
  */
 
 .org-tree-viewport {
@@ -126,87 +121,30 @@
   height: 0;
 }
 
-/* Отрезок вниз от карточки родителя до перекладины уровня. */
-.org-tree-viewport[data-layout='canvas'] .org-tree-level::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: var(--org-reach);
-  border-left: var(--org-line);
-  transition: height 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-/* Перекладина уровня: от середины первого ребёнка до середины последнего, без
-   уголков на концах — их рисуют сами крайние дети. Единственному ребёнку
-   перекладина не нужна: размах ноль, и ширина не уходит в минус. */
-.org-tree-viewport[data-layout='canvas'] .org-tree-level::after {
-  content: '';
-  position: absolute;
-  top: var(--org-reach);
-  left: calc(var(--org-elbow) - var(--org-fan));
-  width: max(0px, calc(var(--org-fan) * 2 - var(--org-elbow) * 2));
-  border-top: var(--org-line);
-  transition:
-    top 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    width 260ms cubic-bezier(0.22, 0.61, 0.36, 1),
-    left 260ms cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
 /* Первый кадр на новом месте — без перехода: иначе новая ветка приехала бы
-   из угла, а новая вертикаль выросла бы из точки. */
-.org-tree-viewport[data-layout='canvas'] .org-tree-branch[data-fresh],
-.org-tree-viewport[data-layout='canvas'] .org-tree-level[data-fresh]::before,
-.org-tree-viewport[data-layout='canvas'] .org-tree-level[data-fresh]::after {
+   из угла. */
+.org-tree-viewport[data-layout='canvas'] .org-tree-branch[data-fresh] {
   transition: none;
 }
 
-/* Отрезок от перекладины вниз к карточке ребёнка — на самой карточке, в
-   середину её верхнего края. На карточке, а не на ветке, ради списка: там у
-   линии своя форма (ниже). Подпись карточки выступает над рамкой и ложится
-   поверх отрезка: линия уходит под подпись, как под `legend`. */
+/* Линии связей: один путь под карточками, в координатах холста. */
+.org-tree-links {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.org-tree-links path {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
 .org-tree-node {
   position: relative;
-}
-
-.org-tree-viewport[data-layout='canvas']
-  .org-tree-level
-  > .org-tree-branch
-  > .org-tree-node::before {
-  content: '';
-  position: absolute;
-  top: calc(var(--org-gap) / -2);
-  left: 50%;
-  height: calc(var(--org-gap) / 2);
-  border-left: var(--org-line);
-}
-
-/*
- * У крайних детей поворот перекладины и отрезок — это один уголок, а не стык
- * тавром: прямой угол в развилке читается как ошибка отрисовки, скруглённый —
- * как линия. У первого ребёнка уголок уходит вправо, к перекладине, у
- * последнего — влево.
- */
-.org-tree-viewport[data-layout='canvas']
-  .org-tree-level
-  > .org-tree-branch:first-child:not(:only-child)
-  > .org-tree-node::before {
-  width: var(--org-elbow);
-  border-top: var(--org-line);
-  border-top-left-radius: var(--org-elbow);
-}
-
-.org-tree-viewport[data-layout='canvas']
-  .org-tree-level
-  > .org-tree-branch:last-child:not(:only-child)
-  > .org-tree-node::before {
-  left: auto;
-  right: 50%;
-  width: var(--org-elbow);
-  border-top: var(--org-line);
-  border-left: none;
-  border-right: var(--org-line);
-  border-top-right-radius: var(--org-elbow);
 }
 
 /*
@@ -240,9 +178,7 @@
   }
 
   .org-tree-canvas[data-smooth],
-  .org-tree-viewport[data-layout='canvas'] .org-tree-branch,
-  .org-tree-viewport[data-layout='canvas'] .org-tree-level::before,
-  .org-tree-viewport[data-layout='canvas'] .org-tree-level::after {
+  .org-tree-viewport[data-layout='canvas'] .org-tree-branch {
     transition: none;
   }
 }

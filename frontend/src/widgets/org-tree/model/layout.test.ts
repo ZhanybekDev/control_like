@@ -76,6 +76,48 @@ describe('layoutTree', () => {
     expect(inset).toEqual({ left: 160, right: 170, top: 30, bottom: 25 })
   })
 
+  // Листья одного родителя — столбиком посередине ряда, ветки — в ряд по
+  // бокам: как отделы директора между двумя замами на схеме структуры.
+  it('should_stack_leaves_in_the_middle_of_the_row', () => {
+    // Директор → (Зам1 → Отдел1), Кадры, Бухгалтерия, (Зам2 → Отдел2).
+    const children = new Map<number, number[]>([
+      [1, [2, 3, 4, 5]],
+      [2, [6]],
+      [5, [7]],
+    ])
+    const of = (id: number): readonly number[] => children.get(id) ?? []
+    const all = new Map(
+      [1, 2, 3, 4, 5, 6, 7].map((id) => [id, { width: 200, height: 60 }] as const),
+    )
+    const { boxes, links } = layoutTree([1], of, all, {
+      isLeaf: (id) => of(id).length === 0,
+    })
+    const box = (id: number) => boxes.get(id)!
+
+    // Кадры и бухгалтерия — один над другим, на одной вертикали.
+    expect(box(3).x).toBe(box(4).x)
+    expect(box(4).y).toBe(box(3).y + 60 + SPACING.stack)
+    // Столбик — между замами.
+    expect(box(2).x).toBeLessThan(box(3).x)
+    expect(box(5).x).toBeGreaterThan(box(3).x)
+    // От директора — три линии: к двум замам и одна к столбику.
+    const fromDirector = links.find(
+      (link) => link.from.y === box(1).y + box(1).height,
+    )!
+    expect(fromDirector.to).toHaveLength(3)
+    expect(fromDirector.to.map((point) => point.y)).toEqual([
+      box(2).y,
+      box(3).y,
+      box(5).y,
+    ])
+  })
+
+  it('should_keep_every_child_in_a_row_without_stacking', () => {
+    const { boxes } = layoutTree([1], childrenOf, sizes())
+
+    expect(boxes.get(2)!.y).toBe(boxes.get(3)!.y)
+  })
+
   it('should_report_zero_insets_for_an_empty_tree', () => {
     expect(layoutTree([], childrenOf, sizes()).inset).toEqual(ZERO_INSET)
   })

@@ -7,7 +7,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { Cabinet } from '../cabinets/cabinet.entity';
-import { OrgPosition } from '../org/entities/org-position.entity';
 import { RolePermission } from '../roles/entities/role-permission.entity';
 import { Role } from '../roles/entities/role.entity';
 import { AppSetting } from '../settings/entities/app-setting.entity';
@@ -57,8 +56,6 @@ describe('AuthModule wiring', () => {
       .overrideProvider(getRepositoryToken(PushSubscription))
       .useValue({})
       .overrideProvider(getRepositoryToken(Account))
-      .useValue({})
-      .overrideProvider(getRepositoryToken(OrgPosition))
       .useValue({})
       .overrideProvider(getRepositoryToken(Cabinet))
       .useValue({})

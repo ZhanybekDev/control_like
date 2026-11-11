@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { ZoomTransform } from 'd3-zoom'
 import type { TreeShape } from './build-tree'
-import { layoutTree, SPACING, type Box, type Size } from './layout'
+import {
+  layoutTree,
+  SPACING,
+  type Box,
+  type Size,
+  type TreeLink,
+} from './layout'
 import { VIEW_MARGIN_PX, type TreeZoom } from './use-tree-zoom'
 
 /**
@@ -16,7 +22,6 @@ const HOLD_WINDOW_MS = 1500
 const FRESH_ATTRIBUTE = 'data-fresh'
 /** Ветка (`li`) вокруг элемента узла и уровень (`ul`) его детей — по ролям. */
 const BRANCH_SELECTOR = '[role="treeitem"]'
-const LEVEL_SELECTOR = ':scope > [role="group"]'
 
 export interface TreeLayoutOptions {
   root: RefObject<HTMLElement | null>
@@ -31,6 +36,10 @@ export interface TreeLayoutOptions {
   zoom: TreeZoom
   /** Ложь — дерево показано списком, и раскладывать нечего. */
   enabled: boolean
+  /** Линии связей — один SVG-путь на всё дерево, под карточками. */
+  links: RefObject<SVGPathElement | null>
+  /** Подчинённые без своих подчинённых — столбиком, а не в ряд. */
+  stackLeaves: boolean
 }
 
 /**
@@ -77,6 +86,8 @@ export function useTreeLayout({
   lastToggled,
   zoom,
   enabled,
+  links,
+  stackLeaves,
 }: TreeLayoutOptions): void {
   const previous = useRef(new Map<number, Box>())
   /** Родители узлов на прошлой раскладке: свёрнутого узла в дереве уже нет. */
@@ -118,8 +129,6 @@ export function useTreeLayout({
       previous.current = new Map()
       previousParents.current = new Map()
       anchor.current = null
-      container.style.removeProperty('--org-gap')
-      container.style.removeProperty('--org-elbow')
       return
     }
 
@@ -148,7 +157,14 @@ export function useTreeLayout({
       }
       const childrenOf = (id: number): readonly number[] =>
         (shape.childrenOf.get(id) ?? []).filter((child) => visible.has(child))
-      const layout = layoutTree(roots, childrenOf, sizes)
+      const layout = layoutTree(
+        roots,
+        childrenOf,
+        sizes,
+        stackLeaves
+          ? { isLeaf: (id) => (shape.childrenOf.get(id) ?? []).length === 0 }
+          : {},
+      )
 
       const before = previous.current
       const next = layout.boxes
@@ -241,31 +257,14 @@ export function useTreeLayout({
           { '--org-x': box.x - originX, '--org-y': box.y - originY },
           fresh,
         )
-
-        const kids = childrenOf(id)
-        const first = kids.length > 0 ? next.get(kids[0]) : undefined
-        const last = kids.length > 0 ? next.get(kids[kids.length - 1]) : undefined
-        if (first === undefined || last === undefined) continue
-        const level = branch.querySelector<HTMLElement>(LEVEL_SELECTOR)
-        if (level === null) {
-          throw new Error(`Оргструктура: у узла ${id} есть дети, но нет уровня`)
-        }
-        // Перекладина уровня идёт от середины первого ребёнка до середины
-        // последнего, а родитель стоит ровно между ними — значит, от его
-        // середины она расходится на равный размах влево и вправо. Ряд выровнен
-        // по верху, и низ карточки родителя — свой у каждого: отрезок вниз до
-        // перекладины меряется от него.
-        settle(
-          level,
-          {
-            '--org-fan': (centerOf(last).x - centerOf(first).x) / 2,
-            '--org-reach': first.y - (box.y + box.height) - SPACING.level / 2,
-          },
-          fresh,
-        )
       }
-      container.style.setProperty('--org-gap', `${SPACING.level}px`)
-      container.style.setProperty('--org-elbow', `${SPACING.elbow}px`)
+      const path = links.current
+      if (path !== null) {
+        const svg = path.ownerSVGElement
+        svg?.setAttribute('width', String(layout.width))
+        svg?.setAttribute('height', String(layout.height))
+        path.setAttribute('d', layout.links.map(linkPath).join(''))
+      }
 
       // Новым элементам место записано вместе с запретом перехода, но переход
       // сработал бы всё равно: браузер сравнивает с тем стилем, что застал
@@ -312,7 +311,34 @@ export function useTreeLayout({
       watcher.unobserve(element)
       observed.current.delete(element)
     }
-  }, [enabled, root, elements, roots, visibleIds, shape, lastToggled, zoom])
+  }, [
+    enabled,
+    root,
+    elements,
+    roots,
+    visibleIds,
+    shape,
+    lastToggled,
+    zoom,
+    links,
+    stackLeaves,
+  ])
+}
+
+/**
+ * Линии от родителя к его ряду: вниз до перекладины, перекладина от первого
+ * места до последнего, вниз к верху каждого места. Столбик — одно место.
+ */
+export function linkPath({ from, to }: TreeLink): string {
+  if (to.length === 0) return ''
+  const bus = Math.min(...to.map((point) => point.y)) - SPACING.level / 2
+  const xs = to.map((point) => point.x)
+  const left = Math.min(from.x, ...xs)
+  const right = Math.max(from.x, ...xs)
+  let d = `M${from.x} ${from.y}V${bus}`
+  if (right > left) d += `M${left} ${bus}H${right}`
+  for (const point of to) d += `M${point.x} ${bus}V${point.y}`
+  return d
 }
 
 function centerOf(box: Box): { x: number; y: number } {
