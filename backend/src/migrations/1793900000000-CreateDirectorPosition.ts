@@ -46,12 +46,43 @@ export class CreateDirectorPosition1793900000000 implements MigrationInterface {
        ON CONFLICT ("category", "value") DO NOTHING`,
       [DIRECTOR],
     );
-    await queryRunner.query(
-      `INSERT INTO "org_position" ("title", "pssiName", "parentId")
-       SELECT $1::varchar, $2::varchar, NULL
-       WHERE NOT EXISTS (SELECT 1 FROM "org_position" WHERE "title" = $1::varchar)`,
-      [DIRECTOR, CENTRAL],
-    );
+    // На проде у `org_position` есть обязательная ссылка на подразделение
+    // справочника `subdivisionId` (миграции ветки подразделений прогнаны там
+    // раньше, чем код влит в main). Её нет в свежей базе CI — поэтому колонка
+    // проверяется, а не предполагается. Подразделения в справочнике нет —
+    // отказ с понятным текстом, а не NOT NULL посреди выкатки.
+    const [linked] = (await queryRunner.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM information_schema.columns
+         WHERE table_schema = current_schema()
+           AND table_name = 'org_position' AND column_name = 'subdivisionId'
+       ) AS "linked"`,
+    )) as { linked: boolean }[];
+    if (linked.linked) {
+      const [unit] = (await queryRunner.query(
+        `SELECT "id" FROM "config_option"
+         WHERE "category" = 'subdivision' AND "value" = $1`,
+        [CENTRAL],
+      )) as { id: number }[];
+      if (unit === undefined) {
+        throw new Error(
+          `В справочнике подразделений нет «${CENTRAL}» — место директора не к чему привязать`,
+        );
+      }
+      await queryRunner.query(
+        `INSERT INTO "org_position" ("title", "pssiName", "parentId", "subdivisionId")
+         SELECT $1::varchar, $2::varchar, NULL, $3::int
+         WHERE NOT EXISTS (SELECT 1 FROM "org_position" WHERE "title" = $1::varchar)`,
+        [DIRECTOR, CENTRAL, unit.id],
+      );
+    } else {
+      await queryRunner.query(
+        `INSERT INTO "org_position" ("title", "pssiName", "parentId")
+         SELECT $1::varchar, $2::varchar, NULL
+         WHERE NOT EXISTS (SELECT 1 FROM "org_position" WHERE "title" = $1::varchar)`,
+        [DIRECTOR, CENTRAL],
+      );
+    }
     await queryRunner.query(`
       CREATE UNIQUE INDEX "UQ_org_position_director"
       ON "org_position" ("title")
