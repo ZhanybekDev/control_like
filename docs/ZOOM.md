@@ -14,8 +14,9 @@ Zoom-встречи в «Обязательных уведомлениях» р�
 
 Нужен владелец или администратор платного аккаунта Zoom.
 
-1. Открыть [marketplace.zoom.us](https://marketplace.zoom.us/) → **Develop → Build App**
-   (кнопка «+» рядом с «Developer»).
+1. Открыть [marketplace.zoom.us/develop/create](https://marketplace.zoom.us/develop/create)
+   (кнопка «+» в «Developer» может не открываться). Сначала Zoom попросит принять
+   «API License and Terms of Use».
 2. Тип приложения — **Server-to-Server OAuth App**. Название — любое, например «ССИ сайт».
 3. **Information**: заполнить обязательные поля (название компании, имя и email контакта).
 4. **Scopes → Add Scopes** — отметить (поиском по названию):
@@ -23,6 +24,7 @@ Zoom-встречи в «Обязательных уведомлениях» р�
    - регистрация участников: `meeting:write:registrant:admin`,
      `meeting:write:batch_registrants:admin`;
    - отчёт об участниках: `report:read:list_meeting_participants:admin`;
+   - сеансы прошедшей встречи (отчёт собирается по всем): `meeting:read:list_past_instances:admin`;
    - проверка ключей: `user:read:user:admin`.
 
    Названия прав Zoom иногда меняет; ориентир — «Meeting / Registrant / Report / User».
