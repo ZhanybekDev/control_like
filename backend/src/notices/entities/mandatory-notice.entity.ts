@@ -16,8 +16,9 @@ import { User } from '../../users/entities/user.entity';
  * закрыть которое можно только кнопкой «Сделал».
  *
  * Кому — по должностям (`positions`, значения справочника «Конфигурация →
- * Должность»). Получатели считаются вживую: сотрудник, которому должность
- * проставят завтра, тоже увидит уведомление. Снятое (`archivedAt`) больше
+ * Должность») и/или поимённо (`accountIds`, карточки сотрудников); только
+ * тем, у кого есть логин на сайте. Получатели считаются вживую: сотрудник,
+ * которому должность проставят завтра, тоже увидит уведомление. Снятое (`archivedAt`) больше
  * никому не показывается, но в списке остаётся — с тем, кто успел принять.
  */
 @Entity('mandatory_notice')
@@ -36,8 +37,12 @@ export class MandatoryNotice {
   @Column({ type: 'varchar', nullable: true })
   linkUrl: string | null;
 
-  @Column({ type: 'varchar', array: true })
+  @Column({ type: 'varchar', array: true, default: () => "'{}'" })
   positions: string[];
+
+  /** Сотрудники, выбранные поимённо (id карточек). */
+  @Column({ type: 'int', array: true, default: () => "'{}'" })
+  accountIds: number[];
 
   @Column({ type: 'int', nullable: true })
   createdById: number | null;

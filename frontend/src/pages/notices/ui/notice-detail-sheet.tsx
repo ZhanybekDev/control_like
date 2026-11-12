@@ -179,11 +179,18 @@ export function NoticeDetailSheet({
                   {notice.linkUrl}
                 </a>
               ) : null}
-              <p className="text-xs text-muted-foreground">
-                {t('notices.detail.positions', {
-                  list: notice.positions.join(', '),
-                })}
-              </p>
+              {notice.positions.length > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {t('notices.detail.positions', {
+                    list: notice.positions.join(', '),
+                  })}
+                </p>
+              ) : null}
+              {notice.accountIds.length > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {t('notices.peopleCount', { count: notice.accountIds.length })}
+                </p>
+              ) : null}
               <Tabs
                 defaultValue="waiting"
                 className="flex min-h-0 flex-1 flex-col"

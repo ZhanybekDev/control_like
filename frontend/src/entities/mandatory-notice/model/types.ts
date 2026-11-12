@@ -1,6 +1,7 @@
 /**
  * Обязательное уведомление: при входе человек видит его модальным окном и
- * закрывает только кнопкой «Сделал». Получатели — по должностям.
+ * закрывает только кнопкой «Сделал». Получатели — по должностям и/или
+ * поимённо, только с логином на сайте.
  */
 export interface MandatoryNotice {
   id: number
@@ -8,6 +9,8 @@ export interface MandatoryNotice {
   body: string
   linkUrl: string | null
   positions: string[]
+  /** Сотрудники, выбранные поимённо (id карточек). */
+  accountIds: number[]
   createdAt: string
   /** Снято — больше никому не показывается. */
   archivedAt: string | null
@@ -46,4 +49,13 @@ export interface CreateNoticePayload {
   body: string
   linkUrl: string | null
   positions: string[]
+  accountIds: number[]
+}
+
+/** Кого можно выбрать получателем поимённо. */
+export interface NoticeCandidate {
+  accountId: number
+  fullName: string | null
+  position: string | null
+  pssiName: string | null
 }

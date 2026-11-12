@@ -54,6 +54,31 @@ describe('NoticesService (PostgreSQL)', () => {
     return { id: user.id, username: login } as AuthenticatedUser;
   };
 
+  /** Карточка без логина: на сайт не заходит. */
+  const cardWithoutLogin = async (
+    fullName: string,
+    title: string,
+  ): Promise<number> => {
+    const { identifiers } = await db.getRepository(Account).insert({
+      username: `nt_card_${randomBytes(4).toString('hex')}`,
+      fullName,
+      position: title,
+      phone: `+996${randomInt(100000000, 999999999)}`,
+      isActive: true,
+    });
+    const id = Number(identifiers[0].id);
+    accounts.push(id);
+    return id;
+  };
+
+  const accountIdOf = async (user: AuthenticatedUser): Promise<number> => {
+    const [row] = await db.query<{ id: number }[]>(
+      `SELECT "id" FROM "account" WHERE "username" = $1`,
+      [user.username],
+    );
+    return Number(row.id);
+  };
+
   beforeAll(async () => {
     if (!TEST_DATABASE.includes('test')) {
       throw new Error('Нужна тестовая база (имя содержит «test»)');
@@ -185,5 +210,107 @@ describe('NoticesService (PostgreSQL)', () => {
     await expect(notices.archive(notice.id, admin)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  // Поимённо: сотрудник без подходящей должности всё равно получает.
+  it('should_reach_people_picked_by_name_without_matching_position', async () => {
+    const picked = await employee('Выбранный Поимённо', position('judge'));
+    const notice = await notices.create(
+      {
+        title: 'Лично вам',
+        body: 'Текст',
+        positions: [],
+        accountIds: [await accountIdOf(picked)],
+      },
+      admin,
+    );
+    created.push(notice.id);
+
+    expect(notice).toMatchObject({ total: 1, acked: 0 });
+    expect((await notices.pending(picked)).map((n) => n.id)).toContain(
+      notice.id,
+    );
+    expect((await notices.pending(admin)).map((n) => n.id)).not.toContain(
+      notice.id,
+    );
+  });
+
+  // Без логина уведомление не увидеть — в получателях такой карточки нет.
+  it('should_skip_cards_without_login', async () => {
+    const reader = await employee('С логином', position('clerk'));
+    await cardWithoutLogin('Без логина', position('clerk'));
+    const notice = await notices.create(
+      {
+        title: 'Только с логином',
+        body: 'Текст',
+        positions: [position('clerk')],
+      },
+      admin,
+    );
+    created.push(notice.id);
+
+    const { recipients } = await notices.detail(notice.id);
+    const names = recipients.map((r) => r.fullName);
+    expect(names).toContain('С логином');
+    expect(names).not.toContain('Без логина');
+    expect((await notices.pending(reader)).map((n) => n.id)).toContain(
+      notice.id,
+    );
+  });
+
+  it('should_reject_when_no_positions_and_no_people', async () => {
+    await expect(
+      notices.create(
+        { title: 'Никому', body: 'Текст', positions: [], accountIds: [] },
+        admin,
+      ),
+    ).rejects.toThrow('Выберите должности или сотрудников');
+    const fired = await employee(
+      'Уволенный поимённо',
+      position('judge'),
+      false,
+    );
+    await expect(
+      notices.create(
+        {
+          title: 'Уволенному',
+          body: 'Текст',
+          positions: [],
+          accountIds: [await accountIdOf(fired)],
+        },
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const noLogin = await cardWithoutLogin('Без логина 2', position('judge'));
+    await expect(
+      notices.create(
+        {
+          title: 'Без логина',
+          body: 'Текст',
+          positions: [],
+          accountIds: [noLogin],
+        },
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('should_offer_only_active_cards_with_login_as_candidates', async () => {
+    const active = await employee('Кандидат Активный', position('clerk'));
+    const fired = await employee(
+      'Кандидат Уволенный',
+      position('clerk'),
+      false,
+    );
+    const noLogin = await cardWithoutLogin(
+      'Кандидат Без Логина',
+      position('clerk'),
+    );
+
+    const ids = (await notices.candidates()).map((c) => c.accountId);
+
+    expect(ids).toContain(await accountIdOf(active));
+    expect(ids).not.toContain(await accountIdOf(fired));
+    expect(ids).not.toContain(noLogin);
   });
 });

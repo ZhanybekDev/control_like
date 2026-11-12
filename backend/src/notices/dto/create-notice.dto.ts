@@ -1,8 +1,8 @@
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -15,8 +15,8 @@ const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 /**
- * Новое обязательное уведомление: заголовок, текст и/или ссылка, должности
- * получателей. Пустые текст и ссылка разом — отказ сервиса: показывать нечего.
+ * Новое обязательное уведомление: заголовок, текст и/или ссылка, получатели
+ * — должности и/или сотрудники поимённо. Пустые текст и ссылка разом — отказ сервиса: показывать нечего.
  */
 export class CreateNoticeDto {
   @Transform(trim)
@@ -43,10 +43,17 @@ export class CreateNoticeDto {
   @MaxLength(2000)
   linkUrl?: string | null;
 
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1, { message: 'Выберите хотя бы одну должность' })
   @ArrayMaxSize(200)
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
-  positions: string[];
+  positions?: string[];
+
+  /** Сотрудники поимённо. Нужны должности или сотрудники — хотя бы что-то. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  accountIds?: number[];
 }

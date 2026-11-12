@@ -14,6 +14,7 @@ import { RequirePermission } from '../auth/decorators/require-permission.decorat
 import { CreateNoticeDto } from './dto/create-notice.dto';
 import {
   NoticesService,
+  type NoticeCandidate,
   type NoticeRecipient,
   type NoticeView,
   type PendingNotice,
@@ -26,7 +27,7 @@ import {
  * уведомления. Список, отчёт «кто принял» — `notices.view`; создать и снять
  * — `notices.manage`.
  *
- * Порядок маршрутов: `pending` объявлен раньше `:id`, иначе Nest принял бы
+ * Порядок маршрутов: `pending` и `candidates` объявлены раньше `:id`, иначе Nest принял бы
  * слово за идентификатор.
  */
 @Controller('notices')
@@ -45,6 +46,12 @@ export class NoticesController {
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
     return this.notices.ack(id, user);
+  }
+
+  @RequirePermission('notices.manage')
+  @Get('candidates')
+  candidates(): Promise<NoticeCandidate[]> {
+    return this.notices.candidates();
   }
 
   @RequirePermission('notices.view')

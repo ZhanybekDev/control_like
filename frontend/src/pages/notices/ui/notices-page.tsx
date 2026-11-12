@@ -75,10 +75,12 @@ export function NoticesPage() {
                     {new Date(notice.createdAt).toLocaleDateString(
                       i18n.language,
                     )}
-                    {' · '}
-                    {t('notices.positionsCount', {
-                      count: notice.positions.length,
-                    })}
+                    {notice.positions.length > 0
+                      ? ` · ${t('notices.positionsCount', { count: notice.positions.length })}`
+                      : null}
+                    {notice.accountIds.length > 0
+                      ? ` · ${t('notices.peopleCount', { count: notice.accountIds.length })}`
+                      : null}
                   </p>
                   <div className="mt-auto space-y-1.5">
                     <Progress value={percent} aria-label={notice.title} />

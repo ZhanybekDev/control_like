@@ -1,6 +1,7 @@
 export type {
   CreateNoticePayload,
   MandatoryNotice,
+  NoticeCandidate,
   NoticeDetail,
   NoticeRecipient,
   PendingNotice,
@@ -10,6 +11,7 @@ export {
   useAckNotice,
   useArchiveNotice,
   useCreateNotice,
+  useNoticeCandidates,
   useNoticeDetail,
   useNotices,
   usePendingNotices,

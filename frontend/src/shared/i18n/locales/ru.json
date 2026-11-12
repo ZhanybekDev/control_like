@@ -1336,6 +1336,10 @@
     "positionsCount_few": "{{count}} должности",
     "positionsCount_many": "{{count}} должностей",
     "positionsCount_other": "{{count}} должности",
+    "peopleCount_one": "{{count}} сотрудник поимённо",
+    "peopleCount_few": "{{count}} сотрудника поимённо",
+    "peopleCount_many": "{{count}} сотрудников поимённо",
+    "peopleCount_other": "{{count}} сотрудника поимённо",
     "progress": "Сделали {{acked}} из {{total}}",
     "create": {
       "action": "Создать уведомление",
@@ -1350,6 +1354,10 @@
       "linkInvalid": "Ссылка должна начинаться с http:// или https://",
       "positions": "Кому — должности",
       "addPosition": "Добавить должность",
+      "people": "Кому — сотрудники поимённо",
+      "addPerson": "Добавить сотрудника",
+      "removePerson": "Убрать {{name}}",
+      "recipientsHint": "Нужны должности или сотрудники. Получат только те, у кого есть логин на сайте.",
       "send": "Отправить",
       "sent": "Уведомление отправлено"
     },

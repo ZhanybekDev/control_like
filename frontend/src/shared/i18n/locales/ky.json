@@ -1297,6 +1297,10 @@
     "positionsCount_few": "{{count}} кызмат",
     "positionsCount_many": "{{count}} кызмат",
     "positionsCount_other": "{{count}} кызмат",
+    "peopleCount_one": "{{count}} кызматкер аты менен",
+    "peopleCount_few": "{{count}} кызматкер аты менен",
+    "peopleCount_many": "{{count}} кызматкер аты менен",
+    "peopleCount_other": "{{count}} кызматкер аты менен",
     "progress": "{{total}} ичинен {{acked}} аткарды",
     "create": {
       "action": "Билдирүү түзүү",
@@ -1311,6 +1315,10 @@
       "linkInvalid": "Шилтеме http:// же https:// менен башталышы керек",
       "positions": "Кимге — кызматтар",
       "addPosition": "Кызмат кошуу",
+      "people": "Кимге — кызматкерлер аты менен",
+      "addPerson": "Кызматкер кошуу",
+      "removePerson": "{{name}} алып салуу",
+      "recipientsHint": "Кызматтар же кызматкерлер керек. Сайтта логини барлар гана алат.",
       "send": "Жөнөтүү",
       "sent": "Билдирүү жөнөтүлдү"
     },

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { ToastProvider } from '@/shared/ui'
 import { NoticesPage } from './notices-page'
@@ -15,6 +16,7 @@ const NOTICE = {
   body: 'До пятницы',
   linkUrl: null,
   positions: ['Сот аткаруучу'],
+  accountIds: [],
   createdAt: '2026-11-11T00:00:00Z',
   archivedAt: null,
   createdBy: 'admin',
@@ -30,9 +32,17 @@ const DETAIL = {
   ],
 }
 
-const fetchMock = vi.fn(async (url: string) =>
-  new Response(JSON.stringify(/notices\/\d+/.test(String(url)) ? DETAIL : [NOTICE])),
-)
+const CANDIDATES = [
+  { accountId: 41, fullName: 'Токтогулов Талант', position: 'Улук сот аткаруучу', pssiName: 'Ош шаардык САКБ' },
+]
+
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  const path = String(url)
+  if (init?.method === 'POST') return new Response(JSON.stringify(NOTICE))
+  if (path.includes('/notices/candidates')) return new Response(JSON.stringify(CANDIDATES))
+  if (path.includes('/config-options')) return new Response(JSON.stringify([]))
+  return new Response(JSON.stringify(/notices\/\d+/.test(path) ? DETAIL : [NOTICE]))
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -88,5 +98,31 @@ describe('NoticesPage', () => {
     expect(
       await screen.findByRole('button', { name: 'Создать уведомление' }),
     ).toBeInTheDocument()
+  })
+
+  // Поимённо: без должностей, только выбранный сотрудник.
+  it('should_send_a_notice_to_a_person_picked_by_name', async () => {
+    access.rights = new Set(['notices.view', 'notices.manage'])
+    renderPage()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Создать уведомление' }))
+    await user.type(screen.getByLabelText('Заголовок'), 'Явиться на планёрку')
+    await user.type(screen.getByLabelText('Текст'), 'В 10:00')
+    await user.click(screen.getByLabelText('Добавить сотрудника'))
+    await user.click(await screen.findByRole('option', { name: /Токтогулов Талант/ }))
+    await user.click(screen.getByRole('button', { name: 'Отправить' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/\/notices$/),
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    )
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!
+    expect(JSON.parse(String(init!.body))).toMatchObject({
+      positions: [],
+      accountIds: [41],
+    })
   })
 })

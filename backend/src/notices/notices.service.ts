@@ -16,6 +16,8 @@ import {
 } from './entities/mandatory-notice.entity';
 import {
   ACCOUNT_OF_SESSION_SQL,
+  CANDIDATES_SQL,
+  KNOWN_CANDIDATES_SQL,
   KNOWN_POSITIONS_SQL,
   NOTICE_RECIPIENTS_SQL,
   NOTICES_SQL,
@@ -28,6 +30,7 @@ export interface NoticeView {
   body: string;
   linkUrl: string | null;
   positions: string[];
+  accountIds: number[];
   createdAt: Date;
   archivedAt: Date | null;
   createdBy: string | null;
@@ -42,6 +45,14 @@ export interface NoticeRecipient {
   pssiName: string | null;
   phone: string | null;
   ackedAt: Date | null;
+}
+
+/** Кого можно выбрать получателем поимённо. */
+export interface NoticeCandidate {
+  accountId: number;
+  fullName: string | null;
+  position: string | null;
+  pssiName: string | null;
 }
 
 export interface PendingNotice {
@@ -68,6 +79,10 @@ export class NoticesService {
     private readonly acks: Repository<MandatoryNoticeAck>,
   ) {}
 
+  candidates(): Promise<NoticeCandidate[]> {
+    return this.notices.query<NoticeCandidate[]>(CANDIDATES_SQL);
+  }
+
   list(): Promise<NoticeView[]> {
     return this.notices.query<NoticeView[]>(NOTICES_SQL);
   }
@@ -93,18 +108,19 @@ export class NoticesService {
     if (body === '' && linkUrl === null) {
       throw new BadRequestException('Нужен текст или ссылка');
     }
-    const positions = await this.knownPositions(dto.positions);
+    const { positions, accountIds } = await this.resolveRecipients(dto);
     const saved = await this.notices.save(
       this.notices.create({
         title: dto.title,
         body,
         linkUrl,
         positions,
+        accountIds,
         createdById: actor.id,
       }),
     );
     this.logger.log(
-      `Обязательное уведомление #${saved.id} «${saved.title}» для ${positions.length} должностей; ${actor.username}`,
+      `Обязательное уведомление #${saved.id} «${saved.title}» для ${positions.length} должностей и ${accountIds.length} сотрудников; ${actor.username}`,
     );
     return (await this.list()).find((row) => row.id === saved.id)!;
   }
@@ -124,7 +140,7 @@ export class NoticesService {
   /** Что ещё не принято. Логин без карточки (служебный) — ничего. */
   async pending(user: AuthenticatedUser): Promise<PendingNotice[]> {
     const account = await this.accountOf(user);
-    if (account === null || account.position === null) return [];
+    if (account === null) return [];
     return this.notices.query<PendingNotice[]>(PENDING_SQL, [
       account.id,
       account.position,
@@ -164,6 +180,34 @@ export class NoticesService {
     return row === undefined
       ? null
       : { id: Number(row.id), position: row.position };
+  }
+
+  /**
+   * Получатели: должности из справочника и/или сотрудники, которым
+   * уведомление дойдёт (действующие, с логином). Пусто и то и другое —
+   * отказ: разослать некому.
+   */
+  private async resolveRecipients(dto: {
+    positions?: readonly string[];
+    accountIds?: readonly number[];
+  }): Promise<{ positions: string[]; accountIds: number[] }> {
+    const positions = await this.knownPositions(dto.positions ?? []);
+    const accountIds = [...new Set(dto.accountIds ?? [])];
+    if (positions.length === 0 && accountIds.length === 0) {
+      throw new BadRequestException('Выберите должности или сотрудников');
+    }
+    if (accountIds.length > 0) {
+      const rows = await this.notices.query<{ id: number }[]>(
+        KNOWN_CANDIDATES_SQL,
+        [accountIds],
+      );
+      if (rows.length !== accountIds.length) {
+        throw new BadRequestException(
+          'Среди выбранных есть уволенные или сотрудники без логина на сайте',
+        );
+      }
+    }
+    return { positions, accountIds: accountIds.sort((a, b) => a - b) };
   }
 
   /** Должности — только из справочника: опечатка разослала бы никому. */

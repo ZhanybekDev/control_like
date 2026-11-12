@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PositionsPicker } from '@/entities/config-option'
 import { useCreateNotice } from '@/entities/mandatory-notice'
+import { PeoplePicker } from './people-picker'
 import {
   Button,
   Dialog,
@@ -19,7 +20,7 @@ const URL_PATTERN = /^https?:\/\/\S+$/i
 
 /**
  * Новое обязательное уведомление: заголовок, текст и/или ссылка, кому — по
- * должностям из «Конфигурации». Отправляется сразу: люди с этими должностями
+ * должностям из «Конфигурации» и/или поимённо. Отправляется сразу: люди с этими должностями
  * увидят его при следующем входе (или в течение пяти минут, если уже на
  * сайте).
  */
@@ -37,6 +38,7 @@ export function CreateNoticeDialog({
   const [body, setBody] = useState('')
   const [link, setLink] = useState('')
   const [positions, setPositions] = useState<string[]>([])
+  const [people, setPeople] = useState<number[]>([])
 
   const linkValue = link.trim()
   const linkValid = linkValue === '' || URL_PATTERN.test(linkValue)
@@ -44,13 +46,14 @@ export function CreateNoticeDialog({
     title.trim() !== '' &&
     (body.trim() !== '' || linkValue !== '') &&
     linkValid &&
-    positions.length > 0
+    (positions.length > 0 || people.length > 0)
 
   const reset = (): void => {
     setTitle('')
     setBody('')
     setLink('')
     setPositions([])
+    setPeople([])
     create.reset()
   }
 
@@ -78,6 +81,7 @@ export function CreateNoticeDialog({
                 body: body.trim(),
                 linkUrl: linkValue === '' ? null : linkValue,
                 positions,
+                accountIds: people,
               },
               {
                 onSuccess: () => {
@@ -141,6 +145,13 @@ export function CreateNoticeDialog({
               onChange={setPositions}
               placeholder={t('notices.create.addPosition')}
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="notice-people">{t('notices.create.people')}</Label>
+            <PeoplePicker id="notice-people" value={people} onChange={setPeople} />
+            <p className="text-xs text-muted-foreground">
+              {t('notices.create.recipientsHint')}
+            </p>
           </div>
           {create.error ? (
             <p role="alert" className="text-sm text-destructive">

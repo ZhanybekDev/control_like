@@ -3,6 +3,7 @@ import { noticesApi } from '../api/notices-api'
 import type {
   CreateNoticePayload,
   MandatoryNotice,
+  NoticeCandidate,
   NoticeDetail,
   PendingNotice,
 } from './types'
@@ -12,6 +13,7 @@ export const noticeKeys = {
   pending: () => [...noticeKeys.all, 'pending'] as const,
   list: () => [...noticeKeys.all, 'list'] as const,
   detail: (id: number) => [...noticeKeys.all, 'detail', id] as const,
+  candidates: () => [...noticeKeys.all, 'candidates'] as const,
 }
 
 /**
@@ -32,6 +34,15 @@ export function useNotices() {
   return useQuery<MandatoryNotice[]>({
     queryKey: noticeKeys.list(),
     queryFn: ({ signal }) => noticesApi.list(signal),
+  })
+}
+
+/** Кого можно выбрать поимённо — действующие сотрудники с логином. */
+export function useNoticeCandidates() {
+  return useQuery<NoticeCandidate[]>({
+    queryKey: noticeKeys.candidates(),
+    queryFn: ({ signal }) => noticesApi.candidates(signal),
+    staleTime: 5 * 60 * 1000,
   })
 }
 
