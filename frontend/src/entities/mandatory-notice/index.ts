@@ -3,6 +3,7 @@ export type {
   MandatoryNotice,
   NoticeCandidate,
   NoticeDetail,
+  NoticeKind,
   NoticeRecipient,
   PendingNotice,
 } from './model/types'
@@ -11,9 +12,11 @@ export {
   useAckNotice,
   useArchiveNotice,
   useCreateNotice,
+  useDismissPending,
   useNoticeCandidates,
   useNoticeDetail,
   useNotices,
   usePendingNotices,
 } from './model/queries'
 export { recipientsText } from './lib/recipients-text'
+export { noticesApi } from './api/notices-api'

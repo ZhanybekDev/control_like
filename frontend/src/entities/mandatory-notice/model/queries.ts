@@ -30,6 +30,17 @@ export function usePendingNotices() {
   })
 }
 
+/** Убрать уведомление из окна сразу — после перехода в Zoom. */
+export function useDismissPending() {
+  const qc = useQueryClient()
+  return (id: number): void => {
+    qc.setQueryData<PendingNotice[]>(noticeKeys.pending(), (current) =>
+      current?.filter((notice) => notice.id !== id),
+    )
+    void qc.invalidateQueries({ queryKey: noticeKeys.list() })
+  }
+}
+
 export function useNotices() {
   return useQuery<MandatoryNotice[]>({
     queryKey: noticeKeys.list(),

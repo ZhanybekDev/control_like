@@ -13,6 +13,7 @@ import type { CreateNoticeDto } from './dto/create-notice.dto';
 import {
   MandatoryNotice,
   MandatoryNoticeAck,
+  type NoticeKind,
 } from './entities/mandatory-notice.entity';
 import {
   ACCOUNT_OF_SESSION_SQL,
@@ -26,6 +27,7 @@ import {
 
 export interface NoticeView {
   id: number;
+  kind: NoticeKind;
   title: string;
   body: string;
   linkUrl: string | null;
@@ -34,6 +36,10 @@ export interface NoticeView {
   createdAt: Date;
   archivedAt: Date | null;
   createdBy: string | null;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  zoomReportAt: Date | null;
+  zoomReportError: string | null;
   total: number;
   acked: number;
 }
@@ -57,10 +63,13 @@ export interface NoticeCandidate {
 
 export interface PendingNotice {
   id: number;
+  kind: NoticeKind;
   title: string;
   body: string;
   linkUrl: string | null;
   createdAt: Date;
+  startsAt: Date | null;
+  endsAt: Date | null;
 }
 
 /**
@@ -156,6 +165,15 @@ export class NoticesService {
     if (account === null) {
       throw new ForbiddenException('К логину не привязана карточка сотрудника');
     }
+    const kind = await this.notices.findOne({
+      where: { id },
+      select: { id: true, kind: true },
+    });
+    if (kind?.kind === 'zoom') {
+      throw new BadRequestException(
+        'У Zoom-встречи нет «Сделал» — в неё входят по кнопке «Войти в Zoom»',
+      );
+    }
     const pending = await this.pending(user);
     if (!pending.some((notice) => notice.id === id)) {
       const already = await this.acks.exists({
@@ -171,7 +189,7 @@ export class NoticesService {
     }
   }
 
-  private async accountOf(
+  async accountOf(
     user: AuthenticatedUser,
   ): Promise<{ id: number; position: string | null } | null> {
     const [row] = await this.notices.query<
@@ -187,7 +205,7 @@ export class NoticesService {
    * уведомление дойдёт (действующие, с логином). Пусто и то и другое —
    * отказ: разослать некому.
    */
-  private async resolveRecipients(dto: {
+  async resolveRecipients(dto: {
     positions?: readonly string[];
     accountIds?: readonly number[];
   }): Promise<{ positions: string[]; accountIds: number[] }> {

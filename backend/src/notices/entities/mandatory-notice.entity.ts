@@ -56,7 +56,30 @@ export class MandatoryNotice {
 
   @Column({ type: 'timestamp', nullable: true })
   archivedAt: Date | null;
+
+  /** `zoom` — Zoom-встреча: личные ссылки вместо «Сделал», отчёт из Zoom. */
+  @Column({ type: 'varchar', default: 'regular' })
+  kind: NoticeKind;
+
+  @Column({ type: 'varchar', nullable: true })
+  zoomMeetingId: string | null;
+
+  /** Начало и конец встречи — из Zoom; окно показа — от начала − 30 минут. */
+  @Column({ type: 'timestamptz', nullable: true })
+  startsAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  endsAt: Date | null;
+
+  /** Когда забран отчёт Zoom об участниках; `null` — ещё нет. */
+  @Column({ type: 'timestamptz', nullable: true })
+  zoomReportAt: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  zoomReportError: string | null;
 }
+
+export type NoticeKind = 'regular' | 'zoom';
 
 /**
  * «Сделал» — отметка человека (карточки), а не логина: логин меняется вместе

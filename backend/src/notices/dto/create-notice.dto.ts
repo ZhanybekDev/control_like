@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -19,6 +20,11 @@ const trim = ({ value }: { value: unknown }): unknown =>
  * — должности и/или сотрудники поимённо. Пустые текст и ссылка разом — отказ сервиса: показывать нечего.
  */
 export class CreateNoticeDto {
+  /** `zoom` — Zoom-встреча: `linkUrl` — ссылка на встречу, текст необязателен. */
+  @IsOptional()
+  @IsIn(['regular', 'zoom'])
+  kind?: 'regular' | 'zoom';
+
   @Transform(trim)
   @IsString()
   @IsNotEmpty({ message: 'Заголовок обязателен' })

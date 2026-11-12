@@ -7,7 +7,9 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
@@ -19,6 +21,7 @@ import {
   type NoticeView,
   type PendingNotice,
 } from './notices.service';
+import { ZoomNoticesService } from './zoom-notices.service';
 
 /**
  * Обязательные уведомления.
@@ -32,11 +35,24 @@ import {
  */
 @Controller('notices')
 export class NoticesController {
-  constructor(private readonly notices: NoticesService) {}
+  constructor(
+    private readonly notices: NoticesService,
+    private readonly zoomNotices: ZoomNoticesService,
+  ) {}
 
   @Get('pending')
   pending(@CurrentUser() user: AuthenticatedUser): Promise<PendingNotice[]> {
     return this.notices.pending(user);
+  }
+
+  /** «Войти в Zoom»: отметка перехода и редирект на личную ссылку Zoom. */
+  @Get(':id/zoom')
+  async joinZoom(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    res.redirect(302, await this.zoomNotices.join(id, user));
   }
 
   @Post(':id/ack')
@@ -74,7 +90,9 @@ export class NoticesController {
     @Body() dto: CreateNoticeDto,
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<NoticeView> {
-    return this.notices.create(dto, actor);
+    return dto.kind === 'zoom'
+      ? this.zoomNotices.create(dto, actor)
+      : this.notices.create(dto, actor);
   }
 
   @RequirePermission('notices.manage')

@@ -1,12 +1,13 @@
 import { ACCOUNT_OF_USER } from '../chat/chat-directory.service';
 
 /** У карточки есть логин на сайте — без него уведомление не увидеть. */
-const HAS_LOGIN = `EXISTS (SELECT 1 FROM "user" u WHERE ${ACCOUNT_OF_USER})`;
+export const HAS_LOGIN = `EXISTS (SELECT 1 FROM "user" u WHERE ${ACCOUNT_OF_USER})`;
 
 /**
  * Получатели уведомления: действующие карточки с логином — с одной из его
  * должностей или выбранные поимённо — и все, кто уже принял (даже если с тех
- * пор сменил должность или уволен — отметка была, отчёт её не теряет).
+ * пор сменил должность или уволен — отметка была, отчёт её не теряет). У
+ * Zoom-встречи так же остаются все, кто уже зарегистрирован в Zoom.
  */
 const RECIPIENTS = `
   recipients AS (
@@ -15,11 +16,14 @@ const RECIPIENTS = `
     FROM "account" a
     LEFT JOIN "mandatory_notice_ack" ack
       ON ack."accountId" = a."id" AND ack."noticeId" = n."id"
+    LEFT JOIN "mandatory_notice_zoom_registrant" z
+      ON z."accountId" = a."id" AND z."noticeId" = n."id"
     WHERE (
         a."isActive" AND ${HAS_LOGIN}
         AND (a."position" = ANY(n."positions") OR a."id" = ANY(n."accountIds"))
       )
        OR ack."id" IS NOT NULL
+       OR z."id" IS NOT NULL
   )
 `;
 
@@ -27,6 +31,7 @@ const RECIPIENTS = `
 export const NOTICES_SQL = `
   SELECT n."id", n."title", n."body", n."linkUrl", n."positions",
     n."accountIds", n."createdAt", n."archivedAt", u."username" AS "createdBy",
+    n."kind", n."startsAt", n."endsAt", n."zoomReportAt", n."zoomReportError",
     stats."total", stats."acked"
   FROM "mandatory_notice" n
   LEFT JOIN "user" u ON u."id" = n."createdById"
@@ -58,20 +63,70 @@ export const ACCOUNT_OF_SESSION_SQL = `
   LIMIT 1
 `;
 
+/** За сколько до начала Zoom-встречи появляется окно. */
+export const ZOOM_WINDOW_BEFORE = `interval '30 minutes'`;
+
 /**
- * Что человек ещё не принял: действующие уведомления для его должности или
- * для него поимённо, без его отметки, старые первыми.
+ * Что человеку показать: действующие уведомления для его должности или для
+ * него поимённо, старые первыми. Обычное — пока не нажал «Сделал»;
+ * Zoom-встреча — с 30 минут до начала и до конца, пока не перешёл по ссылке.
  */
 export const PENDING_SQL = `
-  SELECT n."id", n."title", n."body", n."linkUrl", n."createdAt"
+  SELECT n."id", n."title", n."body", n."linkUrl", n."createdAt", n."kind",
+    n."startsAt", n."endsAt"
   FROM "mandatory_notice" n
   WHERE n."archivedAt" IS NULL
     AND ($2::varchar = ANY(n."positions") OR $1::int = ANY(n."accountIds"))
-    AND NOT EXISTS (
-      SELECT 1 FROM "mandatory_notice_ack" ack
-      WHERE ack."noticeId" = n."id" AND ack."accountId" = $1
+    AND (
+      (n."kind" = 'regular' AND NOT EXISTS (
+        SELECT 1 FROM "mandatory_notice_ack" ack
+        WHERE ack."noticeId" = n."id" AND ack."accountId" = $1
+      ))
+      OR (n."kind" = 'zoom'
+        AND now() >= n."startsAt" - ${ZOOM_WINDOW_BEFORE}
+        AND now() < n."endsAt"
+        AND NOT EXISTS (
+          SELECT 1 FROM "mandatory_notice_zoom_registrant" z
+          WHERE z."noticeId" = n."id" AND z."accountId" = $1
+            AND z."clickedAt" IS NOT NULL
+        ))
     )
   ORDER BY n."createdAt" ASC, n."id" ASC
+`;
+
+/** Где сотрудник числится и куда прикомандирован — для имени в Zoom. */
+const SUBDIVISION_FIELDS = `
+  a."id", a."pssiName", a."secondedTo", a."secondedFrom", a."secondedUntil"
+`;
+
+/** Кого регистрировать в Zoom при создании: получатели прямо сейчас. */
+export const ZOOM_TARGETS_SQL = `
+  SELECT ${SUBDIVISION_FIELDS}
+  FROM "account" a
+  WHERE a."isActive" AND ${HAS_LOGIN}
+    AND (a."position" = ANY($1::varchar[]) OR a."id" = ANY($2::int[]))
+  ORDER BY a."id"
+`;
+
+export const ACCOUNT_SUBDIVISION_SQL = `
+  SELECT ${SUBDIVISION_FIELDS} FROM "account" a WHERE a."id" = $1
+`;
+
+/**
+ * Zoom-встреча, в которую человеку можно войти: адресована ему (должность,
+ * поимённо или уже зарегистрирован), не снята и ещё не закончилась.
+ */
+export const ZOOM_JOINABLE_SQL = `
+  SELECT n."id", n."zoomMeetingId" FROM "mandatory_notice" n
+  WHERE n."id" = $1 AND n."kind" = 'zoom' AND n."archivedAt" IS NULL
+    AND now() < n."endsAt"
+    AND (
+      $3::varchar = ANY(n."positions") OR $2::int = ANY(n."accountIds")
+      OR EXISTS (
+        SELECT 1 FROM "mandatory_notice_zoom_registrant" z
+        WHERE z."noticeId" = n."id" AND z."accountId" = $2
+      )
+    )
 `;
 
 /** Кого можно выбрать поимённо: действующие карточки с логином. */

@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost } from '@/shared/api'
+import { apiDelete, apiGet, apiPost, apiUrl } from '@/shared/api'
 import type {
   CreateNoticePayload,
   MandatoryNotice,
@@ -10,6 +10,8 @@ import type {
 export const noticesApi = {
   pending: (signal?: AbortSignal): Promise<PendingNotice[]> =>
     apiGet<PendingNotice[]>('/notices/pending', { signal }),
+  /** «Войти в Zoom»: сайт отмечает переход и перенаправляет на личную ссылку. */
+  zoomJoinUrl: (id: number): string => apiUrl(`/notices/${id}/zoom`),
   ack: (id: number): Promise<void> => apiPost<void>(`/notices/${id}/ack`, {}),
   candidates: (signal?: AbortSignal): Promise<NoticeCandidate[]> =>
     apiGet<NoticeCandidate[]>('/notices/candidates', { signal }),

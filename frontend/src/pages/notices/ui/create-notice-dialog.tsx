@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PositionsPicker } from '@/entities/config-option'
-import { useCreateNotice } from '@/entities/mandatory-notice'
+import { useCreateNotice, type NoticeKind } from '@/entities/mandatory-notice'
+import { useZoomStatus } from '@/entities/zoom'
+import { cn } from '@/shared/lib'
 import { PeoplePicker } from './people-picker'
 import {
   Button,
@@ -17,10 +19,16 @@ import {
 } from '@/shared/ui'
 
 const URL_PATTERN = /^https?:\/\/\S+$/i
+// Как на сервере (`parseZoomLink`): разовая встреча, не личная комната.
+const ZOOM_PATTERN = /^https:\/\/([\w-]+\.)?zoom\.us\/[jw]\/\d{9,12}\/?(\?\S*)?$/i
 
 /**
  * Новое обязательное уведомление: заголовок, текст и/или ссылка, кому — по
- * должностям из «Конфигурации» и/или поимённо. Отправляется сразу: люди с этими должностями
+ * должностям из «Конфигурации» и/или поимённо.
+ *
+ * Тип «Zoom-встреча»: вместо обычной ссылки — ссылка на разовую встречу
+ * Zoom; сервер регистрирует получателей в Zoom под названием их ПССИ, время
+ * берёт из самой встречи. Текст необязателен. Отправляется сразу: люди с этими должностями
  * увидят его при следующем входе (или в течение пяти минут, если уже на
  * сайте).
  */
@@ -34,6 +42,9 @@ export function CreateNoticeDialog({
   const { t } = useTranslation()
   const { toast } = useToast()
   const create = useCreateNotice()
+  const [kind, setKind] = useState<NoticeKind>('regular')
+  const isZoom = kind === 'zoom'
+  const zoomStatus = useZoomStatus(open && isZoom)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [link, setLink] = useState('')
@@ -41,14 +52,20 @@ export function CreateNoticeDialog({
   const [people, setPeople] = useState<number[]>([])
 
   const linkValue = link.trim()
-  const linkValid = linkValue === '' || URL_PATTERN.test(linkValue)
+  const linkValid = isZoom
+    ? linkValue === '' || ZOOM_PATTERN.test(linkValue)
+    : linkValue === '' || URL_PATTERN.test(linkValue)
+  const zoomNotConnected = isZoom && zoomStatus.data?.configured === false
   const valid =
     title.trim() !== '' &&
-    (body.trim() !== '' || linkValue !== '') &&
+    (isZoom
+      ? linkValue !== '' && !zoomNotConnected
+      : body.trim() !== '' || linkValue !== '') &&
     linkValid &&
     (positions.length > 0 || people.length > 0)
 
   const reset = (): void => {
+    setKind('regular')
     setTitle('')
     setBody('')
     setLink('')
@@ -77,6 +94,7 @@ export function CreateNoticeDialog({
             if (!valid) return
             create.mutate(
               {
+                kind,
                 title: title.trim(),
                 body: body.trim(),
                 linkUrl: linkValue === '' ? null : linkValue,
@@ -93,6 +111,37 @@ export function CreateNoticeDialog({
             )
           }}
         >
+          <div
+            role="radiogroup"
+            aria-label={t('notices.create.kind')}
+            className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+          >
+            {(['regular', 'zoom'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={kind === value}
+                onClick={() => {
+                  setKind(value)
+                  setLink('')
+                }}
+                className={cn(
+                  'rounded-md px-3 py-1.5 text-sm transition-colors',
+                  kind === value
+                    ? 'bg-background font-medium shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {t(`notices.create.kinds.${value}`)}
+              </button>
+            ))}
+          </div>
+          {zoomNotConnected ? (
+            <p role="alert" className="text-sm text-destructive">
+              {t('notices.create.zoomNotConnected')}
+            </p>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="notice-title">{t('notices.create.heading')}</Label>
             <Input
@@ -115,23 +164,29 @@ export function CreateNoticeDialog({
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="notice-link">{t('notices.create.link')}</Label>
+            <Label htmlFor="notice-link">
+              {isZoom ? t('notices.create.zoomLink') : t('notices.create.link')}
+            </Label>
             <Input
               id="notice-link"
               type="url"
               inputMode="url"
               value={link}
               onChange={(event) => setLink(event.target.value)}
-              placeholder="https://"
+              placeholder={isZoom ? 'https://us06web.zoom.us/j/…' : 'https://'}
               aria-invalid={!linkValid}
             />
             {!linkValid ? (
               <p className="text-xs text-destructive">
-                {t('notices.create.linkInvalid')}
+                {isZoom
+                  ? t('notices.create.zoomLinkInvalid')
+                  : t('notices.create.linkInvalid')}
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {t('notices.create.linkHint')}
+                {isZoom
+                  ? t('notices.create.zoomLinkHint')
+                  : t('notices.create.linkHint')}
               </p>
             )}
           </div>

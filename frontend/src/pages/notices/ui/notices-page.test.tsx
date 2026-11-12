@@ -36,12 +36,14 @@ const CANDIDATES = [
   { accountId: 41, fullName: 'Токтогулов Талант', position: 'Улук сот аткаруучу', pssiName: 'Ош шаардык САКБ' },
 ]
 
+let zoomConfigured = false
+
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const path = String(url)
   if (init?.method === 'PUT' && path.includes('/zoom/credentials'))
     return new Response(JSON.stringify({ configured: true, accountId: 'ACC', clientId: 'CID', lastError: null }))
   if (path.includes('/zoom/status'))
-    return new Response(JSON.stringify({ configured: false, accountId: null, clientId: null, lastError: null }))
+    return new Response(JSON.stringify({ configured: zoomConfigured, accountId: null, clientId: null, lastError: null }))
   if (init?.method === 'POST') return new Response(JSON.stringify(NOTICE))
   if (path.includes('/notices/candidates')) return new Response(JSON.stringify(CANDIDATES))
   if (path.includes('/config-options')) return new Response(JSON.stringify([]))
@@ -50,6 +52,8 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  fetchMock.mockClear()
+  zoomConfigured = false
   access.rights = new Set(['notices.view'])
 })
 
@@ -156,5 +160,46 @@ describe('NoticesPage', () => {
       clientSecret: 'SECRET12345',
     })
     expect(await screen.findByText('Подключено')).toBeInTheDocument()
+  })
+
+  it('should_create_a_zoom_meeting_notice', async () => {
+    access.rights = new Set(['notices.view', 'notices.manage'])
+    zoomConfigured = true
+    renderPage()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Создать уведомление' }))
+    await user.click(screen.getByRole('radio', { name: 'Zoom-встреча' }))
+    await user.type(screen.getByLabelText('Заголовок'), 'Планёрка')
+    await user.type(
+      screen.getByLabelText('Ссылка на встречу Zoom'),
+      'https://us06web.zoom.us/j/85012345678?pwd=abc',
+    )
+    await user.click(screen.getByLabelText('Добавить сотрудника'))
+    await user.click(await screen.findByRole('option', { name: /Токтогулов Талант/ }))
+    await user.click(screen.getByRole('button', { name: 'Отправить' }))
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(true),
+    )
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!
+    expect(JSON.parse(String(init!.body))).toMatchObject({
+      kind: 'zoom',
+      title: 'Планёрка',
+      linkUrl: 'https://us06web.zoom.us/j/85012345678?pwd=abc',
+      accountIds: [41],
+    })
+  })
+
+  it('should_block_a_zoom_notice_until_zoom_is_connected', async () => {
+    access.rights = new Set(['notices.view', 'notices.manage'])
+    renderPage()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Создать уведомление' }))
+    await user.click(screen.getByRole('radio', { name: 'Zoom-встреча' }))
+
+    expect(await screen.findByText(/Zoom не подключён/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled()
   })
 })

@@ -3,8 +3,12 @@
  * закрывает только кнопкой «Сделал». Получатели — по должностям и/или
  * поимённо, только с логином на сайте.
  */
+/** `zoom` — Zoom-встреча: личная ссылка вместо «Сделал», отчёт из Zoom. */
+export type NoticeKind = 'regular' | 'zoom'
+
 export interface MandatoryNotice {
   id: number
+  kind: NoticeKind
   title: string
   body: string
   linkUrl: string | null
@@ -15,6 +19,12 @@ export interface MandatoryNotice {
   /** Снято — больше никому не показывается. */
   archivedAt: string | null
   createdBy: string | null
+  /** Начало и конец Zoom-встречи (из Zoom); у обычных — `null`. */
+  startsAt: string | null
+  endsAt: string | null
+  /** Когда забран отчёт Zoom об участниках; `null` — ещё нет. */
+  zoomReportAt: string | null
+  zoomReportError: string | null
   /** Сколько получателей и сколько из них нажали «Сделал». */
   total: number
   acked: number
@@ -38,13 +48,17 @@ export interface NoticeDetail {
 /** То, что человек ещё не принял, — для модального окна при входе. */
 export interface PendingNotice {
   id: number
+  kind: NoticeKind
   title: string
   body: string
   linkUrl: string | null
   createdAt: string
+  startsAt: string | null
+  endsAt: string | null
 }
 
 export interface CreateNoticePayload {
+  kind: NoticeKind
   title: string
   body: string
   linkUrl: string | null
