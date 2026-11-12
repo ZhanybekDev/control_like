@@ -1,4 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ZoomCredentialsService } from './zoom-credentials.service';
 import { ZoomApiError, ZoomNotConfiguredException } from './zoom.errors';
 
@@ -69,5 +72,16 @@ describe('ZoomCredentialsService', () => {
     expect(() => service.requireCredentials()).toThrow(
       ZoomNotConfiguredException,
     );
+  });
+
+  it('should_say_zoom_is_unavailable_rather_than_fail_with_500', async () => {
+    client.getMe.mockRejectedValue(
+      new ZoomApiError(0, null, 'Zoom недоступен: timeout'),
+    );
+
+    await expect(service.save(INPUT)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(settings.setMany).not.toHaveBeenCalled();
   });
 });

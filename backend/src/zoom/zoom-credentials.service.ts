@@ -58,14 +58,11 @@ export class ZoomCredentialsService {
     try {
       await this.client.getMe(input);
     } catch (error) {
-      if (
-        error instanceof ZoomApiError &&
-        error.status >= 400 &&
-        error.status < 500
-      ) {
+      if (!(error instanceof ZoomApiError)) throw error;
+      if (error.status >= 400 && error.status < 500) {
         throw new BadRequestException(`Zoom отклонил ключи: ${error.message}`);
       }
-      throw error;
+      throw new ServiceUnavailableException(`Zoom: ${error.message}`);
     }
     await this.settings.setMany({
       [KEYS.accountId]: input.accountId,

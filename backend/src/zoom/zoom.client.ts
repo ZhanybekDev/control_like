@@ -80,7 +80,6 @@ export class ZoomClient {
     await this.call(creds, 'PATCH', `/meetings/${id}`, {
       settings: {
         approval_type: 0,
-        registration_type: 1,
         registrants_confirmation_email: false,
         registrants_email_notification: false,
       },
@@ -138,8 +137,43 @@ export class ZoomClient {
     };
   }
 
-  /** Участники прошедшей встречи; `registrantId` пуст у вошедших не по личной ссылке. */
+  /**
+   * Участники прошедшей встречи; `registrantId` пуст у вошедших не по личной
+   * ссылке.
+   *
+   * С окном — по всем сеансам, начавшимся в нём: отчёт по номеру встречи
+   * Zoom отдаёт только последний сеанс, а хост мог запускать встречу
+   * накануне или перезапускать её. Сеансов Zoom не знает — по номеру.
+   */
   async listParticipants(
+    creds: ZoomCredentials,
+    id: string,
+    window?: { from: Date; to: Date },
+  ): Promise<{ registrantId: string | null }[]> {
+    if (window === undefined) return this.sessionParticipants(creds, id);
+    let sessions: string[];
+    try {
+      const raw = await this.call<{
+        meetings?: { uuid: string; start_time?: string }[];
+      }>(creds, 'GET', `/past_meetings/${id}/instances`);
+      sessions = (raw.meetings ?? [])
+        .filter((m) => {
+          const start = m.start_time ? new Date(m.start_time).getTime() : NaN;
+          return start >= window.from.getTime() && start <= window.to.getTime();
+        })
+        .map((m) => sessionPath(m.uuid));
+    } catch (error) {
+      if (!(error instanceof ZoomApiError) || error.status !== 404) throw error;
+      sessions = [id];
+    }
+    const rows: { registrantId: string | null }[] = [];
+    for (const session of sessions) {
+      rows.push(...(await this.sessionParticipants(creds, session)));
+    }
+    return rows;
+  }
+
+  private async sessionParticipants(
     creds: ZoomCredentials,
     id: string,
   ): Promise<{ registrantId: string | null }[]> {
@@ -225,6 +259,14 @@ export class ZoomClient {
     });
     return raw.access_token;
   }
+}
+
+/** UUID сеанса в пути: с «/» в начале или «//» внутри Zoom требует двойного кодирования. */
+function sessionPath(uuid: string): string {
+  const once = encodeURIComponent(uuid);
+  return uuid.startsWith('/') || uuid.includes('//')
+    ? encodeURIComponent(once)
+    : once;
 }
 
 function tokenKey(creds: ZoomCredentials): string {

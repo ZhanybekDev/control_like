@@ -172,4 +172,55 @@ describe('ZoomClient', () => {
       message: 'Meeting does not exist.',
     });
   });
+
+  // Хост мог запускать встречу накануне или перезапускать её: берём все
+  // сеансы в окне встречи, а не только последний.
+  it('should_merge_participants_of_every_session_inside_the_meeting_window', async () => {
+    const zoom = fakeZoom([
+      {
+        body: {
+          meetings: [
+            { uuid: 'trial==', start_time: '2026-11-12T10:00:00Z' },
+            { uuid: '/first//x==', start_time: '2026-11-13T04:01:00Z' },
+            { uuid: 'restart==', start_time: '2026-11-13T04:20:00Z' },
+          ],
+        },
+      },
+      {
+        body: { participants: [{ registrant_id: 'r1' }], next_page_token: '' },
+      },
+      {
+        body: { participants: [{ registrant_id: 'r2' }], next_page_token: '' },
+      },
+    ]);
+
+    const rows = await client.listParticipants(CREDS, '85012345678', {
+      from: new Date('2026-11-13T03:30:00Z'),
+      to: new Date('2026-11-13T05:00:00Z'),
+    });
+
+    expect(rows).toEqual([{ registrantId: 'r1' }, { registrantId: 'r2' }]);
+    const paths = zoom.apiCalls().map((c) => new URL(c.url).pathname);
+    expect(paths[0]).toBe('/v2/past_meetings/85012345678/instances');
+    // UUID с «/» кодируется дважды — так требует Zoom.
+    expect(paths[1]).toBe(
+      `/v2/report/meetings/${encodeURIComponent(encodeURIComponent('/first//x=='))}/participants`,
+    );
+    expect(paths[2]).toBe('/v2/report/meetings/restart%3D%3D/participants');
+  });
+
+  it('should_enable_registration_without_the_recurring_only_field', async () => {
+    const zoom = fakeZoom([{ status: 204 }]);
+
+    await client.enableRegistration(CREDS, '1');
+
+    const body = JSON.parse(zoom.apiCalls()[0].init.body as string) as {
+      settings: Record<string, unknown>;
+    };
+    expect(body.settings).toEqual({
+      approval_type: 0,
+      registrants_confirmation_email: false,
+      registrants_email_notification: false,
+    });
+  });
 });

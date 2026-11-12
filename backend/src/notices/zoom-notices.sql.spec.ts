@@ -115,6 +115,14 @@ describe('ZoomNoticesService (PostgreSQL)', () => {
     );
   };
 
+  /** Сдвинуть встречу во времени — создать прошедшую сервис не даст. */
+  const moveTo = async (noticeId: number, start: Date): Promise<void> => {
+    await db.query(
+      `UPDATE "mandatory_notice" SET "startsAt" = $2, "endsAt" = $2::timestamptz + interval '60 minutes' WHERE "id" = $1`,
+      [noticeId, start],
+    );
+  };
+
   const pendingIds = async (user: AuthenticatedUser) =>
     (await notices.pending(user)).map((n) => n.id);
 
@@ -239,7 +247,8 @@ describe('ZoomNoticesService (PostgreSQL)', () => {
     const reader = await employee('Читатель окна');
     const late = await create(new Date(Date.now() + 31 * MINUTE));
     const soon = await create(new Date(Date.now() + 29 * MINUTE));
-    const over = await create(new Date(Date.now() - 61 * MINUTE));
+    const over = await create(new Date(Date.now() + 10 * MINUTE));
+    await moveTo(over.id, new Date(Date.now() - 61 * MINUTE));
 
     const ids = await pendingIds(reader);
     expect(ids).toContain(soon.id);
@@ -286,10 +295,11 @@ describe('ZoomNoticesService (PostgreSQL)', () => {
       `SELECT "id" FROM "account" WHERE "username" = ANY($1) ORDER BY "fullName"`,
       [[a.username, b.username]],
     );
-    const notice = await create(start, {
+    const notice = await create(new Date(Date.now() + 10 * MINUTE), {
       positions: [],
       accountIds: ids.map((row) => Number(row.id)),
     });
+    await moveTo(notice.id, start);
     const rows = await db
       .getRepository(ZoomRegistrant)
       .find({ where: { noticeId: notice.id }, relations: { account: true } });
@@ -355,5 +365,53 @@ describe('ZoomNoticesService (PostgreSQL)', () => {
     ];
     expect(done.filter((value) => value !== null)).toHaveLength(1);
     expect(await reportAt(recent.notice.id)).toBeNull();
+  });
+
+  it('should_never_unmark_someone_who_attended', async () => {
+    const { notice, was } = await pairNotice(
+      new Date(Date.now() - 100 * MINUTE),
+    );
+    client.listParticipants.mockResolvedValueOnce([
+      { registrantId: was.registrantId },
+    ]);
+    await zoomNotices.fetchReport(notice.id);
+    client.listParticipants.mockResolvedValueOnce([]);
+
+    await zoomNotices.fetchReport(notice.id);
+
+    expect((await notices.detail(notice.id)).notice.acked).toBe(1);
+  });
+
+  // Отчёт за первые минуты может быть неполным: в первые часы после конца
+  // встречи крон забирает его снова, позже — нет.
+  it('should_refetch_a_fresh_report_for_a_few_hours_after_the_end', async () => {
+    const fresh = await pairNotice(new Date(Date.now() - 120 * MINUTE));
+    const old = await pairNotice(new Date(Date.now() - 300 * MINUTE));
+    await db.query(
+      `UPDATE "mandatory_notice" SET "zoomReportAt" = now() - interval '40 minutes' WHERE "id" = ANY($1)`,
+      [[fresh.notice.id, old.notice.id]],
+    );
+    client.listParticipants.mockReset();
+    client.listParticipants.mockResolvedValue([]);
+
+    await zoomNotices.fetchDueReports(new Date());
+
+    const meetings = client.listParticipants.mock.calls.length;
+    const reportAt = async (id: number) =>
+      new Date((await notices.detail(id)).notice.zoomReportAt!).getTime();
+    expect(meetings).toBeGreaterThanOrEqual(1);
+    expect(await reportAt(fresh.notice.id)).toBeGreaterThan(
+      Date.now() - 5 * MINUTE,
+    );
+    expect(await reportAt(old.notice.id)).toBeLessThan(
+      Date.now() - 30 * MINUTE,
+    );
+  });
+
+  it('should_refuse_a_meeting_that_is_already_over', async () => {
+    await expect(
+      create(new Date(Date.now() - 2 * 60 * MINUTE)),
+    ).rejects.toThrow('Встреча в Zoom уже закончилась');
+    expect(client.enableRegistration).not.toHaveBeenCalled();
   });
 });

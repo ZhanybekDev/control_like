@@ -102,21 +102,29 @@ export const PENDING_SQL = `
 
 /**
  * Zoom-встречи, отчёт по которым пора забрать: закончились больше 10 минут
- * назад (Zoom готовит отчёт не сразу), отчёта ещё нет, и не старше недели —
- * дальше повторять бессмысленно.
+ * назад (Zoom готовит отчёт не сразу). Первые 3 часа после конца — каждые
+ * полчаса заново: ранний отчёт бывает неполным. Потом — только если отчёта
+ * так и нет, но не дольше недели.
  */
 export const ZOOM_REPORTS_DUE_SQL = `
   SELECT n."id" FROM "mandatory_notice" n
-  WHERE n."kind" = 'zoom' AND n."zoomReportAt" IS NULL
+  WHERE n."kind" = 'zoom'
     AND n."endsAt" < $1::timestamptz - interval '10 minutes'
-    AND n."endsAt" > $1::timestamptz - interval '7 days'
+    AND (
+      (n."zoomReportAt" IS NULL AND n."endsAt" > $1::timestamptz - interval '7 days')
+      OR (n."endsAt" > $1::timestamptz - interval '3 hours'
+        AND n."zoomReportAt" < $1::timestamptz - interval '25 minutes')
+    )
   ORDER BY n."endsAt" ASC, n."id" ASC
 `;
 
-/** Отметить, кто был: `registrantId` среди участников отчёта Zoom. */
+/**
+ * Отметить, кто был: `registrantId` среди участников отчёта Zoom. Только
+ * добавляет: повторный или неполный отчёт отметку не снимает.
+ */
 export const MARK_ATTENDED_SQL = `
   UPDATE "mandatory_notice_zoom_registrant"
-  SET "attended" = ("registrantId" = ANY($2::varchar[]))
+  SET "attended" = "attended" OR ("registrantId" = ANY($2::varchar[]))
   WHERE "noticeId" = $1
 `;
 

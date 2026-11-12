@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  HttpException,
   Param,
   ParseIntPipe,
   Post,
@@ -45,14 +46,26 @@ export class NoticesController {
     return this.notices.pending(user);
   }
 
-  /** «Войти в Zoom»: отметка перехода и редирект на личную ссылку Zoom. */
+  /**
+   * «Войти в Zoom»: отметка перехода и редирект на личную ссылку Zoom.
+   * Открывается в новой вкладке, поэтому ошибка — короткой страницей с
+   * текстом, а не JSON.
+   */
   @Get(':id/zoom')
   async joinZoom(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
     @Res() res: Response,
   ): Promise<void> {
-    res.redirect(302, await this.zoomNotices.join(id, user));
+    let url: string;
+    try {
+      url = await this.zoomNotices.join(id, user);
+    } catch (error) {
+      if (!(error instanceof HttpException)) throw error;
+      res.status(error.getStatus()).type('html').send(joinErrorPage(error));
+      return;
+    }
+    res.redirect(302, url);
   }
 
   @Post(':id/ack')
@@ -114,4 +127,25 @@ export class NoticesController {
   ): Promise<void> {
     return this.notices.archive(id, actor);
   }
+}
+
+function joinErrorPage(error: HttpException): string {
+  const body = error.getResponse();
+  const raw =
+    typeof body === 'object' && body !== null && 'message' in body
+      ? body.message
+      : error.message;
+  const message = escapeHtml(
+    Array.isArray(raw) ? raw.map(String).join('. ') : String(raw),
+  );
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Не удалось войти в Zoom</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;line-height:1.5"><h1 style="font-size:1.25rem">Не удалось войти в Zoom</h1><p>${message}</p><p style="color:#666">Закройте вкладку и попробуйте ещё раз с сайта. Если не получается — сообщите организатору встречи.</p></body></html>`;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

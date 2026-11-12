@@ -36,6 +36,8 @@ const SCHEDULED_MEETING = 2;
 // Ограничение Zoom на имя регистранта.
 const ZOOM_NAME_MAX = 64;
 const MINUTE_MS = 60_000;
+// Как окно показа (`ZOOM_WINDOW_BEFORE` в SQL): хост может начать пораньше.
+const ZOOM_WINDOW_BEFORE_MS = 30 * MINUTE_MS;
 
 type SubdivisionRow = SecondmentFields & { id: number };
 
@@ -89,6 +91,11 @@ export class ZoomNoticesService {
     const endsAt = new Date(
       startsAt.getTime() + meeting.durationMinutes * MINUTE_MS,
     );
+    if (endsAt.getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'Встреча в Zoom уже закончилась — нужна предстоящая встреча',
+      );
+    }
     const onDate = todayIsoInAppZone(startsAt);
 
     const targets = await this.db.query<SubdivisionRow[]>(ZOOM_TARGETS_SQL, [
@@ -177,7 +184,12 @@ export class ZoomNoticesService {
     const notice = await this.db
       .getRepository(MandatoryNotice)
       .findOne({ where: { id, kind: 'zoom' } });
-    if (notice === null || notice.zoomMeetingId === null) {
+    if (
+      notice === null ||
+      notice.zoomMeetingId === null ||
+      notice.startsAt === null ||
+      notice.endsAt === null
+    ) {
       throw new NotFoundException('Zoom-встреча не найдена');
     }
     const repo = this.db.getRepository(MandatoryNotice);
@@ -186,6 +198,11 @@ export class ZoomNoticesService {
       participants = await this.zoom.listParticipants(
         this.credentials.requireCredentials(),
         notice.zoomMeetingId,
+        // Сеансы, начавшиеся в окне встречи: пробный запуск накануне не в счёт.
+        {
+          from: new Date(notice.startsAt.getTime() - ZOOM_WINDOW_BEFORE_MS),
+          to: notice.endsAt,
+        },
       );
     } catch (error) {
       if (!(error instanceof ZoomApiError)) throw error;
