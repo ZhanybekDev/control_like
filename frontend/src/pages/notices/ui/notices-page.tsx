@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BellRing, Loader2, Plus } from 'lucide-react'
+import { BellRing, Loader2, Plus, Video } from 'lucide-react'
 import { useNotices } from '@/entities/mandatory-notice'
 import { useHasPermission } from '@/entities/session'
 import { cn } from '@/shared/lib'
 import { Badge, Button, PageContainer, Progress } from '@/shared/ui'
 import { CreateNoticeDialog } from './create-notice-dialog'
 import { NoticeDetailSheet } from './notice-detail-sheet'
+import { ZoomSettingsDialog } from './zoom-settings-dialog'
 
 /**
  * Обязательные уведомления: все отправленные, с тем, сколько получателей
@@ -19,6 +20,7 @@ export function NoticesPage() {
   const { data: notices, isPending, error } = useNotices()
   const [creating, setCreating] = useState(false)
   const [opened, setOpened] = useState<number | null>(null)
+  const [zoomOpen, setZoomOpen] = useState(false)
 
   return (
     <PageContainer
@@ -26,10 +28,16 @@ export function NoticesPage() {
       description={t('notices.subtitle')}
       actions={
         canManage ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus />
-            {t('notices.create.action')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setZoomOpen(true)}>
+              <Video />
+              {t('notices.zoom.action')}
+            </Button>
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus />
+              {t('notices.create.action')}
+            </Button>
+          </div>
         ) : null
       }
     >
@@ -99,7 +107,10 @@ export function NoticesPage() {
       )}
 
       {canManage ? (
-        <CreateNoticeDialog open={creating} onOpenChange={setCreating} />
+        <>
+          <ZoomSettingsDialog open={zoomOpen} onOpenChange={setZoomOpen} />
+          <CreateNoticeDialog open={creating} onOpenChange={setCreating} />
+        </>
       ) : null}
       <NoticeDetailSheet
         noticeId={opened}

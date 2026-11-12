@@ -26,6 +26,7 @@ import { RolesModule } from './roles/roles.module';
 import { InstagramGraphModule } from './instagram-graph/instagram-graph.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { NoticesModule } from './notices/notices.module';
+import { ZoomModule } from './zoom/zoom.module';
 import { OrgModule } from './org/org.module';
 import { SubmissionsModule } from './submissions/submissions.module';
 import { TasksModule } from './tasks/tasks.module';
@@ -72,6 +73,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     InstagramGraphModule,
     MonitoringModule,
     NoticesModule,
+    ZoomModule,
     OrgModule,
     SubmissionsModule,
     TasksModule,

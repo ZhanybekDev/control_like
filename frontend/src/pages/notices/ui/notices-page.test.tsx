@@ -38,6 +38,10 @@ const CANDIDATES = [
 
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const path = String(url)
+  if (init?.method === 'PUT' && path.includes('/zoom/credentials'))
+    return new Response(JSON.stringify({ configured: true, accountId: 'ACC', clientId: 'CID', lastError: null }))
+  if (path.includes('/zoom/status'))
+    return new Response(JSON.stringify({ configured: false, accountId: null, clientId: null, lastError: null }))
   if (init?.method === 'POST') return new Response(JSON.stringify(NOTICE))
   if (path.includes('/notices/candidates')) return new Response(JSON.stringify(CANDIDATES))
   if (path.includes('/config-options')) return new Response(JSON.stringify([]))
@@ -124,5 +128,33 @@ describe('NoticesPage', () => {
       positions: [],
       accountIds: [41],
     })
+  })
+
+  // Ключи Zoom вставляет администратор; секрет уходит только на сервер.
+  it('should_save_zoom_keys', async () => {
+    access.rights = new Set(['notices.view', 'notices.manage'])
+    renderPage()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Подключение Zoom' }))
+    expect(await screen.findByText('Не подключено')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Account ID'), 'ACC123')
+    await user.type(screen.getByLabelText('Client ID'), 'CID123')
+    await user.type(screen.getByLabelText('Client Secret'), 'SECRET12345')
+    await user.click(screen.getByRole('button', { name: 'Сохранить и проверить' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/zoom/credentials'),
+        expect.objectContaining({ method: 'PUT' }),
+      ),
+    )
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')!
+    expect(JSON.parse(String(init!.body))).toEqual({
+      accountId: 'ACC123',
+      clientId: 'CID123',
+      clientSecret: 'SECRET12345',
+    })
+    expect(await screen.findByText('Подключено')).toBeInTheDocument()
   })
 })
