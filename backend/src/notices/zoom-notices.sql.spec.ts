@@ -49,6 +49,7 @@ describe('ZoomNoticesService (PostgreSQL)', () => {
           })),
         ),
     ),
+    listParticipants: jest.fn(),
     addRegistrant: jest.fn(
       async (_c: unknown, _id: string, p: { email: string }) => {
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -275,5 +276,84 @@ describe('ZoomNoticesService (PostgreSQL)', () => {
     await expect(notices.ack(notice.id, reader)).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  /** Уведомление поимённо на двоих новых — чтобы отчёт не смешивался с другими тестами. */
+  const pairNotice = async (start: Date) => {
+    const a = await employee('Был на встрече', { position: 'zt_none' });
+    const b = await employee('Не был', { position: 'zt_none' });
+    const ids = await db.query<{ id: number }[]>(
+      `SELECT "id" FROM "account" WHERE "username" = ANY($1) ORDER BY "fullName"`,
+      [[a.username, b.username]],
+    );
+    const notice = await create(start, {
+      positions: [],
+      accountIds: ids.map((row) => Number(row.id)),
+    });
+    const rows = await db
+      .getRepository(ZoomRegistrant)
+      .find({ where: { noticeId: notice.id }, relations: { account: true } });
+    const byName = new Map(rows.map((r) => [r.account.fullName, r]));
+    return {
+      notice,
+      was: byName.get('Был на встрече')!,
+      wasNot: byName.get('Не был')!,
+    };
+  };
+
+  it('should_mark_attended_by_registrant_id_and_keep_it_when_report_fails', async () => {
+    const { notice, was } = await pairNotice(
+      new Date(Date.now() - 90 * MINUTE),
+    );
+    client.listParticipants.mockResolvedValueOnce([
+      { registrantId: was.registrantId },
+      { registrantId: null },
+    ]);
+
+    await zoomNotices.fetchReport(notice.id);
+
+    const { notice: stats, recipients } = await notices.detail(notice.id);
+    expect(stats).toMatchObject({ total: 2, acked: 1, zoomReportError: null });
+    expect(stats.zoomReportAt).not.toBeNull();
+    expect(
+      Object.fromEntries(recipients.map((r) => [r.fullName, r.attended])),
+    ).toEqual({ 'Был на встрече': true, 'Не был': false });
+
+    client.listParticipants.mockRejectedValueOnce(
+      new ZoomApiError(404, 3001, 'Meeting does not exist.'),
+    );
+    await zoomNotices.fetchReport(notice.id);
+
+    const after = await notices.detail(notice.id);
+    expect(after.notice).toMatchObject({
+      acked: 1,
+      zoomReportError: 'Meeting does not exist.',
+    });
+  });
+
+  it('should_fetch_due_reports_only_and_survive_one_failure', async () => {
+    const first = await pairNotice(new Date(Date.now() - 80 * MINUTE));
+    const second = await pairNotice(new Date(Date.now() - 75 * MINUTE));
+    const recent = await pairNotice(new Date(Date.now() - 65 * MINUTE));
+    let calls = 0;
+    client.listParticipants.mockImplementation(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new Error('сеть упала'))
+        : Promise.resolve([]);
+    });
+
+    await zoomNotices.fetchDueReports(new Date());
+
+    const reportAt = async (id: number) =>
+      (await notices.detail(id)).notice.zoomReportAt;
+    // Первый по очереди упал, второй всё равно забран; закончившийся
+    // 5 минут назад ещё не трогали.
+    const done = [
+      await reportAt(first.notice.id),
+      await reportAt(second.notice.id),
+    ];
+    expect(done.filter((value) => value !== null)).toHaveLength(1);
+    expect(await reportAt(recent.notice.id)).toBeNull();
   });
 });

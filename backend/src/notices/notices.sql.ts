@@ -12,7 +12,9 @@ export const HAS_LOGIN = `EXISTS (SELECT 1 FROM "user" u WHERE ${ACCOUNT_OF_USER
 const RECIPIENTS = `
   recipients AS (
     SELECT a."id" AS "accountId", a."fullName", a."position", a."pssiName",
-      a."phone", ack."ackedAt"
+      a."phone", ack."ackedAt", z."clickedAt",
+      CASE WHEN n."kind" = 'zoom' THEN COALESCE(z."attended", false) END
+        AS "attended"
     FROM "account" a
     LEFT JOIN "mandatory_notice_ack" ack
       ON ack."accountId" = a."id" AND ack."noticeId" = n."id"
@@ -32,13 +34,16 @@ export const NOTICES_SQL = `
   SELECT n."id", n."title", n."body", n."linkUrl", n."positions",
     n."accountIds", n."createdAt", n."archivedAt", u."username" AS "createdBy",
     n."kind", n."startsAt", n."endsAt", n."zoomReportAt", n."zoomReportError",
-    stats."total", stats."acked"
+    stats."total", stats."acked", stats."clicked"
   FROM "mandatory_notice" n
   LEFT JOIN "user" u ON u."id" = n."createdById"
   CROSS JOIN LATERAL (
     WITH ${RECIPIENTS}
     SELECT count(*)::int AS "total",
-      count(*) FILTER (WHERE "ackedAt" IS NOT NULL)::int AS "acked"
+      count(*) FILTER (
+        WHERE "ackedAt" IS NOT NULL OR "attended" IS TRUE
+      )::int AS "acked",
+      count(*) FILTER (WHERE "clickedAt" IS NOT NULL)::int AS "clicked"
     FROM recipients
   ) stats
   ORDER BY n."createdAt" DESC, n."id" DESC
@@ -52,7 +57,8 @@ export const NOTICE_RECIPIENTS_SQL = `
     SELECT * FROM recipients
   ) r
   WHERE n."id" = $1
-  ORDER BY r."ackedAt" IS NULL DESC, r."fullName" ASC NULLS LAST, r."accountId"
+  ORDER BY (r."ackedAt" IS NULL AND r."attended" IS NOT TRUE) DESC,
+    r."fullName" ASC NULLS LAST, r."accountId"
 `;
 
 /** Карточка, за которой стоит логин сессии. */
@@ -92,6 +98,26 @@ export const PENDING_SQL = `
         ))
     )
   ORDER BY n."createdAt" ASC, n."id" ASC
+`;
+
+/**
+ * Zoom-встречи, отчёт по которым пора забрать: закончились больше 10 минут
+ * назад (Zoom готовит отчёт не сразу), отчёта ещё нет, и не старше недели —
+ * дальше повторять бессмысленно.
+ */
+export const ZOOM_REPORTS_DUE_SQL = `
+  SELECT n."id" FROM "mandatory_notice" n
+  WHERE n."kind" = 'zoom' AND n."zoomReportAt" IS NULL
+    AND n."endsAt" < $1::timestamptz - interval '10 minutes'
+    AND n."endsAt" > $1::timestamptz - interval '7 days'
+  ORDER BY n."endsAt" ASC, n."id" ASC
+`;
+
+/** Отметить, кто был: `registrantId` среди участников отчёта Zoom. */
+export const MARK_ATTENDED_SQL = `
+  UPDATE "mandatory_notice_zoom_registrant"
+  SET "attended" = ("registrantId" = ANY($2::varchar[]))
+  WHERE "noticeId" = $1
 `;
 
 /** Где сотрудник числится и куда прикомандирован — для имени в Zoom. */

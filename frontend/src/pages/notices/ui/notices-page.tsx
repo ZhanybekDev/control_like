@@ -93,10 +93,12 @@ export function NoticesPage() {
                   <div className="mt-auto space-y-1.5">
                     <Progress value={percent} aria-label={notice.title} />
                     <p className="text-sm tabular-nums">
-                      {t('notices.progress', {
-                        acked: notice.acked,
-                        total: notice.total,
-                      })}
+                      {t(
+                        notice.kind === 'zoom'
+                          ? 'notices.zoomProgress'
+                          : 'notices.progress',
+                        { acked: notice.acked, total: notice.total },
+                      )}
                     </p>
                   </div>
                 </button>

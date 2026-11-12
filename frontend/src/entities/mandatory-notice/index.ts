@@ -17,6 +17,7 @@ export {
   useNoticeDetail,
   useNotices,
   usePendingNotices,
+  useRefreshZoomReport,
 } from './model/queries'
 export { recipientsText } from './lib/recipients-text'
 export { noticesApi } from './api/notices-api'

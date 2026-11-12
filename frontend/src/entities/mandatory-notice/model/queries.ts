@@ -87,6 +87,17 @@ export function useCreateNotice() {
   })
 }
 
+export function useRefreshZoomReport() {
+  const qc = useQueryClient()
+  return useMutation<NoticeDetail, Error, number>({
+    mutationFn: (id) => noticesApi.refreshZoomReport(id),
+    onSuccess: (detail, id) => {
+      qc.setQueryData(noticeKeys.detail(id), detail)
+      void qc.invalidateQueries({ queryKey: noticeKeys.list() })
+    },
+  })
+}
+
 export function useArchiveNotice() {
   const qc = useQueryClient()
   return useMutation<void, Error, number>({

@@ -6,8 +6,8 @@ describe('recipientsText', () => {
     const text = recipientsText(
       'Приказ\nНе нажали «Сделал»:',
       [
-        { accountId: 1, fullName: 'Асанов Асан', position: 'Сот аткаруучу', pssiName: 'ПССИ Ош', phone: '+996555000111', ackedAt: null },
-        { accountId: 2, fullName: null, position: null, pssiName: null, phone: null, ackedAt: null },
+        { accountId: 1, fullName: 'Асанов Асан', position: 'Сот аткаруучу', pssiName: 'ПССИ Ош', phone: '+996555000111', ackedAt: null, clickedAt: null, attended: null },
+        { accountId: 2, fullName: null, position: null, pssiName: null, phone: null, ackedAt: null, clickedAt: null, attended: null },
       ],
       'Без имени',
     )

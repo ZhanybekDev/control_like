@@ -21,5 +21,8 @@ export const noticesApi = {
     apiGet<NoticeDetail>(`/notices/${id}`, { signal }),
   create: (payload: CreateNoticePayload): Promise<MandatoryNotice> =>
     apiPost<MandatoryNotice>('/notices', payload),
+  /** Забрать отчёт Zoom об участниках сейчас. */
+  refreshZoomReport: (id: number): Promise<NoticeDetail> =>
+    apiPost<NoticeDetail>(`/notices/${id}/zoom-report`, {}),
   archive: (id: number): Promise<void> => apiDelete(`/notices/${id}`),
 }

@@ -32,6 +32,36 @@ const DETAIL = {
   ],
 }
 
+const ZOOM_NOTICE = {
+  ...NOTICE,
+  id: 5,
+  kind: 'zoom',
+  title: 'Планёрка в Zoom',
+  body: '',
+  linkUrl: 'https://us06web.zoom.us/j/85012345678',
+  positions: [],
+  accountIds: [1, 2, 3],
+  startsAt: '2026-11-12T04:00:00Z',
+  endsAt: '2026-11-12T05:00:00Z',
+  zoomReportAt: null as string | null,
+  zoomReportError: null as string | null,
+  total: 3,
+  acked: 0,
+  clicked: 1,
+}
+const zoomPerson = (accountId: number, fullName: string, extra: Record<string, unknown>) => ({
+  accountId, fullName, position: 'Улук сот аткаруучу', pssiName: `ПССИ ${accountId}`, phone: null,
+  ackedAt: null, clickedAt: null, attended: false, ...extra,
+})
+let zoomDetail = {
+  notice: ZOOM_NOTICE,
+  recipients: [
+    zoomPerson(1, 'Асанов Асан', { clickedAt: '2026-11-12T03:50:00Z' }),
+    zoomPerson(2, 'Бекова Бермет', {}),
+    zoomPerson(3, 'Исаев Ислам', {}),
+  ],
+}
+
 const CANDIDATES = [
   { accountId: 41, fullName: 'Токтогулов Талант', position: 'Улук сот аткаруучу', pssiName: 'Ош шаардык САКБ' },
 ]
@@ -44,10 +74,18 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return new Response(JSON.stringify({ configured: true, accountId: 'ACC', clientId: 'CID', lastError: null }))
   if (path.includes('/zoom/status'))
     return new Response(JSON.stringify({ configured: zoomConfigured, accountId: null, clientId: null, lastError: null }))
+  if (init?.method === 'POST' && path.includes('/zoom-report')) {
+    zoomDetail = {
+      notice: { ...ZOOM_NOTICE, zoomReportAt: '2026-11-12T05:20:00Z', acked: 1 },
+      recipients: zoomDetail.recipients.map((r) => ({ ...r, attended: r.accountId === 1 })),
+    }
+    return new Response(JSON.stringify(zoomDetail))
+  }
+  if (path.includes('/notices/5')) return new Response(JSON.stringify(zoomDetail))
   if (init?.method === 'POST') return new Response(JSON.stringify(NOTICE))
   if (path.includes('/notices/candidates')) return new Response(JSON.stringify(CANDIDATES))
   if (path.includes('/config-options')) return new Response(JSON.stringify([]))
-  return new Response(JSON.stringify(/notices\/\d+/.test(path) ? DETAIL : [NOTICE]))
+  return new Response(JSON.stringify(/notices\/\d+/.test(path) ? DETAIL : [NOTICE, ZOOM_NOTICE]))
 })
 
 afterEach(() => {
@@ -201,5 +239,28 @@ describe('NoticesPage', () => {
 
     expect(await screen.findByText(/Zoom не подключён/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Отправить' })).toBeDisabled()
+  })
+
+  // До отчёта Zoom: честно «появится после встречи», перешедшие помечены.
+  it('should_show_zoom_report_and_refresh_it_from_zoom', async () => {
+    access.rights = new Set(['notices.view', 'notices.manage'])
+    renderPage()
+    const user = userEvent.setup()
+
+    expect(await screen.findByText('Зашли 0 из 3')).toBeInTheDocument()
+    await user.click(screen.getByText('Планёрка в Zoom'))
+    expect(await screen.findByText(/Отчёт Zoom появится после окончания встречи/)).toBeInTheDocument()
+    const waiting = screen.getByRole('list', { name: 'Не зашли в Zoom:' })
+    expect(within(waiting).getByText('Асанов Асан')).toBeInTheDocument()
+    expect(within(waiting).getByText('перешёл по ссылке')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Обновить из Zoom' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Зашли · 1' })).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('tab', { name: 'Зашли · 1' }))
+    const joined = await screen.findByRole('list', { name: 'Зашли в Zoom:' })
+    expect(within(joined).getByText('Асанов Асан')).toBeInTheDocument()
   })
 })

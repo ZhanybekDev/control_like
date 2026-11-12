@@ -41,7 +41,10 @@ export interface NoticeView {
   zoomReportAt: Date | null;
   zoomReportError: string | null;
   total: number;
+  /** Нажали «Сделал»; у Zoom-встречи — были на встрече по отчёту Zoom. */
   acked: number;
+  /** Zoom: перешли по личной ссылке с сайта. */
+  clicked: number;
 }
 
 export interface NoticeRecipient {
@@ -51,6 +54,10 @@ export interface NoticeRecipient {
   pssiName: string | null;
   phone: string | null;
   ackedAt: Date | null;
+  /** Zoom: когда перешёл по личной ссылке; `null` — не переходил. */
+  clickedAt: Date | null;
+  /** Zoom: был ли на встрече по отчёту Zoom; у обычных — `null`. */
+  attended: boolean | null;
 }
 
 /** Кого можно выбрать получателем поимённо. */

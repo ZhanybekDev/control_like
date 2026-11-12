@@ -24,7 +24,9 @@ import { ZoomRegistrant } from './entities/zoom-registrant.entity';
 import { NoticesService, type NoticeView } from './notices.service';
 import {
   ACCOUNT_SUBDIVISION_SQL,
+  MARK_ATTENDED_SQL,
   ZOOM_JOINABLE_SQL,
+  ZOOM_REPORTS_DUE_SQL,
   ZOOM_TARGETS_SQL,
 } from './notices.sql';
 
@@ -164,6 +166,58 @@ export class ZoomNoticesService {
     );
     this.joining.set(key, work);
     return work;
+  }
+
+  /**
+   * Забирает у Zoom отчёт об участниках и отмечает, кто был. Отчёт ещё не
+   * готов или Zoom недоступен — ошибка записывается в уведомление, прежние
+   * отметки остаются; повтор — по крону или кнопкой.
+   */
+  async fetchReport(id: number): Promise<void> {
+    const notice = await this.db
+      .getRepository(MandatoryNotice)
+      .findOne({ where: { id, kind: 'zoom' } });
+    if (notice === null || notice.zoomMeetingId === null) {
+      throw new NotFoundException('Zoom-встреча не найдена');
+    }
+    const repo = this.db.getRepository(MandatoryNotice);
+    let participants: { registrantId: string | null }[];
+    try {
+      participants = await this.zoom.listParticipants(
+        this.credentials.requireCredentials(),
+        notice.zoomMeetingId,
+      );
+    } catch (error) {
+      if (!(error instanceof ZoomApiError)) throw error;
+      await repo.update({ id }, { zoomReportError: error.message });
+      return;
+    }
+    const registrantIds = participants
+      .map((p) => p.registrantId)
+      .filter((value): value is string => value !== null);
+    await this.db.transaction(async (manager) => {
+      await manager.query(MARK_ATTENDED_SQL, [id, registrantIds]);
+      await manager
+        .getRepository(MandatoryNotice)
+        .update({ id }, { zoomReportAt: new Date(), zoomReportError: null });
+    });
+  }
+
+  /** Отчёты закончившихся встреч; сбой одной не останавливает остальные. */
+  async fetchDueReports(now: Date): Promise<number> {
+    const due = await this.db.query<{ id: number }[]>(ZOOM_REPORTS_DUE_SQL, [
+      now,
+    ]);
+    let fetched = 0;
+    for (const { id } of due) {
+      try {
+        await this.fetchReport(Number(id));
+        fetched += 1;
+      } catch (error) {
+        this.logger.error(`Отчёт Zoom для уведомления #${id} не забран`, error);
+      }
+    }
+    return fetched;
   }
 
   private async joinNow(

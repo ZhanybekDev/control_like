@@ -25,9 +25,11 @@ export interface MandatoryNotice {
   /** Когда забран отчёт Zoom об участниках; `null` — ещё нет. */
   zoomReportAt: string | null
   zoomReportError: string | null
-  /** Сколько получателей и сколько из них нажали «Сделал». */
+  /** Сколько получателей и сколько из них нажали «Сделал» (Zoom — были на встрече). */
   total: number
   acked: number
+  /** Zoom: сколько перешли по личной ссылке. */
+  clicked: number
 }
 
 export interface NoticeRecipient {
@@ -38,6 +40,10 @@ export interface NoticeRecipient {
   phone: string | null
   /** Когда нажал «Сделал»; `null` — ещё нет. */
   ackedAt: string | null
+  /** Zoom: когда перешёл по личной ссылке; `null` — не переходил. */
+  clickedAt: string | null
+  /** Zoom: был на встрече по отчёту Zoom; у обычных — `null`. */
+  attended: boolean | null
 }
 
 export interface NoticeDetail {

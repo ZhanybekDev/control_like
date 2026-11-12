@@ -95,6 +95,16 @@ export class NoticesController {
       : this.notices.create(dto, actor);
   }
 
+  /** Забрать отчёт Zoom об участниках сейчас, не дожидаясь крона. */
+  @RequirePermission('notices.manage')
+  @Post(':id/zoom-report')
+  async refreshZoomReport(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ notice: NoticeView; recipients: NoticeRecipient[] }> {
+    await this.zoomNotices.fetchReport(id);
+    return this.notices.detail(id);
+  }
+
   @RequirePermission('notices.manage')
   @Delete(':id')
   @HttpCode(204)

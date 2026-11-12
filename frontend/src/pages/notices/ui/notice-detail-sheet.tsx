@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, ExternalLink, Loader2, Share2 } from 'lucide-react'
+import { Copy, ExternalLink, Loader2, RefreshCw, Share2 } from 'lucide-react'
 import {
   recipientsText,
   useArchiveNotice,
   useNoticeDetail,
+  useRefreshZoomReport,
   type NoticeRecipient,
 } from '@/entities/mandatory-notice'
 import {
@@ -33,6 +34,10 @@ import {
  * Отчёт по уведомлению: кто нажал «Сделал», а кто нет. Каждый список можно
  * скопировать текстом (ФИО, должность, подразделение, телефон) или
  * отправить через «Поделиться» телефона — в Telegram, WhatsApp и куда угодно.
+ *
+ * Zoom-встреча: «Зашли / Не зашли» по отчёту Zoom. Пока отчёта нет, это
+ * сказано прямо, а перешедшие по личной ссылке помечены — но в «Зашли» не
+ * попадают: переход ещё не присутствие.
  */
 export function NoticeDetailSheet({
   noticeId,
@@ -46,18 +51,43 @@ export function NoticeDetailSheet({
   const { t, i18n } = useTranslation()
   const { data, isPending, error } = useNoticeDetail(noticeId)
   const archive = useArchiveNotice()
+  const refresh = useRefreshZoomReport()
   const copy = useCopyText()
   const [confirming, setConfirming] = useState(false)
 
+  const notice = data?.notice
+  const isZoom = notice?.kind === 'zoom'
   const { acked, waiting } = useMemo(() => {
     const recipients = data?.recipients ?? []
+    const done = (person: NoticeRecipient): boolean =>
+      isZoom ? person.attended === true : person.ackedAt !== null
     return {
-      acked: recipients.filter((person) => person.ackedAt !== null),
-      waiting: recipients.filter((person) => person.ackedAt === null),
+      acked: recipients.filter(done),
+      waiting: recipients.filter((person) => !done(person)),
     }
-  }, [data])
-
-  const notice = data?.notice
+  }, [data, isZoom])
+  const labels = isZoom
+    ? {
+        summary: 'notices.detail.zoomSummary',
+        waiting: 'notices.detail.zoomWaiting',
+        acked: 'notices.detail.zoomJoined',
+        waitingHeading: 'notices.detail.zoomWaitingHeading',
+        ackedHeading: 'notices.detail.zoomJoinedHeading',
+      }
+    : {
+        summary: 'notices.detail.summary',
+        waiting: 'notices.detail.waiting',
+        acked: 'notices.detail.acked',
+        waitingHeading: 'notices.detail.waitingHeading',
+        ackedHeading: 'notices.detail.ackedHeading',
+      }
+  const time = (iso: string): string =>
+    new Date(iso).toLocaleString(i18n.language, {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
   const textOf = (heading: string, people: NoticeRecipient[]): string =>
     recipientsText(
       `${notice?.title ?? ''}\n${heading}`,
@@ -123,12 +153,11 @@ export function NoticeDetailSheet({
               </div>
               {person.ackedAt !== null ? (
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {new Date(person.ackedAt).toLocaleString(i18n.language, {
-                    day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {time(person.ackedAt)}
+                </span>
+              ) : isZoom && person.attended !== true && person.clickedAt !== null ? (
+                <span className="shrink-0 text-xs text-amber-600">
+                  {t('notices.detail.clicked')}
                 </span>
               ) : null}
             </li>
@@ -145,7 +174,7 @@ export function NoticeDetailSheet({
           <SheetTitle className="break-words pr-6">{notice?.title}</SheetTitle>
           <SheetDescription>
             {notice
-              ? t('notices.detail.summary', {
+              ? t(labels.summary, {
                   acked: notice.acked,
                   total: notice.total,
                 })
@@ -167,6 +196,50 @@ export function NoticeDetailSheet({
                 <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-sm">
                   {notice.body}
                 </p>
+              ) : null}
+              {isZoom ? (
+                <div className="space-y-2 rounded-lg border p-3 text-sm">
+                  {notice.startsAt !== null && notice.endsAt !== null ? (
+                    <p>
+                      {t('notices.detail.zoomTime', {
+                        from: time(notice.startsAt),
+                        to: new Date(notice.endsAt).toLocaleTimeString(i18n.language, {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      })}
+                    </p>
+                  ) : null}
+                  <p className="text-muted-foreground">
+                    {notice.zoomReportAt === null
+                      ? t('notices.detail.zoomNoReport', { clicked: notice.clicked })
+                      : t('notices.detail.zoomReportAt', { at: time(notice.zoomReportAt) })}
+                  </p>
+                  {notice.zoomReportError !== null ? (
+                    <p role="alert" className="text-destructive">
+                      {t('notices.detail.zoomReportError', { error: notice.zoomReportError })}
+                    </p>
+                  ) : null}
+                  {refresh.error ? (
+                    <p role="alert" className="text-destructive">
+                      {refresh.error.message}
+                    </p>
+                  ) : null}
+                  <p className="text-xs text-muted-foreground">
+                    {t('notices.detail.zoomSharedLink')}
+                  </p>
+                  {canManage ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={refresh.isPending}
+                      onClick={() => refresh.mutate(notice.id)}
+                    >
+                      <RefreshCw className={refresh.isPending ? 'animate-spin' : undefined} />
+                      {t('notices.detail.zoomRefresh')}
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
               {notice.linkUrl !== null ? (
                 <a
@@ -197,17 +270,17 @@ export function NoticeDetailSheet({
               >
                 <TabsList className="w-full">
                   <TabsTrigger value="waiting" className="flex-1">
-                    {t('notices.detail.waiting', { count: waiting.length })}
+                    {t(labels.waiting, { count: waiting.length })}
                   </TabsTrigger>
                   <TabsTrigger value="acked" className="flex-1">
-                    {t('notices.detail.acked', { count: acked.length })}
+                    {t(labels.acked, { count: acked.length })}
                   </TabsTrigger>
                 </TabsList>
                 <TabsContent value="waiting" className="flex min-h-0 flex-1 flex-col">
-                  {list(waiting, t('notices.detail.waitingHeading'))}
+                  {list(waiting, t(labels.waitingHeading))}
                 </TabsContent>
                 <TabsContent value="acked" className="flex min-h-0 flex-1 flex-col">
-                  {list(acked, t('notices.detail.ackedHeading'))}
+                  {list(acked, t(labels.ackedHeading))}
                 </TabsContent>
               </Tabs>
               {canManage && notice.archivedAt === null ? (
