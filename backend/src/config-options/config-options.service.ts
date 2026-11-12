@@ -14,6 +14,7 @@ import {
 } from './entities/subdivision-region.entity';
 import { ConfigOption } from './entities/config-option.entity';
 import { LOCK_SUBDIVISION_WRITES_SQL } from './subdivision-lock';
+import { SUBDIVISION_HEADS_SQL } from './subdivision-heads.sql';
 import { Account } from '../accounts/entities/account.entity';
 
 export interface SubdivisionHead {
@@ -45,17 +46,9 @@ export class ConfigOptionsService {
   async findAllWithHeads(): Promise<ConfigOptionWithHead[]> {
     const [options, heads] = await Promise.all([
       this.findAll(),
-      this.accounts
-        .createQueryBuilder('account')
-        .innerJoin('account.orgPosition', 'position')
-        .select('account.id', 'id')
-        .addSelect('account.fullName', 'fullName')
-        .addSelect('account.position', 'position')
-        .addSelect('account.pssiName', 'pssiName')
-        .where('account.isActive = :active', { active: true })
-        .andWhere('position.parentId IS NULL')
-        .orderBy('account.id', 'ASC')
-        .getRawMany<SubdivisionHead & { pssiName: string }>(),
+      this.accounts.query<(SubdivisionHead & { pssiName: string })[]>(
+        SUBDIVISION_HEADS_SQL,
+      ),
     ]);
     const headBySubdivision = new Map<string, SubdivisionHead>();
     for (const { pssiName, ...head } of heads) {
