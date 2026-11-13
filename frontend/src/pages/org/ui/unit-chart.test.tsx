@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/shared/lib/test-utils'
 import { ToastProvider } from '@/shared/ui'
@@ -25,8 +25,9 @@ const PEOPLE = [
   { accountId: 9, fullName: 'Кубатбеков Мелисбек', position: 'Персоналды башкаруу бөлүмүнүн башчысы', pssiName: 'Центральный аппарат', hasAvatar: false, updatedAt: '2026-11-11T00:00:00Z', byPosition: true, bySubdivision: false, pinned: false },
 ]
 
-const fetchMock = vi.fn(async (url: string) => {
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const path = String(url)
+  if (init?.method === 'PATCH') return new Response(JSON.stringify(UNITS[0]))
   const body = path.includes('/people')
     ? PEOPLE
     : path.includes('/territorial')
@@ -35,7 +36,16 @@ const fetchMock = vi.fn(async (url: string) => {
   return new Response(JSON.stringify(body))
 })
 
+const patches = () =>
+  fetchMock.mock.calls
+    .filter(([, init]) => init?.method === 'PATCH')
+    .map(([url, init]) => ({
+      id: String(url).split('/').pop(),
+      body: JSON.parse(String(init!.body)) as unknown,
+    }))
+
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   fetchMock.mockClear()
   access.rights = new Set()
@@ -165,4 +175,51 @@ describe('UnitChart', () => {
     expect(within(deputyMenu).getByRole('menuitem', { name: 'Переместить правее' })).toBeInTheDocument()
     expect(within(deputyMenu).queryByRole('menuitem', { name: 'Переместить левее' })).not.toBeInTheDocument()
   })
+
+  // Блок тянут за ручку по своему ряду: отпустили левее всех соседей —
+  // встал первым, порядок ряда перенумерован подряд.
+  it('should_drag_a_block_to_the_front_of_its_row', async () => {
+    access.rights = new Set(['configuration.manage'])
+    // jsdom не знает событий указателя: без PointerEvent пропали бы
+    // координаты, без захвата указателя ручка упала бы на первом нажатии.
+    vi.stubGlobal(
+      'PointerEvent',
+      class extends MouseEvent {
+        pointerId: number
+        constructor(type: string, init: PointerEventInit = {}) {
+          super(type, init)
+          this.pointerId = init.pointerId ?? 0
+        }
+      },
+    )
+    HTMLElement.prototype.setPointerCapture = vi.fn()
+    const lefts: Record<string, number> = { '2': 0, '3': 300, '6': 600 }
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const left = lefts[this.getAttribute('data-unit-id') ?? ''] ?? 0
+        return { left, right: left + 256, width: 256, top: 0, bottom: 60, height: 60, x: left, y: 0, toJSON: () => ({}) } as DOMRect
+      },
+    )
+    renderChart()
+    await screen.findByRole('tree', { name: 'Оргструктура' })
+
+    const handle = screen.getByRole('button', { name: 'Перетащить «Бухгалтерия»' })
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 700 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 60 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 60 })
+
+    await waitFor(() => expect(patches()).toHaveLength(3))
+    expect(patches()).toEqual([
+      { id: '6', body: { sortOrder: 0 } },
+      { id: '2', body: { sortOrder: 1 } },
+      { id: '3', body: { sortOrder: 2 } },
+    ])
+  })
+
+  it('should_hide_the_drag_handle_without_configuration_manage', async () => {
+    renderChart()
+    await screen.findByRole('tree', { name: 'Оргструктура' })
+    expect(screen.queryByRole('button', { name: /Перетащить/ })).not.toBeInTheDocument()
+  })
 })
+

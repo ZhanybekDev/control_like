@@ -24,15 +24,12 @@ import {
 type Source = 'position' | 'subdivision' | 'person'
 type Scope = 'all' | 'chosen'
 
-/** Сколько людей показывать в списке сразу — дальше уточняют поиском. */
-const LIST_LIMIT = 60
-
 /**
  * Пополнить состав блока. Три источника:
  * - должность — «всех с этой должностью» (должность уходит в состав блока,
  *   новые люди с ней появятся сами) или выбрать конкретных;
  * - подразделение — «всё подразделение» так же или выбрать конкретных;
- * - сотрудник — найти по имени и отметить.
+ * - сотрудник — выбрать из списка всех (поиск по ФИО его сужает).
  *
  * «Все» меняет состав блока (`configuration.manage`, `canCompose`), выбор
  * конкретных добавляет людей поимённо (`accounts.manage`, `canPick`).
@@ -86,16 +83,13 @@ export function AddToUnitDialog({
 
   const listed = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('ru')
-    const found =
-      needle === ''
-        ? matching
-        : matching.filter((p) =>
-            [p.fullName, p.position, p.pssiName]
-              .filter((v): v is string => v !== null)
-              .some((v) => v.toLocaleLowerCase('ru').includes(needle)),
-          )
-    return source === 'person' && needle === '' ? [] : found
-  }, [matching, query, source])
+    if (needle === '') return matching
+    return matching.filter((p) =>
+      [p.fullName, p.position, p.pssiName]
+        .filter((v): v is string => v !== null)
+        .some((v) => v.toLocaleLowerCase('ru').includes(needle)),
+    )
+  }, [matching, query])
 
   const choices = (category: 'position' | 'subdivision') =>
     (options ?? [])
@@ -287,14 +281,16 @@ export function AddToUnitDialog({
                 aria-label={t('orgUnits.peopleGroup')}
                 className="-mx-1 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1"
               >
-                {listed.length === 0 ? (
+                {candidates.isPending ? (
                   <p className="py-2 text-sm text-muted-foreground">
-                    {source === 'person' && query.trim() === ''
-                      ? t('orgUnits.typeToSearch')
-                      : t('orgUnits.nothingFound')}
+                    {t('common.loading')}
+                  </p>
+                ) : listed.length === 0 ? (
+                  <p className="py-2 text-sm text-muted-foreground">
+                    {t('orgUnits.nothingFound')}
                   </p>
                 ) : (
-                  listed.slice(0, LIST_LIMIT).map((person) => {
+                  listed.map((person) => {
                     const inBlock = person.unitIds.includes(unit.id)
                     return (
                       <label
@@ -324,11 +320,6 @@ export function AddToUnitDialog({
                     )
                   })
                 )}
-                {listed.length > LIST_LIMIT ? (
-                  <p className="py-2 text-xs text-muted-foreground">
-                    {t('orgUnits.refineSearch', { count: listed.length })}
-                  </p>
-                ) : null}
               </div>
             </>
           ) : null}

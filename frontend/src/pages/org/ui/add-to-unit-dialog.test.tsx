@@ -113,6 +113,21 @@ describe('AddToUnitDialog', () => {
     expect(sent('PATCH')!.body).toEqual({ subdivisions: ['Ош шаардык САКБ'] })
   })
 
+  // «Сотрудник» — список всех виден сразу, без ввода: выбирают из списка.
+  it('should_list_everyone_before_typing_in_person_mode', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(screen.getByRole('radio', { name: 'Сотрудник' }))
+    const list = screen.getByRole('group', { name: 'Люди' })
+    await waitFor(() => expect(within(list).getAllByRole('checkbox')).toHaveLength(4))
+    await user.click(within(list).getByRole('checkbox', { name: /Бакиев Бакыт/ }))
+    await user.click(screen.getByRole('button', { name: 'Добавить' }))
+
+    await waitFor(() => expect(sent('POST')).not.toBeNull())
+    expect(sent('POST')!.body).toEqual({ accountIds: [12] })
+  })
+
   // Просто конкретный сотрудник — из всех, с поиском.
   it('should_add_a_specific_person_found_by_name', async () => {
     const user = userEvent.setup()
