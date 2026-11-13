@@ -5,6 +5,7 @@ import {
   Button,
   DatePicker,
   Input,
+  InstagramIcon,
   Label,
   PhoneInput,
   PrefixedInput,
@@ -94,7 +95,10 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   return (
     <form className="flex flex-col gap-4" onSubmit={onSubmit}>
       <div className="space-y-1.5">
-        <Label htmlFor="username">Username</Label>
+        <Label htmlFor="username">
+          <InstagramIcon className="text-pink-500" />
+          Username
+        </Label>
         <PrefixedInput
           id="username"
           prefix="@"

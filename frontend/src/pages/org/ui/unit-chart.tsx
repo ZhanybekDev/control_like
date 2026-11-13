@@ -441,12 +441,16 @@ function UnitCard({
   const leadership = data.kind === 'unit' && data.unit.kind === 'leadership'
   const Icon = data.kind === 'region' ? MapPin : data.kind === 'pssi' ? Building2 : null
 
+  // Подпись должности и человек — раздельно: длинное «Директор — Главный
+  // судебный исполнитель…» мелко сверху, руководитель с инициалами — ниже,
+  // за чертой. Кнопки — в строке подписи, имя занимает всю ширину блока.
+  const titleOnly = leadership && holder !== null
   return (
     <div
       data-unit-id={data.kind === 'unit' ? data.unit.id : undefined}
       className={cn(
-        'relative flex w-64 items-start gap-2 rounded-lg border bg-card px-3 py-2.5 shadow-sm',
-        leadership && 'border-foreground/40',
+        'relative flex flex-col rounded-lg border bg-card px-3 py-2.5 shadow-sm',
+        leadership ? 'w-72 border-foreground/40' : 'w-64',
         offset !== null && 'z-10 shadow-lg ring-2 ring-primary',
       )}
       style={
@@ -467,70 +471,100 @@ function UnitCard({
           )}
         />
       ) : null}
-      {handle ? (
-        <button
-          type="button"
-          data-no-pan=""
-          aria-label={t('orgUnits.dragHandle', { name })}
-          title={t('orgUnits.dragHint')}
-          className="-ml-1.5 mt-0.5 shrink-0 cursor-grab touch-none rounded text-muted-foreground hover:text-foreground active:cursor-grabbing"
-          {...handle}
-        >
-          <GripVertical aria-hidden className="size-4" />
-        </button>
-      ) : null}
-      {Icon ? (
-        <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      ) : null}
-      <div className="min-w-0 flex-1">
+      <div className="flex items-start gap-1.5">
+        {handle ? (
+          <button
+            type="button"
+            data-no-pan=""
+            aria-label={t('orgUnits.dragHandle', { name })}
+            title={t('orgUnits.dragHint')}
+            className="-ml-1.5 mt-0.5 shrink-0 cursor-grab touch-none rounded text-muted-foreground hover:text-foreground active:cursor-grabbing"
+            {...handle}
+          >
+            <GripVertical aria-hidden className="size-4" />
+          </button>
+        ) : null}
+        {Icon ? (
+          <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        ) : null}
         <p
           className={cn(
-            'break-words text-sm leading-snug',
-            leadership ? 'font-semibold' : 'font-medium',
+            'min-w-0 flex-1 break-words leading-snug',
+            titleOnly
+              ? 'pt-0.5 text-xs font-medium text-muted-foreground'
+              : leadership
+                ? 'text-sm font-semibold'
+                : 'text-sm font-medium',
           )}
         >
           {name}
         </p>
-        {holder ? (
-          <p className="break-words text-sm font-semibold leading-snug">
-            {holder}
-          </p>
+        {context.actions.length > 0 || hasChildren ? (
+          <div className="-mr-1.5 -mt-1 flex shrink-0 items-center">
+            {context.actions.length > 0 ? (
+              <OrgNodeActions actions={context.actions} label={name} />
+            ) : null}
+            {hasChildren ? (
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7"
+                aria-label={t(expanded ? 'orgUnits.collapse' : 'orgUnits.expand', {
+                  name,
+                })}
+                aria-expanded={expanded}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  toggle()
+                }}
+              >
+                {expanded ? <ChevronUp /> : <ChevronDown />}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
-        {/* У руководства числа нет — как на схеме приказа: имя важнее, а
-            «467 человек» под замом — это вся его ветка, а не он. «(N в
-            самом)» — только у подразделения, где свои люди и люди
-            подчинённых отделов различаются. */}
-        {leadership ? null : (
-          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-            {data.kind === 'unit' &&
-            data.unit.kind === 'unit' &&
-            own > 0 &&
-            data.total !== own
-              ? t('orgUnits.peopleWithOwn', { count: data.total, own })
-              : t('orgUnits.people', { count: data.total })}
-          </p>
-        )}
       </div>
-      {context.actions.length > 0 ? (
-        <OrgNodeActions actions={context.actions} label={name} />
-      ) : null}
-      {hasChildren ? (
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-7"
-          aria-label={t(expanded ? 'orgUnits.collapse' : 'orgUnits.expand', {
-            name,
-          })}
-          aria-expanded={expanded}
-          onClick={(event) => {
-            event.stopPropagation()
-            toggle()
-          }}
+      {holder !== null ? (
+        <div
+          role="group"
+          aria-label={t('orgUnits.holderLabel', { name: holder })}
+          className="mt-2 flex items-center gap-2.5 border-t pt-2"
         >
-          {expanded ? <ChevronUp /> : <ChevronDown />}
-        </Button>
+          <span
+            aria-hidden
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
+          >
+            {initialsOf(holder)}
+          </span>
+          <span className="min-w-0 break-words text-sm font-semibold leading-snug">
+            {holder}
+          </span>
+        </div>
       ) : null}
+      {/* У руководства числа нет — как на схеме приказа: имя важнее, а
+          «467 человек» под замом — это вся его ветка, а не он. «(N в
+          самом)» — только у подразделения, где свои люди и люди
+          подчинённых отделов различаются. */}
+      {leadership ? null : (
+        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+          {data.kind === 'unit' &&
+          data.unit.kind === 'unit' &&
+          own > 0 &&
+          data.total !== own
+            ? t('orgUnits.peopleWithOwn', { count: data.total, own })
+            : t('orgUnits.people', { count: data.total })}
+        </p>
+      )}
     </div>
   )
+}
+
+/** Инициалы для кружка руководителя: «Айбашев Таалайбек» → «АТ». */
+function initialsOf(fullName: string): string {
+  return fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toLocaleUpperCase('ru'))
+    .join('')
 }

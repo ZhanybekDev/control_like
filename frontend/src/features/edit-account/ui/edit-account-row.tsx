@@ -7,6 +7,7 @@ import {
   Button,
   DatePicker,
   Input,
+  InstagramIcon,
   Label,
   PhoneInput,
   PrefixedInput,
@@ -268,7 +269,10 @@ export function EditAccountRow({
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor={`username-${account.id}`}>Username</Label>
+        <Label htmlFor={`username-${account.id}`}>
+          <InstagramIcon className="text-pink-500" />
+          Username
+        </Label>
         <PrefixedInput
           id={`username-${account.id}`}
           prefix="@"
