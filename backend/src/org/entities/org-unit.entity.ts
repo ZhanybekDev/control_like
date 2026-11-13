@@ -74,6 +74,13 @@ export class OrgUnit {
   @Column({ type: 'int', nullable: true })
   staffQuota: number | null;
 
+  /**
+   * Функциональные обязанности подразделения — свободный текст; показывается
+   * при нажатии на блок над списком людей. `null` — не заданы.
+   */
+  @Column({ type: 'text', nullable: true })
+  duties: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

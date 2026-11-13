@@ -28,6 +28,12 @@ import {
   UNITS_SQL,
 } from './org-units.sql';
 
+/** Обязанности как их хранить: без краевых пробелов, пустые — `null`. */
+const dutiesOf = (value: string | null | undefined): string | null => {
+  const text = value?.trim() ?? '';
+  return text === '' ? null : text;
+};
+
 export interface OrgUnitView {
   id: number;
   name: string;
@@ -37,6 +43,7 @@ export interface OrgUnitView {
   parentId: number | null;
   sortOrder: number;
   staffQuota: number | null;
+  duties: string | null;
   ownCount: number;
   holderName: string | null;
 }
@@ -142,6 +149,7 @@ export class OrgUnitsService {
           subdivisions,
           parentId: dto.parentId,
           staffQuota: dto.staffQuota ?? null,
+          duties: dutiesOf(dto.duties),
           sortOrder: Number(last?.max ?? -1) + 1,
         }),
       );
@@ -211,6 +219,7 @@ export class OrgUnitsService {
           ...(dto.staffQuota === undefined
             ? {}
             : { staffQuota: dto.staffQuota }),
+          ...(dto.duties === undefined ? {} : { duties: dutiesOf(dto.duties) }),
         },
       );
     });

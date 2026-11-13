@@ -15,6 +15,7 @@ const UNIT: OrgUnit = {
   parentId: 1,
   sortOrder: 0,
   staffQuota: null,
+  duties: null,
   ownCount: 0,
   holderName: null,
 }

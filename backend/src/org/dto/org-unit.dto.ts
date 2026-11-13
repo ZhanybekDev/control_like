@@ -56,6 +56,14 @@ export class CreateOrgUnitDto {
   @IsInt({ message: 'Штат — целое число' })
   @Min(0)
   staffQuota?: number | null;
+
+  /** Функциональные обязанности; пустой текст или `null` — очистить. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString({ message: 'Обязанности — текст' })
+  @MaxLength(5000, { message: 'Обязанности — не длиннее 5000 знаков' })
+  duties?: string | null;
 }
 
 /** Правка блока: любое из полей. */
@@ -103,6 +111,14 @@ export class UpdateOrgUnitDto {
   @IsInt({ message: 'Штат — целое число' })
   @Min(0)
   staffQuota?: number | null;
+
+  /** Функциональные обязанности; пустой текст или `null` — очистить. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString({ message: 'Обязанности — текст' })
+  @MaxLength(5000, { message: 'Обязанности — не длиннее 5000 знаков' })
+  duties?: string | null;
 }
 
 /** Посадить людей в блок (из другого блока — переносом). */

@@ -40,7 +40,7 @@ const PERSON_FIELDS = `
 export const UNITS_SQL = `
   WITH ${UNIT_MEMBERS}
   SELECT u."id", u."name", u."kind", u."positions", u."subdivisions",
-    u."parentId", u."sortOrder", u."staffQuota",
+    u."parentId", u."sortOrder", u."staffQuota", u."duties",
     own."count" AS "ownCount",
     CASE WHEN u."kind" = 'leadership' AND own."count" = 1 THEN (
       SELECT a."fullName" FROM unit_members um
