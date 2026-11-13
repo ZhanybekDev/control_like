@@ -155,6 +155,33 @@ describe('OrgUnitsService (PostgreSQL)', () => {
     ]);
   });
 
+  // Функциональные обязанности блока — свободный текст: пишут, правят,
+  // пустой текст очищает.
+  it('should_keep_and_clear_the_duties_of_a_block', async () => {
+    const rows = await units.create(
+      {
+        name: name('duties'),
+        kind: 'unit',
+        parentId: null,
+        duties: '  Учёт кадров\nПовышение квалификации  ',
+      },
+      ACTOR,
+    );
+    const id = unitNamed(rows, 'duties').id;
+    created.push(id);
+    expect(unitNamed(rows, 'duties').duties).toBe(
+      'Учёт кадров\nПовышение квалификации',
+    );
+
+    await units.update(id, { duties: 'Бухгалтерский учёт' }, ACTOR);
+    expect(unitNamed(await units.list(), 'duties').duties).toBe(
+      'Бухгалтерский учёт',
+    );
+
+    await units.update(id, { duties: '   ' }, ACTOR);
+    expect(unitNamed(await units.list(), 'duties').duties).toBeNull();
+  });
+
   it('should_refuse_an_unknown_position_or_subdivision', async () => {
     await expect(
       units.create(

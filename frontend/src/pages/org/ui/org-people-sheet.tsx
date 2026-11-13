@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Plus, X } from 'lucide-react'
+import { Loader2, Pencil, Plus, X } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import {
   useOrgCandidates,
@@ -16,12 +16,13 @@ import { AddToUnitDialog } from './add-to-unit-dialog'
 import { CENTRAL_OFFICE } from './constants'
 import {
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
+  Textarea,
 } from '@/shared/ui'
 
 /** Что открыто: люди блока, люди ПССИ или сотрудники ЦА без блока. */
@@ -30,8 +31,11 @@ export type PeopleView =
   | { mode: 'unassigned'; title: string }
 
 /**
- * Люди по нажатию на блок схемы. Сама схема — названия подразделений;
- * кто в них стоит — здесь.
+ * Люди по нажатию на блок схемы — модальным окном по центру. Сама схема —
+ * названия подразделений; кто в них стоит — здесь.
+ *
+ * Первым — функциональные обязанности блока: чем занимается подразделение.
+ * `configuration.manage` правит их прямо тут (или в окне блока).
  *
  * Сверху — состав блока: «все с должностью …», «всё подразделение …»; их
  * убирает `configuration.manage`. «Добавить в блок» — должность или
@@ -65,6 +69,8 @@ export function OrgPeopleSheet({
   const remove = useRemoveOrgUnitMember()
   const update = useUpdateOrgUnit()
   const [adding, setAdding] = useState(false)
+  /** Правка обязанностей: черновик текста; `null` — не правим. */
+  const [dutiesDraft, setDutiesDraft] = useState<string | null>(null)
 
   const list: (OrgPerson & Partial<OrgUnitPerson>)[] | undefined =
     view?.mode === 'unassigned'
@@ -90,25 +96,88 @@ export function OrgPeopleSheet({
   const mutationError = remove.error ?? update.error
 
   return (
-    <Sheet
+    <Dialog
       open={view !== null}
       onOpenChange={(open) => {
         if (!open) {
           setQuery('')
+          setDutiesDraft(null)
           remove.reset()
           update.reset()
           onClose()
         }
       }}
     >
-      <SheetContent className="flex flex-col gap-0 sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>{view?.title}</SheetTitle>
-          <SheetDescription>
+      <DialogContent className="flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl flex-col gap-4">
+        <DialogHeader className="pr-6">
+          <DialogTitle className="break-words leading-snug">{view?.title}</DialogTitle>
+          <DialogDescription>
             {t('orgUnits.people', { count: list?.length ?? 0 })}
-          </SheetDescription>
-        </SheetHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
+          {unit !== null ? (
+            <section aria-label={t('orgUnits.duties')} className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">{t('orgUnits.duties')}</p>
+                {canCompose && dutiesDraft === null ? (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="size-7"
+                    aria-label={t('orgUnits.editDuties')}
+                    onClick={() => setDutiesDraft(unit.duties ?? '')}
+                  >
+                    <Pencil />
+                  </Button>
+                ) : null}
+              </div>
+              {dutiesDraft !== null ? (
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const text = dutiesDraft.trim()
+                    update.mutate(
+                      { id: unit.id, duties: text === '' ? null : text },
+                      { onSuccess: () => setDutiesDraft(null) },
+                    )
+                  }}
+                >
+                  <Textarea
+                    aria-label={t('orgUnits.duties')}
+                    value={dutiesDraft}
+                    onChange={(event) => setDutiesDraft(event.target.value)}
+                    placeholder={t('orgUnits.dutiesPlaceholder')}
+                    maxLength={5000}
+                    rows={6}
+                    autoFocus
+                  />
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setDutiesDraft(null)}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                    <Button type="submit" size="sm" disabled={update.isPending}>
+                      {update.isPending ? t('common.saving') : t('common.save')}
+                    </Button>
+                  </div>
+                </form>
+              ) : unit.duties ? (
+                <p className="max-h-48 overflow-y-auto whitespace-pre-line break-words rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+                  {unit.duties}
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  {t('orgUnits.dutiesEmpty')}
+                </p>
+              )}
+            </section>
+          ) : null}
           {unit !== null ? (
             <section aria-label={t('orgUnits.composition')} className="space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -274,7 +343,7 @@ export function OrgPeopleSheet({
             canPick={canAssign}
           />
         ) : null}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }

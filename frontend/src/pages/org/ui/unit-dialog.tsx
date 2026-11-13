@@ -17,14 +17,15 @@ import {
   Input,
   Label,
   SearchableSelect,
+  Textarea,
   useToast,
 } from '@/shared/ui'
 
 const TOP = 'top'
 
 /**
- * Новый блок или правка блока: название, должности, вид, кому подчиняется,
- * штат.
+ * Новый блок или правка блока: название, функциональные обязанности,
+ * должности, вид, кому подчиняется, штат.
  *
  * Должности — из «Конфигурации»: сотрудник с такой должностью стоит в блоке
  * сам. Должность, которая уже есть у другого блока, помечается: люди с ней
@@ -66,6 +67,7 @@ export function UnitDialog({
     unit?.staffQuota == null ? '' : String(unit.staffQuota),
   )
   const [positions, setPositions] = useState<string[]>(unit?.positions ?? [])
+  const [duties, setDuties] = useState(unit?.duties ?? '')
 
   /** Чьи ещё эти должности — люди с общей должностью будут в обоих блоках. */
   const owners = useMemo(() => {
@@ -119,6 +121,7 @@ export function UnitDialog({
       name: name.trim(),
       parentId: parent === TOP ? null : Number(parent),
       staffQuota: quotaValue,
+      duties: duties.trim() === '' ? null : duties.trim(),
       ...(isTerritorial ? {} : { kind, positions }),
     }
     const onSuccess = () => {
@@ -139,7 +142,7 @@ export function UnitDialog({
         onOpenChange(next)
       }}
     >
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {unit === null ? t('orgUnits.addTitle') : t('orgUnits.editTitle')}
@@ -168,6 +171,17 @@ export function UnitDialog({
                 <option key={value} value={value} />
               ))}
             </datalist>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="org-unit-duties">{t('orgUnits.duties')}</Label>
+            <Textarea
+              id="org-unit-duties"
+              value={duties}
+              onChange={(event) => setDuties(event.target.value)}
+              placeholder={t('orgUnits.dutiesPlaceholder')}
+              maxLength={5000}
+              rows={4}
+            />
           </div>
           {isTerritorial ? null : (
             <div className="space-y-2">

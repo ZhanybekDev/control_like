@@ -18,6 +18,8 @@ export interface OrgUnit {
   parentId: number | null
   sortOrder: number
   staffQuota: number | null
+  /** Функциональные обязанности подразделения; `null` — не заданы. */
+  duties: string | null
   /** Действующие люди в самом блоке, без подчинённых блоков. */
   ownCount: number
   /** Имя единственного человека в блоке руководства — пишется в блоке. */
@@ -63,6 +65,8 @@ export interface CreateOrgUnitPayload {
   subdivisions?: string[]
   parentId: number | null
   staffQuota?: number | null
+  /** Пустой текст или `null` — очистить. */
+  duties?: string | null
 }
 
 export type UpdateOrgUnitPayload = Partial<
