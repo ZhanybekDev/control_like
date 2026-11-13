@@ -27,7 +27,7 @@ const PEOPLE = [
 
 const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
   const path = String(url)
-  if (init?.method === 'PATCH') return new Response(JSON.stringify(UNITS[0]))
+  if (init?.method === 'PATCH') return new Response(JSON.stringify(UNITS))
   const body = path.includes('/people')
     ? PEOPLE
     : path.includes('/territorial')
