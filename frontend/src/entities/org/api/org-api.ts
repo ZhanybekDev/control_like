@@ -3,8 +3,8 @@ import type {
   CreateOrgUnitPayload,
   OrgCandidate,
   OrgPeopleTarget,
-  OrgPerson,
   OrgUnit,
+  OrgUnitPerson,
   TerritorialUnit,
   UpdateOrgUnitPayload,
 } from '../model/types'
@@ -17,8 +17,8 @@ export const orgApi = {
   people: (
     target: OrgPeopleTarget,
     signal?: AbortSignal,
-  ): Promise<OrgPerson[]> =>
-    apiGet<OrgPerson[]>(
+  ): Promise<OrgUnitPerson[]> =>
+    apiGet<OrgUnitPerson[]>(
       target.kind === 'unit'
         ? `/org/units/${target.id}/people`
         : `/org/subdivisions/${target.id}/people`,

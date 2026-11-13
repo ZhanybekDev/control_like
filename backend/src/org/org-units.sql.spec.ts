@@ -13,9 +13,9 @@ import { OrgUnitsService, type OrgUnitView } from './org-units.service';
 import { CENTRAL_OFFICE } from './org-units.sql';
 
 /**
- * Оргструктура из блоков против настоящего PostgreSQL: люди ЦА стоят в
- * блоке по должности, спорная должность (у двух блоков) — только по
- * закреплению, закрепление сильнее должности; петли, удаление.
+ * Оргструктура из блоков против настоящего PostgreSQL. Состав блока — все с
+ * его должностями, все из его подразделений и добавленные поимённо; человек
+ * может стоять в нескольких блоках. Петли, удаление.
  *
  * База: `control_like_test` (или TEST_DB_DATABASE).
  */
@@ -62,15 +62,18 @@ describe('OrgUnitsService (PostgreSQL)', () => {
     parentId: number | null,
     positions: string[] = [],
     kind: 'leadership' | 'unit' = 'unit',
+    subdivisions: string[] = [],
   ): Promise<number> => {
     const rows = await units.create(
-      { name: name(base), kind, parentId, positions },
+      { name: name(base), kind, parentId, positions, subdivisions },
       ACTOR,
     );
     const id = unitNamed(rows, base).id;
     created.push(id);
     return id;
   };
+
+  const pssi = (base: string): string => `ou_pssi_${base}_${suffix}`;
 
   beforeAll(async () => {
     if (!TEST_DATABASE.includes('test')) {
@@ -90,6 +93,10 @@ describe('OrgUnitsService (PostgreSQL)', () => {
         [title(base)],
       );
     }
+    await db.query(
+      `INSERT INTO "config_option" ("category", "value") VALUES ('subdivision', $1)`,
+      [pssi('osh')],
+    );
   });
 
   afterAll(async () => {
@@ -98,14 +105,14 @@ describe('OrgUnitsService (PostgreSQL)', () => {
       await db.getRepository(OrgUnit).delete({ id });
     }
     await db.query(
-      `DELETE FROM "config_option" WHERE "category" = 'position' AND "value" = ANY($1)`,
-      [titles],
+      `DELETE FROM "config_option" WHERE ("category" = 'position' AND "value" = ANY($1)) OR ("category" = 'subdivision' AND "value" = $2)`,
+      [titles, pssi('osh')],
     );
     await db.destroy();
   });
 
-  // Должность — это и есть место в блоке: ставить людей руками не нужно.
-  it('should_place_people_by_their_position', async () => {
+  // «Все с этой должностью» — из любого подразделения; уволенный не считается.
+  it('should_place_everyone_with_a_position_of_the_block', async () => {
     const top = await create('top', null, [title('head')], 'leadership');
     const dept = await create('dept', top, [title('spec')]);
     await person('Асанов Асан', title('head'));
@@ -118,69 +125,111 @@ describe('OrgUnitsService (PostgreSQL)', () => {
       ownCount: 1,
       holderName: 'Асанов Асан',
     });
-    // Выключенная карточка и сотрудник ПССИ в блоке ЦА не считаются.
-    expect(unitNamed(rows, 'dept').ownCount).toBe(1);
-    expect(await units.people(dept)).toEqual([
-      expect.objectContaining({ fullName: 'Бекова Бермет', pinned: false }),
+    expect(unitNamed(rows, 'dept').ownCount).toBe(2);
+    const people = await units.people(dept);
+    expect(people).toHaveLength(2);
+    expect(people).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fullName: 'Бекова Бермет',
+          byPosition: true,
+          bySubdivision: false,
+          pinned: false,
+        }),
+        expect.objectContaining({ fullName: 'Районный', byPosition: true }),
+      ]),
+    );
+  });
+
+  // Подразделение целиком: все действующие люди с этим ПССИ в карточке.
+  it('should_place_a_whole_subdivision', async () => {
+    const top = unitNamed(await units.list(), 'top').id;
+    await person('Ошский Первый', 'Сот аткаруучу', { pssiName: pssi('osh') });
+    await person('Ошский Второй', 'Иш-кагаздарын', { pssiName: pssi('osh') });
+    const osh = await create('osh', top, [], 'unit', [pssi('osh')]);
+
+    expect(unitNamed(await units.list(), 'osh').ownCount).toBe(2);
+    expect((await units.people(osh)).map((p) => p.bySubdivision)).toEqual([
+      true,
+      true,
     ]);
   });
 
-  it('should_refuse_a_position_outside_the_directory', async () => {
+  it('should_refuse_an_unknown_position_or_subdivision', async () => {
     await expect(
       units.create(
         {
           name: name('typo'),
           kind: 'unit',
           parentId: null,
-          positions: ['Несуществующая должность'],
+          positions: ['Нет такой'],
+        },
+        ACTOR,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      units.create(
+        {
+          name: name('typo2'),
+          kind: 'unit',
+          parentId: null,
+          subdivisions: ['Нет такого ПССИ'],
         },
         ACTOR,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  // Одна должность у двух блоков (два зама) — по ней никто не ставится, пока
-  // не закрепят; закрепление ставит человека в нужный блок.
-  it('should_place_a_shared_position_only_by_pinning', async () => {
+  // Конкретные люди — поимённо; человек может стоять в нескольких блоках.
+  it('should_add_specific_people_and_allow_several_blocks', async () => {
     const top = unitNamed(await units.list(), 'top').id;
     const left = await create('left', top, [title('deputy')], 'leadership');
-    const right = await create('right', top, [title('deputy')], 'leadership');
-    const first = await person('Первый Зам', title('deputy'));
+    const right = await create('right', top, [], 'leadership');
+    const deputy = await person('Первый Зам', title('deputy'));
 
-    let rows = await units.list();
-    expect(unitNamed(rows, 'left').ownCount).toBe(0);
-    expect(unitNamed(rows, 'right').ownCount).toBe(0);
-    const before = (await units.candidates()).find(
-      (row) => row.accountId === first,
-    )!;
-    expect(before).toMatchObject({ orgUnitId: null, titleUnits: 2 });
+    await units.addMembers(right, { accountIds: [deputy] }, ACTOR);
+    await units.addMembers(right, { accountIds: [deputy] }, ACTOR); // повтор — не ошибка
 
-    await units.addMembers(right, { accountIds: [first] }, ACTOR);
-    rows = await units.list();
+    const rows = await units.list();
+    expect(unitNamed(rows, 'left').holderName).toBe('Первый Зам');
     expect(unitNamed(rows, 'right')).toMatchObject({
       ownCount: 1,
       holderName: 'Первый Зам',
     });
-    expect(unitNamed(rows, 'left').ownCount).toBe(0);
     expect(await units.people(right)).toEqual([
-      expect.objectContaining({ fullName: 'Первый Зам', pinned: true }),
+      expect.objectContaining({
+        fullName: 'Первый Зам',
+        pinned: true,
+        byPosition: false,
+      }),
     ]);
+    const candidate = (await units.candidates()).find(
+      (c) => c.accountId === deputy,
+    )!;
+    expect([...candidate.unitIds].sort()).toEqual([left, right].sort());
 
-    await units.removeMember(right, first, ACTOR);
+    await units.removeMember(right, deputy, ACTOR);
     expect(unitNamed(await units.list(), 'right').ownCount).toBe(0);
-    void left;
   });
 
-  // Открепить можно только закреплённого: стоящий по должности уходит из
-  // блока сменой должности, а не кнопкой.
-  it('should_not_unpin_someone_placed_by_position', async () => {
-    const rows = await units.list();
-    const dept = unitNamed(rows, 'dept').id;
+  // Убрать поимённо можно только добавленного поимённо: стоящий по должности
+  // или подразделению уходит вместе с должностью/подразделением блока.
+  it('should_not_remove_someone_placed_by_position', async () => {
+    const dept = unitNamed(await units.list(), 'dept').id;
     const [byPosition] = await units.people(dept);
 
     await expect(
       units.removeMember(dept, byPosition.accountId, ACTOR),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('should_list_a_central_office_person_outside_every_block_as_unplaced', async () => {
+    const loner = await person('Без блока', 'ou_nobody');
+
+    const candidate = (await units.candidates()).find(
+      (c) => c.accountId === loner,
+    )!;
+    expect(candidate).toMatchObject({ unitIds: [], pssiName: CENTRAL_OFFICE });
   });
 
   it('should_refuse_a_loop_and_a_delete_with_children', async () => {
@@ -196,21 +245,19 @@ describe('OrgUnitsService (PostgreSQL)', () => {
     );
   });
 
-  // Удаление блока без подчинённых: люди уходят вместе с ним, закрепление
-  // снимается само.
-  it('should_delete_a_block_together_with_its_pins', async () => {
-    const rows = await units.list();
-    const top = unitNamed(rows, 'top').id;
+  it('should_delete_a_block_together_with_its_people_added_by_name', async () => {
+    const top = unitNamed(await units.list(), 'top').id;
     const solo = await create('solo', top);
-    const pinned = await person('Закреплённый', title('spec'));
+    const pinned = await person('Поимённый', title('spec'));
     await units.addMembers(solo, { accountIds: [pinned] }, ACTOR);
 
     const after = await units.remove(solo, ACTOR);
     created.splice(created.indexOf(solo), 1);
     expect(after.some((row) => row.id === solo)).toBe(false);
-    const account = await db
-      .getRepository(Account)
-      .findOneByOrFail({ id: pinned });
-    expect(account.orgUnitId).toBeNull();
+    const [{ count }] = await db.query<{ count: number }[]>(
+      `SELECT count(*)::int AS "count" FROM "org_unit_member" WHERE "unitId" = $1`,
+      [solo],
+    );
+    expect(count).toBe(0);
   });
 });

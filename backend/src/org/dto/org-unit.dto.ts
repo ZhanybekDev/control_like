@@ -37,6 +37,14 @@ export class CreateOrgUnitDto {
   @IsNotEmpty({ each: true })
   positions?: string[];
 
+  /** «Всё подразделение» — значения справочника подразделений. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  subdivisions?: string[];
+
   /** Вышестоящий блок; `null` — вершина. */
   @ValidateIf((_, value) => value !== null)
   @IsInt({ message: 'parentId — число или null' })
@@ -77,6 +85,14 @@ export class UpdateOrgUnitDto {
   @IsString({ each: true })
   @IsNotEmpty({ each: true })
   positions?: string[];
+
+  /** «Всё подразделение» — значения справочника подразделений. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  subdivisions?: string[];
 
   @IsOptional()
   @IsInt({ message: 'Порядок — целое число' })

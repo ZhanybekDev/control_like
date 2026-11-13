@@ -20,7 +20,7 @@ import {
 import {
   OrgUnitsService,
   type OrgCandidate,
-  type OrgPerson,
+  type OrgUnitPerson,
   type OrgUnitView,
   type TerritorialUnit,
 } from './org-units.service';
@@ -48,14 +48,14 @@ export class OrgController {
   }
 
   @Get('units/:id/people')
-  people(@Param('id', ParseIntPipe) id: number): Promise<OrgPerson[]> {
+  people(@Param('id', ParseIntPipe) id: number): Promise<OrgUnitPerson[]> {
     return this.units.people(id);
   }
 
   @Get('subdivisions/:id/people')
   subdivisionPeople(
     @Param('id', ParseIntPipe) id: number,
-  ): Promise<OrgPerson[]> {
+  ): Promise<OrgUnitPerson[]> {
     return this.units.subdivisionPeople(id);
   }
 

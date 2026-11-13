@@ -9,7 +9,6 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { Cabinet } from '../../cabinets/cabinet.entity';
-import { OrgUnit } from '../../org/entities/org-unit.entity';
 
 // Default unit ("Название ПССИ") applied to accounts created without one —
 // existing rows are backfilled to this in the migration, and the bot's /add
@@ -130,19 +129,6 @@ export class Account {
   @ManyToOne(() => Cabinet, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'cabinetId' })
   cabinet: Cabinet | null;
-
-  // Ручное закрепление в блоке оргструктуры (`org_unit`) — исключение. Обычно
-  // сотрудник ЦА стоит в блоке сам, по должности (`org_unit.positions`);
-  // закрепляют, когда его должность есть у нескольких блоков (два зама с
-  // одной должностью). Ставится со страницы «Оргструктура» (`accounts.manage`).
-  // Удаление блока снимает закрепление, карточку не трогает.
-  @Index('IDX_account_org_unit')
-  @Column({ type: 'int', nullable: true })
-  orgUnitId: number | null;
-
-  @ManyToOne(() => OrgUnit, { onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'orgUnitId' })
-  orgUnit: OrgUnit | null;
 
   // Whether this account follows the subscription target. null = never checked.
   @Column({ type: 'boolean', nullable: true })

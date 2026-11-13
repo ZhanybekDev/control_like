@@ -3,35 +3,34 @@
  * карточки (`isActive`): уволенный в блоке не числится.
  */
 
-/** Подразделение, чьих людей раскладывают по блокам по должности. */
+/** Центральный аппарат: его людей, не попавших ни в один блок, показывает «Без блока». */
 export const CENTRAL_OFFICE = 'Центральный аппарат';
 
 /**
- * Где стоит каждый действующий сотрудник ЦА.
- *
- * 1. Закреплён вручную (`orgUnitId`) — там.
- * 2. Иначе — в блоке, у которого есть его должность, если такой блок один.
- * 3. Должность у нескольких блоков или ни у одного — без блока
- *    (`titleUnits` говорит, почему: 0 — ничьей нет, 2+ — спорная).
+ * Кто в каком блоке. Человек в блоке, если у блока его должность («все с
+ * этой должностью»), его подразделение («всё подразделение») или он добавлен
+ * поимённо. Одна строка на пару «блок — человек»; человек может стоять в
+ * нескольких блоках. Только действующие карточки.
  */
-const MEMBERS = `
-  title_units AS (
-    SELECT t."title", min(u."id") AS "unitId", count(*)::int AS "units"
+const UNIT_MEMBERS = `
+  unit_members AS (
+    SELECT u."id" AS "unitId", a."id" AS "accountId",
+      (a."position" = ANY(u."positions")) AS "byPosition",
+      (a."pssiName" = ANY(u."subdivisions")) AS "bySubdivision",
+      (m."accountId" IS NOT NULL) AS "pinned"
     FROM "org_unit" u
-    CROSS JOIN LATERAL unnest(u."positions") AS t("title")
-    GROUP BY t."title"
-  ),
-  members AS (
-    SELECT a."id" AS "accountId", a."fullName", a."position", a."pssiName",
-      (a."avatarMime" IS NOT NULL) AS "hasAvatar", a."updatedAt",
-      COALESCE(a."orgUnitId",
-        CASE WHEN tu."units" = 1 THEN tu."unitId" END) AS "unitId",
-      (a."orgUnitId" IS NOT NULL) AS "pinned",
-      COALESCE(tu."units", 0) AS "titleUnits"
-    FROM "account" a
-    LEFT JOIN title_units tu ON tu."title" = a."position"
-    WHERE a."isActive" AND a."pssiName" = '${CENTRAL_OFFICE}'
+    JOIN "account" a ON a."isActive"
+    LEFT JOIN "org_unit_member" m
+      ON m."unitId" = u."id" AND m."accountId" = a."id"
+    WHERE a."position" = ANY(u."positions")
+       OR a."pssiName" = ANY(u."subdivisions")
+       OR m."accountId" IS NOT NULL
   )
+`;
+
+const PERSON_FIELDS = `
+  a."id" AS "accountId", a."fullName", a."position", a."pssiName",
+  (a."avatarMime" IS NOT NULL) AS "hasAvatar", a."updatedAt"
 `;
 
 /**
@@ -39,16 +38,19 @@ const MEMBERS = `
  * его имя: оно пишется прямо в блоке.
  */
 export const UNITS_SQL = `
-  WITH ${MEMBERS}
-  SELECT u."id", u."name", u."kind", u."positions", u."parentId",
-    u."sortOrder", u."staffQuota",
+  WITH ${UNIT_MEMBERS}
+  SELECT u."id", u."name", u."kind", u."positions", u."subdivisions",
+    u."parentId", u."sortOrder", u."staffQuota",
     own."count" AS "ownCount",
     CASE WHEN u."kind" = 'leadership' AND own."count" = 1 THEN (
-      SELECT m."fullName" FROM members m WHERE m."unitId" = u."id"
+      SELECT a."fullName" FROM unit_members um
+      JOIN "account" a ON a."id" = um."accountId"
+      WHERE um."unitId" = u."id"
     ) END AS "holderName"
   FROM "org_unit" u
   CROSS JOIN LATERAL (
-    SELECT count(*)::int AS "count" FROM members m WHERE m."unitId" = u."id"
+    SELECT count(*)::int AS "count" FROM unit_members um
+    WHERE um."unitId" = u."id"
   ) own
   ORDER BY u."sortOrder", u."id"
 `;
@@ -69,18 +71,19 @@ export const TERRITORIAL_SQL = `
   ORDER BY r."name" NULLS LAST, o."value"
 `;
 
+/** Люди блока и почему каждый в нём: по должности, подразделению, поимённо. */
 export const UNIT_PEOPLE_SQL = `
-  WITH ${MEMBERS}
-  SELECT m."accountId", m."fullName", m."position", m."pssiName",
-    m."hasAvatar", m."updatedAt", m."pinned"
-  FROM members m
-  WHERE m."unitId" = $1
-  ORDER BY m."fullName" ASC NULLS LAST, m."accountId"
+  WITH ${UNIT_MEMBERS}
+  SELECT ${PERSON_FIELDS}, um."byPosition", um."bySubdivision", um."pinned"
+  FROM unit_members um
+  JOIN "account" a ON a."id" = um."accountId"
+  WHERE um."unitId" = $1
+  ORDER BY a."fullName" ASC NULLS LAST, a."id"
 `;
 
 export const SUBDIVISION_PEOPLE_SQL = `
-  SELECT a."id" AS "accountId", a."fullName", a."position", a."pssiName",
-    (a."avatarMime" IS NOT NULL) AS "hasAvatar", a."updatedAt", false AS "pinned"
+  SELECT ${PERSON_FIELDS}, false AS "byPosition", true AS "bySubdivision",
+    false AS "pinned"
   FROM "account" a
   JOIN "config_option" o
     ON o."value" = a."pssiName" AND o."category" = 'subdivision'
@@ -89,17 +92,27 @@ export const SUBDIVISION_PEOPLE_SQL = `
 `;
 
 /**
- * Сотрудники ЦА и где каждый стоит: для закрепления и для списка «без
- * блока». Без блока — первыми.
+ * Все действующие сотрудники и в каких блоках они стоят — для выбора
+ * «кого-то конкретного» и для списка «без блока» (его фильтрует страница:
+ * Центральный аппарат, ни одного блока).
  */
 export const CANDIDATES_SQL = `
-  WITH ${MEMBERS}
-  SELECT m."accountId", m."fullName", m."position", m."pssiName",
-    m."hasAvatar", m."updatedAt", m."pinned", m."titleUnits",
-    m."unitId" AS "orgUnitId", u."name" AS "orgUnitName"
-  FROM members m
-  LEFT JOIN "org_unit" u ON u."id" = m."unitId"
-  ORDER BY (m."unitId" IS NULL) DESC, m."fullName" ASC NULLS LAST, m."accountId"
+  WITH ${UNIT_MEMBERS}
+  SELECT ${PERSON_FIELDS},
+    COALESCE(array_agg(u."id" ORDER BY u."id") FILTER (WHERE u."id" IS NOT NULL), '{}') AS "unitIds",
+    COALESCE(array_agg(u."name" ORDER BY u."id") FILTER (WHERE u."id" IS NOT NULL), '{}') AS "unitNames"
+  FROM "account" a
+  LEFT JOIN unit_members um ON um."accountId" = a."id"
+  LEFT JOIN "org_unit" u ON u."id" = um."unitId"
+  WHERE a."isActive"
+  GROUP BY a."id"
+  ORDER BY a."fullName" ASC NULLS LAST, a."id"
+`;
+
+/** Подразделения справочника из списка — чтобы не завести блоку несуществующее. */
+export const KNOWN_SUBDIVISIONS_SQL = `
+  SELECT "value" FROM "config_option"
+  WHERE "category" = 'subdivision' AND "value" = ANY($1::varchar[])
 `;
 
 /** Должности справочника из списка — чтобы не завести блоку несуществующую. */

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import { OrgUnit } from './entities/org-unit.entity';
+import { OrgUnitMember } from './entities/org-unit-member.entity';
 import { OrgUnitsService } from './org-units.service';
 import { OrgController } from './org.controller';
 
@@ -11,7 +12,7 @@ import { OrgController } from './org.controller';
  * кодом не читаются.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([OrgUnit, Account])],
+  imports: [TypeOrmModule.forFeature([OrgUnit, OrgUnitMember, Account])],
   controllers: [OrgController],
   providers: [OrgUnitsService],
 })

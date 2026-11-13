@@ -238,6 +238,13 @@ export function useTreeZoom(
     const zooming = zoom<HTMLElement, unknown>()
       .scaleExtent([MIN_SCALE, MAX_SCALE])
       .filter((event: Event) => {
+        // Свой жест у элемента (ручка перетаскивания блока) — полотно не едет.
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-no-pan]') !== null
+        ) {
+          return false
+        }
         if (event instanceof WheelEvent) return event.ctrlKey || event.metaKey
         // Правая кнопка — контекстное меню, а Ctrl+клик на Mac — она же.
         return event instanceof MouseEvent

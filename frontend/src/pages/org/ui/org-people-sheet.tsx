@@ -1,19 +1,22 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, X } from 'lucide-react'
+import { Loader2, Plus, X } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
 import {
-  useAddOrgUnitMembers,
   useOrgCandidates,
   useOrgPeople,
+  useOrgUnits,
   useRemoveOrgUnitMember,
+  useUpdateOrgUnit,
   type OrgPeopleTarget,
   type OrgPerson,
+  type OrgUnitPerson,
 } from '@/entities/org'
+import { AddToUnitDialog } from './add-to-unit-dialog'
+import { CENTRAL_OFFICE } from './constants'
 import {
   Button,
   Input,
-  SearchableSelect,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -30,19 +33,21 @@ export type PeopleView =
  * Люди по нажатию на блок схемы. Сама схема — названия подразделений;
  * кто в них стоит — здесь.
  *
- * Люди стоят в блоке по должности — переносить их не нужно. С правом
- * `accounts.manage` можно закрепить человека вручную — это исключение для
- * должности, которая есть у нескольких блоков (два зама), — и открепить
- * закреплённого. Список «без блока» показывает, почему человек не встал:
- * его должности нет ни у одного блока или она спорная.
+ * Сверху — состав блока: «все с должностью …», «всё подразделение …»; их
+ * убирает `configuration.manage`. «Добавить в блок» — должность или
+ * подразделение целиком либо конкретные люди (`accounts.manage`). У каждого
+ * человека — почему он в блоке; добавленного поимённо можно убрать.
+ * «Без блока» — сотрудники Центрального аппарата, не попавшие ни в один блок.
  */
 export function OrgPeopleSheet({
   view,
   canAssign,
+  canCompose = false,
   onClose,
 }: {
   view: PeopleView | null
   canAssign: boolean
+  canCompose?: boolean
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -53,15 +58,20 @@ export function OrgPeopleSheet({
       ? target.id
       : null
   const people = useOrgPeople(target)
-  const candidates = useOrgCandidates(
-    canAssign && (view?.mode === 'unassigned' || unitId !== null),
-  )
-  const add = useAddOrgUnitMembers()
+  const candidates = useOrgCandidates(canAssign && view?.mode === 'unassigned')
+  const units = useOrgUnits()
+  const unit =
+    unitId === null ? null : (units.data?.find((u) => u.id === unitId) ?? null)
   const remove = useRemoveOrgUnitMember()
+  const update = useUpdateOrgUnit()
+  const [adding, setAdding] = useState(false)
 
-  const list: (OrgPerson & { titleUnits?: number })[] | undefined =
+  const list: (OrgPerson & Partial<OrgUnitPerson>)[] | undefined =
     view?.mode === 'unassigned'
-      ? candidates.data?.filter((person) => person.orgUnitId === null)
+      ? candidates.data?.filter(
+          (person) =>
+            person.pssiName === CENTRAL_OFFICE && person.unitIds.length === 0,
+        )
       : people.data
   const isPending =
     view?.mode === 'unassigned' ? candidates.isPending : people.isPending
@@ -77,26 +87,7 @@ export function OrgPeopleSheet({
     )
   }, [list, query])
 
-  const addOptions = useMemo(
-    () =>
-      (candidates.data ?? [])
-        .filter((person) => person.orgUnitId !== unitId)
-        .map((person) => ({
-          value: String(person.accountId),
-          label: person.fullName ?? t('org.noName'),
-          hint: [
-            person.position,
-            person.orgUnitName === null
-              ? t('orgUnits.noUnit')
-              : t('orgUnits.nowIn', { name: person.orgUnitName }),
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        })),
-    [candidates.data, unitId, t],
-  )
-
-  const mutationError = add.error ?? remove.error
+  const mutationError = remove.error ?? update.error
 
   return (
     <Sheet
@@ -104,8 +95,8 @@ export function OrgPeopleSheet({
       onOpenChange={(open) => {
         if (!open) {
           setQuery('')
-          add.reset()
           remove.reset()
+          update.reset()
           onClose()
         }
       }}
@@ -118,23 +109,70 @@ export function OrgPeopleSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
-          {canAssign && unitId !== null ? (
-            <p className="text-xs text-muted-foreground">
-              {t('orgUnits.pinHint')}
-            </p>
-          ) : null}
-          {canAssign && unitId !== null ? (
-            <SearchableSelect
-              value=""
-              onChange={(value) =>
-                add.mutate({ unitId, accountIds: [Number(value)] })
-              }
-              options={addOptions}
-              placeholder={t('orgUnits.pinPerson')}
-              ariaLabel={t('orgUnits.pinPerson')}
-              loading={candidates.isPending || add.isPending}
-              wrapLabels
-            />
+          {unit !== null ? (
+            <section aria-label={t('orgUnits.composition')} className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">{t('orgUnits.composition')}</p>
+                {canCompose || canAssign ? (
+                  <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+                    <Plus />
+                    {t('orgUnits.addToBlock')}
+                  </Button>
+                ) : null}
+              </div>
+              {unit.positions.length + unit.subdivisions.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {t('orgUnits.compositionEmpty')}
+                </p>
+              ) : (
+                <ul className="flex flex-wrap gap-1.5">
+                  {[
+                    ...unit.positions.map((name) => ({ kind: 'position' as const, name })),
+                    ...unit.subdivisions.map((name) => ({ kind: 'subdivision' as const, name })),
+                  ].map((source) => {
+                    const label =
+                      source.kind === 'position'
+                        ? t('orgUnits.compositionPosition', { name: source.name })
+                        : t('orgUnits.compositionSubdivision', { name: source.name })
+                    return (
+                      <li
+                        key={`${source.kind}:${source.name}`}
+                        className="flex max-w-full items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-xs"
+                      >
+                        <span className="min-w-0 break-words">{label}</span>
+                        {canCompose ? (
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-6 shrink-0"
+                            aria-label={t('orgUnits.removeSource', { name: label })}
+                            disabled={update.isPending}
+                            onClick={() =>
+                              update.mutate(
+                                source.kind === 'position'
+                                  ? {
+                                      id: unit.id,
+                                      positions: unit.positions.filter((n) => n !== source.name),
+                                    }
+                                  : {
+                                      id: unit.id,
+                                      subdivisions: unit.subdivisions.filter((n) => n !== source.name),
+                                    },
+                                // Состав сменился — список людей тоже.
+                                { onSuccess: () => void people.refetch() },
+                              )
+                            }
+                          >
+                            <X />
+                          </Button>
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </section>
           ) : null}
           {(list?.length ?? 0) > 8 ? (
             <Input
@@ -194,16 +232,15 @@ export function OrgPeopleSheet({
                           .join(' · ')}
                       </p>
                     ) : null}
-                    {person.pinned ? (
+                    {unitId !== null ? (
                       <p className="text-xs text-primary">
-                        {t('orgUnits.pinned')}
-                      </p>
-                    ) : null}
-                    {person.titleUnits !== undefined ? (
-                      <p className="text-xs text-amber-500">
-                        {person.titleUnits === 0
-                          ? t('orgUnits.reasonNoBlock')
-                          : t('orgUnits.reasonShared')}
+                        {[
+                          person.byPosition ? t('orgUnits.byPosition') : null,
+                          person.bySubdivision ? t('orgUnits.bySubdivision') : null,
+                          person.pinned ? t('orgUnits.byName') : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     ) : null}
                   </div>
@@ -211,7 +248,7 @@ export function OrgPeopleSheet({
                     <Button
                       size="icon"
                       variant="ghost"
-                      aria-label={t('orgUnits.unpinPerson', {
+                      aria-label={t('orgUnits.removePerson', {
                         name: person.fullName ?? '',
                       })}
                       disabled={remove.isPending}
@@ -227,6 +264,16 @@ export function OrgPeopleSheet({
             </ul>
           )}
         </div>
+        {unit !== null ? (
+          <AddToUnitDialog
+            key={unit.id}
+            unit={unit}
+            open={adding}
+            onOpenChange={setAdding}
+            canCompose={canCompose}
+            canPick={canAssign}
+          />
+        ) : null}
       </SheetContent>
     </Sheet>
   )

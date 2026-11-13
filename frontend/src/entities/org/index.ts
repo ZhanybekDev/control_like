@@ -5,6 +5,7 @@ export type {
   OrgPerson,
   OrgUnit,
   OrgUnitKind,
+  OrgUnitPerson,
   TerritorialUnit,
   UpdateOrgUnitPayload,
 } from './model/types'

@@ -5,6 +5,7 @@ import { Plus, UserRoundX } from 'lucide-react'
 import { useOrgCandidates } from '@/entities/org'
 import { useHasPermission } from '@/entities/session'
 import { Button, PageContainer } from '@/shared/ui'
+import { CENTRAL_OFFICE } from './constants'
 import { OrgPeopleSheet, type PeopleView } from './org-people-sheet'
 import { SubdivisionsGraph } from './subdivisions-graph'
 import { UnitChart, type UnitEditing } from './unit-chart'
@@ -60,7 +61,9 @@ export function OrgPage() {
 
   const candidates = useOrgCandidates(onStructure && canAssign)
   const unplaced =
-    candidates.data?.filter((person) => person.orgUnitId === null).length ?? 0
+    candidates.data?.filter(
+      (person) => person.pssiName === CENTRAL_OFFICE && person.unitIds.length === 0,
+    ).length ?? 0
 
   return (
     <PageContainer

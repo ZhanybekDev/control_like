@@ -1,13 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   Building2,
   ChevronDown,
   ChevronUp,
+  GripVertical,
   Loader2,
   MapPin,
   Pencil,
@@ -32,6 +31,7 @@ import {
   type OrgNodeContext,
   type OrgTreeNode,
 } from '@/widgets/org-tree'
+import { dropIndex, reorderRow } from '../model/row-order'
 import { OrgPeopleSheet, type PeopleView } from './org-people-sheet'
 import { UnitDialog } from './unit-dialog'
 
@@ -44,6 +44,29 @@ type ChartItem =
   | { kind: 'region'; name: string; total: number }
   | { kind: 'pssi'; id: number; name: string; total: number }
 
+/** Блок, который сейчас тянут за ручку по его ряду. */
+type Dragging = {
+  unitId: number
+  /** Где нажали, в пикселях экрана. */
+  startX: number
+  /** Насколько уже сдвинули, в пикселях экрана. */
+  dx: number
+  /** Масштаб полотна: экранный сдвиг делится на него, чтобы блок шёл за рукой. */
+  scale: number
+  /** Место в ряду, куда блок встанет, если отпустить сейчас. */
+  to: number
+}
+
+/** Ручка перетаскивания блока: обработчики жеста. */
+type DragHandle = Pick<
+  React.ComponentProps<'button'>,
+  'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'
+>
+
+/** Карточка блока на экране — по ней меряют, куда его тащат. */
+const cardOf = (id: number): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-unit-id="${id}"]`)
+
 /** Диалог блока: новый под кем-то или правка существующего. */
 export type UnitEditing = { unit: OrgUnit | null; parentId: number | null }
 
@@ -52,12 +75,15 @@ export type UnitEditing = { unit: OrgUnit | null; parentId: number | null }
  *
  * Блок — название подразделения и штат: «11 (6)» — всего с подчинёнными
  * блоками и в самом блоке. У блока руководства с одним человеком — его имя.
- * Подчинённые без своих подчинённых встают столбиком посередине ряда,
- * блоки с подчинёнными — в ряд (`stackLeaves`). «Территориальные
+ * Подчинённые одного блока стоят в один ряд, на одном уровне: чем ниже
+ * блок, тем ниже звание (решение владельца, 2026-11-13; прежний столбик для
+ * блоков без подчинённых снят). «Территориальные
  * подразделения» раскрываются в области и ПССИ из «Конфигурации».
  *
  * Нажатие на блок или ПССИ — люди в нём. Схему правит `configuration.manage`
  * (меню блока), людей в блоки ставит `accounts.manage` (в списке людей).
+ * Место в ряду меняют ручкой слева на блоке — тянут влево или вправо — или
+ * пунктами «левее/правее» в меню (с клавиатуры).
  */
 export function UnitChart({
   editing,
@@ -74,6 +100,7 @@ export function UnitChart({
   const update = useUpdateOrgUnit()
   const remove = useDeleteOrgUnit()
   const [people, setPeople] = useState<PeopleView | null>(null)
+  const [dragging, setDragging] = useState<Dragging | null>(null)
 
   const units = useMemo(() => unitsQuery.data ?? [], [unitsQuery.data])
   const territorial = useMemo(
@@ -134,56 +161,96 @@ export function UnitChart({
     return labelOf(a).localeCompare(labelOf(b), 'ru')
   }
 
-  /**
-   * В столбике ли блок: у него нет своих подчинённых. Так же решает раскладка
-   * (`stackLeaves`): листья — столбиком, ветки — в ряд. Территориальный блок
-   * — ветка: под ним области.
-   */
-  const inColumn = (unit: OrgUnit): boolean =>
-    unit.kind !== 'territorial' &&
-    !units.some((other) => other.parentId === unit.id)
-
   const byOrder = (a: OrgUnit, b: OrgUnit): number =>
     a.sortOrder - b.sortOrder || a.id - b.id
 
-  /** Соседи блока в его же группе — в ряду или в столбике, по порядку. */
+  /** Соседи блока по ряду, по порядку. */
   const groupOf = (unit: OrgUnit): OrgUnit[] =>
-    units
-      .filter(
-        (other) =>
-          other.parentId === unit.parentId &&
-          inColumn(other) === inColumn(unit),
-      )
-      .sort(byOrder)
+    units.filter((other) => other.parentId === unit.parentId).sort(byOrder)
 
-  /**
-   * Сдвиг блока на одно место в его группе: в ряду — левее/правее, в
-   * столбике — выше/ниже. Меняется местами только с соседом из той же
-   * группы: обмен со столбиком, когда блок стоит в ряду, на схеме ничего не
-   * сдвигал бы. Потом порядок всех братьев перенумеровывается подряд.
-   */
-  const shift = async (unit: OrgUnit, step: -1 | 1): Promise<void> => {
-    const group = groupOf(unit)
-    const at = group.findIndex((other) => other.id === unit.id)
-    const to = at + step
-    if (to < 0 || to >= group.length) return
-    const reordered = [...group]
-    ;[reordered[at], reordered[to]] = [reordered[to], reordered[at]]
-    // Места группы среди всех братьев остаются за группой, меняется только
-    // кто на них стоит.
-    const siblings = units
-      .filter((other) => other.parentId === unit.parentId)
-      .sort(byOrder)
-    const inGroup = new Set(group.map((other) => other.id))
-    let next = 0
-    const final = siblings.map((other) =>
-      inGroup.has(other.id) ? reordered[next++] : other,
-    )
-    for (const [index, sibling] of final.entries()) {
+  /** Поставить блок на место `to` в его ряду; порядок ряда — подряд с нуля. */
+  const move = async (unit: OrgUnit, to: number): Promise<void> => {
+    const reordered = reorderRow(groupOf(unit), unit.id, to)
+    for (const [index, sibling] of reordered.entries()) {
       if (sibling.sortOrder !== index) {
         await update.mutateAsync({ id: sibling.id, sortOrder: index })
       }
     }
+  }
+
+  /** Сдвиг блока на одно место в ряду — левее/правее. */
+  const shift = async (unit: OrgUnit, step: -1 | 1): Promise<void> => {
+    const group = groupOf(unit)
+    const to = group.findIndex((other) => other.id === unit.id) + step
+    if (to < 0 || to >= group.length) return
+    await move(unit, to)
+  }
+
+  /** Центры соседей блока по ряду (без него самого) на экране, слева направо. */
+  const neighbourCenters = (unit: OrgUnit): number[] =>
+    groupOf(unit)
+      .filter((other) => other.id !== unit.id)
+      .flatMap((other) => {
+        const card = cardOf(other.id)
+        if (card === null) return []
+        const rect = card.getBoundingClientRect()
+        return [(rect.left + rect.right) / 2]
+      })
+
+  /**
+   * Перетаскивание по ряду: блок едет за рукой только по горизонтали, а
+   * отпущенный встаёт между соседями, между которыми его отпустили. Полотно
+   * под ручкой не панорамируется (`data-no-pan`).
+   */
+  const dragHandle = (unit: OrgUnit): DragHandle => ({
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      const card = cardOf(unit.id)
+      const scale =
+        card !== null && card.offsetWidth > 0
+          ? card.getBoundingClientRect().width / card.offsetWidth
+          : 1
+      event.currentTarget.setPointerCapture(event.pointerId)
+      setDragging({
+        unitId: unit.id,
+        startX: event.clientX,
+        dx: 0,
+        scale,
+        to: groupOf(unit).findIndex((other) => other.id === unit.id),
+      })
+    },
+    onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
+      if (dragging?.unitId !== unit.id) return
+      setDragging({
+        ...dragging,
+        dx: event.clientX - dragging.startX,
+        to: dropIndex(neighbourCenters(unit), event.clientX),
+      })
+    },
+    onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+      if (dragging?.unitId !== unit.id) return
+      setDragging(null)
+      const at = groupOf(unit).findIndex((other) => other.id === unit.id)
+      const to = dropIndex(neighbourCenters(unit), event.clientX)
+      if (to !== at) void move(unit, to)
+    },
+    onPointerCancel: () => setDragging(null),
+  })
+
+  /** Куда встанет перетаскиваемый блок: черта слева или справа от соседа. */
+  const dropMark = (unit: OrgUnit): 'left' | 'right' | null => {
+    if (dragging === null || dragging.unitId === unit.id) return null
+    const moving = units.find((other) => other.id === dragging.unitId)
+    if (moving === undefined || moving.parentId !== unit.parentId) return null
+    const others = groupOf(moving).filter((other) => other.id !== moving.id)
+    const at = groupOf(moving).findIndex((other) => other.id === moving.id)
+    if (dragging.to === at) return null
+    if (dragging.to < others.length) {
+      return others[dragging.to].id === unit.id ? 'left' : null
+    }
+    return others[others.length - 1]?.id === unit.id ? 'right' : null
   }
 
   const actions = (
@@ -216,23 +283,22 @@ export function UnitChart({
       },
     )
     // Пункт сдвига есть, только когда сдвигать есть куда: крайнему в ряду
-    // некуда влево, одинокому в столбике — никуда.
+    // некуда влево, одинокому — никуда.
     const group = groupOf(unit)
     const at = group.findIndex((other) => other.id === unit.id)
-    const column = inColumn(unit)
     if (at > 0) {
       list.push({
         id: 'move-back',
-        icon: column ? ArrowUp : ArrowLeft,
-        label: () => t(column ? 'orgUnits.moveUp' : 'orgUnits.moveLeft'),
+        icon: ArrowLeft,
+        label: () => t('orgUnits.moveLeft'),
         run: () => shift(unit, -1),
       })
     }
     if (at >= 0 && at < group.length - 1) {
       list.push({
         id: 'move-forward',
-        icon: column ? ArrowDown : ArrowRight,
-        label: () => t(column ? 'orgUnits.moveDown' : 'orgUnits.moveRight'),
+        icon: ArrowRight,
+        label: () => t('orgUnits.moveRight'),
         run: () => shift(unit, 1),
       })
     }
@@ -296,7 +362,6 @@ export function UnitChart({
       <OrgTree<ChartItem>
         layout="canvas"
         nodes={nodes}
-        stackLeaves
         ariaLabel={t('org.title')}
         defaultExpanded={expanded}
         sortChildren={order}
@@ -306,12 +371,29 @@ export function UnitChart({
         emptyState={
           <p className="text-sm text-muted-foreground">{t('orgUnits.empty')}</p>
         }
-        renderNode={(context) => <UnitCard context={context} />}
+        renderNode={(context) => {
+          const item = context.data
+          if (item.kind !== 'unit') return <UnitCard context={context} />
+          const draggable = canManage && groupOf(item.unit).length > 1
+          return (
+            <UnitCard
+              context={context}
+              handle={draggable ? dragHandle(item.unit) : undefined}
+              offset={
+                dragging?.unitId === item.unit.id
+                  ? dragging.dx / dragging.scale
+                  : null
+              }
+              mark={dropMark(item.unit)}
+            />
+          )
+        }}
       />
 
       <OrgPeopleSheet
         view={people}
         canAssign={canAssign}
+        canCompose={canManage}
         onClose={() => setPeople(null)}
       />
 
@@ -336,7 +418,20 @@ function labelOf(node: OrgTreeNode<ChartItem>): string {
 }
 
 /** Карточка блока: как на схеме приказа — название, имя руководителя, штат. */
-function UnitCard({ context }: { context: OrgNodeContext<ChartItem> }) {
+function UnitCard({
+  context,
+  handle,
+  offset = null,
+  mark = null,
+}: {
+  context: OrgNodeContext<ChartItem>
+  /** Ручка перетаскивания по ряду; нет — блок не двигают. */
+  handle?: DragHandle
+  /** Блок тянут: сдвиг по горизонтали в координатах полотна. */
+  offset?: number | null
+  /** Сюда встанет перетаскиваемый сосед — черта с этой стороны. */
+  mark?: 'left' | 'right' | null
+}) {
   const { t } = useTranslation()
   const { data, hasChildren, expanded, toggle } = context
   const name = data.kind === 'unit' ? data.unit.name : data.name
@@ -348,16 +443,42 @@ function UnitCard({ context }: { context: OrgNodeContext<ChartItem> }) {
 
   return (
     <div
+      data-unit-id={data.kind === 'unit' ? data.unit.id : undefined}
       className={cn(
-        'flex w-64 items-start gap-2 rounded-lg border bg-card px-3 py-2.5 shadow-sm',
+        'relative flex w-64 items-start gap-2 rounded-lg border bg-card px-3 py-2.5 shadow-sm',
         leadership && 'border-foreground/40',
+        offset !== null && 'z-10 shadow-lg ring-2 ring-primary',
       )}
+      style={
+        offset === null ? undefined : { transform: `translateX(${offset}px)` }
+      }
       title={
         quota === null
           ? undefined
           : t('orgUnits.quotaHint', { total: data.total, own, quota })
       }
     >
+      {mark ? (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute inset-y-0 w-1 rounded-full bg-primary',
+            mark === 'left' ? '-left-3' : '-right-3',
+          )}
+        />
+      ) : null}
+      {handle ? (
+        <button
+          type="button"
+          data-no-pan=""
+          aria-label={t('orgUnits.dragHandle', { name })}
+          title={t('orgUnits.dragHint')}
+          className="-ml-1.5 mt-0.5 shrink-0 cursor-grab touch-none rounded text-muted-foreground hover:text-foreground active:cursor-grabbing"
+          {...handle}
+        >
+          <GripVertical aria-hidden className="size-4" />
+        </button>
+      ) : null}
       {Icon ? (
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       ) : null}
