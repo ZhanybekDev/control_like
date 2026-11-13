@@ -11,18 +11,18 @@ vi.mock('@/entities/session', () => ({
 }))
 
 const UNITS = [
-  { id: 1, name: 'Директор', kind: 'leadership', positions: [], parentId: null, sortOrder: 0, staffQuota: 1, ownCount: 0, holderName: null },
-  { id: 2, name: 'Заместитель директора', kind: 'leadership', positions: [], parentId: 1, sortOrder: 0, staffQuota: 1, ownCount: 1, holderName: 'Аманов Мухамедали' },
-  { id: 3, name: 'Отдел кадров', kind: 'unit', positions: [], parentId: 1, sortOrder: 1, staffQuota: 5, ownCount: 5, holderName: null },
-  { id: 6, name: 'Бухгалтерия', kind: 'unit', positions: [], parentId: 1, sortOrder: 2, staffQuota: 6, ownCount: 0, holderName: null },
-  { id: 4, name: 'Управление контроля', kind: 'unit', positions: [], parentId: 2, sortOrder: 0, staffQuota: 8, ownCount: 6, holderName: null },
-  { id: 5, name: 'Территориальные подразделения (ПССИ)', kind: 'territorial', positions: [], parentId: 4, sortOrder: 0, staffQuota: 392, ownCount: 0, holderName: null },
+  { id: 1, name: 'Директор', kind: 'leadership', positions: [], subdivisions: [], parentId: null, sortOrder: 0, staffQuota: 1, ownCount: 0, holderName: null },
+  { id: 2, name: 'Заместитель директора', kind: 'leadership', positions: [], subdivisions: [], parentId: 1, sortOrder: 0, staffQuota: 1, ownCount: 1, holderName: 'Аманов Мухамедали' },
+  { id: 3, name: 'Отдел кадров', kind: 'unit', positions: [], subdivisions: [], parentId: 1, sortOrder: 1, staffQuota: 5, ownCount: 5, holderName: null },
+  { id: 6, name: 'Бухгалтерия', kind: 'unit', positions: [], subdivisions: [], parentId: 1, sortOrder: 2, staffQuota: 6, ownCount: 0, holderName: null },
+  { id: 4, name: 'Управление контроля', kind: 'unit', positions: [], subdivisions: [], parentId: 2, sortOrder: 0, staffQuota: 8, ownCount: 6, holderName: null },
+  { id: 5, name: 'Территориальные подразделения (ПССИ)', kind: 'territorial', positions: [], subdivisions: [], parentId: 4, sortOrder: 0, staffQuota: 392, ownCount: 0, holderName: null },
 ]
 const TERRITORIAL = [
   { id: 40, name: 'Аламудун райондук САКБ', regionId: 7, regionName: 'Чуйская область', count: 14 },
 ]
 const PEOPLE = [
-  { accountId: 9, fullName: 'Кубатбеков Мелисбек', position: 'Персоналды башкаруу бөлүмүнүн башчысы', pssiName: 'Центральный аппарат', hasAvatar: false, updatedAt: '2026-11-11T00:00:00Z', pinned: false },
+  { accountId: 9, fullName: 'Кубатбеков Мелисбек', position: 'Персоналды башкаруу бөлүмүнүн башчысы', pssiName: 'Центральный аппарат', hasAvatar: false, updatedAt: '2026-11-11T00:00:00Z', byPosition: true, bySubdivision: false, pinned: false },
 ]
 
 const fetchMock = vi.fn(async (url: string) => {
@@ -122,9 +122,9 @@ describe('UnitChart', () => {
     ).toBeInTheDocument()
   })
 
-  // Отделы без подотделов стоят столбиком — двигаются выше/ниже и только
-  // среди своего столбика; зам один в ряду — двигать его некуда.
-  it('should_move_column_blocks_up_and_down_within_the_column', async () => {
+  // Подчинённые одного блока — в один ряд на одном уровне: чем ниже блок,
+  // тем ниже звание, поэтому столбиков нет. Двигаются только левее/правее.
+  it('should_move_every_sibling_left_and_right_in_one_row', async () => {
     access.rights = new Set(['configuration.manage'])
     // jsdom не знает DOMMatrixReadOnly и DOMPoint, а полотно переводит ими
     // фокус на карточке в координаты дерева; для теста меню хватает
@@ -155,13 +155,14 @@ describe('UnitChart', () => {
 
     await user.click(screen.getByRole('button', { name: 'Действия: Отдел кадров' }))
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: 'Переместить ниже' })).toBeInTheDocument()
-    expect(within(menu).queryByRole('menuitem', { name: 'Переместить выше' })).not.toBeInTheDocument()
-    expect(within(menu).queryByRole('menuitem', { name: /левее|правее/ })).not.toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'Переместить левее' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'Переместить правее' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: /выше|ниже/ })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
 
     await user.click(screen.getByRole('button', { name: 'Действия: Заместитель директора' }))
     const deputyMenu = await screen.findByRole('menu')
-    expect(within(deputyMenu).queryByRole('menuitem', { name: /Переместить/ })).not.toBeInTheDocument()
+    expect(within(deputyMenu).getByRole('menuitem', { name: 'Переместить правее' })).toBeInTheDocument()
+    expect(within(deputyMenu).queryByRole('menuitem', { name: 'Переместить левее' })).not.toBeInTheDocument()
   })
 })

@@ -3,18 +3,18 @@ export type OrgUnitKind = 'leadership' | 'unit' | 'territorial'
 
 /**
  * Блок оргструктуры — подразделение: «Директор», «Заместитель директора»,
- * управление, отдел, сектор. Люди ЦА сидят в блоках; ПССИ — внутри блока
- * «Территориальные подразделения» по своему подразделению.
+ * управление, отдел, сектор. Чем ниже блок, тем ниже звание. Состав блока —
+ * все с его должностями, все из его подразделений и люди поимённо; человек
+ * может стоять в нескольких блоках.
  */
 export interface OrgUnit {
   id: number
   name: string
   kind: OrgUnitKind
-  /**
-   * Должности блока из «Конфигурации»: сотрудник ЦА с такой должностью стоит
-   * в блоке сам. Должность у нескольких блоков — люди с ней закрепляются.
-   */
+  /** «Все с этой должностью» — должности из «Конфигурации». */
   positions: string[]
+  /** «Всё подразделение» — подразделения из «Конфигурации». */
+  subdivisions: string[]
   parentId: number | null
   sortOrder: number
   staffQuota: number | null
@@ -40,22 +40,27 @@ export interface OrgPerson {
   pssiName: string | null
   hasAvatar: boolean
   updatedAt: string
-  /** Закреплён вручную, а не стоит по должности. */
+}
+
+/** Человек блока и почему он в нём (причин может быть несколько). */
+export interface OrgUnitPerson extends OrgPerson {
+  byPosition: boolean
+  bySubdivision: boolean
+  /** Добавлен поимённо. */
   pinned: boolean
 }
 
-/** Сотрудник ЦА и где он стоит сейчас — по должности или закреплению. */
+/** Действующий сотрудник и в каких блоках он стоит. */
 export interface OrgCandidate extends OrgPerson {
-  orgUnitId: number | null
-  orgUnitName: string | null
-  /** У скольких блоков его должность: 0 — ни у одного, 2+ — спорная. */
-  titleUnits: number
+  unitIds: number[]
+  unitNames: string[]
 }
 
 export interface CreateOrgUnitPayload {
   name: string
   kind: 'leadership' | 'unit'
   positions: string[]
+  subdivisions?: string[]
   parentId: number | null
   staffQuota?: number | null
 }

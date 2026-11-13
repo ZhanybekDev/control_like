@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { OrgUnitMember } from './entities/org-unit-member.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import type {
   AddOrgUnitMembersDto,
@@ -17,8 +18,8 @@ import type {
 import { OrgUnit, type OrgUnitKind } from './entities/org-unit.entity';
 import {
   CANDIDATES_SQL,
-  CENTRAL_OFFICE,
   KNOWN_POSITIONS_SQL,
+  KNOWN_SUBDIVISIONS_SQL,
   LOCK_ORG_UNITS_SQL,
   SUBDIVISION_PEOPLE_SQL,
   TERRITORIAL_SQL,
@@ -32,6 +33,7 @@ export interface OrgUnitView {
   name: string;
   kind: OrgUnitKind;
   positions: string[];
+  subdivisions: string[];
   parentId: number | null;
   sortOrder: number;
   staffQuota: number | null;
@@ -54,23 +56,27 @@ export interface OrgPerson {
   pssiName: string | null;
   hasAvatar: boolean;
   updatedAt: Date;
-  /** Закреплён вручную, а не стоит по должности. */
+}
+
+/** Человек блока и почему он в нём (причин может быть несколько). */
+export interface OrgUnitPerson extends OrgPerson {
+  byPosition: boolean;
+  bySubdivision: boolean;
+  /** Добавлен поимённо. */
   pinned: boolean;
 }
 
+/** Действующий сотрудник и в каких блоках он стоит. */
 export interface OrgCandidate extends OrgPerson {
-  /** Где стоит сейчас — по закреплению или по должности; `null` — нигде. */
-  orgUnitId: number | null;
-  orgUnitName: string | null;
-  /** У скольких блоков его должность: 0 — ни у одного, 2+ — спорная. */
-  titleUnits: number;
+  unitIds: number[];
+  unitNames: string[];
 }
 
 /**
- * Оргструктура из блоков-подразделений. Люди Центрального аппарата стоят в
- * блоках по должности (`org_unit.positions`), спорные — по закреплению
- * (`account.orgUnitId`); люди ПССИ — внутри блока «Территориальные
- * подразделения» по своему подразделению.
+ * Оргструктура из блоков-подразделений. В блоке — все с его должностями
+ * (`positions`), все из его подразделений (`subdivisions`) и люди поимённо
+ * (`org_unit_member`); человек может стоять в нескольких блоках. Люди ПССИ
+ * ещё и внутри блока «Территориальные подразделения» по подразделению.
  */
 @Injectable()
 export class OrgUnitsService {
@@ -92,19 +98,20 @@ export class OrgUnitsService {
     return this.units.query<TerritorialUnit[]>(TERRITORIAL_SQL);
   }
 
-  async people(unitId: number): Promise<OrgPerson[]> {
+  async people(unitId: number): Promise<OrgUnitPerson[]> {
     await this.mustExist(this.units.manager, unitId);
-    return this.units.query<OrgPerson[]>(UNIT_PEOPLE_SQL, [unitId]);
+    return this.units.query<OrgUnitPerson[]>(UNIT_PEOPLE_SQL, [unitId]);
   }
 
-  subdivisionPeople(subdivisionId: number): Promise<OrgPerson[]> {
-    return this.units.query<OrgPerson[]>(SUBDIVISION_PEOPLE_SQL, [
+  subdivisionPeople(subdivisionId: number): Promise<OrgUnitPerson[]> {
+    return this.units.query<OrgUnitPerson[]>(SUBDIVISION_PEOPLE_SQL, [
       subdivisionId,
     ]);
   }
 
-  candidates(): Promise<OrgCandidate[]> {
-    return this.units.query<OrgCandidate[]>(CANDIDATES_SQL);
+  async candidates(): Promise<OrgCandidate[]> {
+    const rows = await this.units.query<OrgCandidate[]>(CANDIDATES_SQL);
+    return rows.map((row) => ({ ...row, unitIds: row.unitIds.map(Number) }));
   }
 
   async create(
@@ -115,6 +122,10 @@ export class OrgUnitsService {
       await manager.query(LOCK_ORG_UNITS_SQL);
       if (dto.parentId !== null) await this.assertParent(manager, dto.parentId);
       const positions = await this.knownPositions(manager, dto.positions ?? []);
+      const subdivisions = await this.knownSubdivisions(
+        manager,
+        dto.subdivisions ?? [],
+      );
       const last = await manager
         .createQueryBuilder(OrgUnit, 'u')
         .select('COALESCE(MAX(u.sortOrder), -1)', 'max')
@@ -128,6 +139,7 @@ export class OrgUnitsService {
           name: dto.name,
           kind: dto.kind,
           positions,
+          subdivisions,
           parentId: dto.parentId,
           staffQuota: dto.staffQuota ?? null,
           sortOrder: Number(last?.max ?? -1) + 1,
@@ -170,15 +182,22 @@ export class OrgUnitsService {
           'Вид блока территориальных подразделений не меняется',
         );
       }
-      if (dto.positions !== undefined && unit.kind === 'territorial') {
+      if (
+        (dto.positions !== undefined || dto.subdivisions !== undefined) &&
+        unit.kind === 'territorial'
+      ) {
         throw new BadRequestException(
-          'Люди ПССИ стоят по подразделению, должности этому блоку не задаются',
+          'Люди ПССИ стоят здесь по подразделению сами — состав этому блоку не задаётся',
         );
       }
       const positions =
         dto.positions === undefined
           ? undefined
           : await this.knownPositions(manager, dto.positions);
+      const subdivisions =
+        dto.subdivisions === undefined
+          ? undefined
+          : await this.knownSubdivisions(manager, dto.subdivisions);
       await manager.update(
         OrgUnit,
         { id: unit.id },
@@ -186,6 +205,7 @@ export class OrgUnitsService {
           ...(dto.name === undefined ? {} : { name: dto.name }),
           ...(dto.kind === undefined ? {} : { kind: dto.kind }),
           ...(positions === undefined ? {} : { positions }),
+          ...(subdivisions === undefined ? {} : { subdivisions }),
           ...(dto.parentId === undefined ? {} : { parentId: dto.parentId }),
           ...(dto.sortOrder === undefined ? {} : { sortOrder: dto.sortOrder }),
           ...(dto.staffQuota === undefined
@@ -200,9 +220,8 @@ export class OrgUnitsService {
 
   /**
    * Удаление — только блока без подчинённых блоков (иначе 409: ветка
-   * рассыпалась бы). Люди уходят вместе с блоком: стоявшие по должности —
-   * потому что блока с их должностью больше нет, закреплённые — закрепление
-   * снимает `ON DELETE SET NULL`.
+   * рассыпалась бы). Люди уходят вместе с блоком: добавленных поимённо
+   * убирает `ON DELETE CASCADE` у `org_unit_member`.
    */
   async remove(
     unitId: number,
@@ -223,8 +242,8 @@ export class OrgUnitsService {
   }
 
   /**
-   * Закрепить людей в блоке — исключение для спорной должности (она есть у
-   * нескольких блоков). Закреплённый в другом блоке переезжает.
+   * Добавить людей поимённо — «кого-то конкретного». Человек может уже
+   * стоять в другом блоке: он будет в обоих. Повтор — не ошибка.
    */
   async addMembers(
     unitId: number,
@@ -238,26 +257,23 @@ export class OrgUnitsService {
           'Люди ПССИ попадают сюда сами — по подразделению в карточке',
         );
       }
-      const found = await manager.find(Account, {
-        where: { id: In(dto.accountIds) },
-        select: { id: true, pssiName: true, isActive: true },
+      const ids = [...new Set(dto.accountIds)];
+      const found = await manager.count(Account, {
+        where: { id: In(ids), isActive: true },
       });
-      if (found.length !== new Set(dto.accountIds).size) {
-        throw new NotFoundException('Сотрудник не найден');
+      if (found !== ids.length) {
+        throw new NotFoundException('Сотрудник не найден или уволен');
       }
-      if (found.some((account) => account.pssiName !== CENTRAL_OFFICE)) {
-        throw new BadRequestException(
-          'В блоки ставятся сотрудники Центрального аппарата',
-        );
-      }
-      await manager.update(
-        Account,
-        { id: In(dto.accountIds) },
-        { orgUnitId: unit.id },
-      );
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(OrgUnitMember)
+        .values(ids.map((accountId) => ({ unitId: unit.id, accountId })))
+        .orIgnore()
+        .execute();
     });
     this.logger.log(
-      `В блок #${unitId} посажены #${dto.accountIds.join(', #')}; ${actor.username}`,
+      `В блок #${unitId} добавлены поимённо #${dto.accountIds.join(', #')}; ${actor.username}`,
     );
   }
 
@@ -266,19 +282,39 @@ export class OrgUnitsService {
     accountId: number,
     actor: AuthenticatedUser,
   ): Promise<void> {
-    const result = await this.units.manager.update(
-      Account,
-      { id: accountId, orgUnitId: unitId },
-      { orgUnitId: null },
-    );
+    const result = await this.units.manager.delete(OrgUnitMember, {
+      unitId,
+      accountId,
+    });
     if (!result.affected) {
       throw new NotFoundException(
-        'Человек не закреплён в блоке — он стоит в нём по должности: уберите должность из блока или смените её в карточке',
+        'Человек не добавлен поимённо — он в блоке по должности или подразделению: уберите их из состава блока',
       );
     }
     this.logger.log(
-      `Из блока #${unitId} откреплён #${accountId}; ${actor.username}`,
+      `Из блока #${unitId} убран #${accountId}; ${actor.username}`,
     );
+  }
+
+  /** Подразделения блока — только из справочника «Конфигурация → Подразделение». */
+  private async knownSubdivisions(
+    manager: EntityManager,
+    subdivisions: readonly string[],
+  ): Promise<string[]> {
+    const unique = [...new Set(subdivisions)];
+    if (unique.length === 0) return [];
+    const rows = await manager.query<{ value: string }[]>(
+      KNOWN_SUBDIVISIONS_SQL,
+      [unique],
+    );
+    const known = new Set(rows.map((row) => row.value));
+    const unknown = unique.filter((name) => !known.has(name));
+    if (unknown.length > 0) {
+      throw new BadRequestException(
+        `Нет в справочнике подразделений: ${unknown.join(', ')}`,
+      );
+    }
+    return unique.sort((a, b) => a.localeCompare(b, 'ru'));
   }
 
   /**

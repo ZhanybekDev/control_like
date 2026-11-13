@@ -3,7 +3,7 @@ import { orgApi } from '../api/org-api'
 import type {
   OrgCandidate,
   OrgPeopleTarget,
-  OrgPerson,
+  OrgUnitPerson,
   OrgUnit,
   TerritorialUnit,
 } from './types'
@@ -33,7 +33,7 @@ export function useTerritorialUnits() {
 
 /** Люди блока или ПССИ — только пока открыт их список. */
 export function useOrgPeople(target: OrgPeopleTarget | null) {
-  return useQuery<OrgPerson[]>({
+  return useQuery<OrgUnitPerson[]>({
     queryKey: orgKeys.people(target),
     queryFn: ({ signal }) => orgApi.people(target!, signal),
     enabled: target !== null,

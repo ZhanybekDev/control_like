@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowDown,
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   Building2,
   ChevronDown,
   ChevronUp,
@@ -52,8 +50,9 @@ export type UnitEditing = { unit: OrgUnit | null; parentId: number | null }
  *
  * Блок — название подразделения и штат: «11 (6)» — всего с подчинёнными
  * блоками и в самом блоке. У блока руководства с одним человеком — его имя.
- * Подчинённые без своих подчинённых встают столбиком посередине ряда,
- * блоки с подчинёнными — в ряд (`stackLeaves`). «Территориальные
+ * Подчинённые одного блока стоят в один ряд, на одном уровне: чем ниже
+ * блок, тем ниже звание (решение владельца, 2026-11-13; прежний столбик для
+ * блоков без подчинённых снят). «Территориальные
  * подразделения» раскрываются в области и ПССИ из «Конфигурации».
  *
  * Нажатие на блок или ПССИ — люди в нём. Схему правит `configuration.manage`
@@ -134,33 +133,16 @@ export function UnitChart({
     return labelOf(a).localeCompare(labelOf(b), 'ru')
   }
 
-  /**
-   * В столбике ли блок: у него нет своих подчинённых. Так же решает раскладка
-   * (`stackLeaves`): листья — столбиком, ветки — в ряд. Территориальный блок
-   * — ветка: под ним области.
-   */
-  const inColumn = (unit: OrgUnit): boolean =>
-    unit.kind !== 'territorial' &&
-    !units.some((other) => other.parentId === unit.id)
-
   const byOrder = (a: OrgUnit, b: OrgUnit): number =>
     a.sortOrder - b.sortOrder || a.id - b.id
 
-  /** Соседи блока в его же группе — в ряду или в столбике, по порядку. */
+  /** Соседи блока по ряду, по порядку. */
   const groupOf = (unit: OrgUnit): OrgUnit[] =>
-    units
-      .filter(
-        (other) =>
-          other.parentId === unit.parentId &&
-          inColumn(other) === inColumn(unit),
-      )
-      .sort(byOrder)
+    units.filter((other) => other.parentId === unit.parentId).sort(byOrder)
 
   /**
-   * Сдвиг блока на одно место в его группе: в ряду — левее/правее, в
-   * столбике — выше/ниже. Меняется местами только с соседом из той же
-   * группы: обмен со столбиком, когда блок стоит в ряду, на схеме ничего не
-   * сдвигал бы. Потом порядок всех братьев перенумеровывается подряд.
+   * Сдвиг блока на одно место в ряду — левее/правее; потом порядок всех
+   * братьев перенумеровывается подряд.
    */
   const shift = async (unit: OrgUnit, step: -1 | 1): Promise<void> => {
     const group = groupOf(unit)
@@ -169,17 +151,7 @@ export function UnitChart({
     if (to < 0 || to >= group.length) return
     const reordered = [...group]
     ;[reordered[at], reordered[to]] = [reordered[to], reordered[at]]
-    // Места группы среди всех братьев остаются за группой, меняется только
-    // кто на них стоит.
-    const siblings = units
-      .filter((other) => other.parentId === unit.parentId)
-      .sort(byOrder)
-    const inGroup = new Set(group.map((other) => other.id))
-    let next = 0
-    const final = siblings.map((other) =>
-      inGroup.has(other.id) ? reordered[next++] : other,
-    )
-    for (const [index, sibling] of final.entries()) {
+    for (const [index, sibling] of reordered.entries()) {
       if (sibling.sortOrder !== index) {
         await update.mutateAsync({ id: sibling.id, sortOrder: index })
       }
@@ -216,23 +188,22 @@ export function UnitChart({
       },
     )
     // Пункт сдвига есть, только когда сдвигать есть куда: крайнему в ряду
-    // некуда влево, одинокому в столбике — никуда.
+    // некуда влево, одинокому — никуда.
     const group = groupOf(unit)
     const at = group.findIndex((other) => other.id === unit.id)
-    const column = inColumn(unit)
     if (at > 0) {
       list.push({
         id: 'move-back',
-        icon: column ? ArrowUp : ArrowLeft,
-        label: () => t(column ? 'orgUnits.moveUp' : 'orgUnits.moveLeft'),
+        icon: ArrowLeft,
+        label: () => t('orgUnits.moveLeft'),
         run: () => shift(unit, -1),
       })
     }
     if (at >= 0 && at < group.length - 1) {
       list.push({
         id: 'move-forward',
-        icon: column ? ArrowDown : ArrowRight,
-        label: () => t(column ? 'orgUnits.moveDown' : 'orgUnits.moveRight'),
+        icon: ArrowRight,
+        label: () => t('orgUnits.moveRight'),
         run: () => shift(unit, 1),
       })
     }
@@ -296,7 +267,6 @@ export function UnitChart({
       <OrgTree<ChartItem>
         layout="canvas"
         nodes={nodes}
-        stackLeaves
         ariaLabel={t('org.title')}
         defaultExpanded={expanded}
         sortChildren={order}
@@ -312,6 +282,7 @@ export function UnitChart({
       <OrgPeopleSheet
         view={people}
         canAssign={canAssign}
+        canCompose={canManage}
         onClose={() => setPeople(null)}
       />
 
