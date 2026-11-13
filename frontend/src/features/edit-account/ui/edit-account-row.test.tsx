@@ -98,6 +98,15 @@ describe("EditAccountRow", () => {
     expect(screen.queryByLabelText("ПИН")).not.toBeInTheDocument();
   });
 
+  // Username — это ник в Instagram: рядом с подписью значок Instagram.
+  it("marks the username field with the Instagram icon", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderWithProviders(<EditAccountRow account={account} onDone={() => {}} />);
+
+    const label = screen.getByText("Username").closest("label");
+    expect(label?.querySelector('[data-slot="instagram-icon"]')).not.toBeNull();
+  });
+
   it("saves the normalized payload and calls onDone", async () => {
     const fetchMock = vi.fn<(url: string, options?: RequestInit) => Promise<Response>>(async () =>
       jsonResponse({ ...account, fullName: "Пётр Петров" }),

@@ -78,6 +78,24 @@ describe('UnitChart', () => {
     expect(within(tree).queryByText('Чуйская область')).not.toBeInTheDocument()
   })
 
+  // Название блока и руководитель — раздельно: подпись должности сверху,
+  // ниже, за чертой, — человек с инициалами, а не одна сплошная колонка.
+  it('should_set_the_holder_apart_from_the_block_title', async () => {
+    renderChart()
+
+    const tree = await screen.findByRole('tree', { name: 'Оргструктура' })
+    const deputy = within(tree).getByRole('treeitem', {
+      name: 'Заместитель директора',
+    })
+    const holder = within(deputy).getByRole('group', {
+      name: 'Руководитель: Аманов Мухамедали',
+    })
+    expect(holder).toHaveTextContent('АМ')
+    expect(within(deputy).getByText('Заместитель директора')).not.toHaveTextContent(
+      'Аманов',
+    )
+  })
+
   it('should_open_regions_and_pssi_inside_the_territorial_block', async () => {
     renderChart()
 

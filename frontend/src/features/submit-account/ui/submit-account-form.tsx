@@ -22,6 +22,7 @@ import {
   Button,
   DatePicker,
   Input,
+  InstagramIcon,
   Label,
   PasswordInput,
   PhoneInput,
@@ -324,7 +325,10 @@ export function SubmitAccountForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="instagram">Instagram</Label>
+        <Label htmlFor="instagram">
+          <InstagramIcon className="text-pink-500" />
+          Instagram
+        </Label>
         <PrefixedInput
           id="instagram"
           prefix="@"
