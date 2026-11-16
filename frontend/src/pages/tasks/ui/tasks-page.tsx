@@ -70,7 +70,9 @@ function TaskList({
                 : 'border-border/70 text-muted-foreground hover:bg-muted',
             )}
           >
-            {value}
+            {value === ALL
+              ? t('tasks.filterAll')
+              : t(`tasks.status.${value}`, { defaultValue: value })}
           </button>
         ))}
       </div>
@@ -86,7 +88,12 @@ function TaskList({
         </div>
       ) : visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
-          Нет заданий со статусом «{filter}».
+          {t('tasks.noneWithStatus', {
+            status:
+              filter === ALL
+                ? t('tasks.filterAll')
+                : t(`tasks.status.${filter}`, { defaultValue: filter }),
+          })}
         </p>
       ) : (
         <div className="flex flex-col gap-2">

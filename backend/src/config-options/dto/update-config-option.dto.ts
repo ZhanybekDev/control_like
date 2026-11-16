@@ -6,6 +6,7 @@ import {
   IsString,
   MaxLength,
   Min,
+  ValidateIf,
   MinLength,
 } from 'class-validator';
 
@@ -42,4 +43,19 @@ export class UpdateConfigOptionDto {
   @IsString()
   @MaxLength(500)
   address?: string | null;
+
+  /** Перевод названия; пустая строка или `null` — убрать перевод. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  labelRu?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  labelKy?: string | null;
 }

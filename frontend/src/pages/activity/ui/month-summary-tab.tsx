@@ -257,7 +257,7 @@ export function MonthSummaryTab({ month }: { month: string }) {
 
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
                 <span className="text-muted-foreground">
-                  Показано {view.from}–{view.to} из {view.total}
+                  {t('activity.summary.shown', { from: view.from, to: view.to, total: view.total })}
                 </span>
 
                 <label className="flex items-center gap-2">

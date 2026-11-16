@@ -30,13 +30,13 @@ const NUMBER_MAX_LENGTH = 64
 const NOTE_MAX_LENGTH = 1000
 
 function ExtensionHistory({ contract }: { contract: EmploymentContract }) {
+  const { t } = useTranslation()
   if (contract.extensions.length === 0) return null
 
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
       <h4 className="text-sm font-medium">
-        Продлевался {contract.extensions.length}{' '}
-        {contract.extensions.length === 1 ? 'раз' : 'раза'}
+        {t('contracts.extendedHistory', { count: contract.extensions.length })}
       </h4>
       <ul className="space-y-1.5">
         {contract.extensions.map((extension) => (
@@ -45,7 +45,9 @@ function ExtensionHistory({ contract }: { contract: EmploymentContract }) {
               {toDisplayDate(extension.previousEndDate)} →{' '}
               {toDisplayDate(extension.newEndDate)}
             </span>
-            {extension.number ? <> · доп. № {extension.number}</> : null}
+            {extension.number ? (
+              <> · {t('contracts.supplementaryNumber', { number: extension.number })}</>
+            ) : null}
             {extension.note ? <> · {extension.note}</> : null}
           </li>
         ))}
@@ -121,7 +123,10 @@ export function ExtendContractDialog({
         <DialogHeader>
           <DialogTitle>{t('contracts.prodlitKontrakt')}</DialogTitle>
           <DialogDescription>
-            {contract.fullName} · срок до {toDisplayDate(contract.endDate)}.
+            {t('contracts.termUntil', {
+              name: contract.fullName,
+              date: toDisplayDate(contract.endDate),
+            })}{' '}
             {t('contracts.sameContract')}
           </DialogDescription>
         </DialogHeader>
@@ -158,13 +163,15 @@ export function ExtendContractDialog({
                     )
                   }
                 >
-                  {months} мес.
+                  {t('contracts.monthsShort', { count: months })}
                 </Button>
               ))}
             </div>
             {tooEarly ? (
               <p className="text-sm text-destructive">
-                Новый срок должен быть позже {toDisplayDate(contract.endDate)}.
+                {t('contracts.newTermTooEarly', {
+                  date: toDisplayDate(contract.endDate),
+                })}{' '}
                 {t('contracts.shorteningViaEdit')}
               </p>
             ) : null}

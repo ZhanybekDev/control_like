@@ -153,7 +153,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
                 isActive
-                  ? 'bg-accent text-accent-foreground'
+                  ? 'bg-accent text-accent-foreground shadow-[inset_3px_0_0_var(--color-gold)]'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )
             }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { cn } from '@/shared/lib'
 import { AccountAvatar, type TimelineBirthday } from '@/entities/account'
+import { useIntlLocale } from '@/shared/i18n'
 import { dayLabel } from '../lib/date-label'
 
 const TOMORROW = 1
@@ -51,6 +52,7 @@ export function BirthdayCard({
   onSelect: () => void
 }) {
   const { t } = useTranslation()
+  const locale = useIntlLocale()
   const isPast = event.daysUntil < 0
   const isToday = event.daysUntil === 0
   const name = event.account.fullName ?? event.account.username
@@ -71,7 +73,7 @@ export function BirthdayCard({
       )}
     >
       <CardHeader isToday={isToday}>
-        {dayLabel(event.date.day, event.date.month)}
+        {dayLabel(event.date.day, event.date.month, locale)}
       </CardHeader>
 
       {/* Квадрат во всю ширину: фотографии сотрудников — главное в карточке,

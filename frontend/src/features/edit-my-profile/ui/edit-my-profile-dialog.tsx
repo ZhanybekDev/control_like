@@ -164,7 +164,7 @@ export function EditMyProfileDialog({
               id="my-full-name"
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
-              placeholder="Иван Иванов"
+              placeholder={t('register.namePlaceholder')}
             />
           </div>
 
@@ -303,7 +303,7 @@ export function EditMyProfileDialog({
               {update.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : null}
-              {update.isPending ? 'Сохраняю…' : 'Сохранить'}
+              {update.isPending ? t('common.saving') : t('common.save')}
             </Button>
           </div>
         </form>

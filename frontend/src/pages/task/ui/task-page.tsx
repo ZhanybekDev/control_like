@@ -17,6 +17,10 @@ import { TaskStatusActions } from '@/features/task-status'
 import { SendTaskCardButton } from '@/features/send-task-to-cabinet'
 import { TaskComments } from '@/features/task-comments'
 
+// Числовая дата — дд.мм.гггг на обоих языках: для ky-KG браузеры и Node
+// выдают разный, местами путаный порядок (например «2026-12-03» для 12 марта).
+const NUMERIC_DATE_LOCALE = 'ru-RU'
+
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
@@ -87,8 +91,10 @@ export function TaskPage() {
               )}
             >
               <CalendarClock className="size-4" />
-              До {new Date(task.deadline).toLocaleDateString('ru-RU')}
-              {overdue ? ' — просрочено' : ''}
+              {t('tasks.deadlineUntil', {
+                date: new Date(task.deadline).toLocaleDateString(NUMERIC_DATE_LOCALE),
+              })}
+              {overdue ? ` — ${t('tasks.overdue')}` : ''}
             </span>
           ) : null}
         </div>

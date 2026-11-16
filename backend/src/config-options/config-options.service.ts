@@ -75,6 +75,8 @@ export class ConfigOptionsService {
         repo.create({
           category: dto.category,
           value,
+          labelRu: this.optionalText(dto.labelRu),
+          labelKy: this.optionalText(dto.labelKy),
           ...(dto.category === 'subdivision'
             ? {
                 regionId: dto.regionId ?? null,
@@ -108,6 +110,12 @@ export class ConfigOptionsService {
         .save({
           id,
           value,
+          ...(dto.labelRu !== undefined
+            ? { labelRu: this.optionalText(dto.labelRu) }
+            : {}),
+          ...(dto.labelKy !== undefined
+            ? { labelKy: this.optionalText(dto.labelKy) }
+            : {}),
           ...(dto.regionId !== undefined ? { regionId: dto.regionId } : {}),
           ...(dto.postalIndex !== undefined
             ? { postalIndex: this.optionalText(dto.postalIndex) }

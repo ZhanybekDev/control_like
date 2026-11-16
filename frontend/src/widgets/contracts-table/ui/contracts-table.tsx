@@ -35,6 +35,7 @@ import {
   ExtendContractDialog,
   TerminateContractDialog,
 } from '@/features/manage-contracts'
+import { useNameLabels } from '@/entities/config-option'
 
 // Порядок фильтра — от «требует действия» к «уже неважно». Просроченные первыми
 // не случайно: ради них весь раздел и существует.
@@ -73,7 +74,7 @@ function matchesQuery(contract: EmploymentContract, query: string): boolean {
  */
 function MissingField({ label }: { label: string }) {
   return (
-    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-300">
+    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
       {label}
     </span>
   )
@@ -156,6 +157,7 @@ function ExtendAction({ contract }: { contract: EmploymentContract }) {
 
 export function ContractsTable() {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const { data: contracts, isLoading } = useContracts()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<ContractStatus | 'all'>('all')
@@ -261,7 +263,7 @@ export function ContractsTable() {
                     <div className="flex flex-col">
                       <span className="font-medium">{contract.fullName}</span>
                       <span className="text-xs text-muted-foreground">
-                        {contract.position ?? t('contracts.noPosition')}
+                        {contract.position ? names.position(contract.position) : t('contracts.noPosition')}
                       </span>
                     </div>
                   </TableCell>
@@ -276,7 +278,7 @@ export function ContractsTable() {
                       </span>
                       {contract.terminatedOn ? (
                         <span className="text-xs text-muted-foreground">
-                          расторгнут {toDisplayDate(contract.terminatedOn)}
+                          {t('contracts.terminatedOn', { date: toDisplayDate(contract.terminatedOn) })}
                         </span>
                       ) : null}
                       {contract.number ? (
@@ -289,8 +291,7 @@ export function ContractsTable() {
                           документ, а несколько. */}
                       {contract.extensions.length > 0 ? (
                         <span className="text-xs text-muted-foreground">
-                          продлевался {contract.extensions.length}{' '}
-                          {t('contracts.extendedTimes', { count: contract.extensions.length })}
+                          {t('contracts.extendedCount', { count: contract.extensions.length })}
                         </span>
                       ) : null}
                     </div>
@@ -322,7 +323,7 @@ export function ContractsTable() {
                                 variant="outline"
                                 size="sm"
                                 className="text-destructive"
-                                aria-label={`Расторгнуть контракт: ${contract.fullName ?? contract.id}`}
+                                aria-label={t('contracts.terminateOf', { name: contract.fullName ?? contract.id })}
                               >
                                 <XCircle />
                               </Button>
@@ -337,7 +338,7 @@ export function ContractsTable() {
                             <Button
                               variant="outline"
                               size="sm"
-                              aria-label={`Изменить контракт: ${contract.fullName ?? contract.id}`}
+                              aria-label={t('contracts.editOf', { name: contract.fullName ?? contract.id })}
                             >
                               <Pencil />
                             </Button>
@@ -352,7 +353,7 @@ export function ContractsTable() {
                               variant="outline"
                               size="sm"
                               className="text-destructive"
-                              aria-label={`Удалить контракт: ${contract.fullName ?? contract.id}`}
+                              aria-label={t('contracts.deleteOf', { name: contract.fullName ?? contract.id })}
                             >
                               <Trash2 />
                             </Button>

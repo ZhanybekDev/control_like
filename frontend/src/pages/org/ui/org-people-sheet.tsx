@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Pencil, Plus, X } from 'lucide-react'
 import { AccountAvatar } from '@/entities/account'
+import { useNameLabels } from '@/entities/config-option'
 import {
   useOrgCandidates,
   useOrgPeople,
@@ -55,6 +56,7 @@ export function OrgPeopleSheet({
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const [query, setQuery] = useState('')
   const target = view?.mode === 'target' ? view.target : null
   const unitId =
@@ -87,11 +89,17 @@ export function OrgPeopleSheet({
     const needle = query.trim().toLocaleLowerCase('ru')
     if (needle === '' || list === undefined) return list ?? []
     return list.filter((person) =>
-      [person.fullName, person.position, person.pssiName]
-        .filter((value): value is string => value !== null)
+      [
+        person.fullName,
+        person.position,
+        person.position && names.position(person.position),
+        person.pssiName,
+        person.pssiName && names.subdivision(person.pssiName),
+      ]
+        .filter((value): value is string => Boolean(value))
         .some((value) => value.toLocaleLowerCase('ru').includes(needle)),
     )
-  }, [list, query])
+  }, [list, query, names])
 
   const mutationError = remove.error ?? update.error
 
@@ -201,8 +209,8 @@ export function OrgPeopleSheet({
                   ].map((source) => {
                     const label =
                       source.kind === 'position'
-                        ? t('orgUnits.compositionPosition', { name: source.name })
-                        : t('orgUnits.compositionSubdivision', { name: source.name })
+                        ? t('orgUnits.compositionPosition', { name: names.position(source.name) })
+                        : t('orgUnits.compositionSubdivision', { name: names.subdivision(source.name) })
                     return (
                       <li
                         key={`${source.kind}:${source.name}`}
@@ -296,7 +304,10 @@ export function OrgPeopleSheet({
                     </p>
                     {person.position || person.pssiName ? (
                       <p className="truncate text-xs text-muted-foreground">
-                        {[person.position, person.pssiName]
+                        {[
+                          person.position && names.position(person.position),
+                          person.pssiName && names.subdivision(person.pssiName),
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </p>

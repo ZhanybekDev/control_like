@@ -30,6 +30,7 @@ import {
   type MemberView,
   type TaskCardView,
 } from '@/entities/chat'
+import { useNameLabels } from '@/entities/config-option'
 
 /**
  * Сведения о треде: кто сидит в обоих кабинетах (и кто сейчас в сети), задачи
@@ -171,6 +172,7 @@ function Loading() {
 
 function CabinetMembers({ cabinet, members }: { cabinet: CabinetRef; members: MemberView[] }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   return (
     <section>
       <h3 className="mb-1 text-xs font-medium text-muted-foreground">
@@ -196,7 +198,7 @@ function CabinetMembers({ cabinet, members }: { cabinet: CabinetRef; members: Me
                   {member.name}
                 </span>
                 <span className="block truncate text-xs text-muted-foreground">
-                  {member.userId === null ? t('chat.info.noLogin') : member.position}
+                  {member.userId === null ? t('chat.info.noLogin') : member.position && names.position(member.position)}
                 </span>
               </span>
             </li>

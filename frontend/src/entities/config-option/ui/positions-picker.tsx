@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { Button, SearchableSelect } from '@/shared/ui'
 import { useConfigOptions } from '../model/queries'
+import { useNameLabels } from '../model/localized-names'
 
 /**
  * Несколько должностей из справочника «Конфигурация → Должность»: выбранные
@@ -28,6 +29,7 @@ export function PositionsPicker({
 }) {
   const { t } = useTranslation()
   const { data: options, isPending } = useConfigOptions()
+  const names = useNameLabels()
 
   const choices = useMemo(
     () =>
@@ -38,11 +40,11 @@ export function PositionsPicker({
         )
         .map((option) => ({
           value: option.value,
-          label: option.value,
+          label: names.position(option.value),
           hint: hintOf?.(option.value),
         }))
         .sort((a, b) => a.label.localeCompare(b.label, 'ru')),
-    [options, value, hintOf],
+    [options, value, hintOf, names],
   )
 
   return (
@@ -57,7 +59,7 @@ export function PositionsPicker({
                 className="flex max-w-full items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-xs"
               >
                 <span className="min-w-0 break-words">
-                  {title}
+                  {names.position(title)}
                   {warning ? (
                     <span className="text-amber-500">
                       {' · '}
@@ -70,7 +72,7 @@ export function PositionsPicker({
                   size="icon"
                   variant="ghost"
                   className="size-6 shrink-0"
-                  aria-label={t('positionsPicker.remove', { title })}
+                  aria-label={t('positionsPicker.remove', { title: names.position(title) })}
                   onClick={() =>
                     onChange(value.filter((selected) => selected !== title))
                   }

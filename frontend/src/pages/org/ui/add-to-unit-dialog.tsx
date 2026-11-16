@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useConfigOptions } from '@/entities/config-option'
+import { localizedName, useConfigOptions, useNameLabels } from '@/entities/config-option'
 import {
   useAddOrgUnitMembers,
   useOrgCandidates,
@@ -48,6 +48,7 @@ export function AddToUnitDialog({
   canPick: boolean
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const { toast } = useToast()
   const { data: options } = useConfigOptions()
   const candidates = useOrgCandidates(open)
@@ -85,16 +86,25 @@ export function AddToUnitDialog({
     const needle = query.trim().toLocaleLowerCase('ru')
     if (needle === '') return matching
     return matching.filter((p) =>
-      [p.fullName, p.position, p.pssiName]
-        .filter((v): v is string => v !== null)
+      [
+        p.fullName,
+        p.position,
+        p.position && names.position(p.position),
+        p.pssiName,
+        p.pssiName && names.subdivision(p.pssiName),
+      ]
+        .filter((v): v is string => Boolean(v))
         .some((v) => v.toLocaleLowerCase('ru').includes(needle)),
     )
-  }, [matching, query])
+  }, [matching, query, names])
 
   const choices = (category: 'position' | 'subdivision') =>
     (options ?? [])
       .filter((option) => option.category === category)
-      .map((option) => ({ value: option.value, label: option.value }))
+      .map((option) => ({
+        value: option.value,
+        label: category === 'position' ? names.position(option.value) : names.subdivision(option.value),
+      }))
       .sort((a, b) => a.label.localeCompare(b.label, 'ru'))
 
   const already =
@@ -187,7 +197,7 @@ export function AddToUnitDialog({
     >
       <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{t('orgUnits.addToTitle', { name: unit.name })}</DialogTitle>
+          <DialogTitle>{t('orgUnits.addToTitle', { name: localizedName(unit.name, unit, names.language) })}</DialogTitle>
           <DialogDescription>{t('orgUnits.addToDescription')}</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -311,7 +321,10 @@ export function AddToUnitDialog({
                           <span className="block truncate text-xs text-muted-foreground">
                             {inBlock
                               ? t('orgUnits.alreadyHere')
-                              : [person.position, person.pssiName]
+                              : [
+                                  person.position && names.position(person.position),
+                                  person.pssiName && names.subdivision(person.pssiName),
+                                ]
                                   .filter(Boolean)
                                   .join(' · ')}
                           </span>

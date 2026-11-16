@@ -138,7 +138,7 @@ export function FundPanel() {
       <div className="border-t pt-6">
         <h2 className="mb-4 text-sm font-medium">
           {t('fund.whoPaid', { month: periodLabel(period, locale) })}
-          {amount === null ? '' : ` · ${amount} сом с человека`}
+          {amount === null ? '' : ` · ${t('fund.perPerson', { amount })}`}
         </h2>
 
         {accountsQuery.isPending || contributionsQuery.isPending ? (

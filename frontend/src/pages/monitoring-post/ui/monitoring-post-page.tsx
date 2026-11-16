@@ -150,7 +150,7 @@ function CommentsSummary({ post }: { post: MonitoredPostDetail }) {
             </h2>
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
               <MessageCircle className="size-4 text-sky-500" />
-              {commentedCount} из {post.checked}
+              {t('monitoringPost.commentedRatio', { done: commentedCount, total: post.checked })}
             </span>
           </div>
 
@@ -262,7 +262,7 @@ function CopyReminderButton({
       </Button>
       {skippedCount > 0 ? (
         <p className="text-xs text-muted-foreground">
-          {skippedCount} без ФИО — не вошли в список.
+          {t('monitoringPost.skippedNoName', { value: skippedCount })}
         </p>
       ) : null}
     </div>

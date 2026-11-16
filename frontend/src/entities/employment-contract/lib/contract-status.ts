@@ -1,4 +1,4 @@
-import { pluralDays } from '@/shared/lib'
+import { i18next } from '@/shared/i18n'
 import type { ContractStatus } from '../model/types'
 
 // Только отображение: подпись, цвет и человеческая фраза про остаток. Дат этот
@@ -33,11 +33,10 @@ export const CONTRACT_STATUS_CLASSES: Record<ContractStatus, string> = {
  */
 export function remainingLabel(status: ContractStatus, daysLeft: number): string {
   if (status === 'terminated') return '—'
-  if (status === 'upcoming') return 'Ещё не начался'
+  if (status === 'upcoming') return i18next.t('contracts.remaining.notStarted')
   if (daysLeft < 0) {
-    const overdue = Math.abs(daysLeft)
-    return `Просрочен на ${overdue} ${pluralDays(overdue)}`
+    return i18next.t('contracts.remaining.overdue', { count: Math.abs(daysLeft) })
   }
-  if (daysLeft === 0) return 'Последний день'
-  return `${daysLeft} ${pluralDays(daysLeft)}`
+  if (daysLeft === 0) return i18next.t('contracts.remaining.lastDay')
+  return i18next.t('contracts.remaining.days', { count: daysLeft })
 }

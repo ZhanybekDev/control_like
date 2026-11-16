@@ -9,6 +9,7 @@ import {
   unsubscribeFromPush,
   setPushDisabled,
 } from '@/shared/api'
+import { i18next } from '@/shared/i18n'
 
 const pushKeys = {
   key: ['push', 'vapid-key'] as const,
@@ -30,7 +31,7 @@ export function useWebPush() {
   const subscribed = useQuery({
     queryKey: pushKeys.subscription(user?.id),
     queryFn: async ({ signal }) => {
-      if (!user || typeof key.data !== 'string') throw new Error('Web Push недоступен')
+      if (!user || typeof key.data !== 'string') throw new Error(i18next.t('notifications.push.unavailable'))
       try {
         return await synchronizePush(user.id, key.data, signal)
       } catch (error) {
@@ -63,7 +64,7 @@ export function useWebPush() {
   const enable = useMutation<void, Error, void>({
     mutationFn: async () => {
       if (!userId || typeof key.data !== 'string')
-        throw new Error('Web Push на сервере не настроен')
+        throw new Error(i18next.t('notifications.push.notConfigured'))
       await subscribeToPush(key.data, userId)
       await setPushDisabled(userId, false)
     },
@@ -71,7 +72,7 @@ export function useWebPush() {
   })
   const disable = useMutation<void, Error, void>({
     mutationFn: async () => {
-      if (!userId) throw new Error('Сессия завершена')
+      if (!userId) throw new Error(i18next.t('notifications.push.sessionEnded'))
       await setPushDisabled(userId, true)
       await unsubscribeFromPush(userId)
     },

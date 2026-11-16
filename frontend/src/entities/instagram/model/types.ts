@@ -1,3 +1,5 @@
+import { i18next } from '@/shared/i18n'
+
 export type InstagramStatusKind = 'ok' | 'expired' | 'error'
 
 export interface InstagramStatus {
@@ -85,14 +87,30 @@ export const LOGIN_STEPS = [
 
 export type LoginStep = (typeof LOGIN_STEPS)[number]
 
-export const LOGIN_STEP_LABEL: Record<LoginStep, string> = {
-  credentials: 'Читаю сохранённые данные',
-  device: 'Получаю ключ шифрования',
-  encrypt: 'Шифрую пароль',
-  authenticate: 'Вхожу в аккаунт',
-  two_factor: 'Подтверждаю код 2FA',
-  harvest: 'Сохраняю cookie сессии',
-  verify: 'Проверяю сессию',
+// Подписи шагов на языке сайта. Геттеры, а не строки: подпись берётся в момент
+// отрисовки, поэтому смена языка не требует пересоздавать таблицу.
+export const LOGIN_STEP_LABEL: Readonly<Record<LoginStep, string>> = {
+  get credentials() {
+    return i18next.t('instagram.loginStep.credentials')
+  },
+  get device() {
+    return i18next.t('instagram.loginStep.device')
+  },
+  get encrypt() {
+    return i18next.t('instagram.loginStep.encrypt')
+  },
+  get authenticate() {
+    return i18next.t('instagram.loginStep.authenticate')
+  },
+  get two_factor() {
+    return i18next.t('instagram.loginStep.twoFactor')
+  },
+  get harvest() {
+    return i18next.t('instagram.loginStep.harvest')
+  },
+  get verify() {
+    return i18next.t('instagram.loginStep.verify')
+  },
 }
 
 export interface LoginEvent {

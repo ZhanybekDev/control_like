@@ -43,11 +43,11 @@ export function MyAvatarEditor({ account }: { account: Account }) {
   async function onPick(file: File): Promise<void> {
     setError(null)
     if (!file.type.startsWith('image/') && !isHeic(file)) {
-      setError('Выберите изображение (JPEG, PNG, HEIC и т.д.).')
+      setError(t('avatar.pickImage'))
       return
     }
     if (file.size > MAX_IMAGE_INPUT_BYTES) {
-      setError('Файл слишком большой — более 30 МБ.')
+      setError(t('accounts.edit.fileTooBig'))
       return
     }
 
@@ -55,7 +55,7 @@ export function MyAvatarEditor({ account }: { account: Account }) {
     try {
       setCropping(await prepareImageForUpload(file, 'avatar'))
     } catch {
-      setError('Не удалось обработать изображение — попробуйте другое.')
+      setError(t('avatar.processFailed'))
     } finally {
       setConverting(false)
     }
@@ -125,7 +125,9 @@ export function MyAvatarEditor({ account }: { account: Account }) {
             onClick={() => inputRef.current?.click()}
           >
             <Camera />
-            {shown.hasAvatar ? 'Заменить фото' : 'Загрузить фото'}
+            {shown.hasAvatar
+              ? t('avatar.replacePhoto')
+              : t('accounts.edit.uploadPhoto')}
           </Button>
           {shown.hasAvatar ? (
             <Button

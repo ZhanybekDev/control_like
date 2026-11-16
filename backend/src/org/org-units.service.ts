@@ -34,9 +34,14 @@ const dutiesOf = (value: string | null | undefined): string | null => {
   return text === '' ? null : text;
 };
 
+/** Перевод названия — то же правило: пустой — `null`. */
+const labelOf = dutiesOf;
+
 export interface OrgUnitView {
   id: number;
   name: string;
+  labelRu: string | null;
+  labelKy: string | null;
   kind: OrgUnitKind;
   positions: string[];
   subdivisions: string[];
@@ -150,6 +155,8 @@ export class OrgUnitsService {
           parentId: dto.parentId,
           staffQuota: dto.staffQuota ?? null,
           duties: dutiesOf(dto.duties),
+          labelRu: labelOf(dto.labelRu),
+          labelKy: labelOf(dto.labelKy),
           sortOrder: Number(last?.max ?? -1) + 1,
         }),
       );
@@ -220,6 +227,12 @@ export class OrgUnitsService {
             ? {}
             : { staffQuota: dto.staffQuota }),
           ...(dto.duties === undefined ? {} : { duties: dutiesOf(dto.duties) }),
+          ...(dto.labelRu === undefined
+            ? {}
+            : { labelRu: labelOf(dto.labelRu) }),
+          ...(dto.labelKy === undefined
+            ? {}
+            : { labelKy: labelOf(dto.labelKy) }),
         },
       );
     });

@@ -5,6 +5,7 @@ import { dataSourceOptions } from '../config/typeorm.config';
 import { SubdivisionHierarchy1792773182000 } from '../migrations/1792773182000-SubdivisionHierarchy';
 import { AddSubdivisionDetails1793140000000 } from '../migrations/1793140000000-AddSubdivisionDetails';
 import { FixKyrgyzstanRegions1793141000000 } from '../migrations/1793141000000-FixKyrgyzstanRegions';
+import { LocalizedNames1794800000000 } from '../migrations/1794800000000-LocalizedNames';
 import { ConfigOptionsService } from './config-options.service';
 import { ConfigOption } from './entities/config-option.entity';
 import {
@@ -23,6 +24,7 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
   const hierarchy = new SubdivisionHierarchy1792773182000();
   const details = new AddSubdivisionDetails1793140000000();
   const fixedRegions = new FixKyrgyzstanRegions1793141000000();
+  const localizedNames = new LocalizedNames1794800000000();
 
   beforeAll(async () => {
     db = await new DataSource({
@@ -53,6 +55,7 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
     )) as unknown[];
     await hierarchy.up(q);
     await details.up(q);
+    await localizedNames.up(q);
   });
   afterAll(async () => {
     if (q) {
@@ -205,6 +208,7 @@ describe('Fixed regions and unchanged PSSI records (PostgreSQL)', () => {
     const before = (await q.query(
       'SELECT id,category,value,"createdAt" FROM config_option ORDER BY id',
     )) as unknown[];
+    await localizedNames.down(q);
     await details.down(q);
     await hierarchy.down(q);
     expect(await q.query('SELECT * FROM config_option ORDER BY id')).toEqual(

@@ -11,6 +11,8 @@ import {
   DialogTitle,
   ReportBody,
 } from '@/shared/ui'
+import { proposalStatusLabel, type ProposalStatus } from '@/entities/proposal'
+import { taskStatusLabel, type TaskStatus } from '@/entities/task'
 import type { EmployeeCard, ReportRow } from '../api/activity-api'
 import {
   deleteReport,
@@ -74,7 +76,7 @@ export function EmployeeCardPanel({
           растягивать окно за пределы экрана. */}
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>{query.data?.fullName ?? 'Сотрудник'}</DialogTitle>
+          <DialogTitle>{query.data?.fullName ?? t('activity.summary.employee')}</DialogTitle>
           <DialogDescription>
             {query.data
               ? t('activity.employee.monthDays', {
@@ -219,7 +221,7 @@ export function EmployeeCardPanel({
                       <span className="font-medium">{task.title}</span>
                       <span className="text-muted-foreground">
                         {' '}
-                        · {task.status} · {task.createdAt}
+                        · {taskStatusLabel(task.status as TaskStatus, t)} · {task.createdAt}
                       </span>
                     </li>
                   ))}
@@ -236,7 +238,7 @@ export function EmployeeCardPanel({
                     <li key={proposal.id} className="rounded-md bg-muted/40 p-2 text-sm">
                       <p className="whitespace-pre-wrap">{proposal.description}</p>
                       <p className="text-muted-foreground">
-                        {proposal.status} · {proposal.createdAt}
+                        {proposalStatusLabel(proposal.status as ProposalStatus, t)} · {proposal.createdAt}
                       </p>
                     </li>
                   ))}

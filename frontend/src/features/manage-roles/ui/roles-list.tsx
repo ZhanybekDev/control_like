@@ -1,4 +1,5 @@
 import { Pencil, Trash2, TriangleAlert, Users } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Badge, Button } from '@/shared/ui'
 import { cn } from '@/shared/lib'
 import { useDeleteRole, type Role } from '@/entities/role'
@@ -13,6 +14,7 @@ export function RolesList({
   selectedId: number | null
   onSelect: (id: number) => void
 }) {
+  const { t } = useTranslation()
   const remove = useDeleteRole()
 
   return (
@@ -36,15 +38,15 @@ export function RolesList({
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">{role.name}</span>
                   {role.isSystem ? (
-                    <Badge variant="secondary">системная</Badge>
+                    <Badge variant="secondary">{t('roles.badgeSystem')}</Badge>
                   ) : null}
                   {role.isDefault ? (
-                    <Badge variant="outline">по умолчанию</Badge>
+                    <Badge variant="outline">{t('roles.badgeDefault')}</Badge>
                   ) : null}
                   {/* Видно сразу в списке: иначе, чтобы узнать, ждут ли от
                       роли КПД, пришлось бы открывать каждую по очереди. */}
                   {!role.writesKpd ? (
-                    <Badge variant="outline">без КПД</Badge>
+                    <Badge variant="outline">{t('roles.badgeNoKpd')}</Badge>
                   ) : null}
                 </span>
                 <span className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
@@ -63,7 +65,7 @@ export function RolesList({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Переименовать роль ${role.name}`}
+                    aria-label={t('roles.renameAria', { name: role.name })}
                   >
                     <Pencil className="size-4" />
                   </Button>
@@ -75,12 +77,12 @@ export function RolesList({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Удалить роль ${role.name}`}
+                  aria-label={t('roles.deleteAria', { name: role.name })}
                   disabled={remove.isPending}
                   onClick={() => {
                     if (
                       window.confirm(
-                        `Удалить роль «${role.name}»? Действие необратимо.`,
+                        t('roles.confirmDelete', { name: role.name }),
                       )
                     ) {
                       remove.mutate(role.id)

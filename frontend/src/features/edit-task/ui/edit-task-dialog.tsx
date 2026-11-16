@@ -151,7 +151,7 @@ export function EditTaskDialog({ task }: { task: Task }) {
               </Button>
             </DialogClose>
             <Button type="submit" disabled={!canSubmit || update.isPending}>
-              {update.isPending ? 'Сохраняю…' : 'Сохранить'}
+              {update.isPending ? t('common.saving') : t('common.save')}
             </Button>
           </div>
         </form>

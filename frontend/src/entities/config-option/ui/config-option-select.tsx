@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { pssiDisplayName } from '@/shared/lib'
 import { subdivisionOptions } from '../model/subdivisions'
 import { useConfigOptions } from '../model/queries'
+import { useNameLabels } from '../model/localized-names'
 import type { ConfigCategory } from '../model/types'
 
 // A dropdown backed by the editable option list for a category. Any stored value
@@ -20,7 +21,7 @@ export function ConfigOptionSelect({
   disabled,
   invalid,
   ariaLabel,
-  placeholder = 'Выберите…',
+  placeholder,
   className,
 }: {
   id?: string
@@ -35,13 +36,21 @@ export function ConfigOptionSelect({
 }) {
   const { t } = useTranslation()
   const { data, isLoading, isError } = useConfigOptions()
+  const names = useNameLabels()
+  // Подпись — на языке сайта, значение — исходное: его и хранит карточка.
+  const labelOf = (option: string): string => {
+    if (category === 'position') return names.position(option)
+    const label = names.subdivision(option)
+    // Нет перевода на русском сайте — прежняя подпись: ү/ө/ң русскими буквами.
+    return label === option && names.language === 'ru' ? pssiDisplayName(option) : label
+  }
 
   const rows = (data ?? []).filter((option) => option.category === category)
   const options = category === 'subdivision' && rows.some((row) => row.regionId != null)
-    ? subdivisionOptions(rows, t('subdivisions.unassigned'))
-    : rows.map((row) => ({ value: row.value, label: row.value }))
+    ? subdivisionOptions(rows, t('subdivisions.unassigned'), labelOf, names.region)
+    : rows.map((row) => ({ value: row.value, label: labelOf(row.value) }))
   const values = value && !options.some((option) => option.value === value)
-    ? [{ value, label: value }, ...options]
+    ? [{ value, label: labelOf(value) }, ...options]
     : options
 
   return (
@@ -54,11 +63,10 @@ export function ConfigOptionSelect({
       disabled={disabled}
       invalid={invalid}
       loading={isLoading}
-      options={values.map((option) => ({
-        ...option,
-        label: category === 'subdivision' ? pssiDisplayName(option.value) : option.label,
-      }))}
-      placeholder={isError ? 'Не удалось загрузить список' : placeholder}
+      options={values}
+      placeholder={
+        isError ? t('ui.select.loadFailed') : (placeholder ?? t('ui.select.placeholder'))
+      }
       searchPlaceholder={t('ui.select.search')}
       emptyMessage={t('ui.select.empty')}
     />

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { i18next } from '@/shared/i18n'
 import { Loader2, Minus, Plus, TriangleAlert } from 'lucide-react'
 import {
   Button,
@@ -85,7 +86,7 @@ export function AvatarCropDialog({
       setOffset({ x: 0, y: 0 })
       setError(null)
     }
-    img.onerror = () => setError('Не удалось открыть изображение.')
+    img.onerror = () => setError(i18next.t('avatar.openFailed'))
     img.src = url
     return () => URL.revokeObjectURL(url)
   }, [file])
@@ -121,7 +122,7 @@ export function AvatarCropDialog({
     canvas.height = OUTPUT
     const ctx = canvas.getContext('2d')
     if (!ctx) {
-      setError('Браузер не дал холст для обрезки.')
+      setError(t('avatar.noCanvas'))
       return
     }
 
@@ -145,7 +146,7 @@ export function AvatarCropDialog({
     canvas.toBlob(
       (blob) => {
         if (!blob) {
-          setError('Не удалось сохранить обрезанный кадр.')
+          setError(t('avatar.cropSaveFailed'))
           return
         }
         onCropped(

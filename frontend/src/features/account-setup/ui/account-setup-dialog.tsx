@@ -152,12 +152,14 @@ function SetupForm({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="size-4" />
-            {needsPassword ? 'Смените пароль' : 'Заполните профиль'}
+            {needsPassword
+              ? t('setup.changePasswordTitle')
+              : t('setup.fillProfileTitle')}
           </DialogTitle>
           <DialogDescription>
             {needsPassword
-              ? 'Вы вошли с временным паролем. Задайте новый, чтобы продолжить.'
-              : 'В профиле не хватает данных. Заполните их или пропустите — спросим при следующем входе.'}
+              ? t('setup.tempPasswordHint')
+              : t('setup.missingDataHint')}
           </DialogDescription>
         </DialogHeader>
 
@@ -215,7 +217,7 @@ function SetupForm({
                 />
                 {password.length > 0 && password.length < MIN_PASSWORD_LENGTH ? (
                   <p className="text-xs text-destructive">
-                    Минимум {MIN_PASSWORD_LENGTH} символов.
+                    {t('setup.minLength', { count: MIN_PASSWORD_LENGTH })}
                   </p>
                 ) : null}
               </div>
@@ -244,10 +246,10 @@ function SetupForm({
 
           <Button type="submit" disabled={!canSubmit}>
             {setup.isPending
-              ? 'Сохраняю…'
+              ? t('common.saving')
               : !needsPassword && missing.every((field) => profile[field].length === 0)
-                ? 'Заполню позже'
-                : 'Сохранить'}
+                ? t('setup.fillLater')
+                : t('common.save')}
           </Button>
         </form>
       </DialogContent>

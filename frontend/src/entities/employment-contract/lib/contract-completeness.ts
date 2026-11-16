@@ -1,3 +1,4 @@
+import { i18next } from '@/shared/i18n'
 import type { EmploymentContract } from '../model/types'
 
 /**
@@ -14,11 +15,11 @@ import type { EmploymentContract } from '../model/types'
  */
 const REQUIRED_FIELDS: readonly {
   key: 'fullName' | 'position' | 'district'
-  label: string
+  labelKey: string
 }[] = [
-  { key: 'fullName', label: 'ФИО' },
-  { key: 'position', label: 'должность' },
-  { key: 'district', label: 'район' },
+  { key: 'fullName', labelKey: 'contracts.requiredFields.fullName' },
+  { key: 'position', labelKey: 'contracts.requiredFields.position' },
+  { key: 'district', labelKey: 'contracts.requiredFields.district' },
 ]
 
 /** Чего не хватает в договоре, человеческими словами. Пусто — договор полон. */
@@ -27,5 +28,5 @@ export function missingContractFields(
 ): string[] {
   return REQUIRED_FIELDS.filter(
     (field) => (contract[field.key] ?? '').trim() === '',
-  ).map((field) => field.label)
+  ).map((field) => i18next.t(field.labelKey))
 }

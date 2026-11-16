@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { i18next } from "@/shared/i18n";
 import { CENTRAL_OFFICE_PSSI_NAME } from "@/shared/lib";
 import { pickDate, pickOption, renderWithProviders, sessionFixture } from "@/shared/lib/test-utils";
 import { AccountsPage } from "./accounts-page";
@@ -358,6 +359,75 @@ describe("AccountsPage", () => {
     await user.click(screen.getByRole("button", { name: new RegExp(CENTRAL_OFFICE_PSSI_NAME) }));
     expect(screen.queryByText("Асанов Асан")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("combobox", { name: /^Роль:/ })).toHaveLength(0);
+  });
+
+  it("раскрывает область без её отделов — отдел открывается только по щелчку", async () => {
+    const accounts = [
+      { id: 1, username: "a", fullName: "Асанов Асан", pssiName: "ПССИ Нарын" },
+      { id: 2, username: "b", fullName: "Бакиев Бакыт", pssiName: "ПССИ Кочкор" },
+    ].map((account) => ({ ...account, position: "Специалист", phone: "+996509311322", isActive: true, createdAt: "", updatedAt: "" }));
+    const subdivisions = [
+      { id: 1, category: "subdivision", value: "ПССИ Нарын", regionId: 7, region: { id: 7, name: "Нарынская область" } },
+      { id: 2, category: "subdivision", value: "ПССИ Кочкор", regionId: 7, region: { id: 7, name: "Нарынская область" } },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => jsonResponse(
+      String(url).endsWith("/auth/me") ? adminUser
+        : String(url).endsWith("/config-options") ? subdivisions
+        : accounts,
+    )));
+    renderWithProviders(<AccountsPage />);
+    const user = userEvent.setup();
+
+    // По умолчанию фильтр стоит на Центральном аппарате — выбираем область.
+    await pickOption(user, await screen.findByLabelText("Область"), /^Нарынская область/);
+    await user.click(await screen.findByRole("button", { name: /Нарынская область/ }));
+    const naryn = await screen.findByRole("button", { name: /ПССИ Нарын/ });
+    const kochkor = screen.getByRole("button", { name: /ПССИ Кочкор/ });
+    expect(naryn).toHaveAttribute("aria-expanded", "false");
+    expect(kochkor).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Асанов Асан")).not.toBeInTheDocument();
+    expect(screen.queryByText("Бакиев Бакыт")).not.toBeInTheDocument();
+
+    await user.click(naryn);
+    expect(await screen.findByText("Асанов Асан")).toBeInTheDocument();
+    expect(screen.queryByText("Бакиев Бакыт")).not.toBeInTheDocument();
+  });
+
+  it("показывает подразделения, области и должности на языке сайта", async () => {
+    const accounts = [
+      { id: 1, username: "a", fullName: "Асанов Асан", pssiName: "Нарын шаардык САКБ", position: "Сот аткаруучу" },
+    ].map((account) => ({ ...account, phone: "+996509311322", isActive: true, createdAt: "", updatedAt: "" }));
+    const options = [
+      {
+        id: 1, category: "subdivision", value: "Нарын шаардык САКБ", labelRu: "ПССИ г. Нарын", labelKy: null,
+        regionId: 4, region: { id: 4, name: "Нарынская область", labelRu: null, labelKy: "Нарын облусу" },
+      },
+      { id: 2, category: "position", value: "Сот аткаруучу", labelRu: "Судебный исполнитель", labelKy: null },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => jsonResponse(
+      String(url).endsWith("/auth/me") ? adminUser
+        : String(url).endsWith("/config-options") ? options
+        : accounts,
+    )));
+    renderWithProviders(<AccountsPage />);
+    const user = userEvent.setup();
+    await pickOption(user, await screen.findByLabelText("Область"), /^Нарынская область/);
+    await expandAllRegions(user);
+
+    // Русский сайт: кыргызские значения справочника — переводом.
+    expect(await screen.findByRole("button", { name: /ПССИ г\. Нарын/ })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Судебный исполнитель" })).toBeInTheDocument();
+    expect(screen.queryByText("Сот аткаруучу")).not.toBeInTheDocument();
+
+    // Кыргызский сайт: исходные кыргызские значения, область — переводом.
+    try {
+      await act(() => i18next.changeLanguage("ky"));
+      expect(await screen.findByRole("button", { name: /Нарын облусу/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Нарын шаардык САКБ/ })).toBeInTheDocument();
+      expect(screen.getByRole("cell", { name: "Сот аткаруучу" })).toBeInTheDocument();
+    } finally {
+      await act(() => i18next.changeLanguage("ru"));
+    }
   });
 
   it("marks contractors in the employee table", async () => {

@@ -116,7 +116,7 @@ export function TaskComments({
         <div className="flex justify-end">
           <Button size="sm" disabled={!canSend || add.isPending} onClick={send}>
             <Send />
-            {add.isPending ? 'Отправляю…' : 'Отправить'}
+            {add.isPending ? t('common.sending') : t('common.send')}
           </Button>
         </div>
       </div>

@@ -10,6 +10,8 @@ import {
   filterSubdivisions,
   type ConfigOption,
   type SubdivisionRegion,
+  TranslationFields,
+  useNameLabels,
 } from '@/entities/config-option'
 import { useHasPermission } from '@/entities/session'
 import {
@@ -34,11 +36,14 @@ function SubdivisionForm({
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const [name, setName] = useState(item?.value ?? '')
   const [parent, setParent] = useState(item?.regionId?.toString() ?? 'root')
   const [postalIndex, setPostalIndex] = useState(item?.postalIndex ?? '')
   const [email, setEmail] = useState(item?.email ?? '')
   const [address, setAddress] = useState(item?.address ?? '')
+  const [labelRu, setLabelRu] = useState(item?.labelRu ?? '')
+  const [labelKy, setLabelKy] = useState(item?.labelKy ?? '')
   const create = useCreateConfigOption()
   const update = useUpdateConfigOption()
   const pending = create.isPending || update.isPending
@@ -56,6 +61,8 @@ function SubdivisionForm({
       postalIndex: postalIndex.trim() || null,
       email: email.trim() || null,
       address: address.trim() || null,
+      labelRu: labelRu.trim() || null,
+      labelKy: labelKy.trim() || null,
     }
     if (item) update.mutate({ id: item.id, ...details }, { onSuccess: onClose })
     else create.mutate({ category: 'subdivision', ...details }, { onSuccess: onClose })
@@ -99,7 +106,7 @@ function SubdivisionForm({
                 ...regions
                   .map((row) => ({
                     value: String(row.id),
-                    label: row.name,
+                    label: names.region(row.name),
                   })),
               ]}
             />
@@ -116,12 +123,21 @@ function SubdivisionForm({
             <Label htmlFor="subdivision-address">{t('subdivisions.address')}</Label>
             <Input id="subdivision-address" value={address} onChange={(event) => setAddress(event.target.value)} maxLength={500} disabled={pending} />
           </div>
+          <div className="sm:col-span-2">
+            <TranslationFields
+              labelRu={labelRu}
+              labelKy={labelKy}
+              onLabelRuChange={setLabelRu}
+              onLabelKyChange={setLabelKy}
+              disabled={pending}
+            />
+          </div>
           {item ? (
             <div className="space-y-1 rounded-lg bg-muted/50 p-3 sm:col-span-2">
               <p className="text-sm font-medium">{t('subdivisions.currentHead')}</p>
               <p className="text-sm text-muted-foreground">
                 {item.currentHead?.fullName ?? t('subdivisions.noCurrentHead')}
-                {item.currentHead?.position ? ` · ${item.currentHead.position}` : ''}
+                {item.currentHead?.position ? ` · ${names.position(item.currentHead.position)}` : ''}
               </p>
             </div>
           ) : null}
@@ -147,6 +163,7 @@ function SubdivisionForm({
 
 export function SubdivisionsEditor() {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const canManage = useHasPermission('configuration.manage')
   const { data: rows = [], isPending, error } = useSubdivisionDetails()
   const regions = useSubdivisionRegions()
@@ -199,9 +216,17 @@ export function SubdivisionsEditor() {
             <tbody className="divide-y">
               {visibleRows.map((row) => (
                 <tr key={row.id}>
-                  <td className="px-4 py-3 font-medium [overflow-wrap:anywhere]">{row.value}</td>
+                  <td className="px-4 py-3 [overflow-wrap:anywhere]">
+                    <div className="font-medium">{row.value}</div>
+                    {/* Перевод — второй строкой: исходное значение остаётся ключом. */}
+                    {row.labelRu || row.labelKy ? (
+                      <div className="text-xs text-muted-foreground">
+                        {[row.labelRu, row.labelKy].filter(Boolean).join(' · ')}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 text-muted-foreground [overflow-wrap:anywhere]">
-                    {row.region?.name ?? t('subdivisions.noParent')}
+                    {row.region ? names.region(row.region.name) : t('subdivisions.noParent')}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground [overflow-wrap:anywhere]">
                     <div>{row.postalIndex || '—'}</div>
@@ -210,7 +235,7 @@ export function SubdivisionsEditor() {
                   </td>
                   <td className="px-4 py-3 [overflow-wrap:anywhere]">
                     <div className="font-medium">{row.currentHead?.fullName ?? t('subdivisions.noCurrentHead')}</div>
-                    {row.currentHead?.position ? <div className="text-muted-foreground">{row.currentHead.position}</div> : null}
+                    {row.currentHead?.position ? <div className="text-muted-foreground">{names.position(row.currentHead.position)}</div> : null}
                   </td>
                   {canManage ? (
                     <td className="px-2 py-2">

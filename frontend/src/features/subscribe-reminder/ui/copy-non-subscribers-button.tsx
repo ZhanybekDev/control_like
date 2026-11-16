@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui'
 import { useAccounts } from '@/entities/account'
 
@@ -22,6 +23,7 @@ function formatSubscribeReminder(names: string[]): string {
 // personnel directory. Self-contained (reads accounts itself), so it can be
 // dropped onto whichever page owns subscription checking.
 export function CopyNonSubscribersButton() {
+  const { t } = useTranslation()
   const { data: accounts } = useAccounts()
   const [copied, setCopied] = useState(false)
 
@@ -55,11 +57,13 @@ export function CopyNonSubscribersButton() {
         disabled={named.length === 0}
       >
         {copied ? <Check className="text-foreground" /> : <Copy />}
-        {copied ? 'Скопировано' : `Скопировать не подписанных (${named.length})`}
+        {copied
+          ? t('monitoringPost.copied')
+          : t('monitoring.copyNonSubscribers', { count: named.length })}
       </Button>
       {skippedCount > 0 ? (
         <p className="text-xs text-muted-foreground">
-          {skippedCount} без ФИО — не вошли в список.
+          {t('monitoringPost.skippedNoName', { value: skippedCount })}
         </p>
       ) : null}
     </div>

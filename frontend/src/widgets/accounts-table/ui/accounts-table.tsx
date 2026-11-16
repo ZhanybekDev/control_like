@@ -34,8 +34,10 @@ import {
 } from '@/entities/account'
 import { useCurrentUser, useHasPermission } from '@/entities/session'
 import {
+  useNameLabels,
   useSubdivisionHierarchy,
   type ConfigOption,
+  type NameLabels,
 } from '@/entities/config-option'
 import { AccountDetailsDialog } from '@/features/account-details'
 import { EditAccountDialog } from '@/features/edit-account'
@@ -105,17 +107,23 @@ function matchesQuery(
   account: Account,
   query: string,
   subdivisions: readonly ConfigOption[],
+  names: NameLabels,
 ): boolean {
   if (!query) return true
+  // Ищем и по исходному значению, и по переводу: «Нарын» найдёт и
+  // «Нарын шаардык САКБ», и «ПССИ г. Нарын».
   const haystack = [
     account.username,
     account.fullName,
     account.pssiName,
+    account.pssiName && names.subdivision(account.pssiName),
     account.secondedTo,
+    account.secondedTo && names.subdivision(account.secondedTo),
     account.position,
+    account.position && names.position(account.position),
     account.phone,
     account.telegramUsername,
-    ...accountRegions(account, subdivisions).map((region) => region.name),
+    ...accountRegions(account, subdivisions).flatMap((region) => [region.name, names.region(region.name)]),
   ]
     .filter(Boolean)
     .join(' ')
@@ -143,6 +151,7 @@ const AccountRowCells = memo(function AccountRowCells({
   rowNumber: number | undefined
 } & Omit<RowContext, 'rowNumberById'>) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   return (
     <>
       <div role="cell" className="border-r px-2 py-3 text-center tabular-nums text-muted-foreground">{rowNumber}</div>
@@ -176,14 +185,14 @@ const AccountRowCells = memo(function AccountRowCells({
               <Plane className="size-3" />
               {t('secondment.badge')}
             </Badge>
-            <SecondmentDetails account={account} showOrigin />
+            <SecondmentDetails account={account} showOrigin subdivisionLabel={names.subdivision} />
           </div>
         ) : (
-          account.pssiName || '—'
+          (account.pssiName && names.subdivision(account.pssiName)) || '—'
         )}
       </div>
       <div role="cell" className="min-w-0 whitespace-normal px-2 py-2">
-        {account.position || '—'}
+        {(account.position && names.position(account.position)) || '—'}
       </div>
       <div role="cell" className="px-2 py-2 tabular-nums">
         {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
@@ -234,6 +243,7 @@ const SubdivisionGroup = memo(function SubdivisionGroup({
   collapsed: boolean
   onToggle: (name: string) => void
 } & RowContext) {
+  const names = useNameLabels()
   return (
     <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
       <button
@@ -245,7 +255,7 @@ const SubdivisionGroup = memo(function SubdivisionGroup({
         <span className="grid size-7 place-items-center rounded-md bg-background text-muted-foreground shadow-sm">
           {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
         </span>
-        <span className="font-semibold">{group.name}</span>
+        <span className="font-semibold">{names.subdivision(group.name)}</span>
         <Badge variant="secondary" className="ml-auto gap-1 bg-background font-normal shadow-sm">
           <Users className="size-3" />
           {group.members.length}
@@ -342,16 +352,17 @@ const RegionSection = memo(function RegionSection({
   region,
   open,
   onToggle,
-  collapsedGroups,
+  openGroups,
   onToggleGroup,
   ...rowContext
 }: {
   region: RegionGroup
   open: boolean
   onToggle: (name: string) => void
-  collapsedGroups: ReadonlySet<string>
+  openGroups: ReadonlySet<string>
   onToggleGroup: (name: string) => void
 } & RowContext) {
+  const names = useNameLabels()
   return (
     <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
       <button
@@ -363,7 +374,7 @@ const RegionSection = memo(function RegionSection({
         <span className="grid size-8 place-items-center rounded-lg bg-background shadow-sm">
           {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
         </span>
-        <span className="font-semibold">{region.name}</span>
+        <span className="font-semibold">{names.region(region.name)}</span>
         <Badge className="ml-auto gap-1 font-normal"><Users className="size-3" />{region.count}</Badge>
       </button>
       {open ? (
@@ -372,7 +383,7 @@ const RegionSection = memo(function RegionSection({
             <SubdivisionGroup
               key={group.name}
               group={group}
-              collapsed={collapsedGroups.has(group.name)}
+              collapsed={!openGroups.has(group.name)}
               onToggle={onToggleGroup}
               {...rowContext}
             />
@@ -389,13 +400,15 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   const { data: me } = useCurrentUser()
   const { data: accounts, isLoading } = useAccounts()
   const hierarchy = useSubdivisionHierarchy()
+  const names = useNameLabels()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [viewMode, setViewMode] = useState<'grouped' | 'flat'>('grouped')
   const [openRegions, setOpenRegions] = useState<Set<string>>(() => new Set())
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
-    () => new Set(),
-  )
+  // Отделы внутри области свёрнуты, пока их не откроют: открытая область
+  // показывает только список отделов, а не сотни строк сразу.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set())
+  const [flatCollapsed, setFlatCollapsed] = useState(false)
   const [editing, setEditing] = useState<Account | null>(null)
   const [viewing, setViewing] = useState<Account | null>(null)
 
@@ -405,9 +418,9 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
     return accounts.filter(
       (account) =>
         matchesAccountFilters(account, filters, hierarchy.data) &&
-        matchesQuery(account, deferredQuery, subdivisions),
+        matchesQuery(account, deferredQuery, subdivisions, names),
     )
-  }, [accounts, filters, deferredQuery, hierarchy.data])
+  }, [accounts, filters, deferredQuery, hierarchy.data, names])
 
   const groups = useMemo(() => {
     const grouped = new Map<string, Account[]>()
@@ -417,8 +430,9 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
       if (group) group.push(account)
       else grouped.set(name, [account])
     }
+    // Порядок — по названию на языке сайта, как его и видят в заголовках.
     return [...grouped.entries()]
-      .sort(([left], [right]) => left.localeCompare(right, 'ru'))
+      .sort(([left], [right]) => names.subdivision(left).localeCompare(names.subdivision(right), 'ru'))
       .map(([name, members]) => ({
         name,
         members: members.sort((left, right) =>
@@ -428,7 +442,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
           ),
         ),
       }))
-  }, [filtered, t])
+  }, [filtered, t, names])
 
   const regionGroups = useMemo<RegionGroup[]>(() => {
     const regionBySubdivision = new Map(
@@ -445,20 +459,24 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
       else regions.set(region, [group])
     }
     return [...regions.entries()]
-      .sort(([left], [right]) => left.localeCompare(right, 'ru'))
+      .sort(([left], [right]) => names.region(left).localeCompare(names.region(right), 'ru'))
       .map(([name, subdivisions]) => ({
         name,
         subdivisions,
         count: subdivisions.reduce((total, item) => total + item.members.length, 0),
       }))
-  }, [groups, hierarchy.data, t])
+  }, [groups, hierarchy.data, t, names])
 
   const flatGroup = useMemo<AccountGroup>(
     () => ({ name: t('accounts.allUsers'), members: filtered }),
     [filtered, t],
   )
 
-  const allRegionsExpanded = regionGroups.every((region) => openRegions.has(region.name))
+  const allRegionsExpanded = regionGroups.every(
+    (region) =>
+      openRegions.has(region.name) &&
+      region.subdivisions.every((group) => openGroups.has(group.name)),
+  )
   const rowNumberById = useMemo(
     () => new Map(
       (viewMode === 'flat'
@@ -470,7 +488,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
   )
 
   const toggleGroup = useCallback((name: string) => {
-    setCollapsedGroups((current) => {
+    setOpenGroups((current) => {
       const next = new Set(current)
       if (next.has(name)) next.delete(name)
       else next.add(name)
@@ -487,13 +505,20 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
     })
   }, [])
 
+  // «Развернуть все» открывает и области, и отделы в них; «Свернуть все» —
+  // закрывает всё.
   const toggleAllRegions = () => {
-    setOpenRegions(
-      allRegionsExpanded
-        ? new Set()
-        : new Set(regionGroups.map((region) => region.name)),
+    if (allRegionsExpanded) {
+      setOpenRegions(new Set())
+      setOpenGroups(new Set())
+      return
+    }
+    setOpenRegions(new Set(regionGroups.map((region) => region.name)))
+    setOpenGroups(
+      new Set(regionGroups.flatMap((region) => region.subdivisions.map((group) => group.name))),
     )
   }
+  const toggleFlat = useCallback(() => setFlatCollapsed((current) => !current), [])
 
   // `setEditing`/`setViewing` стабильны — мемоизированные строки не
   // перерисовываются из-за новых функций на каждом рендере таблицы.
@@ -556,7 +581,7 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
               region={region}
               open={openRegions.has(region.name)}
               onToggle={toggleRegion}
-              collapsedGroups={collapsedGroups}
+              openGroups={openGroups}
               onToggleGroup={toggleGroup}
               {...rowContext}
             />
@@ -565,8 +590,8 @@ export function AccountsTable({ filters }: { filters: AccountsFilters }) {
       ) : (
         <SubdivisionGroup
           group={flatGroup}
-          collapsed={collapsedGroups.has(flatGroup.name)}
-          onToggle={toggleGroup}
+          collapsed={flatCollapsed}
+          onToggle={toggleFlat}
           {...rowContext}
         />
       )}

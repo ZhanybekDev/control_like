@@ -44,6 +44,7 @@ import {
 import { Transcript, type TranscriptHandle } from './transcript'
 import type { BubbleContext, MessageActions } from './message-bubble'
 import { TaskCard } from './task-card'
+import { useNameLabels } from '@/entities/config-option'
 
 const MAX_PAGES_TO_REVEAL = 20
 const SEARCH_DEBOUNCE_MS = 300
@@ -425,6 +426,7 @@ export function ObservedThread({ userId, roomId }: { userId: number; roomId: num
 
 function ObservedInfo({ userId, roomId }: { userId: number; roomId: number }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const [tab, setTab] = useState<'members' | 'media' | 'files' | 'tasks'>('members')
   const members = useObservedMembers(userId, roomId, tab === 'members')
   const media = useObservedMedia(
@@ -471,7 +473,7 @@ function ObservedInfo({ userId, roomId }: { userId: number; roomId: number }) {
             {side.members.map((m) => (
               <p key={m.accountId}>
                 {m.name}
-                {m.position ? ` · ${m.position}` : ''}
+                {m.position ? ` · ${names.position(m.position)}` : ''}
               </p>
             ))}
           </div>

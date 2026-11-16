@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui'
 import { ENV } from '@/shared/config'
 import { ApiError, apiPost } from '@/shared/api'
 import { cn } from '@/shared/lib'
+import { i18next } from '@/shared/i18n'
 import {
   LOGIN_STEP_LABEL,
   LOGIN_STEPS,
@@ -106,7 +107,7 @@ export function InstagramLoginPanel() {
         closeStream()
         return
       }
-      setError('Соединение с сервером прервалось — обновите страницу')
+      setError(i18next.t('instagram.streamLost'))
       closeStream()
     }
   }, [closeStream])
@@ -141,7 +142,7 @@ export function InstagramLoginPanel() {
       setError(
         caught instanceof ApiError
           ? caught.message
-          : 'Не удалось запустить вход',
+          : t('instagram.loginStartFailed'),
       )
     }
   }
@@ -155,7 +156,7 @@ export function InstagramLoginPanel() {
         </Button>
         {username ? (
           <span className="text-sm text-emerald-600 dark:text-emerald-400">
-            Сессия активна — @{username}
+            {t('instagram.sessionActive', { username })}
           </span>
         ) : null}
       </div>
@@ -175,7 +176,7 @@ export function InstagramLoginPanel() {
             {error}
             {/* A checkpoint is the one failure an admin can only clear by hand,
                 so point at the manual tab instead of leaving them stuck. */}
-            {checkpoint ? ' Вкладка «Вручную» рядом.' : ''}
+            {checkpoint ? ` ${t('instagram.checkpointManualHint')}` : ''}
           </span>
         </p>
       ) : null}

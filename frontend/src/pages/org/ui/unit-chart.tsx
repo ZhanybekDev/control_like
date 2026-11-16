@@ -21,6 +21,7 @@ import {
   useUpdateOrgUnit,
   type OrgUnit,
 } from '@/entities/org'
+import { localizedName, useNameLabels } from '@/entities/config-option'
 import { useHasPermission } from '@/entities/session'
 import { cn } from '@/shared/lib'
 import { Button } from '@/shared/ui'
@@ -40,7 +41,8 @@ const REGION_BASE = 1_000_000
 const PSSI_BASE = 2_000_000
 
 type ChartItem =
-  | { kind: 'unit'; unit: OrgUnit; total: number }
+  /** `title` — название блока на языке сайта; `unit.name` — исходное. */
+  | { kind: 'unit'; unit: OrgUnit; title: string; total: number }
   | { kind: 'region'; name: string; total: number }
   | { kind: 'pssi'; id: number; name: string; total: number }
 
@@ -93,6 +95,7 @@ export function UnitChart({
   onEditingChange: (editing: UnitEditing | null) => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const canManage = useHasPermission('configuration.manage')
   const canAssign = useHasPermission('accounts.manage')
   const unitsQuery = useOrgUnits()
@@ -115,7 +118,12 @@ export function UnitChart({
       id: unit.id,
       parentId:
         unit.parentId !== null && ids.has(unit.parentId) ? unit.parentId : null,
-      data: { kind: 'unit', unit, total: totals.get(unit.id) ?? 0 },
+      data: {
+        kind: 'unit',
+        unit,
+        title: localizedName(unit.name, unit, names.language),
+        total: totals.get(unit.id) ?? 0,
+      },
     }))
     const host = units.find((unit) => unit.kind === 'territorial')
     if (host === undefined) return result
@@ -123,7 +131,7 @@ export function UnitChart({
     for (const pssi of territorial) {
       const key = pssi.regionId ?? 0
       const region = regions.get(key) ?? {
-        name: pssi.regionName ?? t('orgUnits.noRegion'),
+        name: pssi.regionName ? names.region(pssi.regionName) : t('orgUnits.noRegion'),
         total: 0,
       }
       region.total += pssi.count
@@ -131,7 +139,7 @@ export function UnitChart({
       result.push({
         id: PSSI_BASE + pssi.id,
         parentId: REGION_BASE + key,
-        data: { kind: 'pssi', id: pssi.id, name: pssi.name, total: pssi.count },
+        data: { kind: 'pssi', id: pssi.id, name: names.subdivision(pssi.name), total: pssi.count },
       })
     }
     for (const [key, region] of regions) {
@@ -142,7 +150,7 @@ export function UnitChart({
       })
     }
     return result
-  }, [units, territorial, t])
+  }, [units, territorial, t, names])
 
   // Схема приказа раскрыта сразу; 56 ПССИ — только по нажатию.
   const expanded = useMemo(
@@ -308,7 +316,7 @@ export function UnitChart({
         icon: Trash2,
         label: () => t('orgUnits.delete'),
         confirm: () => ({
-          title: t('orgUnits.deleteTitle', { name: unit.name }),
+          title: t('orgUnits.deleteTitle', { name: localizedName(unit.name, unit, names.language) }),
           description: t('orgUnits.deleteDescription'),
           confirmLabel: t('orgUnits.delete'),
           destructive: true,
@@ -325,7 +333,7 @@ export function UnitChart({
       setPeople({
         mode: 'target',
         target: { kind: 'unit', id: item.unit.id },
-        title: item.unit.name,
+        title: item.title,
         editable: true,
       })
     } else if (item.kind === 'pssi') {
@@ -414,7 +422,7 @@ export function UnitChart({
 }
 
 function labelOf(node: OrgTreeNode<ChartItem>): string {
-  return node.data.kind === 'unit' ? node.data.unit.name : node.data.name
+  return node.data.kind === 'unit' ? node.data.title : node.data.name
 }
 
 /** Карточка блока: как на схеме приказа — название, имя руководителя, штат. */
@@ -434,7 +442,7 @@ function UnitCard({
 }) {
   const { t } = useTranslation()
   const { data, hasChildren, expanded, toggle } = context
-  const name = data.kind === 'unit' ? data.unit.name : data.name
+  const name = data.kind === 'unit' ? data.title : data.name
   const own = data.kind === 'unit' ? data.unit.ownCount : data.total
   const holder = data.kind === 'unit' ? data.unit.holderName : null
   const quota = data.kind === 'unit' ? data.unit.staffQuota : null

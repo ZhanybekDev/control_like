@@ -138,6 +138,7 @@ function DayButton({
   active: boolean
   onSelect: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <button
       type="button"
@@ -153,13 +154,15 @@ function DayButton({
       </span>
       {/* Выходной помечается словом: иначе «не отметились сорок человек» в субботу
           читается как авария, а это просто выходной. */}
-      {slot.isWeekend && <span className="text-xs text-muted-foreground">вых.</span>}
+      {slot.isWeekend && (
+        <span className="text-xs text-muted-foreground">{t('activity.weekendShort')}</span>
+      )}
       <span className="ml-auto text-xs tabular-nums text-muted-foreground">
-        {slot.reports > 0 && `${slot.reports} КПД`}
+        {slot.reports > 0 && t('activity.dayReports', { value: slot.reports })}
         {slot.reports > 0 && slot.missing > 0 && ' · '}
         {slot.missing > 0 && (
           <span className={cn(!slot.isWeekend && 'text-destructive')}>
-            нет {slot.missing}
+            {t('activity.dayMissing', { value: slot.missing })}
           </span>
         )}
       </span>

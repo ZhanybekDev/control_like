@@ -52,7 +52,7 @@ export function InstagramVisibilitySwitch({ account }: { account: Account }) {
           иначе человек уходит уверенным, что логин скрыт, а он виден. */}
       {update.isError ? (
         <p className="text-sm text-destructive">
-          Не удалось сохранить: {update.error.message}
+          {t('profile.saveFailed', { message: update.error.message })}
         </p>
       ) : null}
     </div>

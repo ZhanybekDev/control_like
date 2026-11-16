@@ -50,11 +50,11 @@ export function DeleteContractButton({
 
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Контракт {contract.fullName ?? '—'} на срок{' '}
-            {toDisplayDate(contract.startDate)} —{' '}
-            {toDisplayDate(contract.endDate)} исчезнет из реестра. Отменить это
-            нельзя. Если срок закончился досрочно — используйте «Расторгнуть»,
-            так запись останется.
+            {t('contracts.deleteWarning', {
+              name: contract.fullName ?? '—',
+              start: toDisplayDate(contract.startDate),
+              end: toDisplayDate(contract.endDate),
+            })}
           </p>
 
           {remove.isError ? (
@@ -78,7 +78,7 @@ export function DeleteContractButton({
                 remove.mutate(contract.id, { onSuccess: () => setOpen(false) })
               }
             >
-              {remove.isPending ? 'Удаляю…' : 'Удалить'}
+              {remove.isPending ? t('common.deleting') : t('common.delete')}
             </Button>
           </div>
         </div>

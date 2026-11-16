@@ -63,49 +63,53 @@
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
 
-    /* Шрифты на ступень крупнее стандартной шкалы Tailwind — читать по всему
-       сайту комфортнее (решение владельца, 2026-11-16). Отступы не трогаем:
-       растёт только текст, раскладка остаётся прежней. */
-    --text-xs: 0.8125rem;
-    --text-xs--line-height: calc(1.125 / 0.8125);
-    --text-sm: 0.9375rem;
-    --text-sm--line-height: calc(1.375 / 0.9375);
-    --text-base: 1.0625rem;
-    --text-base--line-height: calc(1.625 / 1.0625);
-    --text-lg: 1.1875rem;
-    --text-lg--line-height: calc(1.75 / 1.1875);
-    --text-xl: 1.3125rem;
-    --text-xl--line-height: calc(1.875 / 1.3125);
+    /* Крупная шкала шрифтов: стандартный текст сайта (`text-sm` — его ставят
+       почти все компоненты) — 18 px, подписи 15 px (решение владельца,
+       2026-11-16). Отступы не трогаем: растёт только текст. */
+    --text-xs: 0.9375rem;
+    --text-xs--line-height: calc(1.3125 / 0.9375);
+    --text-sm: 1.125rem;
+    --text-sm--line-height: calc(1.625 / 1.125);
+    --text-base: 1.1875rem;
+    --text-base--line-height: calc(1.75 / 1.1875);
+    --text-lg: 1.3125rem;
+    --text-lg--line-height: calc(1.875 / 1.3125);
+    --text-xl: 1.4375rem;
+    --text-xl--line-height: calc(2 / 1.4375);
+    --color-gold: var(--gold);
 }
 
-/* Monochrome (gray / black / white) palette. The app is forced to dark mode
-   (see index.html <html class="dark">), so `.dark` below is the live theme;
-   `:root` is kept grayscale as a fallback. `--destructive` stays red — it is
-   the one non-grayscale colour, reserved for errors and destructive actions. */
+/* Светлая тема — синяя палитра по мотивам госсайтов прокуратуры и герба службы
+   (утверждена владельцем по макету, 2026-11-16): тёмно-синий #0F2F5C для
+   заголовков, синий #1F4FA0 — кнопки, ссылки, выбор; светло-синий #E8EFFB —
+   активный пункт и плашки; золото герба #C9A33A — только акценты, не текст.
+   `:root` — живая тема сайта. `.dark` включает только Telegram-мини-приложение
+   в тёмном Telegram (см. app/miniapp.tsx). */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.20 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.20 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.20 0 0);
-    --primary: oklch(0.22 0 0);
-    --primary-foreground: oklch(0.98 0 0);
-    --secondary: oklch(0.96 0 0);
-    --secondary-foreground: oklch(0.25 0 0);
-    --muted: oklch(0.96 0 0);
-    --muted-foreground: oklch(0.50 0 0);
-    --accent: oklch(0.94 0 0);
-    --accent-foreground: oklch(0.22 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.90 0 0);
-    --input: oklch(0.92 0 0);
-    --ring: oklch(0.55 0 0);
-    --chart-1: oklch(0.45 0 0);
-    --chart-2: oklch(0.60 0 0);
-    --chart-3: oklch(0.70 0 0);
-    --chart-4: oklch(0.80 0 0);
-    --chart-5: oklch(0.35 0 0);
+    --background: #F3F6FB;
+    --foreground: #0E1B2E;
+    --card: #FFFFFF;
+    --card-foreground: #0E1B2E;
+    --popover: #FFFFFF;
+    --popover-foreground: #0E1B2E;
+    --primary: #1F4FA0;
+    --primary-foreground: #FFFFFF;
+    --secondary: #E8EFFB;
+    --secondary-foreground: #0F2F5C;
+    --muted: #EEF2F8;
+    --muted-foreground: #55637A;
+    --accent: #E8EFFB;
+    --accent-foreground: #0F2F5C;
+    --destructive: #C0362C;
+    --border: #DCE3EE;
+    --input: #C9D3E3;
+    --ring: #1F4FA0;
+    --gold: #C9A33A;
+    --chart-1: #1F4FA0;
+    --chart-2: #4F7BC8;
+    --chart-3: #8FAEDF;
+    --chart-4: #C9A33A;
+    --chart-5: #0F2F5C;
     /* Имена и кабинеты в чате: восемь мягких цветов (коралл, оранжевый, золотой,
        зелёный, бирюзовый, синий, фиолетовый, розовый). Тон под фон темы — WCAG
        ≥ 5:1 на карточке и пузыре; `-inverse` — для инвертированной поверхности
@@ -127,14 +131,14 @@
     --name-7-inverse: oklch(0.80 0.10 285);
     --name-8-inverse: oklch(0.80 0.10 340);
     --radius: 0.625rem;
-    --sidebar: oklch(0.98 0 0);
-    --sidebar-foreground: oklch(0.22 0 0);
-    --sidebar-primary: oklch(0.22 0 0);
-    --sidebar-primary-foreground: oklch(0.98 0 0);
-    --sidebar-accent: oklch(0.94 0 0);
-    --sidebar-accent-foreground: oklch(0.22 0 0);
-    --sidebar-border: oklch(0.90 0 0);
-    --sidebar-ring: oklch(0.55 0 0);
+    --sidebar: #FFFFFF;
+    --sidebar-foreground: #0E1B2E;
+    --sidebar-primary: #1F4FA0;
+    --sidebar-primary-foreground: #FFFFFF;
+    --sidebar-accent: #E8EFFB;
+    --sidebar-accent-foreground: #0F2F5C;
+    --sidebar-border: #DCE3EE;
+    --sidebar-ring: #1F4FA0;
 }
 
 .dark {
@@ -156,6 +160,7 @@
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.75 0 0);
+    --gold: #D4B24E;
     --chart-1: oklch(0.85 0 0);
     --chart-2: oklch(0.70 0 0);
     --chart-3: oklch(0.55 0 0);
@@ -227,7 +232,8 @@
   ::-webkit-scrollbar-corner {
     background: transparent;
   }
-  body { @apply bg-background text-foreground; }
+  /* Текст без своего размера — тоже стандартные 18 px. */
+  body { @apply bg-background text-foreground text-sm; }
   html { @apply font-sans; }
 
   /* Tailwind v4 Preflight resets buttons to `cursor: default`; restore the
@@ -239,7 +245,7 @@
   }
 
   /* Browsers paint autofilled/preview inputs with their own light background,
-     which looks broken in the dark theme. The huge inset box-shadow repaints the
+     which clashes with the theme. The huge inset box-shadow repaints the
      field in the theme colour (!important beats the browser's internal preview
      styles); the long transition defeats the autofill flash. */
   input:-webkit-autofill,
@@ -263,8 +269,8 @@
   }
 }
 
-/* Printing a CV (/cv/:id/print). The app is dark-only, which would flood a
-   sheet with toner, so the printed document forces a white canvas and dark
+/* Printing a CV (/cv/:id/print). The print sheet stays plain white whatever the
+   theme (the tinted page background would waste toner), so the printed document forces a white canvas and dark
    text; `color-adjust` keeps the browser from dropping the borders and photo
    it thinks are decorative. */
 @media print {

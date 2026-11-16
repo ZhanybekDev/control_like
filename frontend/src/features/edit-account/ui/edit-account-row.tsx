@@ -442,7 +442,9 @@ export function EditAccountRow({
             нужно для напоминаний, — всё равно не появился бы. */}
         <p className="text-sm text-muted-foreground">
           {account.telegramUsername
-            ? `@${account.telegramUsername} — записан ботом`
+            ? t('accounts.edit.telegramRecorded', {
+                username: account.telegramUsername,
+              })
             : t('accounts.edit.telegramPending')}
         </p>
         <ConnectTelegramButton label={t('fields.botLink')} className="mt-1 w-fit" />

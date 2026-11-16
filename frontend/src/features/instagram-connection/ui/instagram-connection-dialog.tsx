@@ -33,7 +33,7 @@ export function InstagramConnectionDialog() {
           <DialogDescription>
             {isAdmin
               ? t('instagram.dialogDescription')
-              : 'Сессия Instagram истекла — обновить её может администратор.'}
+              : t('instagram.sessionExpiredNonAdmin')}
           </DialogDescription>
         </DialogHeader>
 

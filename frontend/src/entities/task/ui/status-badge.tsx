@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
+import { taskStatusLabel } from '../lib/status-label'
 import type { TaskStatus } from '../model/types'
 
 const STATUS_CLASS: Record<TaskStatus, string> = {
@@ -26,7 +27,7 @@ export function StatusBadge({
         className,
       )}
     >
-      {t(`tasks.status.${status}`, { defaultValue: status })}
+      {taskStatusLabel(status, t)}
     </span>
   )
 }

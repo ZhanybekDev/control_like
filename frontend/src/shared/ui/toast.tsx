@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Toast as ToastPrimitive } from 'radix-ui'
 import { X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 import { cn } from '@/shared/lib/utils'
 import {
@@ -40,6 +41,7 @@ const VARIANT_CLASS: Record<ToastVariant, string> = {
  * клавишу F8 к области сообщений и озвучивание через `aria-live`.
  */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation()
   const [items, setItems] = React.useState<ToastItem[]>([])
   const nextId = React.useRef(1)
 
@@ -102,7 +104,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               </div>
               <ToastPrimitive.Close
                 className="rounded-md text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                aria-label="Закрыть"
+                aria-label={t('common.close')}
               >
                 <X className="size-4" />
               </ToastPrimitive.Close>

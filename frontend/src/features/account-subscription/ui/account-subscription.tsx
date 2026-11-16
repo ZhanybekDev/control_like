@@ -10,16 +10,20 @@ type StatusKey = 'yes' | 'no' | 'unknown'
 
 const STATUS: Record<
   StatusKey,
-  { label: string; icon: typeof Check; className: string }
+  { labelKey: string; icon: typeof Check; className: string }
 > = {
   yes: {
-    label: 'Подписан',
+    labelKey: 'accounts.details.subscribed',
     icon: Check,
     className: 'text-foreground',
   },
-  no: { label: 'Не подписан', icon: X, className: 'text-destructive' },
+  no: {
+    labelKey: 'accounts.details.notSubscribed',
+    icon: X,
+    className: 'text-destructive',
+  },
   unknown: {
-    label: 'Не проверено',
+    labelKey: 'accounts.details.notChecked',
     icon: HelpCircle,
     className: 'text-muted-foreground',
   },
@@ -68,7 +72,7 @@ export function AccountSubscription({
           className={cn('w-32 font-normal', meta.className)}
         >
           <Icon />
-          {meta.label}
+          {t(meta.labelKey)}
         </Badge>
         {readOnly ? null : (
           <Button

@@ -5,6 +5,7 @@ import {
   ASSIGNEE_STATUSES,
   canAccept,
   canSetStatus,
+  taskStatusLabel,
   useUpdateTask,
   type Task,
 } from '@/entities/task'
@@ -38,7 +39,7 @@ export function TaskStatusActions({
                 disabled={update.isPending || task.status === status}
                 onClick={() => update.mutate({ status })}
               >
-                {status}
+                {taskStatusLabel(status, t)}
               </Button>
             ))
           : null}
