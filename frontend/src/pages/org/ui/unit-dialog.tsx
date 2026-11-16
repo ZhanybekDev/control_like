@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PositionsPicker, useConfigOptions } from '@/entities/config-option'
+import { localizedName, PositionsPicker, TranslationFields, useConfigOptions, useNameLabels } from '@/entities/config-option'
 import {
   descendantsOf,
   useCreateOrgUnit,
@@ -49,6 +49,7 @@ export function UnitDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const { toast } = useToast()
   const create = useCreateOrgUnit()
   const update = useUpdateOrgUnit()
@@ -68,6 +69,8 @@ export function UnitDialog({
   )
   const [positions, setPositions] = useState<string[]>(unit?.positions ?? [])
   const [duties, setDuties] = useState(unit?.duties ?? '')
+  const [labelRu, setLabelRu] = useState(unit?.labelRu ?? '')
+  const [labelKy, setLabelKy] = useState(unit?.labelKy ?? '')
 
   /** Чьи ещё эти должности — люди с общей должностью будут в обоих блоках. */
   const owners = useMemo(() => {
@@ -75,11 +78,11 @@ export function UnitDialog({
     for (const other of units) {
       if (other.id === unit?.id) continue
       for (const title of other.positions) {
-        map.set(title, [...(map.get(title) ?? []), other.name])
+        map.set(title, [...(map.get(title) ?? []), localizedName(other.name, other, names.language)])
       }
     }
     return map
-  }, [units, unit])
+  }, [units, unit, names])
   const takenBy = (title: string): string | undefined =>
     owners.has(title)
       ? t('orgUnits.positionTaken', { names: owners.get(title)!.join(', ') })
@@ -104,10 +107,10 @@ export function UnitDialog({
         )
         .map((candidate) => ({
           value: String(candidate.id),
-          label: candidate.name,
+          label: localizedName(candidate.name, candidate, names.language),
         })),
     ]
-  }, [unit, units, t])
+  }, [unit, units, t, names])
 
   const isTerritorial = unit?.kind === 'territorial'
   const quotaValue = quota.trim() === '' ? null : Number(quota)
@@ -122,6 +125,8 @@ export function UnitDialog({
       parentId: parent === TOP ? null : Number(parent),
       staffQuota: quotaValue,
       duties: duties.trim() === '' ? null : duties.trim(),
+      labelRu: labelRu.trim() || null,
+      labelKy: labelKy.trim() || null,
       ...(isTerritorial ? {} : { kind, positions }),
     }
     const onSuccess = () => {
@@ -172,6 +177,12 @@ export function UnitDialog({
               ))}
             </datalist>
           </div>
+          <TranslationFields
+            labelRu={labelRu}
+            labelKy={labelKy}
+            onLabelRuChange={setLabelRu}
+            onLabelKyChange={setLabelKy}
+          />
           <div className="space-y-2">
             <Label htmlFor="org-unit-duties">{t('orgUnits.duties')}</Label>
             <Textarea

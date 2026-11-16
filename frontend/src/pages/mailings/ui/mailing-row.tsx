@@ -68,10 +68,12 @@ function describeWhen(row: Row, t: TFunction): string {
  */
 function describeResult(mailing: Mailing, t: TFunction): string {
   if (mailing.audienceCount === 0) return t('mailings.noRecipients')
-  const parts = [`отправлено ${mailing.sentCount} из ${mailing.audienceCount}`]
+  const parts = [
+    t('mailings.result.sent', { sent: mailing.sentCount, total: mailing.audienceCount }),
+  ]
   const noChat = mailing.audienceCount - mailing.reachableCount
-  if (noChat > 0) parts.push(`без чата с ботом: ${noChat}`)
-  if (mailing.failedCount > 0) parts.push(`не доставлено: ${mailing.failedCount}`)
+  if (noChat > 0) parts.push(t('mailings.result.noChat', { value: noChat }))
+  if (mailing.failedCount > 0) parts.push(t('mailings.result.failed', { value: mailing.failedCount }))
   return parts.join(', ')
 }
 
@@ -95,7 +97,7 @@ function TextEditor({ template }: { template: MailingTemplate }) {
       <p className="text-xs leading-snug text-muted-foreground">{template.hint}</p>
 
       <Textarea
-        aria-label={`Текст: ${template.name}`}
+        aria-label={t('mailings.textOf', { name: template.name })}
         rows={Math.min(10, template.body.split('\n').length + 2)}
         value={draft}
         disabled={!canManage || save.isPending}
@@ -111,7 +113,7 @@ function TextEditor({ template }: { template: MailingTemplate }) {
               </code>{' '}
               <span className="text-muted-foreground">{placeholder.hint}</span>
               {placeholder.required ? (
-                <span className="text-destructive"> · обязательна</span>
+                <span className="text-destructive"> · {t('mailings.placeholderRequired')}</span>
               ) : null}
             </li>
           ))}
@@ -177,7 +179,7 @@ function ScheduleEditor({ row }: { row: Row }) {
         <span className="text-sm font-medium">{t('mailings.voSkolkoUhodit')}</span>
         <TimePicker
           value={draft}
-          ariaLabel={`Время отправки: ${row.name}`}
+          ariaLabel={t('mailings.sendTimeOf', { name: row.name })}
           onChange={setDraft}
         />
         <span className="text-xs text-muted-foreground">{t('mailings.bishkekTime')}</span>
@@ -359,7 +361,7 @@ export function MailingRow({
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
         >
-          {open ? 'Свернуть' : 'Настроить'}
+          {open ? t('mailings.collapse') : t('mailings.configure')}
         </Button>
       </div>
 

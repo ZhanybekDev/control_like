@@ -1,3 +1,4 @@
+import { i18next } from '@/shared/i18n'
 import { APP_TIME_ZONE } from '@/shared/lib'
 import type { RemindCommentsOutcome } from '../model/types'
 
@@ -23,23 +24,33 @@ export function formatCount(value: number): string {
 export function formatCommentsOutcome(outcome: RemindCommentsOutcome): string {
   switch (outcome.status) {
     case 'sent': {
-      const parts = [`Отправлено: ${outcome.recipients}`]
+      const parts = [
+        i18next.t('monitoring.remindOutcome.sent', { recipients: outcome.recipients }),
+      ]
       if (outcome.failed > 0) {
-        parts.push(`не доставлено: ${outcome.failed}`)
+        parts.push(i18next.t('monitoring.remindOutcome.failed', { failed: outcome.failed }))
       }
       if (outcome.unreachable > 0) {
-        parts.push(`без чата с ботом: ${outcome.unreachable}`)
+        parts.push(
+          i18next.t('monitoring.remindOutcome.unreachable', {
+            unreachable: outcome.unreachable,
+          }),
+        )
       }
       return `${parts.join(', ')}.`
     }
     case 'everyone-commented':
-      return 'Все прокомментировали — напоминать некому.'
+      return i18next.t('monitoring.remindOutcome.everyoneCommented')
     case 'never-checked':
-      return 'Пост ещё не проверялся — сначала нажмите «Обновить».'
+      return i18next.t('monitoring.remindOutcome.neverChecked')
     case 'nobody-reachable':
-      return `Напомнить некому: ни у кого из ${outcome.nonCommenters} нет чата с ботом.`
+      return i18next.t('monitoring.remindOutcome.nobodyReachable', {
+        nonCommenters: outcome.nonCommenters,
+      })
     case 'nobody-subscribed':
-      return `Не прокомментировали: ${outcome.nonCommenters}, но их роли отписаны от напоминаний о комментариях.`
+      return i18next.t('monitoring.remindOutcome.nobodySubscribed', {
+        nonCommenters: outcome.nonCommenters,
+      })
   }
 }
 

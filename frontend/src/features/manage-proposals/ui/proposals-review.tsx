@@ -80,7 +80,7 @@ export function ProposalsReview() {
               className={selectClass}
               value={proposal.status}
               disabled={update.isPending}
-              aria-label={`Статус предложения #${proposal.id}`}
+              aria-label={t('proposals.statusAria', { id: proposal.id })}
               onChange={(event) =>
                 update.mutate({
                   id: proposal.id,

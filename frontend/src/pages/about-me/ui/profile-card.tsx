@@ -9,6 +9,7 @@ import {
   EditMyProfileDialog,
   InstagramVisibilitySwitch,
 } from '@/features/edit-my-profile'
+import { useNameLabels } from '@/entities/config-option'
 
 const DASH = '—'
 
@@ -37,6 +38,7 @@ export function ProfileCard({
   joinedAtLabel: string
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
 
   return (
     <>
@@ -45,13 +47,13 @@ export function ProfileCard({
 
         <Field label="Instagram">{`@${account.username}`}</Field>
 
-        <Field label={t('profile.pssiName')}>{account.pssiName}</Field>
+        <Field label={t('profile.pssiName')}>{account.pssiName && names.subdivision(account.pssiName)}</Field>
 
         <Field label={t('secondment.secondedTo')}>
-          {isSeconded(account) ? <SecondmentDetails account={account} /> : DASH}
+          {isSeconded(account) ? <SecondmentDetails account={account} subdivisionLabel={names.subdivision} /> : DASH}
         </Field>
 
-        <Field label={t('profile.position')}>{account.position || DASH}</Field>
+        <Field label={t('profile.position')}>{(account.position && names.position(account.position)) || DASH}</Field>
 
         <Field label={t('profile.birthDate')}>
           {account.birthDate ? formatBirthDate(account.birthDate) : DASH}

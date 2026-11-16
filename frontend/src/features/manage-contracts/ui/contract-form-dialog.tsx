@@ -124,7 +124,9 @@ export function ContractFormDialog({
   }
 
   const title =
-    mode.kind === 'edit' ? 'Изменить контракт' : 'Оформить контракт'
+    mode.kind === 'edit'
+      ? t('contracts.izmenitKontrakt')
+      : t('contracts.oformitKontrakt')
 
   return (
     <Dialog
@@ -184,7 +186,7 @@ export function ContractFormDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="contract-end">по</Label>
+              <Label htmlFor="contract-end">{t('contracts.until')}</Label>
               <DatePicker
                 id="contract-end"
                 className="w-full"
@@ -206,7 +208,7 @@ export function ContractFormDialog({
                   size="sm"
                   onClick={() => setEndDate(contractEndAfterMonths(startDate, months))}
                 >
-                  {months} мес.
+                  {t('contracts.monthsShort', { count: months })}
                 </Button>
               ))}
             </div>
@@ -254,7 +256,7 @@ export function ContractFormDialog({
             </DialogClose>
             <Button type="submit" disabled={!canSubmit}>
               <CalendarPlus />
-              {mode.kind === 'edit' ? 'Сохранить' : 'Оформить'}
+              {mode.kind === 'edit' ? t('common.save') : t('contracts.oformit')}
             </Button>
           </div>
         </form>

@@ -43,10 +43,10 @@ export function RegisterPage() {
             className="mx-auto size-16 object-contain"
           />
           <CardTitle className="text-xl">
-            {submitted ? 'Заявка отправлена' : 'Заявка на добавление'}
+            {submitted ? t('register.submittedTitle') : t('register.title')}
           </CardTitle>
           <CardDescription>
-            {submitted ? 'Спасибо! Мы проверим заявку и добавим аккаунт.' : 'Заполни данные — после проверки аккаунт добавят в список.'}
+            {submitted ? t('register.submittedHint') : t('register.hint')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -61,7 +61,7 @@ export function RegisterPage() {
             <div className="space-y-4">
               <SubmitAccountForm onSuccess={() => setSubmitted(true)} />
               <p className="text-center text-sm text-muted-foreground">
-                Уже есть аккаунт?{' '}
+                {t('register.haveAccount')}{' '}
                 <Link
                   to="/login"
                   className="font-medium text-foreground underline-offset-4 hover:underline"

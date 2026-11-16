@@ -124,7 +124,7 @@ export function LeaveProposalButton({
                 ) : (
                   <Lightbulb />
                 )}
-                {create.isPending ? 'Отправляю…' : 'Отправить'}
+                {create.isPending ? t('common.sending') : t('common.send')}
               </Button>
             </form>
           )}

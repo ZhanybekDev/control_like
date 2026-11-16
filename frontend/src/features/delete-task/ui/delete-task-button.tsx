@@ -37,8 +37,7 @@ export function DeleteTaskButton({ task }: { task: Task }) {
 
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            «{task.title}» будет удалено вместе с обсуждением. Отменить это
-            нельзя.
+            {t('tasks.deleteWarning', { title: task.title })}
           </p>
 
           {remove.isError ? (
@@ -64,7 +63,7 @@ export function DeleteTaskButton({ task }: { task: Task }) {
                 })
               }
             >
-              {remove.isPending ? 'Удаляю…' : 'Удалить'}
+              {remove.isPending ? t('common.deleting') : t('common.delete')}
             </Button>
           </div>
         </div>

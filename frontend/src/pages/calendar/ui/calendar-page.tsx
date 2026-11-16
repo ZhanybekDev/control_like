@@ -35,6 +35,7 @@ import {
   type DirectoryEntry,
   type CalendarScope,
 } from '@/entities/account'
+import { useNameLabels } from '@/entities/config-option'
 
 const MONTHS_IN_YEAR = 12
 
@@ -186,6 +187,7 @@ function FundButton() {
 
 export function CalendarPage() {
   const { t } = useTranslation()
+  const names = useNameLabels()
   // Во всех состояниях страницы: служебный логин без ПССИ календаря не видит,
   // но сбором управлять обязан.
   const actions = useHasPermission('fund.view') ? <FundButton /> : undefined
@@ -245,7 +247,7 @@ export function CalendarPage() {
   return (
     <PageContainer
       title={t('nav.calendar')}
-      description={t('calendar.subtitle', { pssiName: scope.pssiName })}
+      description={t('calendar.subtitle', { pssiName: scope.pssiName && names.subdivision(scope.pssiName) })}
       actions={actions}
     >
       <CalendarBoard accounts={accountsQuery.data} scope={scope} />

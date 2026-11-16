@@ -25,6 +25,14 @@ export class SubdivisionRegion {
   @Column({ type: 'varchar' })
   name: string;
 
+  /** Название по-русски для показа; `null` — показывается исходное значение. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  labelRu: string | null;
+
+  /** Название по-кыргызски для показа; `null` — показывается исходное значение. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  labelKy: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

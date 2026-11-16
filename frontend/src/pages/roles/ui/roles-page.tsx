@@ -92,7 +92,7 @@ export function RolesPage() {
             {selected ? (
               <>
                 <h2 className="mb-4 text-lg font-medium">
-                  Права роли «{selected.name}»
+                  {t('roles.permissionsOf', { name: selected.name })}
                 </h2>
                 {canManage ? (
                   <PermissionMatrix role={selected} />

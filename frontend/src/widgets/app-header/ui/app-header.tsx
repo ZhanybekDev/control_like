@@ -78,7 +78,9 @@ export function AppHeader({ onMenu }: { onMenu: () => void }) {
               // аватаром на узком экране скрыта, и без aria-label от кнопки
               // остались бы одни инициалы.
               aria-label={
-                displayName ? `Меню профиля: ${displayName}` : 'Меню профиля'
+                displayName
+                  ? t('nav.profileMenuOf', { name: displayName })
+                  : t('nav.profileMenu')
               }
               className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-muted data-[state=open]:text-foreground"
             >

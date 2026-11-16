@@ -26,6 +26,7 @@ import {
 } from '@/entities/chat'
 import { byCabinetNumber, cabinetLabel } from '@/entities/cabinet'
 import { fromDateInputValue } from '@/entities/task'
+import { useNameLabels } from '@/entities/config-option'
 
 // Те же пределы, что у сервера и у формы задачи на доске.
 const MAX_TITLE = 200
@@ -50,6 +51,7 @@ export function SendTaskDialog({
   onSent?: (cabinet: CabinetRef) => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const { toast } = useToast()
   const send = useSendTask()
   const uploads = usePendingUploads()
@@ -80,7 +82,7 @@ export function SendTaskDialog({
           {
             value: String(member.userId),
             label: member.name,
-            ...(member.position ? { hint: member.position } : {}),
+            ...(member.position ? { hint: names.position(member.position) } : {}),
           },
         ],
   )

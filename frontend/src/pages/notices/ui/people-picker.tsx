@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { useNoticeCandidates } from '@/entities/mandatory-notice'
 import { Button, SearchableSelect } from '@/shared/ui'
+import { useNameLabels } from '@/entities/config-option'
 
 /**
  * Получатели поимённо: выбранные — плашками с крестиком, новый — из списка с
@@ -19,6 +20,7 @@ export function PeoplePicker({
   onChange: (next: number[]) => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const { data: candidates, isPending } = useNoticeCandidates()
   const placeholder = t('notices.create.addPerson')
 
@@ -55,7 +57,7 @@ export function PeoplePicker({
                   {person?.pssiName ? (
                     <span className="text-muted-foreground">
                       {' · '}
-                      {person.pssiName}
+                      {names.subdivision(person.pssiName)}
                     </span>
                   ) : null}
                 </span>

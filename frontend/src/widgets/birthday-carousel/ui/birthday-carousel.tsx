@@ -19,6 +19,7 @@ import {
   type TimelineBirthday,
 } from '@/entities/account'
 import { AccountDetailsDialog } from '@/features/account-details'
+import { useIntlLocale } from '@/shared/i18n'
 import { dayLabel } from '../lib/date-label'
 import { BirthdayCard, NoBirthdayTodayCard } from './birthday-card'
 
@@ -60,6 +61,7 @@ function centeredIndex(track: HTMLElement): number {
  */
 export function BirthdayCarousel() {
   const { t } = useTranslation()
+  const locale = useIntlLocale()
   // Момент запуска фиксируется один раз: иначе «сегодня» поехало бы при каждой
   // перерисовке.
   const today = useMemo(() => todayInAppZone(new Date()), [])
@@ -100,7 +102,7 @@ export function BirthdayCarousel() {
     ? events
     : [...events.slice(0, todayIndex), null, ...events.slice(todayIndex)]
   const focusIndex = todayIndex
-  const todayLabel = dayLabel(today.day, today.month)
+  const todayLabel = dayLabel(today.day, today.month, locale)
 
   useEffect(() => {
     const track = scrollerRef.current
@@ -191,14 +193,14 @@ export function BirthdayCarousel() {
         </div>
       ) : scope === null ? (
         <p className="text-sm text-muted-foreground">
-          Ваш логин не привязан к профилю сотрудника, поэтому ПССИ неизвестно —{' '}
+          {t('birthdays.noPssi')}{' '}
           <Link
             to="/profile"
             className="font-medium text-primary hover:underline"
           >
-            откройте профиль
+            {t('calendar.openProfile')}
           </Link>
-          , чтобы проверить данные.
+          {t('calendar.noPssiTail')}
         </p>
       ) : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">

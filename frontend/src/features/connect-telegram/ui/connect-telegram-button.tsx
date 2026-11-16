@@ -1,4 +1,5 @@
 import { Send } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/shared/ui'
 import { useMyTelegramLink, useTelegramBot } from '@/entities/telegram'
 
@@ -15,7 +16,7 @@ import { useMyTelegramLink, useTelegramBot } from '@/entities/telegram'
 // Пока ссылка не пришла или бот не настроен, кнопки нет: вести на
 // `t.me/undefined` хуже, чем не показывать ничего.
 export function ConnectTelegramButton({
-  label = 'Открыть бота',
+  label,
   personal = false,
   className,
 }: {
@@ -23,6 +24,7 @@ export function ConnectTelegramButton({
   personal?: boolean
   className?: string
 }) {
+  const { t } = useTranslation()
   const shared = useTelegramBot()
   const mine = useMyTelegramLink(personal)
   const link = personal ? mine.data?.link : shared.data?.link
@@ -39,7 +41,7 @@ export function ConnectTelegramButton({
     >
       <a href={link} target="_blank" rel="noopener noreferrer">
         <Send className="size-4" />
-        {label}
+        {label ?? t('fields.openBot')}
       </a>
     </Button>
   )

@@ -511,7 +511,7 @@ function CodeStep({
         <ShieldCheck className="size-9 text-primary" />
         <p className="font-medium">{t('register.podtverdiChtoEtoTvoy')}</p>
         <p className="text-sm text-muted-foreground">
-          {`Добавь код в описание профиля @${username}.`}
+          {t('register.addCodeToProfile', { username })}
         </p>
       </div>
 
@@ -532,7 +532,7 @@ function CodeStep({
       <p className="text-center text-xs text-muted-foreground">
         {expired
           ? t('register.codeExpiredResend')
-          : `Код действует ещё ${formatMMSS(remaining)}`}
+          : t('register.codeValidFor', { time: formatMMSS(remaining) })}
       </p>
 
       {errorMessage ? (
@@ -567,7 +567,9 @@ function CodeStep({
           <RotateCw className={requestPending ? 'animate-spin' : undefined} />
           {canResend
             ? t('register.resendCode')
-            : `Повторить через ${formatMMSS(Math.max(0, resendIn))}`}
+            : t('register.resendIn', {
+                time: formatMMSS(Math.max(0, resendIn)),
+              })}
         </Button>
       </div>
     </div>

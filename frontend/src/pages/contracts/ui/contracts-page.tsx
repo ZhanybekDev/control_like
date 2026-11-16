@@ -32,7 +32,7 @@ function Counters() {
       // отличать «решить в этом месяце» от «человек уже работает без договора».
       accent: counts.expired > 0 ? 'border-destructive/50 text-destructive' : '',
     },
-    { label: t('contracts.tiles.expiring'), value: counts.expiring, accent: counts.expiring > 0 ? 'border-amber-500/40 text-amber-300' : '' },
+    { label: t('contracts.tiles.expiring'), value: counts.expiring, accent: counts.expiring > 0 ? 'border-amber-500/40 text-amber-700 dark:text-amber-300' : '' },
     { label: t('contracts.tiles.active'), value: counts.active, accent: '' },
     { label: t('contracts.tiles.total'), value: counts.total, accent: '' },
   ]

@@ -70,7 +70,9 @@ function SecretRow({
         </div>
       ) : state.mode === 'cleared' ? (
         <div className="flex items-center gap-2 text-sm">
-          <span className="text-destructive">будет очищен</span>
+          <span className="text-destructive">
+            {t('instagram.secretWillClear')}
+          </span>
           <Button type="button" variant="ghost" size="sm" onClick={onKeep}>
             {t('mailings.cancelSending')}
           </Button>
@@ -85,10 +87,10 @@ function SecretRow({
             }
           >
             {isSet ? <Check className="size-4" /> : null}
-            {isSet ? 'задан' : 'не задан'}
+            {isSet ? t('instagram.secretSet') : t('instagram.secretNotSet')}
           </span>
           <Button type="button" variant="ghost" size="sm" onClick={onEdit}>
-            {isSet ? 'Изменить' : 'Задать'}
+            {isSet ? t('common.edit') : t('instagram.setSecret')}
           </Button>
           {isSet ? (
             <Button type="button" variant="ghost" size="sm" onClick={onClear}>

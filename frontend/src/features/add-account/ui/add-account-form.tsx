@@ -170,7 +170,7 @@ export function AddAccountForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         <p className="text-sm text-muted-foreground">
           {t('accounts.zapolnitsyaAvtomaticheskiKogdaSotrudnik')}
         </p>
-        <ConnectTelegramButton label="Ссылка на бота" className="mt-1 w-fit" />
+        <ConnectTelegramButton label={t('fields.botLink')} className="mt-1 w-fit" />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="phone">{t('fields.phone')}</Label>

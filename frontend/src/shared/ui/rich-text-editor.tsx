@@ -11,6 +11,7 @@ import {
   Strikethrough,
   Underline,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 
 /**
@@ -62,6 +63,7 @@ export function RichTextEditor({
    */
   autoFocus?: boolean
 }) {
+  const { t } = useTranslation()
   const editor = useEditor({
     extensions: REPORT_EXTENSIONS,
     content: parseDoc(value),
@@ -87,7 +89,7 @@ export function RichTextEditor({
       <div className="flex flex-wrap gap-1 rounded-t-md border bg-muted/40 p-1">
         <Tool
           editor={editor}
-          label="Жирный"
+          label={t('ui.editor.bold')}
           active={editor.isActive('bold')}
           onClick={() => editor.chain().focus().toggleBold().run()}
         >
@@ -95,7 +97,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Курсив"
+          label={t('ui.editor.italic')}
           active={editor.isActive('italic')}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         >
@@ -103,7 +105,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Подчёркнутый"
+          label={t('ui.editor.underline')}
           active={editor.isActive('underline')}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
         >
@@ -111,7 +113,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Зачёркнутый"
+          label={t('ui.editor.strike')}
           active={editor.isActive('strike')}
           onClick={() => editor.chain().focus().toggleStrike().run()}
         >
@@ -119,7 +121,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Заголовок"
+          label={t('ui.editor.heading')}
           active={editor.isActive('heading', { level: 2 })}
           onClick={() =>
             editor.chain().focus().toggleHeading({ level: 2 }).run()
@@ -129,7 +131,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Подзаголовок"
+          label={t('ui.editor.subheading')}
           active={editor.isActive('heading', { level: 3 })}
           onClick={() =>
             editor.chain().focus().toggleHeading({ level: 3 }).run()
@@ -139,7 +141,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Список"
+          label={t('ui.editor.bulletList')}
           active={editor.isActive('bulletList')}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
         >
@@ -147,7 +149,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Нумерованный список"
+          label={t('ui.editor.orderedList')}
           active={editor.isActive('orderedList')}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
         >
@@ -155,7 +157,7 @@ export function RichTextEditor({
         </Tool>
         <Tool
           editor={editor}
-          label="Цитата"
+          label={t('ui.editor.quote')}
           active={editor.isActive('blockquote')}
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
         >

@@ -10,6 +10,9 @@ export type OrgUnitKind = 'leadership' | 'unit' | 'territorial'
 export interface OrgUnit {
   id: number
   name: string
+  /** Перевод названия на русский / кыргызский; `null` — показывается `name`. */
+  labelRu?: string | null
+  labelKy?: string | null
   kind: OrgUnitKind
   /** «Все с этой должностью» — должности из «Конфигурации». */
   positions: string[]
@@ -67,6 +70,9 @@ export interface CreateOrgUnitPayload {
   staffQuota?: number | null
   /** Пустой текст или `null` — очистить. */
   duties?: string | null
+  /** Перевод названия; пустой текст или `null` — убрать. */
+  labelRu?: string | null
+  labelKy?: string | null
 }
 
 export type UpdateOrgUnitPayload = Partial<

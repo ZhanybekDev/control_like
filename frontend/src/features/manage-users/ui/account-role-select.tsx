@@ -40,7 +40,9 @@ export function AccountRoleSelect({
     <div className="flex flex-col gap-1">
       <select
         className={selectClass}
-        aria-label={`Роль: ${account.fullName || account.username}`}
+        aria-label={t('accounts.role.selectAria', {
+          name: account.fullName || account.username,
+        })}
         value={role}
         disabled={
           isSelf || account.isOwner || setRole.isPending || roles.isLoading

@@ -28,7 +28,7 @@ export function EditAccountDialog({
         <DialogHeader>
           <DialogTitle>{t('accounts.izmenitPolzovatelya')}</DialogTitle>
           <DialogDescription>
-            {account ? `@${account.username}` : 'Пользователь'}
+            {account ? `@${account.username}` : t('fields.user')}
           </DialogDescription>
         </DialogHeader>
         {account ? (

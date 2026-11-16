@@ -64,6 +64,21 @@ export class CreateOrgUnitDto {
   @IsString({ message: 'Обязанности — текст' })
   @MaxLength(5000, { message: 'Обязанности — не длиннее 5000 знаков' })
   duties?: string | null;
+
+  /** Перевод названия; пустая строка или `null` — убрать перевод. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  labelRu?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  labelKy?: string | null;
 }
 
 /** Правка блока: любое из полей. */
@@ -119,6 +134,21 @@ export class UpdateOrgUnitDto {
   @IsString({ message: 'Обязанности — текст' })
   @MaxLength(5000, { message: 'Обязанности — не длиннее 5000 знаков' })
   duties?: string | null;
+
+  /** Перевод названия; пустая строка или `null` — убрать перевод. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  labelRu?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Transform(trim)
+  @IsString()
+  @MaxLength(255)
+  labelKy?: string | null;
 }
 
 /** Посадить людей в блок (из другого блока — переносом). */

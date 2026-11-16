@@ -35,6 +35,11 @@ import {
   type AccountSubmission,
   type SubmissionStatus,
 } from '@/entities/submission'
+import { useNameLabels } from '@/entities/config-option'
+
+// Числовая дата — дд.мм.гггг на обоих языках: для ky-KG браузеры и Node
+// выдают разный, местами путаный порядок (например «2026-12-03» для 12 марта).
+const NUMERIC_DATE_LOCALE = 'ru-RU'
 
 const STATUS_VARIANT: Record<
   SubmissionStatus,
@@ -49,11 +54,11 @@ const STATUS_VARIANT: Record<
 }
 
 const STATUS_LABEL: Record<SubmissionStatus, string> = {
-  awaiting_code: 'Ожидает кода',
-  awaiting_telegram: 'Без Telegram',
-  pending: 'На модерации',
-  approved: 'Подтверждена',
-  rejected: 'Отклонена',
+  awaiting_code: 'submissions.status.awaiting_code',
+  awaiting_telegram: 'submissions.status.awaiting_telegram',
+  pending: 'submissions.status.pending',
+  approved: 'submissions.status.approved',
+  rejected: 'submissions.status.rejected',
 }
 
 // Statuses a moderator can act on: a request that never got its Telegram
@@ -64,7 +69,7 @@ const ACTIONABLE_STATUSES: readonly SubmissionStatus[] = [
 ]
 
 function formatReceivedAt(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(NUMERIC_DATE_LOCALE, {
     timeZone: APP_TIME_ZONE,
     day: '2-digit',
     month: '2-digit',
@@ -206,6 +211,7 @@ function SubmissionCard({
   onDelete: () => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   return (
     <Card>
       <CardContent className="space-y-3">
@@ -213,19 +219,19 @@ function SubmissionCard({
           <div className="space-y-0.5">
             <p className="font-medium">{item.fullName}</p>
             <p className="text-sm text-muted-foreground">
-              {`Получено: ${formatReceivedAt(item.createdAt)}`}
+              {t('submissions.receivedAt', { date: formatReceivedAt(item.createdAt) })}
             </p>
           </div>
           <Badge variant={STATUS_VARIANT[item.status]} className="font-normal">
-            {STATUS_LABEL[item.status]}
+            {t(STATUS_LABEL[item.status])}
           </Badge>
         </div>
 
         <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
           <Field icon={<AtSign className="size-4" />} value={`@${item.instagramUsername}`} />
           <Field icon={<Phone className="size-4" />} value={item.whatsapp} />
-          <Field icon={<Building2 className="size-4" />} value={item.pssiName} />
-          <Field icon={<Briefcase className="size-4" />} value={item.position} />
+          <Field icon={<Building2 className="size-4" />} value={item.pssiName && names.subdivision(item.pssiName)} />
+          <Field icon={<Briefcase className="size-4" />} value={item.position && names.position(item.position)} />
           {item.birthDate ? (
             <Field
               icon={<Calendar className="size-4" />}

@@ -86,8 +86,11 @@ export function TerminateContractDialog({
         <DialogHeader>
           <DialogTitle>{t('contracts.rastorgnutKontrakt')}</DialogTitle>
           <DialogDescription>
-            {contract.fullName ?? '—'}, срок{' '}
-            {toDisplayDate(contract.startDate)} — {toDisplayDate(contract.endDate)}.
+            {t('contracts.termRange', {
+              name: contract.fullName ?? '—',
+              start: toDisplayDate(contract.startDate),
+              end: toDisplayDate(contract.endDate),
+            })}{' '}
             {t('contracts.periodFreed')}
           </DialogDescription>
         </DialogHeader>

@@ -101,7 +101,28 @@ describe('ConfigOptionsService', () => {
       expect(repo.create).toHaveBeenCalledWith({
         category: 'position',
         value: 'Инспектор',
+        labelRu: null,
+        labelKy: null,
       });
+    });
+
+    // Перевод названия хранится рядом со значением: пробелы по краям
+    // срезаются, пустой перевод — `null`.
+    it('should_keep_the_translations_of_a_new_option', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await service.create({
+        category: 'position',
+        value: 'Сот аткаруучу',
+        labelRu: '  Судебный исполнитель ',
+        labelKy: '   ',
+      });
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          value: 'Сот аткаруучу',
+          labelRu: 'Судебный исполнитель',
+          labelKy: null,
+        }),
+      );
     });
 
     it('should_reject_a_duplicate_within_the_same_category', async () => {
@@ -123,6 +144,22 @@ describe('ConfigOptionsService', () => {
         .mockResolvedValueOnce(null); // no clash on the new value
       const result = await service.update(5, { value: 'Новое' });
       expect(result.value).toBe('Новое');
+    });
+
+    it('should_change_only_the_translation_that_was_sent', async () => {
+      repo.findOne.mockResolvedValueOnce({
+        id: 5,
+        category: 'position',
+        value: 'Чабарман',
+        labelRu: 'Курьер',
+        labelKy: null,
+      });
+      await service.update(5, { labelRu: null });
+      expect(repo.save).toHaveBeenCalledWith({
+        id: 5,
+        value: 'Чабарман',
+        labelRu: null,
+      });
     });
 
     it('should_reject_renaming_onto_an_existing_value', async () => {

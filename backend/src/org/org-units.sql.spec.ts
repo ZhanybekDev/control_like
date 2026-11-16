@@ -182,6 +182,31 @@ describe('OrgUnitsService (PostgreSQL)', () => {
     expect(unitNamed(await units.list(), 'duties').duties).toBeNull();
   });
 
+  // Название блока на втором языке: пишут, правят, пустое — убирает перевод.
+  it('should_keep_and_clear_the_translation_of_a_block_name', async () => {
+    const rows = await units.create(
+      {
+        name: name('label'),
+        kind: 'unit',
+        parentId: null,
+        labelKy: '  Кадрлар бөлүмү ',
+      },
+      ACTOR,
+    );
+    const id = unitNamed(rows, 'label').id;
+    created.push(id);
+    expect(unitNamed(rows, 'label')).toMatchObject({
+      labelRu: null,
+      labelKy: 'Кадрлар бөлүмү',
+    });
+
+    await units.update(id, { labelRu: 'Отдел кадров', labelKy: '' }, ACTOR);
+    expect(unitNamed(await units.list(), 'label')).toMatchObject({
+      labelRu: 'Отдел кадров',
+      labelKy: null,
+    });
+  });
+
   it('should_refuse_an_unknown_position_or_subdivision', async () => {
     await expect(
       units.create(

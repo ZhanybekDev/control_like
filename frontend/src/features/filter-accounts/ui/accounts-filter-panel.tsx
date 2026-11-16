@@ -1,5 +1,5 @@
-import { groupSubdivisionOptions, useSubdivisionHierarchy } from '@/entities/config-option'
-import { useId, useMemo } from 'react'
+import { groupSubdivisionOptions, useNameLabels, useSubdivisionHierarchy } from '@/entities/config-option'
+import { useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Card,
@@ -19,8 +19,27 @@ import {
   buildSubdivisionOptions,
   matchesAccountFilters,
 } from '../model/filters'
-import { ALL_REGIONS, ALL_SUBDIVISIONS } from '../model/types'
+import { ALL_POSITIONS, ALL_REGIONS, ALL_SUBDIVISIONS, NO_POSITION } from '../model/types'
 import type { AccountsFilters } from '../model/types'
+
+/**
+ * Подписи пунктов — на языке сайта, значения — исходные (по ним и фильтруем).
+ * Служебные пункты («Все …», «Без должности») не переводятся и стоят на своих
+ * местах, остальные — заново по алфавиту уже переведённых названий.
+ */
+function localize<T extends { value: string; label: string }>(
+  options: readonly T[],
+  service: readonly string[],
+  label: (option: T) => string,
+): T[] {
+  const head = options.filter((option) => service.includes(option.value) && option.value !== NO_POSITION)
+  const tail = options.filter((option) => option.value === NO_POSITION)
+  const named = options
+    .filter((option) => !service.includes(option.value))
+    .map((option) => ({ ...option, label: label(option) }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'ru'))
+  return [...head, ...named, ...tail]
+}
 
 /**
  * Панель фильтров слева от таблицы «Пользователи»: область, район, назначение
@@ -46,6 +65,15 @@ export function AccountsFilterPanel({
 }) {
   const { t } = useTranslation()
   const hierarchy = useSubdivisionHierarchy()
+  const names = useNameLabels()
+  // Без перевода — прежняя подпись района (с русскими буквами вместо ү/ө/ң).
+  const subdivisionLabel = useCallback(
+    (option: { value: string; label: string }): string => {
+      const label = names.subdivision(option.value)
+      return label === option.value ? option.label : label
+    },
+    [names],
+  )
   const { data: accounts, isLoading, isError } = useAccounts()
   const regionId = useId()
   const subdivisionId = useId()
@@ -72,25 +100,25 @@ export function AccountsFilterPanel({
   )
 
   const regionOptions = useMemo(
-    () => buildRegionOptions(
+    () => localize(buildRegionOptions(
       accounts ?? [], hierarchy.data ?? [], t('accounts.filters.allRegions'), filters.secondedTo,
-    ).map((option) => ({
+    ), [ALL_REGIONS], (option) => names.region(option.label)).map((option) => ({
         value: option.value,
         label: option.label,
         hint: t('accounts.filters.peopleCount', { count: option.count }),
       })),
-    [accounts, hierarchy.data, t, filters.secondedTo],
+    [accounts, hierarchy.data, t, filters.secondedTo, names],
   )
 
   const subdivisionOptions = useMemo(
     () =>
-      buildSubdivisionOptions(
+      localize(buildSubdivisionOptions(
         list,
         configuredSubdivisions,
         filters.subdivision,
         t('accounts.filters.allSubdivisions'),
         filters.secondedTo,
-      ).filter((option) =>
+      ), [ALL_SUBDIVISIONS], subdivisionLabel).filter((option) =>
         filters.region === ALL_REGIONS ||
         option.value === ALL_SUBDIVISIONS ||
         configuredSubdivisions.includes(option.value) ||
@@ -109,11 +137,12 @@ export function AccountsFilterPanel({
       filters.secondedTo,
       filters.region,
       t,
+      subdivisionLabel,
     ],
   )
   const positionOptions = useMemo(
     () =>
-      buildPositionOptions(
+      localize(buildPositionOptions(
         accounts ?? [],
         filters.subdivision,
         filters.position,
@@ -124,19 +153,19 @@ export function AccountsFilterPanel({
         filters.secondedTo,
         filters.region,
         hierarchy.data,
-      ),
-    [accounts, filters.subdivision, filters.position, filters.secondedTo, filters.region, hierarchy.data, t],
+      ), [ALL_POSITIONS, NO_POSITION], (option) => names.position(option.value)),
+    [accounts, filters.subdivision, filters.position, filters.secondedTo, filters.region, hierarchy.data, t, names],
   )
   const secondmentOptions = useMemo(
     () =>
-      buildSecondmentOptions(
+      localize(buildSecondmentOptions(
         accounts ?? [],
         filters.secondedTo,
         t('secondment.allDestinations'),
         filters.region,
         hierarchy.data,
-      ),
-    [accounts, filters.secondedTo, filters.region, hierarchy.data, t],
+      ), [ALL_SUBDIVISIONS], (option) => names.subdivision(option.value)),
+    [accounts, filters.secondedTo, filters.region, hierarchy.data, t, names],
   )
 
   return (
@@ -176,7 +205,7 @@ export function AccountsFilterPanel({
               id={subdivisionId}
               value={filters.subdivision}
               onChange={onSubdivisionChange}
-              options={groupSubdivisionOptions(subdivisionOptions, hierarchy.data ?? [], t('subdivisions.unassigned'))}
+              options={groupSubdivisionOptions(subdivisionOptions, hierarchy.data ?? [], t('subdivisions.unassigned'), names.region)}
               ariaLabel={t('accounts.filters.subdivisionAria')}
               placeholder={t('accounts.filters.allSubdivisions')}
               searchPlaceholder={t('accounts.filters.searchSubdivision')}
@@ -195,7 +224,7 @@ export function AccountsFilterPanel({
                 value: option.value,
                 label: option.label,
                 hint: t('accounts.filters.peopleCount', { count: option.count }),
-              })), hierarchy.data ?? [], t('subdivisions.unassigned'))}
+              })), hierarchy.data ?? [], t('subdivisions.unassigned'), names.region)}
               ariaLabel={t('secondment.filterDestination')}
               placeholder={t('secondment.allDestinations')}
               searchPlaceholder={t('secondment.searchDestination')}

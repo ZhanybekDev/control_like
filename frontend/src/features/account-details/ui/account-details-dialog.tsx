@@ -26,6 +26,7 @@ import {
   type Account,
   type DirectoryEntry,
 } from '@/entities/account'
+import { useNameLabels } from '@/entities/config-option'
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU', {
@@ -96,6 +97,7 @@ export function AccountDetailsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const [passwordRevision, setPasswordRevision] = useState(0)
   const canSeeEverything = useHasPermission('accounts.view')
   // Служебные поля — только тому, кто ведёт учёт. См. комментарий выше.
@@ -173,24 +175,24 @@ export function AccountDetailsDialog({
                 // Администратор видит логин всегда — он ключ входа. Но знать,
                 // что коллегам его не показывают, тоже нужно.
                 <span className="ml-2 text-xs text-muted-foreground">
-                  скрыт от коллег
+                  {t('accounts.details.hiddenFromColleagues')}
                 </span>
               ) : null}
             </Row>
-            <Row label={t('fields.pssiName')}>{full.pssiName || '—'}</Row>
+            <Row label={t('fields.pssiName')}>{(full.pssiName && names.subdivision(full.pssiName)) || '—'}</Row>
             {isSeconded(full) ? (
               <Row label={t('secondment.secondedTo')}>
-                <SecondmentDetails account={full} />
+                <SecondmentDetails account={full} subdivisionLabel={names.subdivision} />
               </Row>
             ) : null}
-            <Row label={t('fields.position')}>{full.position || '—'}</Row>
+            <Row label={t('fields.position')}>{(full.position && names.position(full.position)) || '—'}</Row>
             <Row label={t('cabinets.field')}>
               {cabinet
                 ? cabinetLabel(t, cabinet)
                 : t('cabinets.none')}
             </Row>
             {canManage ? (
-              <Row label="Пароль для входа">
+              <Row label={t('register.passwordLabel')}>
                 <div className="space-y-2">
                   <ViewAccountPassword key={`${full.id}:${passwordRevision}`} kind="account" id={full.id} />
                   <ResetAccountPasswordButton
@@ -244,7 +246,9 @@ export function AccountDetailsDialog({
                     ) : null}
                     {full.subscriptionCheckedAt ? (
                       <span className="text-xs text-muted-foreground">
-                        проверено {formatDateTime(full.subscriptionCheckedAt)}
+                        {t('accounts.details.checkedAt', {
+                          date: formatDateTime(full.subscriptionCheckedAt),
+                        })}
                       </span>
                     ) : null}
                   </span>

@@ -63,7 +63,7 @@ describe('fixed regions and PSSI details', () => {
     await user.click(screen.getByRole('option', { name: 'Чуйская область' }))
     await user.click(within(dialog).getByRole('button', { name: 'Сохранить' }))
     expect(await screen.findByText('Сокулукский район')).toBeInTheDocument()
-    expect(writes).toContainEqual({ url: '/api/config-options', method: 'POST', body: { category: 'subdivision', value: 'Сокулукский район', regionId: 1, postalIndex: null, email: null, address: null } })
+    expect(writes).toContainEqual({ url: '/api/config-options', method: 'POST', body: { category: 'subdivision', value: 'Сокулукский район', regionId: 1, postalIndex: null, email: null, address: null, labelRu: null, labelKy: null } })
   })
   it('updates the same existing PSSI row when its area is cleared', async () => {
     const user = userEvent.setup()
@@ -72,7 +72,7 @@ describe('fixed regions and PSSI details', () => {
     await user.click(screen.getByRole('combobox', { name: 'Область' }))
     await user.click(screen.getByRole('option', { name: 'Без области' }))
     await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: null, postalIndex: null, email: null, address: null } })
+    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: null, postalIndex: null, email: null, address: null, labelRu: null, labelKy: null } })
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ id: 1, value: 'Аламудунский район', regionId: null })
   })
@@ -88,7 +88,7 @@ describe('fixed regions and PSSI details', () => {
     await user.clear(dialog.getByLabelText('Точный адрес'))
     await user.type(dialog.getByLabelText('Точный адрес'), 'Новый адрес')
     await user.click(dialog.getByRole('button', { name: 'Сохранить' }))
-    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: 1, postalIndex: '720000', email: 'pssi@example.com', address: 'Новый адрес' } })
+    expect(writes).toContainEqual({ url: '/api/config-options/1', method: 'PATCH', body: { value: 'Аламудунский район', regionId: 1, postalIndex: '720000', email: 'pssi@example.com', address: 'Новый адрес', labelRu: null, labelKy: null } })
     expect(writes.every((write) => !write.url.includes('subdivision-regions'))).toBe(true)
   })
   it('shows a subdivision removal refusal and keeps its row', async () => {

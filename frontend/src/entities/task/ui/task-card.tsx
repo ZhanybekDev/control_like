@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { CalendarClock } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/shared/lib'
 import { isOverdue } from '../lib/is-overdue'
 import type { Task, TaskBox } from '../model/types'
@@ -12,8 +13,10 @@ function formatDeadline(deadline: string): string {
 // One row of the board. In the inbox the interesting counterpart is the giver;
 // in the outbox it is the assignee — so the card shows whichever is not you.
 export function TaskCard({ task, box }: { task: Task; box: TaskBox }) {
+  const { t } = useTranslation()
   const counterpart = box === 'inbox' ? task.assignedBy : task.assignee
-  const counterpartLabel = box === 'inbox' ? 'Выдал' : 'Исполнитель'
+  const counterpartLabel =
+    box === 'inbox' ? t('tasks.givenBy') : t('tasks.create.given.person')
   const overdue = isOverdue(task)
 
   return (
@@ -39,7 +42,7 @@ export function TaskCard({ task, box }: { task: Task; box: TaskBox }) {
           >
             <CalendarClock className="size-3.5" />
             {formatDeadline(task.deadline)}
-            {overdue ? ' — просрочено' : ''}
+            {overdue ? t('tasks.overdueSuffix') : ''}
           </span>
         ) : null}
       </div>

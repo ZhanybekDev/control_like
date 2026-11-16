@@ -150,7 +150,7 @@ function RoleMatrix({ role }: { role: Role }) {
                   </td>
                   <td className="py-3 text-center align-top">
                     <Checkbox
-                      label={`${section.name}: просмотр`}
+                      label={t('roles.viewOf', { section: section.name })}
                       checked={selected.has(`${section.code}.view`)}
                       disabled={save.isPending}
                       onChange={(next) => toggle(`${section.code}.view`, next)}
@@ -158,7 +158,7 @@ function RoleMatrix({ role }: { role: Role }) {
                   </td>
                   <td className="py-3 text-center align-top">
                     <Checkbox
-                      label={`${section.name}: изменение`}
+                      label={t('roles.manageOf', { section: section.name })}
                       checked={selected.has(`${section.code}.manage`)}
                       disabled={save.isPending}
                       onChange={(next) => toggle(`${section.code}.manage`, next)}
@@ -252,7 +252,9 @@ function RoleMatrix({ role }: { role: Role }) {
           onClick={() => save.mutate({ id: role.id, permissions: payload() })}
         >
           {save.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
-          {role.isSuperuser ? 'Сохранить рассылки' : 'Сохранить права'}
+          {role.isSuperuser
+            ? t('roles.saveMailings')
+            : t('roles.savePermissions')}
         </Button>
         {dirty ? (
           <Button

@@ -1,3 +1,4 @@
+import { i18next } from '@/shared/i18n'
 import { apiGet, apiPost } from './client'
 
 const SERVICE_WORKER_URL = '/sw.js'
@@ -10,7 +11,7 @@ const PUSH_LOGOUT_TIMEOUT_MS = 5000
 /** Человек запретил уведомления сайту — включить их может только он сам, в браузере. */
 export class PushPermissionDenied extends Error {
   constructor() {
-    super('Уведомления для сайта запрещены в настройках браузера')
+    super(i18next.t('notifications.push.deniedError'))
     this.name = 'PushPermissionDenied'
   }
 }
@@ -221,7 +222,7 @@ async function registerSubscription(
   await mutateCurrent(op, async () => {
     const { endpoint, keys } = subscription.toJSON()
     if (!endpoint || !keys?.p256dh || !keys.auth)
-      throw new Error('Браузер вернул неполную подписку на уведомления')
+      throw new Error(i18next.t('notifications.push.incompleteSubscription'))
     await apiPost('/push/subscriptions', {
       expectedUserId: op.userId,
       endpoint,
@@ -333,7 +334,7 @@ export async function unsubscribeFromPush(userId: number): Promise<void> {
     })
     await checkOperation(op)
     if (subscription && !(await subscription.unsubscribe()))
-      throw new Error('Браузер не подтвердил отключение уведомлений')
+      throw new Error(i18next.t('notifications.push.unsubscribeUnconfirmed'))
   })
 }
 

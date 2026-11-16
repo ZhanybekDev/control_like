@@ -103,7 +103,7 @@ export function ChangePasswordForm({
       ) : null}
 
       <Button type="submit" disabled={change.isPending || !canSubmit}>
-        {change.isPending ? 'Сохраняю…' : 'Сохранить'}
+        {change.isPending ? t('common.saving') : t('common.save')}
       </Button>
     </form>
   )

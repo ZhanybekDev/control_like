@@ -12,7 +12,8 @@
       "placeholder": "Выберите…",
       "search": "Поиск…",
       "empty": "Ничего не найдено",
-      "loading": "Загрузка…"
+      "loading": "Загрузка…",
+      "loadFailed": "Не удалось загрузить список"
     },
     "password": {
       "show": "Показать пароль",
@@ -43,7 +44,22 @@
       "hours": "Часы",
       "minutes": "Минуты",
       "clear": "Очистить время"
-    }
+    },
+    "editor": {
+      "bold": "Жирный",
+      "italic": "Курсив",
+      "underline": "Подчёркнутый",
+      "strike": "Зачёркнутый",
+      "heading": "Заголовок",
+      "subheading": "Подзаголовок",
+      "bulletList": "Список",
+      "orderedList": "Нумерованный список",
+      "quote": "Цитата"
+    },
+    "days_one": "день",
+    "days_few": "дня",
+    "days_many": "дней",
+    "days_other": "дня"
   },
   "nav": {
     "home": "Главная",
@@ -65,7 +81,9 @@
     "logout": "Выйти",
     "language": "Язык интерфейса",
     "org": "Оргструктура",
-    "chats": "Чаты"
+    "chats": "Чаты",
+    "profileMenu": "Меню профиля",
+    "profileMenuOf": "Меню профиля: {{name}}"
   },
   "login": {
     "title": "Вход",
@@ -101,7 +119,10 @@
     "noAnswer": "Связь прервалась. Проверьте интернет и попробуйте снова.",
     "serverSilent": "Сервер не ответил. Попробуйте через минуту.",
     "requestFailed": "Запрос не выполнен (код {{status}}). Попробуйте ещё раз.",
-    "retry": "Повторить"
+    "retry": "Повторить",
+    "deleting": "Удаляю…",
+    "send": "Отправить",
+    "sending": "Отправляю…"
   },
   "birthdays": {
     "title": "Дни рождения коллег",
@@ -120,7 +141,8 @@
     "turnedAge": "исполнилось {{age}}",
     "dniRozhdeniya": "Дни рождения",
     "dniRozhdeniyaPoyavyatsyaKogda": "Дни рождения появятся, когда у коллег по ПССИ будет заполнена дата рождения.",
-    "niktoNePrazdnuetDen": "Никто не празднует день рождения"
+    "niktoNePrazdnuetDen": "Никто не празднует день рождения",
+    "noPssi": "Ваш логин не привязан к профилю сотрудника, поэтому ПССИ неизвестно —"
   },
   "profile": {
     "title": "Обо мне",
@@ -142,7 +164,8 @@
     "vyklyuchiteIKollegiUvidyat": "Выключите — и коллеги увидят только пометку, что логин скрыт. Администратору он остаётся виден: по нему заводится вход.",
     "pokazyvatMoyInstagram": "Показывать мой Instagram",
     "redaktirovatProfil": "Редактировать профиль",
-    "avatarPreview": "Выбранное фото"
+    "avatarPreview": "Выбранное фото",
+    "saveFailed": "Не удалось сохранить: {{message}}"
   },
   "accounts": {
     "groupedView": "По областям",
@@ -204,7 +227,8 @@
     },
     "role": {
       "ownerLocked": "Владелец системы — эту роль не меняет никто",
-      "selfLocked": "Нельзя изменить свою роль"
+      "selfLocked": "Нельзя изменить свою роль",
+      "selectAria": "Роль: {{name}}"
     },
     "details": {
       "subtitle": "Полная информация о пользователе.",
@@ -214,7 +238,9 @@
       "notChecked": "Не проверено",
       "active": "Активен",
       "disabled": "Выключен",
-      "instagramHidden": "Сотрудник скрыл свой логин"
+      "instagramHidden": "Сотрудник скрыл свой логин",
+      "hiddenFromColleagues": "скрыт от коллег",
+      "checkedAt": "проверено {{date}}"
     },
     "edit": {
       "duplicate": "Пользователь с таким username уже существует.",
@@ -223,7 +249,8 @@
       "fileTooBig": "Файл слишком большой — более 30 МБ.",
       "imageFailed": "Не удалось обработать изображение — попробуй другое.",
       "uploadPhoto": "Загрузить фото",
-      "telegramPending": "Заполнится, когда сотрудник отправит боту /link."
+      "telegramPending": "Заполнится, когда сотрудник отправит боту /link.",
+      "telegramRecorded": "@{{username}} — записан ботом"
     },
     "usernameNeMozhetByt": "Username не может быть пустым.",
     "zapolnitsyaAvtomaticheskiKogdaSotrudnik": "Заполнится автоматически, когда сотрудник откроет бота и отправит команду /link. Перешлите ему ссылку.",
@@ -249,7 +276,8 @@
     "subscription": "Подписка",
     "addedAt": "Добавлен",
     "updatedAt": "Обновлён",
-    "role": "Роль"
+    "role": "Роль",
+    "openBot": "Открыть бота"
   },
   "activity": {
     "title": "КПД",
@@ -309,7 +337,8 @@
       "onPage": "На странице",
       "noMatches": "Под фильтр никто не попал.",
       "reportDays": "Дней с КПД",
-      "reportDaysHint": "Сколько дней месяца сотрудник описал."
+      "reportDaysHint": "Сколько дней месяца сотрудник описал.",
+      "shown": "Показано {{from}}–{{to}} из {{total}}"
     },
     "vEtomMesyaceEsche": "В этом месяце ещё не было ни одного дня.",
     "vEtomMesyaceEsche2": "В этом месяце ещё не было рабочих дней — выберите другой месяц в шапке.",
@@ -327,7 +356,9 @@
     "editedByAdmin": "правил администратор",
     "noKpdThatDay": "Не сдали КПД",
     "noKpdHint": "Сотрудники без отчёта за выбранный день.",
-    "openReportOf": "Открыть КПД: {{name}}"
+    "openReportOf": "Открыть КПД: {{name}}",
+    "dayReports": "{{value}} КПД",
+    "dayMissing": "нет {{value}}"
   },
   "contracts": {
     "title": "Контракты",
@@ -389,7 +420,48 @@
     "udalitKontrakt": "Удалить контракт?",
     "periodFreed": "Остаток периода освободится под новый контракт.",
     "sameContract": "Договор остаётся тем же, меняется только срок.",
-    "shorteningViaEdit": "Сокращение срока оформляется через «Изменить»."
+    "shorteningViaEdit": "Сокращение срока оформляется через «Изменить».",
+    "terminatedOn": "расторгнут {{date}}",
+    "extendedCount_one": "продлевался {{count}} раз",
+    "extendedCount_few": "продлевался {{count}} раза",
+    "extendedCount_many": "продлевался {{count}} раз",
+    "extendedCount_other": "продлевался {{count}} раза",
+    "terminateOf": "Расторгнуть контракт: {{name}}",
+    "editOf": "Изменить контракт: {{name}}",
+    "deleteOf": "Удалить контракт: {{name}}",
+    "requiredFields": {
+      "fullName": "ФИО",
+      "position": "должность",
+      "district": "район"
+    },
+    "remaining": {
+      "notStarted": "Ещё не начался",
+      "lastDay": "Последний день",
+      "overdue_one": "Просрочен на {{count}} день",
+      "overdue_few": "Просрочен на {{count}} дня",
+      "overdue_many": "Просрочен на {{count}} дней",
+      "overdue_other": "Просрочен на {{count}} дня",
+      "days_one": "{{count}} день",
+      "days_few": "{{count}} дня",
+      "days_many": "{{count}} дней",
+      "days_other": "{{count}} дня"
+    },
+    "extendedHistory_one": "Продлевался {{count}} раз",
+    "extendedHistory_few": "Продлевался {{count}} раза",
+    "extendedHistory_many": "Продлевался {{count}} раз",
+    "extendedHistory_other": "Продлевался {{count}} раза",
+    "supplementaryNumber": "доп. № {{number}}",
+    "termUntil": "{{name}} · срок до {{date}}.",
+    "monthsShort_one": "{{count}} мес.",
+    "monthsShort_few": "{{count}} мес.",
+    "monthsShort_many": "{{count}} мес.",
+    "monthsShort_other": "{{count}} мес.",
+    "newTermTooEarly": "Новый срок должен быть позже {{date}}.",
+    "deleteWarning": "Контракт {{name}} на срок {{start}} — {{end}} исчезнет из реестра. Отменить это нельзя. Если срок закончился досрочно — используйте «Расторгнуть», так запись останется.",
+    "termRange": "{{name}}, срок {{start}} — {{end}}.",
+    "izmenitKontrakt": "Изменить контракт",
+    "until": "по",
+    "oformit": "Оформить"
   },
   "calendar": {
     "subtitle": "Дни рождения коллег по ПССИ «{{pssiName}}».",
@@ -424,7 +496,11 @@
     "neUdalosZagruzitSpisok": "Не удалось загрузить список.",
     "podrazdeleniyPokaNetDobavte": "Подразделений пока нет — добавьте их в плитке «Подразделения».",
     "pokaNetVariantov": "Пока нет вариантов.",
-    "sbrosit": "Сбросить"
+    "sbrosit": "Сбросить",
+    "confirmDeleteOption": "Удалить «{{value}}» из списка?",
+    "editOption": "Изменить «{{value}}»",
+    "deleteOption": "Удалить «{{value}}»",
+    "addTo": "Добавить в «{{title}}»"
   },
   "monitoring": {
     "subtitle": "Аккаунт компании в Instagram, проверка подписок и отслеживаемые посты.",
@@ -474,7 +550,17 @@
       "notConnected": "Официальный API Instagram не подключён — никнейм и подписчики появятся после подключения.",
       "connect": "Подключить",
       "employeeSubscriptions": "Подписки сотрудников"
-    }
+    },
+    "remindOutcome": {
+      "sent": "Отправлено: {{recipients}}",
+      "failed": "не доставлено: {{failed}}",
+      "unreachable": "без чата с ботом: {{unreachable}}",
+      "everyoneCommented": "Все прокомментировали — напоминать некому.",
+      "neverChecked": "Пост ещё не проверялся — сначала нажмите «Обновить».",
+      "nobodyReachable": "Напомнить некому: ни у кого из {{nonCommenters}} нет чата с ботом.",
+      "nobodySubscribed": "Не прокомментировали: {{nonCommenters}}, но их роли отписаны от напоминаний о комментариях."
+    },
+    "copyNonSubscribers": "Скопировать не подписанных ({{count}})"
   },
   "roles": {
     "create": {
@@ -507,7 +593,18 @@
     "prosmotr": "Просмотр",
     "razdel": "Раздел",
     "roleyPokaNet": "Ролей пока нет.",
-    "uEtoyRoliEst": "У этой роли есть всё, включая права, которые появятся в системе позже. Отдельные галочки ей не выдаются и не снимаются — иначе однажды не осталось бы никого, кто может вернуть доступ. А вот рассылки настраиваются: получать письмо или нет — выбор, а не возможность."
+    "uEtoyRoliEst": "У этой роли есть всё, включая права, которые появятся в системе позже. Отдельные галочки ей не выдаются и не снимаются — иначе однажды не осталось бы никого, кто может вернуть доступ. А вот рассылки настраиваются: получать письмо или нет — выбор, а не возможность.",
+    "permissionsOf": "Права роли «{{name}}»",
+    "viewOf": "{{section}}: просмотр",
+    "manageOf": "{{section}}: изменение",
+    "saveMailings": "Сохранить рассылки",
+    "savePermissions": "Сохранить права",
+    "badgeSystem": "системная",
+    "badgeDefault": "по умолчанию",
+    "badgeNoKpd": "без КПД",
+    "renameAria": "Переименовать роль {{name}}",
+    "deleteAria": "Удалить роль {{name}}",
+    "confirmDelete": "Удалить роль «{{name}}»? Действие необратимо."
   },
   "fund": {
     "whoPaid": "Кто скинулся в {{month}}",
@@ -544,7 +641,8 @@
     "skinulisVse": "Скинулись все.",
     "summaVznosa": "Сумма взноса",
     "chekObOplate": "Чек об оплате",
-    "sendAnnouncement": "Отправить рассылку"
+    "sendAnnouncement": "Отправить рассылку",
+    "perPerson": "{{amount}} сом с человека"
   },
   "tasks": {
     "create": {
@@ -586,7 +684,13 @@
       "В работе": "В работе",
       "Выполнено": "Выполнено",
       "Принято": "Принято"
-    }
+    },
+    "filterAll": "Все",
+    "noneWithStatus": "Нет заданий со статусом «{{status}}».",
+    "deadlineUntil": "До {{date}}",
+    "overdue": "просрочено",
+    "overdueSuffix": " — просрочено",
+    "deleteWarning": "«{{title}}» будет удалено вместе с обсуждением. Отменить это нельзя."
   },
   "monitoringPost": {
     "title": "Отслеживаемый пост",
@@ -596,7 +700,9 @@
     "copied": "Скопировано",
     "reminderGreeting": "Доброго дня, коллеги",
     "reminderComment": "Просьба оставить комментарий под этим постом тем, кто не оставил:",
-    "copyNonCommenters": "Скопировать не оставивших комментарий ({{count}})"
+    "copyNonCommenters": "Скопировать не оставивших комментарий ({{count}})",
+    "commentedRatio": "{{done}} из {{total}}",
+    "skippedNoName": "{{value}} без ФИО — не вошли в список."
   },
   "register": {
     "instagramTaken": "Этот Instagram уже занят другим сотрудником. Укажите свой.",
@@ -637,7 +743,15 @@
     "podtverdiChtoEtoTvoy": "Подтверди, что это твой аккаунт",
     "passwordLabel": "Пароль для входа",
     "passwordHint": "Минимум 6 символов. С этим паролем вы войдёте на сайт, когда заявку одобрят.",
-    "passwordTooShort": "Пароль короче 6 символов."
+    "passwordTooShort": "Пароль короче 6 символов.",
+    "title": "Заявка на добавление",
+    "hint": "Заполни данные — после проверки аккаунт добавят в список.",
+    "submittedTitle": "Заявка отправлена",
+    "submittedHint": "Спасибо! Мы проверим заявку и добавим аккаунт.",
+    "haveAccount": "Уже есть аккаунт?",
+    "addCodeToProfile": "Добавь код в описание профиля @{{username}}.",
+    "codeValidFor": "Код действует ещё {{time}}",
+    "resendIn": "Повторить через {{time}}"
   },
   "mailings": {
     "status": {
@@ -682,7 +796,17 @@
     "izmeneno": "Изменено",
     "kogda": "Когда",
     "komu": "Кому",
-    "roli": "Роли"
+    "roli": "Роли",
+    "result": {
+      "sent": "отправлено {{sent}} из {{total}}",
+      "noChat": "без чата с ботом: {{value}}",
+      "failed": "не доставлено: {{value}}"
+    },
+    "textOf": "Текст: {{name}}",
+    "placeholderRequired": "обязательна",
+    "sendTimeOf": "Время отправки: {{name}}",
+    "collapse": "Свернуть",
+    "configure": "Настроить"
   },
   "instagram": {
     "totpKey": "Ключ 2FA (TOTP)",
@@ -710,7 +834,25 @@
     "graphTokenHint": "Новый токен заменит сохранённый. Он хранится в зашифрованном виде и в браузер не возвращается.",
     "graphSaved": "Токен сохранён.",
     "dialogDescription": "Сессия для проверки подписок и сбора Reels (автовход или cookie из браузера) и токен официального API для постов и комментариев.",
-    "graphRefreshError": "Продление токена не удалось: {{error}}. Если ошибка повторяется, вставьте новый токен — иначе через 60 дней синхронизация остановится."
+    "graphRefreshError": "Продление токена не удалось: {{error}}. Если ошибка повторяется, вставьте новый токен — иначе через 60 дней синхронизация остановится.",
+    "loginStep": {
+      "credentials": "Читаю сохранённые данные",
+      "device": "Получаю ключ шифрования",
+      "encrypt": "Шифрую пароль",
+      "authenticate": "Вхожу в аккаунт",
+      "twoFactor": "Подтверждаю код 2FA",
+      "harvest": "Сохраняю cookie сессии",
+      "verify": "Проверяю сессию"
+    },
+    "secretWillClear": "будет очищен",
+    "secretSet": "задан",
+    "secretNotSet": "не задан",
+    "setSecret": "Задать",
+    "streamLost": "Соединение с сервером прервалось — обновите страницу",
+    "loginStartFailed": "Не удалось запустить вход",
+    "sessionActive": "Сессия активна — @{{username}}",
+    "checkpointManualHint": "Вкладка «Вручную» рядом.",
+    "sessionExpiredNonAdmin": "Сессия Instagram истекла — обновить её может администратор."
   },
   "avatar": {
     "zoom": "Приближение",
@@ -718,7 +860,13 @@
     "zoomOut": "Отдалить",
     "obrezatFoto": "Обрезать фото",
     "potyaniteSnimokChtobyVybrat": "Потяните снимок, чтобы выбрать видимую часть, и приблизьте ползунком. В аватар попадёт то, что внутри круга.",
-    "savePhoto": "Сохранить фото"
+    "savePhoto": "Сохранить фото",
+    "openFailed": "Не удалось открыть изображение.",
+    "noCanvas": "Браузер не дал холст для обрезки.",
+    "cropSaveFailed": "Не удалось сохранить обрезанный кадр.",
+    "pickImage": "Выберите изображение (JPEG, PNG, HEIC и т.д.).",
+    "processFailed": "Не удалось обработать изображение — попробуйте другое.",
+    "replacePhoto": "Заменить фото"
   },
   "password": {
     "current": "Ваш пароль сейчас",
@@ -739,7 +887,8 @@
     "pokaNetPredlozheniy": "Пока нет предложений.",
     "predlozhenie": "Предложение",
     "prinyato": "Принято",
-    "spasiboPredlozhenieOtpravleno": "Спасибо! Предложение отправлено."
+    "spasiboPredlozhenieOtpravleno": "Спасибо! Предложение отправлено.",
+    "statusAria": "Статус предложения #{{id}}"
   },
   "submissions": {
     "empty": "Заявок пока нет.",
@@ -748,10 +897,19 @@
     "reject": "Отклонить",
     "duplicate": "Пользователь с таким username уже добавлен.",
     "zayavki": "Заявки",
-    "zayavkiNaDobavleniePolzovateley": "Заявки на добавление пользователей. Подтверди или отклони."
+    "zayavkiNaDobavleniePolzovateley": "Заявки на добавление пользователей. Подтверди или отклони.",
+    "status": {
+      "awaiting_code": "Ожидает кода",
+      "awaiting_telegram": "Без Telegram",
+      "pending": "На модерации",
+      "approved": "Подтверждена",
+      "rejected": "Отклонена"
+    },
+    "receivedAt": "Получено: {{date}}"
   },
   "about": {
-    "ssiInstrumentDlyaProverki": "SSI — инструмент для отслеживания постов компании в Instagram и комментариев сотрудников под ними. Фронтенд на React + Feature-Sliced Design, бэкенд на NestJS."
+    "ssiInstrumentDlyaProverki": "SSI — инструмент для отслеживания постов компании в Instagram и комментариев сотрудников под ними. Фронтенд на React + Feature-Sliced Design, бэкенд на NestJS.",
+    "title": "О сервисе"
   },
   "misc": {
     "izmenitZadanie": "Изменить задание",
@@ -764,7 +922,16 @@
     "zhduPrivyazkiKakTolko": "Жду привязки: как только бот запишет Telegram, поле заполнится само.",
     "nuzhenChtobyBotPrisylal": "Нужен, чтобы бот присылал напоминания. Нажмите кнопку и в боте нажмите «Старт» — Telegram привяжется сам, ничего вводить не нужно.",
     "paroliNeSovpadayut": "Пароли не совпадают.",
-    "povtoriteParol": "Повторите пароль"
+    "povtoriteParol": "Повторите пароль",
+    "changePasswordTitle": "Смените пароль",
+    "fillProfileTitle": "Заполните профиль",
+    "tempPasswordHint": "Вы вошли с временным паролем. Задайте новый, чтобы продолжить.",
+    "missingDataHint": "В профиле не хватает данных. Заполните их или пропустите — спросим при следующем входе.",
+    "minLength_one": "Минимум {{count}} символ.",
+    "minLength_few": "Минимум {{count}} символа.",
+    "minLength_many": "Минимум {{count}} символов.",
+    "minLength_other": "Минимум {{count}} символа.",
+    "fillLater": "Заполню позже"
   },
   "secondment": {
     "title": "Откомандирование",
@@ -1255,6 +1422,12 @@
       "readOnly": "Только чтение",
       "unavailable": "Наблюдение недоступно. Дождитесь подключения или проверьте доступ.",
       "visibleTo": "Переписка доступна вышестоящим кабинетам: {{cabinets}}"
+    },
+    "copyImage": {
+      "unsupported": "Этот браузер не умеет копировать картинки",
+      "fetchFailed": "Фото не загрузилось: {{status}}",
+      "noCanvas": "Canvas 2D недоступен",
+      "encodeFailed": "Не удалось закодировать PNG"
     }
   },
   "notifications": {
@@ -1280,7 +1453,13 @@
       "offerBody": "Telegram остаётся основным каналом. Если он не подключён или не принимает сообщения, уведомления придут в этот браузер.",
       "enable": "Включить",
       "later": "Не сейчас",
-      "timeout": "Браузер не ответил на запрос подписки. Проверьте подключение и попробуйте ещё раз."
+      "timeout": "Браузер не ответил на запрос подписки. Проверьте подключение и попробуйте ещё раз.",
+      "deniedError": "Уведомления для сайта запрещены в настройках браузера",
+      "incompleteSubscription": "Браузер вернул неполную подписку на уведомления",
+      "unsubscribeUnconfirmed": "Браузер не подтвердил отключение уведомлений",
+      "unavailable": "Web Push недоступен",
+      "notConfigured": "Web Push на сервере не настроен",
+      "sessionEnded": "Сессия завершена"
     },
     "message": {
       "title": "Сообщение",
@@ -1364,7 +1543,8 @@
     "description": "Задайте новый пароль для {{name}}. Текущий пароль не требуется.",
     "minLength": "Минимум 6 символов.",
     "confirm": "Повторите пароль",
-    "mismatch": "Пароли не совпадают."
+    "mismatch": "Пароли не совпадают.",
+    "unavailable": "Пароль недоступен. Для старых записей он не сохранялся."
   },
   "notFound": {
     "title": "Такой страницы нет",
@@ -1478,5 +1658,10 @@
       "save": "Сохранить и проверить",
       "saved": "Zoom подключён"
     }
+  },
+  "translation": {
+    "hint": "Перевод названия — его видят на выбранном языке сайта. Пустое поле — показывается исходное название.",
+    "labelRu": "Название на русском",
+    "labelKy": "Название на кыргызском"
   }
 }

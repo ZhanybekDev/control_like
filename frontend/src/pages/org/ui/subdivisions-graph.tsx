@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Building2, MapPin, ChevronDown, ChevronRight, Settings } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { filterSubdivisions, useSubdivisionHierarchy, useSubdivisionRegions } from '@/entities/config-option'
+import { filterSubdivisions, useNameLabels, useSubdivisionHierarchy, useSubdivisionRegions } from '@/entities/config-option'
 import { useHasPermission } from '@/entities/session'
 import { Button, Input } from '@/shared/ui'
 import { OrgTree, type OrgTreeNode } from '@/widgets/org-tree'
@@ -11,6 +11,7 @@ interface SubdivisionGraphItem { name: string; kind: 'region' | 'pssi' }
 
 export function SubdivisionsGraph() {
   const { t } = useTranslation()
+  const names = useNameLabels()
   const canManage = useHasPermission('configuration.manage')
   const { data: rows = [], isPending, error } = useSubdivisionHierarchy()
   const regions = useSubdivisionRegions()
@@ -20,18 +21,18 @@ export function SubdivisionsGraph() {
     const usedRegions = new Set(visible.map((row) => row.regionId))
     const needle = query.trim().toLocaleLowerCase('ru')
     return [
-      ...(regions.data ?? []).filter((region) => !needle || usedRegions.has(region.id) || region.name.toLocaleLowerCase('ru').includes(needle)).map((region) => ({
+      ...(regions.data ?? []).filter((region) => !needle || usedRegions.has(region.id) || `${region.name} ${names.region(region.name)}`.toLocaleLowerCase('ru').includes(needle)).map((region) => ({
         id: -region.id,
         parentId: null,
-        data: { name: region.name, kind: 'region' as const },
+        data: { name: names.region(region.name), kind: 'region' as const },
       })),
       ...visible.map((row) => ({
         id: row.id,
         parentId: row.regionId == null ? null : -row.regionId,
-        data: { name: row.value, kind: 'pssi' as const },
+        data: { name: names.subdivision(row.value), kind: 'pssi' as const },
       })),
     ]
-  }, [rows, regions.data, query])
+  }, [rows, regions.data, query, names])
   const loadError = error ?? regions.error
 
   return (
