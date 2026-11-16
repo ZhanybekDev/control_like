@@ -61,7 +61,7 @@ export function RoomInfoSheet({
         {open ? (
           <Tabs defaultValue="members" className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-3">
             {/* Длинные названия (по-кыргызски) на телефоне листаются, а не ломают строку. */}
-            <TabsList className="w-full shrink-0 overflow-x-auto [scrollbar-width:none]">
+            <TabsList className="w-full shrink-0 overflow-x-auto">
               <TabsTrigger value="members" className="flex-1 justify-center px-2">
                 {t('chat.info.members')}
               </TabsTrigger>

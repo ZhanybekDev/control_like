@@ -30,7 +30,7 @@ export function PendingChip({ item, onRemove }: { item: PendingUpload; onRemove:
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-medium">{item.name}</span>
-        {hashing && <span className="block text-[10px] text-muted-foreground">{t('chat.composer.hashingFile')}</span>}
+        {hashing && <span className="block text-[11px] text-muted-foreground">{t('chat.composer.hashingFile')}</span>}
         {uploading ? (
           <span
             role="progressbar"
@@ -46,7 +46,7 @@ export function PendingChip({ item, onRemove }: { item: PendingUpload; onRemove:
             />
           </span>
         ) : (
-          <span className={cn('block text-[10px]', failed ? 'text-destructive' : 'text-muted-foreground')}>
+          <span className={cn('block text-[11px]', failed ? 'text-destructive' : 'text-muted-foreground')}>
             {failed ? t('chat.composer.uploadFailed') : t('chat.composer.uploadReady')}
           </span>
         )}

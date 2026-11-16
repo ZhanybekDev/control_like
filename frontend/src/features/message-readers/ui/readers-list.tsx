@@ -49,7 +49,7 @@ export function ReadersList({
         const cabinet = reader.cabinetId === null ? undefined : cabinets.get(reader.cabinetId)
         return (
           <li key={reader.userId} className="flex items-center gap-2.5 px-3 py-1.5">
-            <PersonAvatar person={reader} className="size-7 text-[10px]" />
+            <PersonAvatar person={reader} className="size-7 text-[11px]" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{reader.name}</span>
               {cabinet ? (

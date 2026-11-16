@@ -111,7 +111,7 @@ export function MediaTile({
               <Play aria-hidden className="size-5 translate-x-px fill-current" />
             </span>
           </span>
-          <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[10px] text-white">
+          <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 font-mono text-[11px] text-white">
             {formatDuration(attachment.durationMs)}
           </span>
         </>

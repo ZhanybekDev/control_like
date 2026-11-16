@@ -163,7 +163,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             {to === '/chats' && chatUnread > 0 ? (
               <span
                 aria-label={t('chat.unreadTotal', { count: chatUnread })}
-                className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white"
+                className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[12px] font-semibold text-white"
               >
                 {chatUnread > UNREAD_CAP ? `${UNREAD_CAP}+` : chatUnread}
               </span>
