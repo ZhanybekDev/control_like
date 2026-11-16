@@ -122,7 +122,7 @@ export function MessageBubble({
   const meta = (
     <span
       className={cn(
-        'ml-auto flex shrink-0 items-center gap-1 text-[10px]',
+        'ml-auto flex shrink-0 items-center gap-1 text-[11px]',
         mine ? 'text-primary-foreground/70' : 'text-muted-foreground',
       )}
     >

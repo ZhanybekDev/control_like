@@ -186,7 +186,7 @@ function CardRail({ children }: { children: ReactNode }) {
     <div className="relative">
       <ul
         ref={railRef}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:thin]"
+        className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2"
       >
         {children}
       </ul>

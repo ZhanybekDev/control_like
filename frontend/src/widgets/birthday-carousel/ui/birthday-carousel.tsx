@@ -210,7 +210,7 @@ export function BirthdayCarousel() {
           // `px-[50%]` даёт крайним карточкам доехать до середины: без него
           // первая и последняя упирались бы в край и никогда не оказались бы
           // в фокусе ленты.
-          className="birthday-track flex snap-x snap-mandatory gap-4 overflow-x-auto px-[50%] py-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="birthday-track flex snap-x snap-mandatory gap-4 overflow-x-auto px-[50%] py-2"
         >
           {slides.map((slide, index) => (
             <li

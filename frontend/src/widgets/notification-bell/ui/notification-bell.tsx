@@ -50,7 +50,7 @@ export function NotificationBell({ footer }: { footer?: ReactNode }) {
         >
           <Bell className="size-5" />
           {count > 0 ? (
-            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] leading-none font-semibold text-white">
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[11px] leading-none font-semibold text-white">
               {badgeCount(count)}
             </span>
           ) : null}

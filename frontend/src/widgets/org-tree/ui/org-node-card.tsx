@@ -272,7 +272,7 @@ function HolderRow({
               fullName: holder.fullName,
               username: holder.username,
             }}
-            className="size-7 shrink-0 text-[11px]"
+            className="size-7 shrink-0 text-[12px]"
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{name}</p>
@@ -382,7 +382,7 @@ export function OrgNodeCard<T>({
         <span className="flex shrink-0 items-center gap-1 rounded-sm bg-background px-1">
           {/* На телефоне подразделению отдано меньше: название должности
               там важнее, а целиком и то и другое есть в справке. */}
-          <span className="max-w-32 truncate text-[11px] text-muted-foreground md:max-w-36">
+          <span className="max-w-32 truncate text-[12px] text-muted-foreground md:max-w-36">
             {position.pssiName}
           </span>
           <span className="pointer-events-auto">

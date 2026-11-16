@@ -114,7 +114,7 @@ function RoomListItem({ room, myCabinetId }: { room: RoomSummary; myCabinetId: n
             </>
           )}
           {room.unread > 0 ? (
-            <span className="ml-1 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-semibold text-white">
+            <span className="ml-1 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[12px] font-semibold text-white">
               {badgeCount(room.unread)}
             </span>
           ) : null}
