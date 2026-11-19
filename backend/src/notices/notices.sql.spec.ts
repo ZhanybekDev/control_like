@@ -313,4 +313,137 @@ describe('NoticesService (PostgreSQL)', () => {
     expect(ids).not.toContain(await accountIdOf(fired));
     expect(ids).not.toContain(noLogin);
   });
+  // Сверка состава: получатель видит действующих сотрудников своего ПССИ
+  // (с логином и без, без уволенных и чужих), отвечает «верно» или
+  // «расхождения»; без ответа принять нельзя, отчёт считает расхождения.
+  it('should_show_the_pssi_roster_and_require_an_answer', async () => {
+    const pssi = `nt_pssi_${suffix}`;
+    const placeIn = async (
+      user: AuthenticatedUser,
+      name: string,
+    ): Promise<void> => {
+      await db.query(
+        `UPDATE "account" SET "pssiName" = $2 WHERE "username" = $1`,
+        [user.username, name],
+      );
+    };
+    const senior = await employee('Улуков Улан', position('judge'));
+    const agrees = await employee('Тологонов Тилек', position('judge'));
+    await placeIn(senior, pssi);
+    await placeIn(agrees, `${pssi}_other`);
+    const clerk = await cardWithoutLogin('Асанова Айгуль', position('clerk'));
+    const fired = await cardWithoutLogin('Уволенный Уулу', position('clerk'));
+    await db.query(
+      `UPDATE "account" SET "pssiName" = $2, "isActive" = ("id" = $1)
+       WHERE "id" IN ($1, $3)`,
+      [clerk, pssi, fired],
+    );
+    // Наш, сейчас в командировке; к нам из соседнего ПССИ; к нам — но срок вышел.
+    const away = await cardWithoutLogin('Бакиров Бакыт', position('clerk'));
+    const guest = await cardWithoutLogin('Жумалиев Жоомарт', position('clerk'));
+    const gone = await cardWithoutLogin('Эсенов Эрмек', position('clerk'));
+    await db.query(
+      `UPDATE "account" SET "pssiName" = $2, "secondedTo" = $3,
+         "secondedFrom" = '2020-01-01', "secondedUntil" = NULL WHERE "id" = $1`,
+      [away, pssi, `${pssi}_other`],
+    );
+    await db.query(
+      `UPDATE "account" SET "pssiName" = $3, "secondedTo" = $2,
+         "secondedFrom" = '2020-01-01', "secondedUntil" = '2999-12-31'
+       WHERE "id" = $1`,
+      [guest, pssi, `${pssi}_other`],
+    );
+    await db.query(
+      `UPDATE "account" SET "pssiName" = $3, "secondedTo" = $2,
+         "secondedFrom" = '2020-01-01', "secondedUntil" = '2020-02-01'
+       WHERE "id" = $1`,
+      [gone, pssi, `${pssi}_other`],
+    );
+
+    const notice = await notices.create(
+      {
+        title: 'Проверьте список сотрудников',
+        titleKy: 'Кызматкерлердин тизмесин текшериңиз',
+        body: 'Сверьте состав',
+        linkUrl: 'https://wa.me/996551356350',
+        positions: [position('judge')],
+        pssiRoster: true,
+      },
+      admin,
+    );
+    created.push(notice.id);
+    expect(notice).toMatchObject({
+      pssiRoster: true,
+      titleKy: 'Кызматкерлердин тизмесин текшериңиз',
+      bodyKy: null,
+      mismatched: 0,
+    });
+
+    const shown = (await notices.pending(senior)).find(
+      (n) => n.id === notice.id,
+    );
+    expect(shown?.pssiName).toBe(pssi);
+    // Командированные первыми, остальные по алфавиту; чужой с истёкшим сроком — нет.
+    expect(
+      shown?.roster?.map((r) => [r.fullName, r.secondment?.direction ?? null]),
+    ).toEqual([
+      ['Бакиров Бакыт', 'out'],
+      ['Жумалиев Жоомарт', 'in'],
+      ['Асанова Айгуль', null],
+      ['Улуков Улан', null],
+    ]);
+    expect(shown?.roster?.[0].secondment).toEqual({
+      direction: 'out',
+      pssiName: `${pssi}_other`,
+      from: '2020-01-01',
+      until: null,
+    });
+    expect(shown?.roster?.[1].secondment).toMatchObject({
+      direction: 'in',
+      pssiName: `${pssi}_other`,
+      until: '2999-12-31',
+    });
+
+    await expect(notices.ack(notice.id, senior)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await notices.ack(notice.id, senior, 'mismatch');
+    await notices.ack(notice.id, senior, 'confirmed'); // повтор — первый ответ остаётся
+    await notices.ack(notice.id, agrees, 'confirmed');
+
+    const { notice: stats, recipients } = await notices.detail(notice.id);
+    expect(stats).toMatchObject({ mismatched: 1 });
+    const answers = new Map(recipients.map((r) => [r.fullName, r.answer]));
+    expect(answers.get('Улуков Улан')).toBe('mismatch');
+    expect(answers.get('Тологонов Тилек')).toBe('confirmed');
+  });
+
+  it('should_require_a_link_for_corrections_in_a_roster_check', async () => {
+    await expect(
+      notices.create(
+        {
+          title: 'Сверка без ссылки',
+          body: 'Сверьте состав',
+          positions: [position('judge')],
+          pssiRoster: true,
+        },
+        admin,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('should_refuse_an_answer_to_a_notice_without_a_question', async () => {
+    const reader = await employee('Читатель', position('clerk'));
+    const notice = await notices.create(
+      { title: 'Без вопроса', body: 'Текст', positions: [position('clerk')] },
+      admin,
+    );
+    created.push(notice.id);
+    expect(
+      (await notices.pending(reader)).find((n) => n.id === notice.id),
+    ).toMatchObject({ pssiName: null, roster: null });
+    await expect(
+      notices.ack(notice.id, reader, 'confirmed'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });

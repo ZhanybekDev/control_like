@@ -10,6 +10,8 @@ import { NoticesService } from './notices.service';
 import { ZoomNoticesService } from './zoom-notices.service';
 import { ZoomAttendanceScheduler } from './zoom-attendance.scheduler';
 import { ZoomModule } from '../zoom/zoom.module';
+import { StorageModule } from '../storage/storage.module';
+import { RosterChangesService } from './roster-changes.service';
 
 /** Обязательные уведомления: модальное окно при входе с кнопкой «Сделал». */
 @Module({
@@ -20,8 +22,14 @@ import { ZoomModule } from '../zoom/zoom.module';
       ZoomRegistrant,
     ]),
     ZoomModule,
+    StorageModule,
   ],
   controllers: [NoticesController],
-  providers: [NoticesService, ZoomNoticesService, ZoomAttendanceScheduler],
+  providers: [
+    NoticesService,
+    ZoomNoticesService,
+    ZoomAttendanceScheduler,
+    RosterChangesService,
+  ],
 })
 export class NoticesModule {}

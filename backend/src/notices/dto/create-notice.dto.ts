@@ -2,6 +2,7 @@ import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -14,6 +15,9 @@ import {
 
 const trim = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
+
+const emptyToNull = ({ value }: { value: unknown }): unknown =>
+  typeof value === 'string' && value.trim() === '' ? null : trim({ value });
 
 /**
  * Новое обязательное уведомление: заголовок, текст и/или ссылка, получатели
@@ -37,10 +41,28 @@ export class CreateNoticeDto {
   @MaxLength(5000)
   body?: string;
 
+  /** Кыргызский вариант; пустая строка — без перевода. */
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' && value.trim() === '' ? null : trim({ value }),
-  )
+  @Transform(emptyToNull)
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(200)
+  titleKy?: string | null;
+
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(5000)
+  bodyKy?: string | null;
+
+  /** Показать получателю состав его ПССИ и спросить, верен ли он. */
+  @IsOptional()
+  @IsBoolean()
+  pssiRoster?: boolean;
+
+  @IsOptional()
+  @Transform(emptyToNull)
   @ValidateIf((_, value) => value !== null)
   @IsUrl(
     { protocols: ['http', 'https'], require_protocol: true },

@@ -77,9 +77,27 @@ export class MandatoryNotice {
 
   @Column({ type: 'text', nullable: true })
   zoomReportError: string | null;
+
+  /** Заголовок и текст на кыргызском; `null` — на кыргызском сайте показывается русский. */
+  @Column({ type: 'varchar', nullable: true })
+  titleKy: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  bodyKy: string | null;
+
+  /**
+   * Сверка состава: в окне — действующие сотрудники ПССИ получателя, вместо
+   * «Сделал» — ответ «Список верный» / «Есть расхождения».
+   */
+  @Column({ type: 'boolean', default: false })
+  pssiRoster: boolean;
 }
 
 export type NoticeKind = 'regular' | 'zoom';
+
+/** Ответ на сверку состава ПССИ. */
+export const NOTICE_ANSWERS = ['confirmed', 'mismatch'] as const;
+export type NoticeAnswer = (typeof NOTICE_ANSWERS)[number];
 
 /**
  * «Сделал» — отметка человека (карточки), а не логина: логин меняется вместе
@@ -108,4 +126,8 @@ export class MandatoryNoticeAck {
 
   @CreateDateColumn()
   ackedAt: Date;
+
+  /** Ответ на сверку состава ПССИ; у обычных уведомлений `null`. */
+  @Column({ type: 'varchar', nullable: true })
+  answer: NoticeAnswer | null;
 }

@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { AppSidebar } from '@/widgets/app-sidebar'
 import { AppHeader } from '@/widgets/app-header'
-import { useLanguageFromProfile } from '@/features/switch-language'
+import { LanguageSwitcher, useLanguageFromProfile } from '@/features/switch-language'
 import { InstagramConnectionDialog } from '@/features/instagram-connection'
 import { AccountSetupDialog } from '@/features/account-setup'
 import { MandatoryNoticeGate } from '@/features/mandatory-notice-gate'
@@ -110,7 +110,7 @@ function AppLayout() {
       {/* Forces a first-login password change for anyone still on the default. */}
       <AccountSetupDialog />
       {/* Обязательные уведомления: окно с кнопкой «Сделал» на любой странице. */}
-      <MandatoryNoticeGate />
+      <MandatoryNoticeGate languageSwitcher={<LanguageSwitcher />} />
       <RealtimeBridge />
       <WebPushSync />
     </div>

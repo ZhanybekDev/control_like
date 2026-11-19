@@ -1,11 +1,15 @@
 export type {
   CreateNoticePayload,
   MandatoryNotice,
+  NoticeAnswer,
   NoticeCandidate,
   NoticeDetail,
   NoticeKind,
   NoticeRecipient,
   PendingNotice,
+  RosterChangesPayload,
+  RosterEntry,
+  RosterSecondment,
 } from './model/types'
 export {
   noticeKeys,

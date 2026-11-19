@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { noticesApi } from '../api/notices-api'
 import type {
   CreateNoticePayload,
+  NoticeAnswer,
   MandatoryNotice,
   NoticeCandidate,
   NoticeDetail,
@@ -65,12 +66,15 @@ export function useNoticeDetail(id: number | null) {
   })
 }
 
-/** «Сделал»: уведомление уходит из очереди сразу, не дожидаясь перезапроса. */
+/**
+ * «Сделал» (у сверки состава — с ответом): уведомление уходит из очереди
+ * сразу, не дожидаясь перезапроса.
+ */
 export function useAckNotice() {
   const qc = useQueryClient()
-  return useMutation<void, Error, number>({
-    mutationFn: (id) => noticesApi.ack(id),
-    onSuccess: (_, id) => {
+  return useMutation<void, Error, { id: number; answer?: NoticeAnswer }>({
+    mutationFn: ({ id, answer }) => noticesApi.ack(id, answer),
+    onSuccess: (_, { id }) => {
       qc.setQueryData<PendingNotice[]>(noticeKeys.pending(), (current) =>
         current?.filter((notice) => notice.id !== id),
       )

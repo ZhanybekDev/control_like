@@ -14,6 +14,7 @@ import type { Response } from 'express';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermission } from '../auth/decorators/require-permission.decorator';
+import { AckNoticeDto } from './dto/ack-notice.dto';
 import { CreateNoticeDto } from './dto/create-notice.dto';
 import {
   NoticesService,
@@ -22,6 +23,8 @@ import {
   type NoticeView,
   type PendingNotice,
 } from './notices.service';
+import { RosterChangesDto } from './dto/roster-changes.dto';
+import { JSON_MIME, RosterChangesService } from './roster-changes.service';
 import { ZoomNoticesService } from './zoom-notices.service';
 
 /**
@@ -39,6 +42,7 @@ export class NoticesController {
   constructor(
     private readonly notices: NoticesService,
     private readonly zoomNotices: ZoomNoticesService,
+    private readonly rosterChanges: RosterChangesService,
   ) {}
 
   @Get('pending')
@@ -72,9 +76,39 @@ export class NoticesController {
   @HttpCode(204)
   ack(
     @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AckNoticeDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<void> {
-    return this.notices.ack(id, user);
+    return this.notices.ack(id, user, dto.answer);
+  }
+
+  /** Правки к списку, с которыми получатель скачал исправленный Word. */
+  @Post(':id/roster-changes')
+  @HttpCode(204)
+  saveRosterChanges(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: RosterChangesDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<void> {
+    return this.rosterChanges.save(id, user, dto);
+  }
+
+  @RequirePermission('notices.view')
+  @Get(':id/roster-changes/:accountId')
+  async rosterChangesFile(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('accountId', ParseIntPipe) accountId: number,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { object, fileName } = await this.rosterChanges.latest(id, accountId);
+    res.setHeader('Content-Type', JSON_MIME);
+    res.setHeader('Content-Length', String(object.contentLength));
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="roster-changes.json"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    object.body.pipe(res);
   }
 
   @RequirePermission('notices.manage')

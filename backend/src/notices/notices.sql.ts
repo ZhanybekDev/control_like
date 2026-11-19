@@ -12,7 +12,11 @@ export const HAS_LOGIN = `EXISTS (SELECT 1 FROM "user" u WHERE ${ACCOUNT_OF_USER
 const RECIPIENTS = `
   recipients AS (
     SELECT a."id" AS "accountId", a."fullName", a."position", a."pssiName",
-      a."phone", ack."ackedAt", z."clickedAt",
+      a."phone", ack."ackedAt", ack."answer", z."clickedAt",
+      (
+        SELECT max(c."createdAt") FROM "mandatory_notice_roster_changes" c
+        WHERE c."noticeId" = n."id" AND c."accountId" = a."id"
+      ) AS "rosterChangesAt",
       CASE WHEN n."kind" = 'zoom' THEN COALESCE(z."attended", false) END
         AS "attended"
     FROM "account" a
@@ -34,7 +38,8 @@ export const NOTICES_SQL = `
   SELECT n."id", n."title", n."body", n."linkUrl", n."positions",
     n."accountIds", n."createdAt", n."archivedAt", u."username" AS "createdBy",
     n."kind", n."startsAt", n."endsAt", n."zoomReportAt", n."zoomReportError",
-    stats."total", stats."acked", stats."clicked"
+    n."titleKy", n."bodyKy", n."pssiRoster",
+    stats."total", stats."acked", stats."clicked", stats."mismatched"
   FROM "mandatory_notice" n
   LEFT JOIN "user" u ON u."id" = n."createdById"
   CROSS JOIN LATERAL (
@@ -43,7 +48,8 @@ export const NOTICES_SQL = `
       count(*) FILTER (
         WHERE "ackedAt" IS NOT NULL OR "attended" IS TRUE
       )::int AS "acked",
-      count(*) FILTER (WHERE "clickedAt" IS NOT NULL)::int AS "clicked"
+      count(*) FILTER (WHERE "clickedAt" IS NOT NULL)::int AS "clicked",
+      count(*) FILTER (WHERE "answer" = 'mismatch')::int AS "mismatched"
     FROM recipients
   ) stats
   ORDER BY n."createdAt" DESC, n."id" DESC
@@ -63,7 +69,7 @@ export const NOTICE_RECIPIENTS_SQL = `
 
 /** Карточка, за которой стоит логин сессии. */
 export const ACCOUNT_OF_SESSION_SQL = `
-  SELECT a."id", a."position" FROM "account" a
+  SELECT a."id", a."position", a."pssiName" FROM "account" a
   JOIN "user" u ON ${ACCOUNT_OF_USER}
   WHERE u."id" = $1 AND a."isActive"
   LIMIT 1
@@ -79,7 +85,7 @@ export const ZOOM_WINDOW_BEFORE = `interval '30 minutes'`;
  */
 export const PENDING_SQL = `
   SELECT n."id", n."title", n."body", n."linkUrl", n."createdAt", n."kind",
-    n."startsAt", n."endsAt"
+    n."startsAt", n."endsAt", n."titleKy", n."bodyKy", n."pssiRoster"
   FROM "mandatory_notice" n
   WHERE n."archivedAt" IS NULL
     AND ($2::varchar = ANY(n."positions") OR $1::int = ANY(n."accountIds"))
@@ -181,4 +187,50 @@ export const KNOWN_CANDIDATES_SQL = `
 export const KNOWN_POSITIONS_SQL = `
   SELECT "value" FROM "config_option"
   WHERE "category" = 'position' AND "value" = ANY($1::varchar[])
+`;
+
+/** Откомандирование действует на дату `$2`. */
+const SECONDED_NOW = `
+  a."secondedTo" IS NOT NULL AND a."secondedFrom" IS NOT NULL
+  AND $2 >= a."secondedFrom"
+  AND (a."secondedUntil" IS NULL OR $2 <= a."secondedUntil")
+`;
+
+/**
+ * Состав ПССИ `$1` для сверки на дату `$2`: действующие карточки, числящиеся
+ * в нём (с логином и без: сверяется штат, а не пользователи сайта), и
+ * прикомандированные к нему из других ПССИ. У командированных — направление
+ * (`out` — от нас, `in` — к нам), второй ПССИ и сроки; они первыми: их состав
+ * меняется чаще всего.
+ */
+export const PSSI_ROSTER_SQL = `
+  SELECT r.* FROM (
+    SELECT a."id" AS "accountId", a."fullName", a."position", a."phone",
+      CASE
+        WHEN a."pssiName" = $1 AND a."secondedTo" <> $1 AND ${SECONDED_NOW} THEN 'out'
+        WHEN a."pssiName" <> $1 AND ${SECONDED_NOW} THEN 'in'
+      END AS "secondment",
+      CASE WHEN a."pssiName" = $1 THEN a."secondedTo" ELSE a."pssiName" END
+        AS "secondmentPssi",
+      a."secondedFrom", a."secondedUntil"
+    FROM "account" a
+    WHERE a."isActive"
+      AND (a."pssiName" = $1 OR (a."secondedTo" = $1 AND ${SECONDED_NOW}))
+  ) r
+  ORDER BY (r."secondment" IS NULL), r."fullName" ASC NULLS LAST, r."accountId"
+`;
+
+/** Последние правки получателя к сверке — их отдают админу. */
+export const LATEST_ROSTER_CHANGES_SQL = `
+  SELECT c."objectKey", c."createdAt", a."fullName", a."pssiName"
+  FROM "mandatory_notice_roster_changes" c
+  JOIN "account" a ON a."id" = c."accountId"
+  WHERE c."noticeId" = $1 AND c."accountId" = $2
+  ORDER BY c."createdAt" DESC, c."id" DESC
+  LIMIT 1
+`;
+
+export const INSERT_ROSTER_CHANGES_SQL = `
+  INSERT INTO "mandatory_notice_roster_changes" ("noticeId", "accountId", "objectKey")
+  VALUES ($1, $2, $3)
 `;

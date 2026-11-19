@@ -70,6 +70,11 @@ export class ZoomNoticesService {
     dto: CreateNoticeDto,
     actor: AuthenticatedUser,
   ): Promise<NoticeView> {
+    if (dto.pssiRoster === true) {
+      throw new BadRequestException(
+        'Сверка состава ПССИ бывает только у обычного уведомления, не у Zoom-встречи',
+      );
+    }
     const link = dto.linkUrl ? parseZoomLink(dto.linkUrl) : null;
     if (link === null) {
       throw new BadRequestException(
@@ -123,6 +128,8 @@ export class ZoomNoticesService {
           kind: 'zoom',
           title: dto.title,
           body: dto.body ?? '',
+          titleKy: dto.titleKy ?? null,
+          bodyKy: dto.bodyKy ?? null,
           linkUrl: dto.linkUrl ?? null,
           positions,
           accountIds,

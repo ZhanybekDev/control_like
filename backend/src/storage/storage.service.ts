@@ -190,6 +190,23 @@ export class StorageService implements OnModuleInit {
     );
   }
 
+  /** Небольшой файл целиком из памяти — без временного файла на диске. */
+  async putBuffer(
+    key: string,
+    body: Buffer,
+    contentType: string,
+  ): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentLength: body.length,
+        ContentType: contentType,
+      }),
+    );
+  }
+
   /** Скачивает объект во временный файл — ffmpeg и sharp читают с диска. */
   async downloadTo(key: string, path: string): Promise<void> {
     const object = await this.get(key, null);

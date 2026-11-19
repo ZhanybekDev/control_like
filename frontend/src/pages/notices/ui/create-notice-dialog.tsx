@@ -14,6 +14,7 @@ import {
   DialogTitle,
   Input,
   Label,
+  Switch,
   Textarea,
   useToast,
 } from '@/shared/ui'
@@ -47,6 +48,9 @@ export function CreateNoticeDialog({
   const zoomStatus = useZoomStatus(open && isZoom)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [titleKy, setTitleKy] = useState('')
+  const [bodyKy, setBodyKy] = useState('')
+  const [pssiRoster, setPssiRoster] = useState(false)
   const [link, setLink] = useState('')
   const [positions, setPositions] = useState<string[]>([])
   const [people, setPeople] = useState<number[]>([])
@@ -56,18 +60,23 @@ export function CreateNoticeDialog({
     ? linkValue === '' || ZOOM_PATTERN.test(linkValue)
     : linkValue === '' || URL_PATTERN.test(linkValue)
   const zoomNotConnected = isZoom && zoomStatus.data?.configured === false
+  const rosterLinkMissing = !isZoom && pssiRoster && linkValue === ''
   const valid =
     title.trim() !== '' &&
     (isZoom
       ? linkValue !== '' && !zoomNotConnected
       : body.trim() !== '' || linkValue !== '') &&
     linkValid &&
+    !rosterLinkMissing &&
     (positions.length > 0 || people.length > 0)
 
   const reset = (): void => {
     setKind('regular')
     setTitle('')
     setBody('')
+    setTitleKy('')
+    setBodyKy('')
+    setPssiRoster(false)
     setLink('')
     setPositions([])
     setPeople([])
@@ -97,6 +106,9 @@ export function CreateNoticeDialog({
                 kind,
                 title: title.trim(),
                 body: body.trim(),
+                titleKy: titleKy.trim() === '' ? null : titleKy.trim(),
+                bodyKy: bodyKy.trim() === '' ? null : bodyKy.trim(),
+                pssiRoster: !isZoom && pssiRoster,
                 linkUrl: linkValue === '' ? null : linkValue,
                 positions,
                 accountIds: people,
@@ -164,6 +176,45 @@ export function CreateNoticeDialog({
             />
           </div>
           <div className="space-y-2">
+            <Label htmlFor="notice-title-ky">{t('notices.create.headingKy')}</Label>
+            <Input
+              id="notice-title-ky"
+              value={titleKy}
+              maxLength={200}
+              onChange={(event) => setTitleKy(event.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="notice-body-ky">{t('notices.create.bodyKy')}</Label>
+            <Textarea
+              id="notice-body-ky"
+              value={bodyKy}
+              rows={3}
+              maxLength={5000}
+              onChange={(event) => setBodyKy(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              {t('notices.create.kyHint')}
+            </p>
+          </div>
+          {!isZoom ? (
+            <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
+              <div className="space-y-1">
+                <Label htmlFor="notice-pssi-roster">
+                  {t('notices.create.pssiRoster')}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t('notices.create.pssiRosterHint')}
+                </p>
+              </div>
+              <Switch
+                id="notice-pssi-roster"
+                checked={pssiRoster}
+                onCheckedChange={setPssiRoster}
+              />
+            </div>
+          ) : null}
+          <div className="space-y-2">
             <Label htmlFor="notice-link">
               {isZoom ? t('notices.create.zoomLink') : t('notices.create.link')}
             </Label>
@@ -176,7 +227,11 @@ export function CreateNoticeDialog({
               placeholder={isZoom ? 'https://us06web.zoom.us/j/…' : 'https://'}
               aria-invalid={!linkValid}
             />
-            {!linkValid ? (
+            {rosterLinkMissing ? (
+              <p className="text-xs text-destructive">
+                {t('notices.create.pssiRosterLinkRequired')}
+              </p>
+            ) : !linkValid ? (
               <p className="text-xs text-destructive">
                 {isZoom
                   ? t('notices.create.zoomLinkInvalid')

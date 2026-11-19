@@ -96,8 +96,14 @@ export function NoticesPage() {
                       {t(
                         notice.kind === 'zoom'
                           ? 'notices.zoomProgress'
-                          : 'notices.progress',
-                        { acked: notice.acked, total: notice.total },
+                          : notice.pssiRoster
+                            ? 'notices.rosterProgress'
+                            : 'notices.progress',
+                        {
+                          acked: notice.acked,
+                          total: notice.total,
+                          mismatched: notice.mismatched,
+                        },
                       )}
                     </p>
                   </div>
