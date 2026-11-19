@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, ExternalLink, Loader2, RefreshCw, Share2 } from 'lucide-react'
+import { Copy, ExternalLink, FileJson, Loader2, RefreshCw, Share2 } from 'lucide-react'
 import {
+  noticesApi,
   recipientsText,
   useArchiveNotice,
   useNoticeDetail,
@@ -74,13 +75,21 @@ export function NoticeDetailSheet({
         waitingHeading: 'notices.detail.zoomWaitingHeading',
         ackedHeading: 'notices.detail.zoomJoinedHeading',
       }
-    : {
-        summary: 'notices.detail.summary',
-        waiting: 'notices.detail.waiting',
-        acked: 'notices.detail.acked',
-        waitingHeading: 'notices.detail.waitingHeading',
-        ackedHeading: 'notices.detail.ackedHeading',
-      }
+    : notice?.pssiRoster
+      ? {
+          summary: 'notices.detail.rosterSummary',
+          waiting: 'notices.detail.rosterWaiting',
+          acked: 'notices.detail.rosterAnswered',
+          waitingHeading: 'notices.detail.rosterWaitingHeading',
+          ackedHeading: 'notices.detail.rosterAnsweredHeading',
+        }
+      : {
+          summary: 'notices.detail.summary',
+          waiting: 'notices.detail.waiting',
+          acked: 'notices.detail.acked',
+          waitingHeading: 'notices.detail.waitingHeading',
+          ackedHeading: 'notices.detail.ackedHeading',
+        }
   const time = (iso: string): string =>
     new Date(iso).toLocaleString(i18n.language, {
       day: '2-digit',
@@ -151,6 +160,32 @@ export function NoticeDetailSheet({
                     .join(' · ')}
                 </p>
               </div>
+              {person.rosterChangesAt !== null && noticeId !== null ? (
+                <a
+                  href={noticesApi.rosterChangesUrl(noticeId, person.accountId)}
+                  download
+                  aria-label={t('notices.detail.rosterChanges', {
+                    name: person.fullName ?? t('org.noName'),
+                  })}
+                  title={t('notices.detail.rosterChanges', {
+                    name: person.fullName ?? t('org.noName'),
+                  })}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-3"
+                >
+                  <FileJson />
+                </a>
+              ) : null}
+              {person.answer !== null ? (
+                <span
+                  className={
+                    person.answer === 'mismatch'
+                      ? 'shrink-0 text-xs font-medium text-amber-600 dark:text-amber-400'
+                      : 'shrink-0 text-xs text-muted-foreground'
+                  }
+                >
+                  {t(`notices.detail.answers.${person.answer}`)}
+                </span>
+              ) : null}
               {person.ackedAt !== null ? (
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {time(person.ackedAt)}
@@ -192,6 +227,13 @@ export function NoticeDetailSheet({
             </p>
           ) : notice ? (
             <>
+              {notice.pssiRoster ? (
+                <p className="text-sm">
+                  {t('notices.detail.mismatchSummary', {
+                    count: notice.mismatched,
+                  })}
+                </p>
+              ) : null}
               {notice.body !== '' ? (
                 <p className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded-lg border p-3 text-sm">
                   {notice.body}

@@ -6,6 +6,9 @@
 /** `zoom` — Zoom-встреча: личная ссылка вместо «Сделал», отчёт из Zoom. */
 export type NoticeKind = 'regular' | 'zoom'
 
+/** Ответ на сверку состава ПССИ. */
+export type NoticeAnswer = 'confirmed' | 'mismatch'
+
 export interface MandatoryNotice {
   id: number
   kind: NoticeKind
@@ -30,6 +33,13 @@ export interface MandatoryNotice {
   acked: number
   /** Zoom: сколько перешли по личной ссылке. */
   clicked: number
+  /** Заголовок и текст на кыргызском; `null` — без перевода. */
+  titleKy: string | null
+  bodyKy: string | null
+  /** Сверка состава: получатель видит сотрудников своего ПССИ и отвечает, верен ли список. */
+  pssiRoster: boolean
+  /** Сверка состава: ответили «Есть расхождения». */
+  mismatched: number
 }
 
 export interface NoticeRecipient {
@@ -40,8 +50,12 @@ export interface NoticeRecipient {
   phone: string | null
   /** Когда нажал «Сделал»; `null` — ещё нет. */
   ackedAt: string | null
+  /** Ответ на сверку состава; `null` — не ответил или вопроса нет. */
+  answer: NoticeAnswer | null
   /** Zoom: когда перешёл по личной ссылке; `null` — не переходил. */
   clickedAt: string | null
+  /** Сверка: когда последний раз прислал правки к списку; `null` — не присылал. */
+  rosterChangesAt: string | null
   /** Zoom: был на встрече по отчёту Zoom; у обычных — `null`. */
   attended: boolean | null
 }
@@ -51,22 +65,56 @@ export interface NoticeDetail {
   recipients: NoticeRecipient[]
 }
 
-/** То, что человек ещё не принял, — для модального окна при входе. */
-export interface PendingNotice {
+/** Сотрудник в списке состава ПССИ. */
+/**
+ * Командировка сотрудника из списка: `out` — наш, работает в другом ПССИ;
+ * `in` — из другого ПССИ, работает у нас. `pssiName` — второй ПССИ; даты ISO.
+ */
+export interface RosterSecondment {
+  direction: 'out' | 'in'
+  pssiName: string
+  from: string
+  until: string | null
+}
+
+export interface RosterEntry {
+  accountId: number
+  fullName: string | null
+  position: string | null
+  phone: string | null
+  secondment: RosterSecondment | null
+}
+
+interface PendingNoticeBase {
   id: number
   kind: NoticeKind
   title: string
   body: string
+  titleKy: string | null
+  bodyKy: string | null
   linkUrl: string | null
   createdAt: string
   startsAt: string | null
   endsAt: string | null
 }
 
+/**
+ * То, что человек ещё не принял, — для модального окна при входе. У сверки
+ * состава — ПССИ получателя и его действующие сотрудники.
+ */
+export type PendingNotice = PendingNoticeBase &
+  (
+    | { pssiRoster: true; pssiName: string; roster: RosterEntry[] }
+    | { pssiRoster: false; pssiName: null; roster: null }
+  )
+
 export interface CreateNoticePayload {
   kind: NoticeKind
   title: string
   body: string
+  titleKy: string | null
+  bodyKy: string | null
+  pssiRoster: boolean
   linkUrl: string | null
   positions: string[]
   accountIds: number[]
@@ -78,4 +126,12 @@ export interface NoticeCandidate {
   fullName: string | null
   position: string | null
   pssiName: string | null
+}
+
+/** Правки старшего к списку его ПССИ — уходят на сервер вместе со скачиванием Word. */
+export interface RosterChangesPayload {
+  removed: number[]
+  seconded: { accountId: number; pssiName: string }[]
+  /** `position` — значение справочника; `phone` — «+996XXXXXXXXX» или `null`. */
+  added: { fullName: string; position: string; phone: string | null }[]
 }

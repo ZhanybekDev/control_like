@@ -26,9 +26,9 @@ const NOTICE = {
 const DETAIL = {
   notice: NOTICE,
   recipients: [
-    { accountId: 1, fullName: 'Асанов Асан', position: 'Сот аткаруучу', pssiName: 'ПССИ Ош', phone: '+996555000111', ackedAt: null },
-    { accountId: 2, fullName: 'Бекова Бермет', position: 'Сот аткаруучу', pssiName: 'ПССИ Нарын', phone: null, ackedAt: null },
-    { accountId: 3, fullName: 'Исаев Ислам', position: 'Сот аткаруучу', pssiName: 'ПССИ Талас', phone: null, ackedAt: '2026-11-11T10:00:00Z' },
+    { accountId: 1, fullName: 'Асанов Асан', position: 'Сот аткаруучу', pssiName: 'ПССИ Ош', phone: '+996555000111', ackedAt: null, answer: null },
+    { accountId: 2, fullName: 'Бекова Бермет', position: 'Сот аткаруучу', pssiName: 'ПССИ Нарын', phone: null, ackedAt: null, answer: null },
+    { accountId: 3, fullName: 'Исаев Ислам', position: 'Сот аткаруучу', pssiName: 'ПССИ Талас', phone: null, ackedAt: '2026-11-11T10:00:00Z', answer: null },
   ],
 }
 
@@ -51,7 +51,7 @@ const ZOOM_NOTICE = {
 }
 const zoomPerson = (accountId: number, fullName: string, extra: Record<string, unknown>) => ({
   accountId, fullName, position: 'Улук сот аткаруучу', pssiName: `ПССИ ${accountId}`, phone: null,
-  ackedAt: null, clickedAt: null, attended: false, ...extra,
+  ackedAt: null, answer: null, clickedAt: null, attended: false, ...extra,
 })
 let zoomDetail = {
   notice: ZOOM_NOTICE,
@@ -59,6 +59,25 @@ let zoomDetail = {
     zoomPerson(1, 'Асанов Асан', { clickedAt: '2026-11-12T03:50:00Z' }),
     zoomPerson(2, 'Бекова Бермет', {}),
     zoomPerson(3, 'Исаев Ислам', {}),
+  ],
+}
+
+const ROSTER_NOTICE = {
+  ...NOTICE,
+  id: 6,
+  title: 'Проверьте список сотрудников',
+  positions: ['Улук сот аткаруучу'],
+  pssiRoster: true,
+  total: 3,
+  acked: 2,
+  mismatched: 1,
+}
+const ROSTER_DETAIL = {
+  notice: ROSTER_NOTICE,
+  recipients: [
+    { accountId: 7, fullName: 'Жаныбеков Жаныш', position: 'Улук сот аткаруучу', pssiName: 'ПССИ Ош', phone: null, ackedAt: null, answer: null },
+    { accountId: 8, fullName: 'Касымов Касым', position: 'Улук сот аткаруучу', pssiName: 'ПССИ Нарын', phone: null, ackedAt: '2026-11-19T10:00:00Z', answer: 'mismatch' },
+    { accountId: 9, fullName: 'Орозова Ороз', position: 'Улук сот аткаруучу', pssiName: 'ПССИ Талас', phone: null, ackedAt: '2026-11-19T10:05:00Z', answer: 'confirmed' },
   ],
 }
 
@@ -82,10 +101,11 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     return new Response(JSON.stringify(zoomDetail))
   }
   if (path.includes('/notices/5')) return new Response(JSON.stringify(zoomDetail))
+  if (path.includes('/notices/6')) return new Response(JSON.stringify(ROSTER_DETAIL))
   if (init?.method === 'POST') return new Response(JSON.stringify(NOTICE))
   if (path.includes('/notices/candidates')) return new Response(JSON.stringify(CANDIDATES))
   if (path.includes('/config-options')) return new Response(JSON.stringify([]))
-  return new Response(JSON.stringify(/notices\/\d+/.test(path) ? DETAIL : [NOTICE, ZOOM_NOTICE]))
+  return new Response(JSON.stringify(/notices\/\d+/.test(path) ? DETAIL : [NOTICE, ZOOM_NOTICE, ROSTER_NOTICE]))
 })
 
 afterEach(() => {
@@ -262,5 +282,56 @@ describe('NoticesPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Зашли · 1' }))
     const joined = await screen.findByRole('list', { name: 'Зашли в Zoom:' })
     expect(within(joined).getByText('Асанов Асан')).toBeInTheDocument()
+  })
+
+  // Сверка состава: в форме — кыргызский текст и переключатель сверки.
+  it('should_create_a_pssi_roster_check_with_kyrgyz_text', async () => {
+    access.rights = new Set(['notices.view', 'notices.manage'])
+    renderPage()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Создать уведомление' }))
+    await user.type(screen.getByLabelText('Заголовок'), 'Проверьте список')
+    await user.type(screen.getByLabelText('Текст'), 'Сверьте состав')
+    await user.type(screen.getByLabelText('Заголовок на кыргызском'), 'Тизмени текшериңиз')
+    await user.click(screen.getByRole('switch', { name: 'Сверка состава ПССИ' }))
+    // Без ссылки для исправлений сверку не отправить.
+    expect(screen.getByText('Укажите ссылку, куда присылать исправленный список.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Ссылка'), 'https://wa.me/996551356350')
+    await user.click(screen.getByLabelText('Добавить сотрудника'))
+    await user.click(await screen.findByRole('option', { name: /Токтогулов Талант/ }))
+    await user.click(screen.getByRole('button', { name: 'Отправить' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/\/notices$/),
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    )
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!
+    expect(JSON.parse(String(init!.body))).toMatchObject({
+      titleKy: 'Тизмени текшериңиз',
+      bodyKy: null,
+      pssiRoster: true,
+      linkUrl: 'https://wa.me/996551356350',
+    })
+  })
+
+  // Отчёт сверки: кто не ответил, кто ответил и что именно.
+  it('should_show_answers_of_the_pssi_roster_check', async () => {
+    renderPage()
+
+    expect(
+      await screen.findByText('Ответили 2 из 3 · расхождений: 1'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Проверьте список сотрудников'))
+    expect(await screen.findByText('Есть расхождения: 1')).toBeInTheDocument()
+    const waiting = screen.getByRole('list', { name: 'Не ответили на сверку:' })
+    expect(within(waiting).getByText('Жаныбеков Жаныш')).toBeInTheDocument()
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: /Ответили · 2/ }))
+    const answered = await screen.findByRole('list', { name: 'Ответили на сверку:' })
+    expect(within(answered).getByText('Расхождения')).toBeInTheDocument()
+    expect(within(answered).getByText('Верно')).toBeInTheDocument()
   })
 })

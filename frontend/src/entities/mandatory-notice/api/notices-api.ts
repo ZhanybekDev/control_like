@@ -1,10 +1,12 @@
 import { apiDelete, apiGet, apiPost, apiUrl } from '@/shared/api'
 import type {
   CreateNoticePayload,
+  NoticeAnswer,
   MandatoryNotice,
   NoticeCandidate,
   NoticeDetail,
   PendingNotice,
+  RosterChangesPayload,
 } from '../model/types'
 
 export const noticesApi = {
@@ -12,7 +14,14 @@ export const noticesApi = {
     apiGet<PendingNotice[]>('/notices/pending', { signal }),
   /** «Войти в Zoom»: сайт отмечает переход и перенаправляет на личную ссылку. */
   zoomJoinUrl: (id: number): string => apiUrl(`/notices/${id}/zoom`),
-  ack: (id: number): Promise<void> => apiPost<void>(`/notices/${id}/ack`, {}),
+  ack: (id: number, answer?: NoticeAnswer): Promise<void> =>
+    apiPost<void>(`/notices/${id}/ack`, answer === undefined ? {} : { answer }),
+  /** Правки к списку, с которыми скачан исправленный Word. */
+  sendRosterChanges: (id: number, changes: RosterChangesPayload): Promise<void> =>
+    apiPost<void>(`/notices/${id}/roster-changes`, changes),
+  /** Последние правки получателя — JSON-файлом. */
+  rosterChangesUrl: (id: number, accountId: number): string =>
+    apiUrl(`/notices/${id}/roster-changes/${accountId}`),
   candidates: (signal?: AbortSignal): Promise<NoticeCandidate[]> =>
     apiGet<NoticeCandidate[]>('/notices/candidates', { signal }),
   list: (signal?: AbortSignal): Promise<MandatoryNotice[]> =>
