@@ -157,6 +157,36 @@ describe('MandatoryNoticeGate', () => {
     )
   })
 
+  // Приглашение в группу WhatsApp: одна кнопка — открыть группу; переход и
+  // есть отметка, «Сделал» не нужен.
+  it('should_join_the_whatsapp_group_with_one_button', async () => {
+    pending = [
+      {
+        ...PENDING[0],
+        title: 'Вступите в группу',
+        body: 'Все судебные исполнители должны быть в группе.',
+        linkUrl: 'https://chat.whatsapp.com/GsJHN6SEYus50ox7IIwxwE',
+      },
+    ]
+    vi.stubGlobal('fetch', fetchMock)
+    renderWithProviders(<MandatoryNoticeGate languageSwitcher={null} />)
+
+    const link = await screen.findByRole('link', { name: /Перейти в группу WhatsApp/ })
+    expect(link).toHaveAttribute('href', 'https://chat.whatsapp.com/GsJHN6SEYus50ox7IIwxwE')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(screen.queryByRole('button', { name: 'Сделал' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Открыть ссылку/ })).not.toBeInTheDocument()
+
+    fireEvent.click(link)
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/notices/7/ack'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
   // Слова в [скобках] — ссылка уведомления прямо в тексте, без кнопки.
   it('should_turn_bracketed_words_into_the_notice_link', async () => {
     pending = [

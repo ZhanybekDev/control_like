@@ -19,6 +19,11 @@ export function isWhatsappUrl(url: string): boolean {
   return /^https:\/\/([a-z]+\.)?(whatsapp\.com|wa\.me)(\/|$)/i.test(url)
 }
 
+/** Приглашение в группу WhatsApp: `https://chat.whatsapp.com/<код>`. */
+export function isWhatsappGroupInvite(url: string): boolean {
+  return /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+\/?(?:\?.*)?$/i.test(url)
+}
+
 /**
  * Текст, разрезанный по `[подписям]`: подпись в квадратных скобках
  * становится ссылкой уведомления, скобки не показываются.

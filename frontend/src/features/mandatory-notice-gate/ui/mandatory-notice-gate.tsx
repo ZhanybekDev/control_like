@@ -34,6 +34,7 @@ import {
   WhatsAppIcon,
 } from '@/shared/ui'
 import {
+  isWhatsappGroupInvite,
   isWhatsappUrl,
   splitByLinkLabel,
   splitByPhone,
@@ -52,6 +53,11 @@ import { PssiRoster } from './pssi-roster'
  * Ссылка открывается в новой вкладке: само окно остаётся, и после перехода
  * человек возвращается нажать «Сделал». Ссылка на чат WhatsApp (`wa.me/…`)
  * встроена прямо в текст: номер в тексте становится ссылкой со значком.
+ *
+ * Приглашение в группу WhatsApp (`chat.whatsapp.com/…`): вместо «Открыть
+ * ссылку» и «Сделал» — одна кнопка «Перейти в группу WhatsApp». Группа
+ * открывается в новой вкладке (на телефоне — в приложении), переход
+ * засчитывается как «Сделал», окно закрывается.
  *
  * Zoom-встреча: вместо «Сделал» — кнопка «Войти в Zoom», ведущая через сайт
  * на личную ссылку (в Zoom человек входит под названием подразделения).
@@ -136,6 +142,11 @@ function NoticeDialog({
     !isZoom && notice.linkUrl !== null ? whatsappNumber(notice.linkUrl) : null
   // Ссылка встроена в текст подписью `[…]` — отдельная кнопка не нужна.
   const linkInText = splitByLinkLabel(body).some((part) => part.kind === 'label')
+  const groupInvite =
+    !isZoom && !notice.pssiRoster && notice.linkUrl !== null &&
+    isWhatsappGroupInvite(notice.linkUrl)
+      ? notice.linkUrl
+      : null
   const whatsapp =
     whatsappDigits === null || notice.linkUrl === null
       ? null
@@ -203,7 +214,11 @@ function NoticeDialog({
             </a>
           </Button>
         ) : null}
-        {!isZoom && notice.linkUrl !== null && whatsapp === null && !linkInText ? (
+        {!isZoom &&
+        groupInvite === null &&
+        notice.linkUrl !== null &&
+        whatsapp === null &&
+        !linkInText ? (
           <Button asChild variant="outline" className="w-full">
             <a
               href={notice.linkUrl}
@@ -246,6 +261,21 @@ function NoticeDialog({
               <CheckCircle2 />
             )}
             {t('notices.gate.sentCorrections')}
+          </Button>
+        ) : groupInvite !== null ? (
+          <Button asChild className="w-full">
+            <a
+              href={groupInvite}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-disabled={ack.isPending}
+              onClick={() => {
+                if (!ack.isPending) ack.mutate({ id: notice.id })
+              }}
+            >
+              {ack.isPending ? <Loader2 className="animate-spin" /> : <WhatsAppIcon />}
+              {t('notices.gate.joinGroup')}
+            </a>
           </Button>
         ) : !isZoom ? (
           <Button
