@@ -3,6 +3,7 @@ import type {
   CreateOrgUnitPayload,
   OrgCandidate,
   OrgPeopleTarget,
+  OrgPersonCard,
   OrgUnit,
   OrgUnitPerson,
   TerritorialUnit,
@@ -24,6 +25,8 @@ export const orgApi = {
         : `/org/subdivisions/${target.id}/people`,
       { signal },
     ),
+  person: (accountId: number, signal?: AbortSignal): Promise<OrgPersonCard> =>
+    apiGet<OrgPersonCard>(`/org/people/${accountId}`, { signal }),
   candidates: (signal?: AbortSignal): Promise<OrgCandidate[]> =>
     apiGet<OrgCandidate[]>('/org/candidates', { signal }),
   /** Ответ правок блоков — все блоки заново: меняются и соседи. */

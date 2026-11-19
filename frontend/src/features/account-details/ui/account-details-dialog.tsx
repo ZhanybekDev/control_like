@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Check, HelpCircle, X } from 'lucide-react'
+import { Check, HelpCircle, Loader2, X } from 'lucide-react'
 import {
   Badge,
   Dialog,
@@ -27,6 +27,8 @@ import {
   type DirectoryEntry,
 } from '@/entities/account'
 import { useNameLabels } from '@/entities/config-option'
+import type { OrgPersonCard } from '@/entities/org'
+import { requestFailureText } from '@/shared/api'
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('ru-RU', {
@@ -74,28 +76,64 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+function OrgUnitsRow({ units }: { units: readonly string[] }) {
+  const { t } = useTranslation()
+  return (
+    <Row label={t('accounts.details.orgUnits')}>
+      {units.length > 0 ? units.join(', ') : '—'}
+    </Row>
+  )
+}
+
 /**
- * Карточка коллеги. Две формы, и решает не эта страница, а право.
+ * Откуда пришла карточка — говорит вызывающий, а не догадка по ключам ответа:
+ * появись в справочнике должность, календарь и лента дней рождения иначе молча
+ * начали бы рисовать строки оргструктуры.
+ */
+type AccountDetailsSource =
+  | {
+      /** Календарь, лента дней рождения, таблица пользователей. */
+      source?: 'directory'
+      account: Account | DirectoryEntry | null
+    }
+  | {
+      /** Оргструктура: публичная карточка или, по `accounts.view`, полная. */
+      source: 'org'
+      account: Account | OrgPersonCard | null
+      /** Уже локализованные названия блоков; `undefined` — ещё не пришли. */
+      orgUnits: readonly string[] | undefined
+    }
+
+type AccountDetailsDialogProps = AccountDetailsSource & {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  loading?: boolean
+  error?: Error | null
+}
+
+/**
+ * Карточка коллеги. Публичная и полная формы, и решает не эта страница, а право.
  *
- * Без `accounts.view` — только то, что сотруднику можно знать о сотруднике:
- * имя, фото, день рождения, Instagram. Телефон, Telegram и должность сюда
- * не попадают, и не «скрываются в разметке», а физически не приходят: лента и
- * календарь тянут `GET /accounts/directory`, где этих полей нет вовсе. Прятать
- * их только здесь было бы обманом — данные всё равно лежали бы в браузере.
+ * Без `accounts.view` — только то, что сотруднику можно знать о сотруднике.
+ * Публичных форм две, по источнику: справочник (`DirectoryEntry` — лента дней
+ * рождения и календарь: имя, фото, день рождения, Instagram) и карточка из
+ * оргструктуры (`OrgPersonCard` — ещё должность, подразделение и место
+ * командировки на сегодня). Телефон и Telegram сюда не попадают, и не
+ * «скрываются в разметке», а физически не приходят: в обоих ответах сервера
+ * этих полей нет вовсе. Прятать их только здесь было бы обманом — данные всё
+ * равно лежали бы в браузере.
+ *
+ * Форму выбирает `source`: только `'org'` добавляет строки оргструктуры и
+ * «Блоки» (в обеих формах). `loading` и `error` — для окна, которое
+ * открывается раньше, чем пришла карточка.
  *
  * Служебная часть — пароль для входа, статус, подписка и даты — отделена ещё
  * раз, уже по `accounts.manage`. Право просмотра есть и у заместителя
  * директора, право управления — только у администратора.
  */
-export function AccountDetailsDialog({
-  account,
-  open,
-  onOpenChange,
-}: {
-  account: Account | DirectoryEntry | null
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+export function AccountDetailsDialog(props: AccountDetailsDialogProps) {
+  const { account, open, onOpenChange, loading = false, error = null } = props
+  const orgUnits = props.source === 'org' ? props.orgUnits : undefined
   const { t } = useTranslation()
   const names = useNameLabels()
   const [passwordRevision, setPasswordRevision] = useState(0)
@@ -107,6 +145,10 @@ export function AccountDetailsDialog({
       : null
   const sub = full ? SUBSCRIPTION[subscriptionKey(full.isSubscribed)] : null
   const SubIcon = sub?.icon
+  const orgCard =
+    props.source === 'org' && props.account !== null && !('phone' in props.account)
+      ? props.account
+      : null
   const cabinets = useCabinets()
   const cabinet = full
     ? cabinets.data?.find((item) => item.id === full.cabinetId)
@@ -122,10 +164,25 @@ export function AccountDetailsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         {account === null ? (
-          <DialogHeader>
-            <DialogTitle>{t('fields.user')}</DialogTitle>
-            <DialogDescription>{t('accounts.details.colleague')}</DialogDescription>
-          </DialogHeader>
+          <>
+            <DialogHeader>
+              <DialogTitle>{t('fields.user')}</DialogTitle>
+              <DialogDescription>{t('accounts.details.colleague')}</DialogDescription>
+            </DialogHeader>
+            {error ? (
+              <p role="alert" className="text-sm text-destructive">
+                {requestFailureText(error, t)}
+              </p>
+            ) : loading ? (
+              <div
+                role="status"
+                aria-label={t('common.loading')}
+                className="flex justify-center py-8"
+              >
+                <Loader2 className="size-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : null}
+          </>
         ) : (
           <DialogHeader className="flex-row items-center gap-4 pr-8 text-left">
             <AccountAvatar
@@ -158,6 +215,22 @@ export function AccountDetailsDialog({
                   </span>
                 )}
               </Row>
+              {orgCard ? (
+                <>
+                  <Row label={t('fields.pssiName')}>
+                    {names.subdivision(orgCard.pssiName)}
+                  </Row>
+                  {orgCard.secondedTo !== null ? (
+                    <Row label={t('secondment.secondedTo')}>
+                      {names.subdivision(orgCard.secondedTo)}
+                    </Row>
+                  ) : null}
+                  <Row label={t('fields.position')}>
+                    {(orgCard.position && names.position(orgCard.position)) || '—'}
+                  </Row>
+                </>
+              ) : null}
+              {orgUnits ? <OrgUnitsRow units={orgUnits} /> : null}
               <Row label={t('fields.birthDate')}>
                 <span className="tabular-nums">
                   {account.birthDate ? formatBirthDate(account.birthDate) : '—'}
@@ -186,6 +259,7 @@ export function AccountDetailsDialog({
               </Row>
             ) : null}
             <Row label={t('fields.position')}>{(full.position && names.position(full.position)) || '—'}</Row>
+            {orgUnits ? <OrgUnitsRow units={orgUnits} /> : null}
             <Row label={t('cabinets.field')}>
               {cabinet
                 ? cabinetLabel(t, cabinet)

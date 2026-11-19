@@ -15,6 +15,7 @@ import {
 } from '@/entities/org'
 import { AddToUnitDialog } from './add-to-unit-dialog'
 import { CENTRAL_OFFICE } from './constants'
+import { OrgPersonDialog } from './org-person-dialog'
 import {
   Button,
   Dialog,
@@ -43,6 +44,9 @@ export type PeopleView =
  * подразделение целиком либо конкретные люди (`accounts.manage`). У каждого
  * человека — почему он в блоке; добавленного поимённо можно убрать.
  * «Без блока» — сотрудники Центрального аппарата, не попавшие ни в один блок.
+ *
+ * Нажатие на человека открывает его карточку поверх окна: публичную — всем,
+ * полную — с `accounts.view` (см. `OrgPersonDialog`).
  */
 export function OrgPeopleSheet({
   view,
@@ -73,6 +77,12 @@ export function OrgPeopleSheet({
   const [adding, setAdding] = useState(false)
   /** Правка обязанностей: черновик текста; `null` — не правим. */
   const [dutiesDraft, setDutiesDraft] = useState<string | null>(null)
+  /**
+   * Чья карточка поверх окна. Id не обнуляется при закрытии: иначе во время
+   * анимации закрытия карточка мелькнула бы пустой шапкой.
+   */
+  const [viewingId, setViewingId] = useState<number | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
 
   const list: (OrgPerson & Partial<OrgUnitPerson>)[] | undefined =
     view?.mode === 'unassigned'
@@ -110,6 +120,7 @@ export function OrgPeopleSheet({
         if (!open) {
           setQuery('')
           setDutiesDraft(null)
+          setProfileOpen(false)
           remove.reset()
           update.reset()
           onClose()
@@ -288,42 +299,54 @@ export function OrgPeopleSheet({
                   key={person.accountId}
                   className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted/50"
                 >
-                  <AccountAvatar
-                    account={{
-                      id: person.accountId,
-                      hasAvatar: person.hasAvatar,
-                      updatedAt: person.updatedAt,
-                      fullName: person.fullName,
-                      username: null,
+                  <button
+                    type="button"
+                    aria-label={t('orgUnits.openProfile', {
+                      name: person.fullName ?? t('org.noName'),
+                    })}
+                    onClick={() => {
+                      setViewingId(person.accountId)
+                      setProfileOpen(true)
                     }}
-                    className="size-9"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {person.fullName ?? t('org.noName')}
-                    </p>
-                    {person.position || person.pssiName ? (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {[
-                          person.position && names.position(person.position),
-                          person.pssiName && names.subdivision(person.pssiName),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    ) : null}
-                    {unitId !== null ? (
-                      <p className="text-xs text-primary">
-                        {[
-                          person.byPosition ? t('orgUnits.byPosition') : null,
-                          person.bySubdivision ? t('orgUnits.bySubdivision') : null,
-                          person.pinned ? t('orgUnits.byName') : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    ) : null}
-                  </div>
+                    className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
+                    <AccountAvatar
+                      account={{
+                        id: person.accountId,
+                        hasAvatar: person.hasAvatar,
+                        updatedAt: person.updatedAt,
+                        fullName: person.fullName,
+                        username: null,
+                      }}
+                      className="size-9"
+                    />
+                    <span className="block min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">
+                        {person.fullName ?? t('org.noName')}
+                      </span>
+                      {person.position || person.pssiName ? (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {[
+                            person.position && names.position(person.position),
+                            person.pssiName && names.subdivision(person.pssiName),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : null}
+                      {unitId !== null ? (
+                        <span className="block text-xs text-primary">
+                          {[
+                            person.byPosition ? t('orgUnits.byPosition') : null,
+                            person.bySubdivision ? t('orgUnits.bySubdivision') : null,
+                            person.pinned ? t('orgUnits.byName') : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
                   {canAssign && unitId !== null && person.pinned ? (
                     <Button
                       size="icon"
@@ -354,6 +377,11 @@ export function OrgPeopleSheet({
             canPick={canAssign}
           />
         ) : null}
+        <OrgPersonDialog
+          accountId={viewingId}
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+        />
       </DialogContent>
     </Dialog>
   )

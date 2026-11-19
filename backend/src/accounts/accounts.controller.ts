@@ -142,8 +142,10 @@ export class AccountsController {
   // Карточка целиком — тем же, кому и список: здесь телефон и Telegram.
   @RequirePermission('accounts.view')
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number): Promise<Account> {
-    return this.accountsService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<AccountWithAvatarFlag> {
+    return this.accountsService.findOneWithAvatarFlag(id);
   }
 
   @RequirePermission('accounts.manage')

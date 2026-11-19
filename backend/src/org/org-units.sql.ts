@@ -109,6 +109,34 @@ export const CANDIDATES_SQL = `
   ORDER BY a."fullName" ASC NULLS LAST, a."id"
 `;
 
+/**
+ * Карточка человека для коллег. Колонки перечислены явно, чтобы новая колонка
+ * `account` сюда сама не попала. `showsInstagram` и сроки командировки
+ * выбираются не для показа: по ним сервис решает, отдать ли логин и место
+ * командировки на сегодня. Блоки — из того же `unit_members`, что счётчики и
+ * кандидаты: одна строка на пару «блок — человек», дублей нет.
+ */
+export const PERSON_CARD_SQL = `
+  WITH ${UNIT_MEMBERS}
+  SELECT a."id", a."fullName", a."position", a."pssiName", a."username",
+    a."showsInstagram", a."birthDate", a."secondedTo", a."secondedFrom",
+    a."secondedUntil", (a."avatarMime" IS NOT NULL) AS "hasAvatar", a."updatedAt",
+    COALESCE(
+      json_agg(
+        json_build_object(
+          'id', u."id", 'name', u."name",
+          'labelRu', u."labelRu", 'labelKy', u."labelKy"
+        ) ORDER BY u."sortOrder", u."id"
+      ) FILTER (WHERE u."id" IS NOT NULL),
+      '[]'::json
+    ) AS "units"
+  FROM "account" a
+  LEFT JOIN unit_members um ON um."accountId" = a."id"
+  LEFT JOIN "org_unit" u ON u."id" = um."unitId"
+  WHERE a."id" = $1 AND a."isActive"
+  GROUP BY a."id"
+`;
+
 /** Подразделения справочника из списка — чтобы не завести блоку несуществующее. */
 export const KNOWN_SUBDIVISIONS_SQL = `
   SELECT "value" FROM "config_option"

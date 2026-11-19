@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { CircleCheck } from 'lucide-react'
+import { CircleCheck, Video } from 'lucide-react'
 import { APP_TIME_ZONE, toDisplayDate } from '@/shared/lib'
 import {
   confirmClosing,
@@ -10,8 +10,8 @@ import {
 } from '@/shared/lib/telegram-web-app'
 import { useIntlLocale } from '@/shared/i18n'
 import { requestFailureText } from '@/shared/api'
-import { Button } from '@/shared/ui'
-import { useMyKpdDay, useMyKpdToday } from '@/entities/kpd'
+import { Button, ReportBody } from '@/shared/ui'
+import { useMyKpdDay, useMyKpdToday, type MyDay } from '@/entities/kpd'
 import { KpdDayForm } from '@/features/write-kpd'
 import { KPD_TODAY, MINIAPP_HOME } from '../model/paths'
 import { useMiniAppSession } from '../model/session'
@@ -84,6 +84,13 @@ function DayView({
   }
 
   const saved = query.data
+  if (saved.mode === 'video') {
+    return (
+      <Screen title={isToday ? t('kpdCard.title') : toDisplayDate(saved.day)}>
+        <VideoModeDay day={saved} isToday={isToday} />
+      </Screen>
+    )
+  }
   if (savedAt !== null) {
     return (
       <SavedScreen
@@ -116,6 +123,30 @@ function DayView({
         />
       </div>
     </Screen>
+  )
+}
+
+/**
+ * День судисполнителя: текст ему закрыт — КПД сдаётся видеоотчётом на сайте
+ * (запись с камеры в Mini App не делаем). Записанное за день — сводка по
+ * видео или прежний текст — показывается только для чтения: форма здесь
+ * означала бы текст, который сервер всё равно отвергнет.
+ */
+function VideoModeDay({ day, isToday }: { day: MyDay; isToday: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="space-y-3">
+      {isToday ? <p className="text-sm text-muted-foreground">{toDisplayDate(day.day)}</p> : null}
+      <p className="flex items-start gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm">
+        <Video className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+        {t('miniapp.kpdByVideo')}
+      </p>
+      {day.report !== null ? (
+        <ReportBody report={day.report} format={day.reportFormat} className="text-sm break-words" />
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('miniapp.videoDayEmpty')}</p>
+      )}
+    </div>
   )
 }
 

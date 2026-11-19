@@ -1,0 +1,28 @@
+/*
+ * Значок кластера — HTML поверх карты (`divIcon`). Свой класс заменяет
+ * `leaflet-div-icon` с его белым квадратом. Цвета — те же, что у точек
+ * выездов (`POINT_COLOR`, `POINT_RING` в model/constants.ts).
+ */
+.visits-map-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #ffffff;
+  border-radius: 9999px;
+  background: #eb6834;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+
+.visits-map-cluster:focus-visible {
+  outline: 3px solid #0b0b0b;
+  outline-offset: 2px;
+}
+
+.visits-map-region {
+  cursor: pointer;
+}

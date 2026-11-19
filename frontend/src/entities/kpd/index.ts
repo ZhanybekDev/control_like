@@ -1,4 +1,10 @@
-export type { MyDay, MyDaySlot, MyDayState, SaveKpdInput } from './model/types'
+export type {
+  KpdMode,
+  MyDay,
+  MyDaySlot,
+  MyDayState,
+  SaveKpdInput,
+} from './model/types'
 export {
   myKpdKeys,
   useMyKpdDay,

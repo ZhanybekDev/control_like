@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   UserRound,
   Users,
+  Video,
   type LucideIcon,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
@@ -80,6 +81,13 @@ const NAV_ITEMS: readonly {
     icon: FileSignature,
     end: false,
     permission: 'contracts.view',
+  },
+  {
+    to: '/video-reports',
+    labelKey: 'nav.videoReports',
+    icon: Video,
+    end: false,
+    permission: 'videoReports.view',
   },
   { to: '/calendar', labelKey: 'nav.calendar', icon: CalendarDays, end: false },
   {

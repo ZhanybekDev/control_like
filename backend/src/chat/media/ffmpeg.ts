@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { MediaError } from './media-error';
+import { MediaError, MediaTimeoutError } from './media-error';
 
 // Хвоста stderr хватает, чтобы понять причину в логе, и не больше: ffmpeg
 // печатает прогресс строкой на каждый кадр.
@@ -27,7 +27,9 @@ export function run(
     });
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new MediaError(`${command} не уложился в ${timeoutMs / 1000} с`));
+      reject(
+        new MediaTimeoutError(`${command} не уложился в ${timeoutMs / 1000} с`),
+      );
     }, timeoutMs);
     child.on('error', (error) => {
       clearTimeout(timer);

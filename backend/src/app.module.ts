@@ -32,6 +32,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
 import { TasksModule } from './tasks/tasks.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { UsersModule } from './users/users.module';
+import { VideoReportsModule } from './video-reports/video-reports.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { dataSourceOptions } from './config/typeorm.config';
 
@@ -78,6 +79,7 @@ const GLOBAL_THROTTLE_LIMIT = 120;
     SubmissionsModule,
     TasksModule,
     TelegramModule,
+    VideoReportsModule,
     WhatsappModule,
   ],
   controllers: [AppController],

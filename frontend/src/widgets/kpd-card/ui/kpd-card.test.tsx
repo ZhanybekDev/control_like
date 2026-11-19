@@ -64,6 +64,7 @@ const day = (report: string | null) => ({
   report,
   reportFormat: 'text' as const,
   editedByAdmin: false,
+  mode: 'text' as const,
 })
 
 function stubApi(

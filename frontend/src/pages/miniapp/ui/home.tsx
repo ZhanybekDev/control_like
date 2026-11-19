@@ -112,9 +112,12 @@ function useKpdStatus(): Status {
   const today = useMyKpdToday()
   if (today.isPending) return { text: t('common.loadingShort'), pending: false }
   if (today.isError) return { text: t('miniapp.loadFailed'), pending: false }
-  return today.data.report === null
-    ? { text: t('miniapp.kpdMissing'), pending: true }
-    : { text: t('kpdCard.done'), pending: false }
+  if (today.data.report !== null) return { text: t('kpdCard.done'), pending: false }
+  // Судисполнителю «Написать КПД» не предлагаем: текст ему закрыт, день
+  // сдаётся видеоотчётом на сайте.
+  return today.data.mode === 'video'
+    ? { text: t('miniapp.kpdByVideo'), pending: true }
+    : { text: t('miniapp.kpdMissing'), pending: true }
 }
 
 function useTasksStatus(): Status {

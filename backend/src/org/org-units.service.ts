@@ -8,6 +8,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
+import { isSeconded } from '../accounts/lib/secondment';
+import { todayIsoInAppZone } from '../common/time.constants';
 import { OrgUnitMember } from './entities/org-unit-member.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import type {
@@ -21,6 +23,7 @@ import {
   KNOWN_POSITIONS_SQL,
   KNOWN_SUBDIVISIONS_SQL,
   LOCK_ORG_UNITS_SQL,
+  PERSON_CARD_SQL,
   SUBDIVISION_PEOPLE_SQL,
   TERRITORIAL_SQL,
   UNIT_ANCESTORS_SQL,
@@ -84,6 +87,51 @@ export interface OrgCandidate extends OrgPerson {
   unitNames: string[];
 }
 
+/** Блок, в котором стоит человек, — с переводами названия. */
+export interface OrgPersonUnit {
+  id: number;
+  name: string;
+  labelRu: string | null;
+  labelKy: string | null;
+}
+
+/**
+ * Карточка человека из оргструктуры — что о нём можно знать любому коллеге.
+ *
+ * Телефона (он же логин входа), Telegram, кабинета, сроков командировки и
+ * служебных полей здесь нет: их видит только `accounts.view` через
+ * `GET /accounts/:id`. Instagram — `null`, если сотрудник скрыл его от
+ * коллег; командировка — только место на сегодня, `null`, если он у себя.
+ */
+export interface OrgPersonCard {
+  id: number;
+  fullName: string | null;
+  position: string | null;
+  pssiName: string;
+  username: string | null;
+  birthDate: string | null;
+  secondedTo: string | null;
+  hasAvatar: boolean;
+  updatedAt: Date;
+  units: OrgPersonUnit[];
+}
+
+interface PersonCardRow {
+  id: number;
+  fullName: string | null;
+  position: string | null;
+  pssiName: string;
+  username: string;
+  showsInstagram: boolean;
+  birthDate: string | null;
+  secondedTo: string | null;
+  secondedFrom: string | null;
+  secondedUntil: string | null;
+  hasAvatar: boolean;
+  updatedAt: Date;
+  units: OrgPersonUnit[];
+}
+
 /**
  * Оргструктура из блоков-подразделений. В блоке — все с его должностями
  * (`positions`), все из его подразделений (`subdivisions`) и люди поимённо
@@ -119,6 +167,30 @@ export class OrgUnitsService {
     return this.units.query<OrgUnitPerson[]>(SUBDIVISION_PEOPLE_SQL, [
       subdivisionId,
     ]);
+  }
+
+  /**
+   * Карточка действующего сотрудника. Ответ собирается поле за полем, а не
+   * копией строки: признак `showsInstagram` и сроки командировки нужны только
+   * для решения и наружу не уходят.
+   */
+  async personCard(accountId: number): Promise<OrgPersonCard> {
+    const [row] = await this.units.query<PersonCardRow[]>(PERSON_CARD_SQL, [
+      accountId,
+    ]);
+    if (!row) throw new NotFoundException('Сотрудник не найден или уволен');
+    return {
+      id: row.id,
+      fullName: row.fullName,
+      position: row.position,
+      pssiName: row.pssiName,
+      username: row.showsInstagram ? row.username : null,
+      birthDate: row.birthDate,
+      secondedTo: isSeconded(row, todayIsoInAppZone()) ? row.secondedTo : null,
+      hasAvatar: row.hasAvatar,
+      updatedAt: row.updatedAt,
+      units: row.units,
+    };
   }
 
   async candidates(): Promise<OrgCandidate[]> {

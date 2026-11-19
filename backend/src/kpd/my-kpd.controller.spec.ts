@@ -27,12 +27,13 @@ function setup(existingReport: string | null) {
     ),
   };
   const activity = {
-    ownDay: jest.fn((_id: number, day: string) =>
+    ownDay: jest.fn((_account: unknown, day: string) =>
       Promise.resolve({
         day,
         report: existingReport,
         reportFormat: 'text',
         editedByAdmin: false,
+        mode: 'text',
       }),
     ),
   };

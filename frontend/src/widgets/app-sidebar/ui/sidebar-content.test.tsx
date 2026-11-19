@@ -6,8 +6,13 @@ import { SidebarContent } from "./sidebar-content";
 // Links shown to every authenticated user.
 const NAV_LABELS = ["Главная", "Мой профиль", "Задания", "Календарь", "О программе"];
 // Пункты, которые видно только с соответствующим правом.
-const GATED_LABELS = ["Пользователи", "Мониторинг", "Конфигурация"];
-const GATED_PERMISSIONS = ["accounts.view", "monitoring.view", "configuration.view"];
+const GATED_LABELS = ["Пользователи", "Мониторинг", "Конфигурация", "Видеоотчёты"];
+const GATED_PERMISSIONS = [
+  "accounts.view",
+  "monitoring.view",
+  "configuration.view",
+  "videoReports.view",
+];
 
 function stubSession(permissions: string[]) {
   vi.stubGlobal(

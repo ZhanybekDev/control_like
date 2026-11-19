@@ -47,7 +47,7 @@ export class MyKpdController {
   @Get()
   async today(@CurrentUser() user: AuthenticatedUser): Promise<MyDay> {
     const account = await this.kpd.resolveAccountByLogin(user.username);
-    return this.activity.ownDay(account.id, workDateOf(new Date()));
+    return this.activity.ownDay(account, workDateOf(new Date()));
   }
 
   @Get('days')
@@ -70,7 +70,7 @@ export class MyKpdController {
     @Query('day') day?: string,
   ): Promise<MyDay> {
     const account = await this.kpd.resolveAccountByLogin(user.username);
-    return this.activity.ownDay(account.id, day ?? workDateOf(new Date()));
+    return this.activity.ownDay(account, day ?? workDateOf(new Date()));
   }
 
   /**
@@ -94,7 +94,7 @@ export class MyKpdController {
     // её текст говорит о сегодняшнем.
     const receiptFor =
       user.scope === MINIAPP_TOKEN_SCOPE && (dto.day ?? today) === today
-        ? await this.activity.ownDay(account.id, today)
+        ? await this.activity.ownDay(account, today)
         : null;
     const saved = await this.kpd.saveReport({
       account,
@@ -110,6 +110,6 @@ export class MyKpdController {
         updated: receiptFor.report !== null,
       });
     }
-    return this.activity.ownDay(account.id, saved.workDate);
+    return this.activity.ownDay(account, saved.workDate);
   }
 }

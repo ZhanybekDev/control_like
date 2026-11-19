@@ -18,6 +18,7 @@ export interface KpdTexts {
   readonly DEACTIVATED: string;
   readonly FUTURE_DAY: string;
   readonly NO_REPORT_THAT_DAY: string;
+  readonly VIDEO_ONLY: string;
   readonly reportSaved: string;
   readonly reportTooShort: (minLength: number) => string;
   readonly BOT_MENU_BUTTON: string;
@@ -27,6 +28,7 @@ export interface KpdTexts {
   readonly BOT_REPORT_SAVED: string;
   readonly BOT_REPORT_UPDATED: string;
   readonly BOT_ALREADY_REPORTED: string;
+  readonly BOT_VIDEO_ONLY: string;
 }
 
 const CATALOGS: Record<Language, KpdTexts> = { ru, ky };

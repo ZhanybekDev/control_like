@@ -13,7 +13,7 @@ import { i18next, LANGUAGES } from '@/shared/i18n'
  *
  * Здесь — всё, что может показать тема Minimal: AirPlay появляется в Safari,
  * субтитры и трансляция — когда они доступны. Остальные строки библиотеки
- * (качество, прямой эфир, главы, шифрование) в плеере чата не видны.
+ * (качество, прямой эфир, главы, шифрование) в плеере приложения не видны.
  */
 const PLAYER_KEYS: Partial<Record<TranslateKeys, string>> = {
   'video player': 'videoPlayer',
@@ -86,7 +86,7 @@ export function registerPlayerTranslations(): void {
     const t = i18next.getFixedT(language)
     const dictionary: TranslateDictionary = { ...En }
     for (const [key, ours] of Object.entries(PLAYER_KEYS)) {
-      dictionary[key as TranslateKeys] = t(`chat.player.${ours}`)
+      dictionary[key as TranslateKeys] = t(`player.${ours}`)
     }
     addTranslation(language, dictionary)
   }

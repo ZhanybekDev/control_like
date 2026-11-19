@@ -61,11 +61,12 @@ const slot = (over: Partial<MyDaySlot>): MyDaySlot => ({
   ...over,
 })
 
-const dayWith = (report: string | null): MyDay => ({
+const dayWith = (report: string | null, mode: MyDay['mode'] = 'text'): MyDay => ({
   day: '2026-08-26',
   report,
   reportFormat: 'text',
   editedByAdmin: false,
+  mode,
 })
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -170,6 +171,21 @@ describe('MyKpdTab', () => {
     await user.type(screen.getByLabelText('КПД за день'), REPORT)
 
     expect(button).toBeEnabled()
+  })
+
+  // Судисполнитель текст не пишет: КПД сдаётся видео на Главной, а сводка дня
+  // видна только для чтения — форма означала бы текст, который сервер отвергнет.
+  it('should_show_a_bailiffs_day_read_only_without_the_form', async () => {
+    stubApi(
+      [slot({ date: '2026-08-26', state: 'reported' })],
+      dayWith('Видеоотчёт о выездах: 2 из 5', 'video'),
+    )
+    renderWithProviders(<MyKpdTab month="2026-08" />)
+
+    expect(await screen.findByText('Видеоотчёт о выездах: 2 из 5')).toBeInTheDocument()
+    expect(screen.getByText('КПД сдаётся видеоотчётом на Главной')).toBeInTheDocument()
+    expect(screen.queryByLabelText('КПД за день')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
   })
 
   it('should_surface_a_server_refusal_instead_of_failing_silently', async () => {

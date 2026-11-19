@@ -83,6 +83,9 @@ describe('Каталог прав и его применение в коде', (
       'config-options/config-options.controller.ts': 5,
       'proposals/proposals.controller.ts': 2,
       'fund/fund.controller.ts': 5,
+      // Список, карта выездов и поток видео — `view`, закрытие дела —
+      // `manage`, удаление видео — `delete`.
+      'video-reports/video-reports-admin.controller.ts': 5,
     };
 
     const actual = Object.fromEntries(
