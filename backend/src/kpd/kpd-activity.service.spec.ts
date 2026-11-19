@@ -282,11 +282,26 @@ describe('KpdActivityService', () => {
     it('свой день без записи отдаётся пустым, а не ошибкой', async () => {
       reports.findOneBy.mockResolvedValue(null);
 
-      expect(await service.ownDay(7, DAY)).toEqual({
+      expect(await service.ownDay({ id: 7, position: null }, DAY)).toEqual({
         day: DAY,
         report: null,
         reportFormat: 'text',
         editedByAdmin: false,
+        mode: 'text',
+      });
+    });
+
+    // Интерфейс по `mode` выбирает: форма текста или карточка выездов.
+    it('судисполнителю отдаёт режим видео', async () => {
+      const day = await service.ownDay(
+        { id: 7, position: 'Улук сот аткаруучу' },
+        DAY,
+      );
+
+      expect(day.mode).toBe('video');
+      expect(reports.findOneBy).toHaveBeenCalledWith({
+        accountId: 7,
+        workDate: DAY,
       });
     });
   });

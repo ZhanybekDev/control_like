@@ -327,8 +327,8 @@
   }
 }
 
-/* Плеер видео чата (Media Chrome, тема Minimal): шрифт и акцент — из темы приложения. */
-.chat-player {
+/* Плеер видео (Media Chrome, тема Minimal): шрифт и акцент — из темы приложения. */
+.video-player {
   --media-font-family: inherit;
   --media-primary-color: #fff;
   --media-range-bar-color: var(--primary);

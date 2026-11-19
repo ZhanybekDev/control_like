@@ -65,6 +65,14 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      # Спек перекодирования видеоотчётов гоняет настоящий ffmpeg с drawtext и
+      # шрифтом DejaVu — как в образе бэкенда. Пропускать его без ffmpeg нельзя:
+      # зелёный CI без проверки перекодирования ничего бы не доказывал.
+      - name: install ffmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core
+
       - run: npm ci
 
       - run: npm run lint

@@ -250,6 +250,37 @@ describe('AccountsService', () => {
     });
   });
 
+  describe('findOneWithAvatarFlag', () => {
+    // Полная карточка из оргструктуры показывает фото: без признака аватар
+    // нарисовал бы инициалы.
+    it('should_tell_whether_the_card_has_a_photo', async () => {
+      repository.findOne.mockResolvedValueOnce(
+        buildAccount({ id: 7, avatarMime: 'image/jpeg' }),
+      );
+      repository.findOne.mockResolvedValueOnce(
+        buildAccount({ id: 8, avatarMime: null }),
+      );
+
+      expect(await service.findOneWithAvatarFlag(7)).toMatchObject({
+        id: 7,
+        hasAvatar: true,
+      });
+      expect(await service.findOneWithAvatarFlag(8)).toMatchObject({
+        id: 8,
+        hasAvatar: false,
+      });
+      expect(repository.findOne).toHaveBeenCalledWith({ where: { id: 7 } });
+    });
+
+    it('should_answer_404_for_a_missing_card', async () => {
+      repository.findOne.mockResolvedValueOnce(null);
+
+      await expect(service.findOneWithAvatarFlag(404)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('findAllWithRoles', () => {
     it('should_attach_the_role_of_the_login_to_each_account', async () => {
       repository.find.mockResolvedValue([

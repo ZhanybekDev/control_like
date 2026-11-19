@@ -1,7 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
+import { formatMonthValue } from '@/shared/lib'
 import { renderWithProviders, sessionFixture } from '@/shared/lib/test-utils'
+import { currentMonthValue } from '@/shared/ui'
 import { ActivityPage } from './activity-page'
+
+// Сама карта проверяется своими тестами и e2e; здесь — только кому и когда
+// раздел её показывает.
+vi.mock('./visits-map-tab', () => ({
+  VisitsMapTab: () => <div data-testid="visits-map-tab" />,
+}))
+
+const monthPicker = () =>
+  screen.queryByRole('button', { name: formatMonthValue(currentMonthValue(), 'ru-RU') })
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -121,6 +132,62 @@ describe('ActivityPage', () => {
       fetchMock.mock.calls.some((call) =>
         String(call[0]).includes('/kpd/activity'),
       ),
+    ).toBe(false)
+  })
+
+  // Карта выездов — по праву раздела «Видеоотчёты», а не КПД: на ней GPS и
+  // видео сотрудников.
+  it('should_not_offer_the_visits_map_without_the_video_reports_permission', async () => {
+    stubApi(['kpd.view'])
+    renderWithProviders(<ActivityPage />)
+
+    expect(await screen.findByRole('tab', { name: 'По дням' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Карта выездов' })).not.toBeInTheDocument()
+  })
+
+  it('should_offer_the_visits_map_next_to_the_kpd_tabs', async () => {
+    stubApi(['kpd.view', 'videoReports.view'])
+    renderWithProviders(<ActivityPage />)
+
+    await screen.findByRole('tab', { name: 'Карта выездов' })
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'По дням',
+      'Сводка за месяц',
+      'Карта выездов',
+      'Мой КПД',
+    ])
+  })
+
+  // У карты свой день — месяц в шапке на ней только путал бы.
+  it('should_hide_the_month_picker_on_the_visits_map', async () => {
+    stubApi(['kpd.view', 'videoReports.view'])
+    renderWithProviders(<ActivityPage />, { route: '/activity?tab=map' })
+
+    expect(await screen.findByRole('tab', { name: 'Карта выездов', selected: true })).toBeInTheDocument()
+    expect(screen.getByTestId('visits-map-tab')).toBeInTheDocument()
+    expect(monthPicker()).not.toBeInTheDocument()
+  })
+
+  it('should_fall_back_to_the_first_allowed_tab_for_a_map_address_without_the_permission', async () => {
+    stubApi(['kpd.view'])
+    renderWithProviders(<ActivityPage />, { route: '/activity?tab=map' })
+
+    expect(await screen.findByRole('tab', { name: 'По дням', selected: true })).toBeInTheDocument()
+    expect(screen.queryByTestId('visits-map-tab')).not.toBeInTheDocument()
+    expect(monthPicker()).toBeInTheDocument()
+  })
+
+  // Видит выезды, но не чужие КПД: вкладки — только карта и свой КПД, а
+  // подзаголовок не обещает чужих отчётов.
+  it('should_offer_only_the_map_and_my_kpd_with_the_video_reports_permission_alone', async () => {
+    const fetchMock = stubApi(['videoReports.view'])
+    renderWithProviders(<ActivityPage />)
+
+    expect(await screen.findByRole('tab', { name: 'Карта выездов', selected: true })).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Карта выездов', 'Мой КПД'])
+    expect(screen.getByText('Свои отчёты о рабочем дне: что сделано за каждый день.')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes('/kpd/activity')),
     ).toBe(false)
   })
 })

@@ -17,6 +17,17 @@ export function useAccounts() {
   })
 }
 
+// Одна карточка целиком: телефон, Telegram, кабинет. Сервер отдаёт её только
+// по праву `accounts.view`, поэтому `enabled` обязан нести проверку этого права:
+// без неё сотрудник получал бы 403 на каждое открытие.
+export function useAccount(id: number | null, enabled: boolean) {
+  return useQuery<Account>({
+    queryKey: [...accountKeys.all, 'one', id ?? 0],
+    queryFn: ({ signal }) => accountsApi.get(id!, signal),
+    enabled: enabled && id !== null,
+  })
+}
+
 // Справочник коллег для всех авторизованных — имя, фото, день рождения,
 // Instagram. Всё, что нужно ленте дней рождения и календарю.
 export function useDirectory() {

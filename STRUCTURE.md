@@ -1,3 +1,51 @@
+## Карточка человека из оргструктуры — 2026-11-18
+
+- `backend/src/org/org.controller.ts` — `GET /org/people/:accountId` (публичный набор полей, `PERSON_CARD_SQL` в `org-units.sql.ts`, сборка в `OrgUnitsService.personCard`); `org.controller.spec.ts` — права маршрутов.
+- `backend/src/accounts` — `GET /accounts/:id` отдаёт `hasAvatar` (`findOneWithAvatarFlag`).
+- `frontend/src/pages/org/ui/org-person-dialog.tsx` — карточка по клику на человека в окне блока; публичная форма (`useOrgPersonCard`, `entities/org`) или полная по `accounts.view` (`useAccount`, `entities/account`).
+- `features/account-details/AccountDetailsDialog` — проп `source: 'directory' | 'org'` (по умолчанию directory; `orgUnits` только с `'org'`), пропсы `loading`, `error` (текст через `requestFailureText`).
+- `OrgPersonDialog` принимает `open`; `useOrgPersonCard(accountId, enabled)` — запрос только пока окно открыто.
+
+---
+
+## Видеоотчёты о выездах (video-reports) — 2026-11-18
+
+```
+backend/src/video-reports/
+├── bailiff.ts                       BAILIFF_POSITIONS, isBailiff — кто сдаёт КПД видео
+├── case-number.ts                   normalizeCaseNumber (сессия, загрузка, фильтр списка)
+├── recording-session.ts             подписанная HMAC сессия записи: время старта и номер дела
+├── video-transcode.ts               ffmpeg: MP4 720p + надпись (textfile, expansion=none, overlayLayout/MAX_OVERLAY_LINES) + постер; очередь 2; сбой файла → 422 TRANSCODE_FAILED, сбой сервера → 500
+├── account-removal.subscriber.ts    удаление сотрудника: каскад строк видео + удаление файлов MinIO после коммита
+├── video-summary(.texts).ts         текст сводки дня для daily_report
+├── video-reports.service.ts         startSession / submit (транзакция + очистка MinIO) / свои / список / дело / удаление
+├── my-video-reports.controller.ts   /api/video-reports/me/** — свой аккаунт из сессии
+├── video-reports-admin.controller.ts /api/video-reports, /api/video-cases (videoReports.view|manage|delete)
+└── entities/ video-case, video-report;  dto/
+backend/src/storage/send-object.ts   общая отдача объекта MinIO с Range (чат и видеоотчёты)
+backend/src/migrations/1795100000000-VideoReports.ts
+backend/src/migrations/1795100000001-VideoReportPositionRequired.ts, 1795100000002-VideoReportDayIndex.ts
+                                     GET /api/video-reports/map — карта выездов дня (videoReports.view)
+
+frontend/src/entities/video-report/         типы по контракту, API, запросы/мутации, клип с ленивым плеером
+frontend/src/features/record-video-report/  диалог записи: форма → камера (useCameraRecorder) → просмотр; без input[type=file]
+frontend/src/features/record-video-report/lib/region-choices.ts  области формы: справочник областей + области подразделений («Бишкек» не входит в /subdivision-regions)
+frontend/src/widgets/video-report-card/     «Выезды сегодня: N из 5» на Главной (HomePage ветвится по MyDay.mode)
+frontend/src/pages/video-reports/           страница руководства /video-reports (videoReports.view)
+frontend/src/shared/ui/video-player/        общий плеер Media Chrome (чатовый — обёртка над ним)
+frontend/src/features/filter-video-reports/ фильтры день/ПССИ/дело (страница «Видеоотчёты» и карта), videoReportsToday()
+frontend/src/widgets/video-report-item/     карточка выезда для руководства (страница и панель карты)
+frontend/src/widgets/video-visits-map/      ЛЕНИВЫЙ виджет карты: Leaflet + supercluster + GeoJSON областей (geoBoundaries,
+                                            происхождение и команда упрощения — model/regions.ts); страница берёт только типы
+frontend/src/pages/activity/ui/visits-map-tab.tsx  вкладка «Карта выездов» (?tab=map, videoReports.view), MapLoadBoundary
+frontend/src/entities/video-report/lib/region-counts.ts  countByRegion;  shared/api/conflict-code.ts — rejectionCode
+frontend/e2e/visits-map.spec.ts             e2e карты (тайлы OSM перехватываются)
+frontend/src/shared/lib/retryable-import.ts ленивая загрузка с общим обещанием и явным сбросом после провала
+frontend/src/pages/activity/lib/visits-map-module.ts  загрузчик чанка карты (retryableImport)
+```
+
+---
+
 ## Справочник пользователей и подразделений — production 2026-10-27
 
 - AccountsTable: область → ПССИ, общий вид, WindowVirtualizer, сквозной номер

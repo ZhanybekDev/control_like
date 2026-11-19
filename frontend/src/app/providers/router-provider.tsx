@@ -32,6 +32,7 @@ import { NoticesPage } from '@/pages/notices'
 import { OrgPage } from '@/pages/org'
 import { RolesPage } from '@/pages/roles'
 import { ChatsPage } from '@/pages/chats'
+import { VideoReportsPage } from '@/pages/video-reports'
 import { RealtimeBridge } from './realtime-bridge'
 
 function FullScreenLoader() {
@@ -212,6 +213,14 @@ export function RouterProvider() {
             element={
               <RequirePermission permission="roles.view">
                 <RolesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="/video-reports"
+            element={
+              <RequirePermission permission="videoReports.view">
+                <VideoReportsPage />
               </RequirePermission>
             }
           />

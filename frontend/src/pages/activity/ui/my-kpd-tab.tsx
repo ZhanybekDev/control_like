@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, TriangleAlert } from 'lucide-react'
+import { Loader2, TriangleAlert, Video } from 'lucide-react'
 import { cn, toDisplayDate } from '@/shared/lib'
+import { ReportBody } from '@/shared/ui'
 import {
   DaySlotLabel,
   useMyKpdDay,
@@ -81,7 +82,25 @@ export function MyKpdTab({ month }: { month: string }) {
                 </span>
               )}
             </div>
-            <KpdDayForm key={day} day={day} saved={detailDay} />
+            {detailDay.mode === 'video' ? (
+              // Судисполнитель текст не пишет: КПД сдаётся видео, а записанное
+              // за день — сводка по видео или прежний текст — только для чтения.
+              <>
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Video className="size-4" aria-hidden />
+                  {t('activity.kpdByVideo')}
+                </p>
+                {detailDay.report !== null ? (
+                  <ReportBody
+                    report={detailDay.report}
+                    format={detailDay.reportFormat}
+                    className="text-sm break-words"
+                  />
+                ) : null}
+              </>
+            ) : (
+              <KpdDayForm key={day} day={day} saved={detailDay} />
+            )}
           </div>
         )}
       </div>

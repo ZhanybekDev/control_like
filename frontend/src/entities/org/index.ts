@@ -3,6 +3,8 @@ export type {
   OrgCandidate,
   OrgPeopleTarget,
   OrgPerson,
+  OrgPersonCard,
+  OrgPersonUnit,
   OrgUnit,
   OrgUnitKind,
   OrgUnitPerson,
@@ -13,6 +15,7 @@ export {
   orgKeys,
   useOrgCandidates,
   useOrgPeople,
+  useOrgPersonCard,
   useOrgUnits,
   useTerritorialUnits,
 } from './model/queries'

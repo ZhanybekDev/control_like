@@ -7,6 +7,7 @@ import { User } from '../users/entities/user.entity';
 import { RolesService } from '../roles/roles.service';
 import { loginUsernameOf } from '../common/login-username';
 import { APP_TIME_ZONE } from '../common/time.constants';
+import { isBailiff } from '../video-reports/bailiff';
 import { DailyReport } from './entities/daily-report.entity';
 import { reportDocText, sanitizeReportDoc } from './report-doc';
 import { isWeekendDay, workDateOf } from './work-date';
@@ -105,7 +106,14 @@ export interface MyDay {
   report: string | null;
   reportFormat: 'text' | 'doc';
   editedByAdmin: boolean;
+  /**
+   * Чем сотрудник сдаёт КПД: текстом или видеоотчётами о выездах
+   * (судисполнитель). Интерфейс по нему выбирает форму или карточку видео.
+   */
+  mode: MyDayMode;
 }
+
+export type MyDayMode = 'text' | 'video';
 
 export interface EmployeeCard {
   accountId: number;
@@ -435,15 +443,22 @@ export class KpdActivityService {
    * нормальное состояние, а не ошибка запроса, и интерфейсу нужно отрисовать
    * форму, а не экран отказа.
    */
-  async ownDay(accountId: number, day: string): Promise<MyDay> {
+  async ownDay(
+    account: Pick<Account, 'id' | 'position'>,
+    day: string,
+  ): Promise<MyDay> {
     const period = this.dayPeriod(day);
-    const report = await this.reports.findOneBy({ accountId, workDate: day });
+    const report = await this.reports.findOneBy({
+      accountId: account.id,
+      workDate: day,
+    });
 
     return {
       day: period.title,
       report: report?.report ?? null,
       reportFormat: report?.reportFormat ?? 'text',
       editedByAdmin: report?.editedByAdmin ?? false,
+      mode: isBailiff(account) ? 'video' : 'text',
     };
   }
 

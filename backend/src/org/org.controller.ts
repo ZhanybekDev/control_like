@@ -20,6 +20,7 @@ import {
 import {
   OrgUnitsService,
   type OrgCandidate,
+  type OrgPersonCard,
   type OrgUnitPerson,
   type OrgUnitView,
   type TerritorialUnit,
@@ -30,8 +31,14 @@ import {
  *
  * Чтение — любому авторизованному: это справочник «кто кому подчиняется» и
  * кто где сидит (имена, фото, должности; телефон и Telegram сюда не
- * попадают). Схема блоков — справочник, её правит `configuration.manage`;
- * кто в каком блоке — свойство карточки, это `accounts.manage`.
+ * попадают). Карточка человека (`people/:accountId`) — тоже без права: в ней
+ * то, что коллегам уже открыто справочником и самой оргструктурой, — должность,
+ * подразделение, блоки, дата рождения, Instagram (если сотрудник его не
+ * скрыл) и место командировки на сегодня, без сроков. Полная карточка с
+ * контактами — `GET /accounts/:id` под `accounts.view`.
+ *
+ * Схема блоков — справочник, её правит `configuration.manage`; кто в каком
+ * блоке — свойство карточки, это `accounts.manage`.
  */
 @Controller('org')
 export class OrgController {
@@ -57,6 +64,13 @@ export class OrgController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<OrgUnitPerson[]> {
     return this.units.subdivisionPeople(id);
+  }
+
+  @Get('people/:accountId')
+  personCard(
+    @Param('accountId', ParseIntPipe) accountId: number,
+  ): Promise<OrgPersonCard> {
+    return this.units.personCard(accountId);
   }
 
   @RequirePermission('accounts.manage')

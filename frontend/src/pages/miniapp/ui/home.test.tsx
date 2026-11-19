@@ -89,6 +89,25 @@ describe('MiniAppHome', () => {
     expect(await screen.findByText('Нет непрочитанных')).toBeInTheDocument()
   })
 
+  // Судисполнителю «Написать КПД» не предлагается: текст ему закрыт.
+  it('should_point_a_bailiff_to_the_video_report_on_the_site', async () => {
+    stubApi({
+      '/kpd/me': {
+        day: '2026-09-29',
+        report: null,
+        reportFormat: 'text',
+        editedByAdmin: false,
+        mode: 'video',
+      },
+      '/tasks': [],
+      '/chat/me': { userId: 5, cabinet: null },
+    })
+    renderHome()
+
+    expect(await screen.findByText('КПД сдаётся видеоотчётом на сайте')).toBeInTheDocument()
+    expect(screen.queryByText('Сегодня КПД ещё не написан')).not.toBeInTheDocument()
+  })
+
   // Кабинет нужен только чатам: без него КПД и задания работают, а чаты
   // говорят, почему пусты, и треды не запрашивают.
   it('should_explain_chats_without_a_cabinet', async () => {

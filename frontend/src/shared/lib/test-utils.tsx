@@ -111,6 +111,110 @@ export function stubCamera({ cameras = 1 }: { cameras?: number } = {}) {
   return { getUserMedia, enumerateDevices, tracks, released }
 }
 
+/**
+ * Геопозиция в jsdom: в нём нет ни `navigator.geolocation`, ни
+ * `window.isSecureContext`, и без заглушки любой запрос позиции кончается
+ * «страница не по https».
+ *
+ * - `{ coords }` — позиция отдаётся сразу;
+ * - `{ errorCode }` — отказ с кодом `GeolocationPositionError` (1 — запрещено,
+ *   2 — недоступно, 3 — таймаут);
+ * - `{ pending: true }` — ответа нет, пока тест не вызовет `answer()`;
+ * - `{ insecure: true }` — страница не в безопасном контексте.
+ *
+ * Подмена — тем же приёмом, что `stubCamera()` (`navigator` копируется со
+ * всем, что уже подменено), поэтому порядок вызова с ней не важен.
+ * `getCurrentPosition` — шпион: по нему видно, сколько раз спрашивали позицию.
+ */
+export function stubGeolocation(
+  mode:
+    | { coords: { latitude: number; longitude: number; accuracy: number } }
+    | { errorCode: 1 | 2 | 3 }
+    | { pending: true }
+    | { insecure: true },
+) {
+  let answer: (coords: { latitude: number; longitude: number; accuracy: number }) => void = () =>
+    undefined
+  const getCurrentPosition = vi.fn((success: PositionCallback, failure?: PositionErrorCallback | null) => {
+    if ('coords' in mode) success({ coords: mode.coords } as GeolocationPosition)
+    else if ('errorCode' in mode) failure?.({ code: mode.errorCode } as GeolocationPositionError)
+    else answer = (coords) => success({ coords } as GeolocationPosition)
+  })
+  vi.stubGlobal('isSecureContext', !('insecure' in mode))
+  vi.stubGlobal('navigator', {
+    ...globalThis.navigator,
+    geolocation: { getCurrentPosition },
+  })
+  return {
+    getCurrentPosition,
+    /** Ответ на последний запрос в режиме `{ pending: true }`. */
+    answer: (coords: { latitude: number; longitude: number; accuracy: number }) => answer(coords),
+  }
+}
+
+/**
+ * Запись видео в jsdom: `MediaRecorder` и адрес просмотра снятого ролика.
+ *
+ * `supported` — какие контейнеры «умеет» браузер: по нему отвечает
+ * `isTypeSupported`, и так проверяется выбор типа записи (Safari — только MP4,
+ * Chrome — WebM). `stop()` отдаёт данные и событие остановки асинхронно, как
+ * настоящий рекордер. `recorders` копит все созданные рекордеры — по ним видно,
+ * с каким типом, битрейтом и шагом кусков (`timeslice`) начали запись;
+ * `emitChunk()` отдаёт очередной кусок данных, как рекордер с `timeslice`.
+ *
+ * Подмена — `vi.stubGlobal` и `vi.spyOn`: `unstubAllGlobals()` и
+ * `restoreAllMocks()` откатывают их после теста.
+ */
+export function stubMediaRecorder({
+  supported = ['video/webm;codecs=vp9,opus', 'video/webm'],
+}: { supported?: string[] } = {}) {
+  const recorders: FakeMediaRecorder[] = []
+
+  class FakeMediaRecorder {
+    static isTypeSupported = vi.fn((type: string) => supported.includes(type))
+
+    readonly stream: unknown
+    readonly options: MediaRecorderOptions | undefined
+    readonly mimeType: string
+    state: 'inactive' | 'recording' = 'inactive'
+    timeslice: number | undefined = undefined
+    ondataavailable: ((event: { data: Blob }) => void) | null = null
+    onstop: (() => void) | null = null
+    onerror: ((event: Event) => void) | null = null
+
+    constructor(stream: unknown, options?: MediaRecorderOptions) {
+      this.stream = stream
+      this.options = options
+      this.mimeType = options?.mimeType ?? ''
+      recorders.push(this)
+    }
+
+    start(timeslice?: number): void {
+      this.state = 'recording'
+      this.timeslice = timeslice
+    }
+
+    emitChunk(): void {
+      this.ondataavailable?.({ data: new Blob(['chunk'], { type: this.mimeType }) })
+    }
+
+    stop(): void {
+      if (this.state === 'inactive') return
+      this.state = 'inactive'
+      void Promise.resolve().then(() => {
+        this.ondataavailable?.({ data: new Blob(['video'], { type: this.mimeType }) })
+        this.onstop?.()
+      })
+    }
+  }
+
+  vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:recording')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+
+  return { recorders, isTypeSupported: FakeMediaRecorder.isTypeSupported }
+}
+
 // `route` задаёт стартовый адрес роутера — без него проверка перехода «была на
 // одной странице, оказалась на другой» невозможна: MemoryRouter всегда начинал
 // бы с «/».

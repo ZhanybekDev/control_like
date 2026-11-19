@@ -1,7 +1,12 @@
 import { Test } from '@nestjs/testing';
 import { KpdFollowupService } from './kpd-followup.service';
 import { KpdService } from './kpd.service';
-import { BOT_ALREADY_REPORTED, BOT_REPORT_SAVED } from './kpd.texts';
+import {
+  BOT_ALREADY_REPORTED,
+  BOT_REPORT_SAVED,
+  BOT_VIDEO_ONLY,
+} from './kpd.texts';
+import { BOT_VIDEO_ONLY as KY_VIDEO_ONLY } from '../common/i18n/kpd.ky';
 import { BOT_REPORT_SAVED as KY_REPORT_SAVED } from '../common/i18n/kpd.ky';
 import { BOT_MENU_BUTTON as KY_MENU_BUTTON } from '../common/i18n/kpd.ky';
 import { BOT_MENU_BUTTON as RU_MENU_BUTTON } from './kpd.texts';
@@ -59,6 +64,35 @@ describe('KpdFollowupService', () => {
     const result = await service.handleText(100, REPORT);
 
     expect(result.reply).toBe(KY_REPORT_SAVED);
+  });
+
+  // КПД судисполнителя — видео с выезда. Отказ раньше проверки «уже записан»:
+  // иначе ответ подсказал бы, что текст здесь принимается.
+  it('судисполнителю отвечает, что КПД сдаётся видео, и ничего не пишет', async () => {
+    kpd.findAccountByTelegramId.mockResolvedValue({
+      id: 7,
+      language: 'ru',
+      position: 'Сот аткаруучу',
+    });
+    kpd.findReport.mockResolvedValue({ id: 1, report: 'старый текст' });
+
+    const result = await service.handleText(100, REPORT);
+
+    expect(result).toEqual({ handled: true, reply: BOT_VIDEO_ONLY });
+    expect(kpd.findReport).not.toHaveBeenCalled();
+    expect(kpd.saveReport).not.toHaveBeenCalled();
+  });
+
+  it('отказ судисполнителю — на языке карточки', async () => {
+    kpd.findAccountByTelegramId.mockResolvedValue({
+      id: 7,
+      language: 'ky',
+      position: 'Сот аткаруучунун м.а.',
+    });
+
+    const result = await service.handleText(100, REPORT);
+
+    expect(result.reply).toBe(KY_VIDEO_ONLY);
   });
 
   it('чужому чату не отвечает вовсе', async () => {

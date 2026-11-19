@@ -45,8 +45,11 @@ const webApp = {
   HapticFeedback: { notificationOccurred: vi.fn() },
 }
 
-/** Сервер: день пустой; возвращает все запросы страницы. */
-function stubApi(day: string): { method: string; url: string; body: unknown }[] {
+/** Сервер: день пустой (или с `report`); возвращает все запросы страницы. */
+function stubApi(
+  day: string,
+  { mode = 'text', report = null }: { mode?: 'text' | 'video'; report?: string | null } = {},
+): { method: string; url: string; body: unknown }[] {
   const seen: { method: string; url: string; body: unknown }[] = []
   vi.stubGlobal(
     'fetch',
@@ -58,7 +61,7 @@ function stubApi(day: string): { method: string; url: string; body: unknown }[] 
         body: options?.body ? JSON.parse(String(options.body)) : null,
       })
       return new Response(
-        JSON.stringify({ day, report: null, reportFormat: 'text', editedByAdmin: false }),
+        JSON.stringify({ day, report, reportFormat: 'text', editedByAdmin: false, mode }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       )
     }),
@@ -153,6 +156,27 @@ describe('MiniAppKpdDay', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // Судисполнителю текст закрыт: вместо формы — куда идти, и сводка дня только
+  // для чтения. Форма здесь кончилась бы отказом сервера.
+  it('should_show_a_bailiffs_day_without_the_form', async () => {
+    const seen = stubApi('2026-09-29', { mode: 'video', report: 'Видеоотчёт о выездах: 1 из 5' })
+    renderDay('/kpd/today')
+
+    expect(await screen.findByText('КПД сдаётся видеоотчётом на сайте')).toBeInTheDocument()
+    expect(screen.getByText('Видеоотчёт о выездах: 1 из 5')).toBeInTheDocument()
+    expect(screen.queryByLabelText('КПД за день')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument()
+    expect(seen.every((call) => call.method === 'GET')).toBe(true)
+  })
+
+  it('should_say_a_bailiffs_past_day_has_no_videos', async () => {
+    stubApi('2026-09-01', { mode: 'video' })
+    renderDay('/kpd/2026-09-01')
+
+    expect(await screen.findByText('За этот день видеоотчётов нет')).toBeInTheDocument()
+    expect(screen.queryByLabelText('КПД за день')).not.toBeInTheDocument()
   })
 
   // Обрыв связи — не технический текст `fetch`, а что делать.

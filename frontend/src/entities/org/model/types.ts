@@ -55,6 +55,36 @@ export interface OrgUnitPerson extends OrgPerson {
   pinned: boolean
 }
 
+/** Блок, в котором стоит человек, — с переводами названия. */
+export interface OrgPersonUnit {
+  id: number
+  name: string
+  labelRu: string | null
+  labelKy: string | null
+}
+
+/**
+ * Карточка человека из оргструктуры — что о нём можно знать любому коллеге.
+ *
+ * Телефона, Telegram, кабинета и сроков командировки здесь нет: сервер их не
+ * отдаёт, они приходят только полной карточкой `Account` по `accounts.view`.
+ * `username` — `null`, если сотрудник скрыл Instagram; `secondedTo` — место
+ * командировки на сегодня или `null`, если он у себя.
+ */
+export interface OrgPersonCard {
+  id: number
+  fullName: string | null
+  position: string | null
+  pssiName: string
+  username: string | null
+  birthDate: string | null
+  secondedTo: string | null
+  hasAvatar: boolean
+  updatedAt: string
+  /** Блоки по должности, подразделению и поимённо; у человека ПССИ обычно пусто. */
+  units: OrgPersonUnit[]
+}
+
 /** Действующий сотрудник и в каких блоках он стоит. */
 export interface OrgCandidate extends OrgPerson {
   unitIds: number[]

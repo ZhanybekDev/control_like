@@ -14,6 +14,9 @@ export const accountsApi = {
   // Справочник для всех авторизованных — без телефона и Telegram.
   directory: (signal?: AbortSignal): Promise<DirectoryEntry[]> =>
     apiGet<DirectoryEntry[]>('/accounts/directory', { signal }),
+  // Карточка целиком — телефон, Telegram, кабинет. Только по `accounts.view`.
+  get: (id: number, signal?: AbortSignal): Promise<Account> =>
+    apiGet<Account>(`/accounts/${id}`, { signal }),
   // The caller's own account (null when their login has no linked account).
   getMe: (signal?: AbortSignal): Promise<Account | null> =>
     apiGet<Account | null>('/accounts/me', { signal }),

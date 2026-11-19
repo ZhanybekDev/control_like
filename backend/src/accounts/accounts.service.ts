@@ -53,9 +53,11 @@ export type AccountWithRole = Account & {
 };
 
 /**
- * Что сотруднику можно знать о коллеге: имя, фото, день рождения и Instagram.
- * Телефон, Telegram, должность и статус подписки сюда не входят — их видит
- * только тот, у кого есть право `accounts.view`.
+ * Справочник коллег: имя, фото, день рождения и Instagram — то, что нужно
+ * ленте дней рождения и календарю. Телефон, Telegram и статус подписки видит
+ * только тот, у кого есть право `accounts.view`. Должности здесь нет, но
+ * секретом она не является: её всем показывает оргструктура
+ * (`GET /org/people/:accountId`).
  */
 export interface DirectoryEntry {
   id: number;
@@ -431,6 +433,16 @@ export class AccountsService {
       throw new NotFoundException(`Account #${id} not found`);
     }
     return account;
+  }
+
+  /**
+   * Карточка целиком для `GET /accounts/:id` — с признаком фото: у сущности
+   * его нет, а без него аватар показал бы инициалы вместо снимка. Внутренние
+   * вызовы берут `findOne`: признак им не нужен.
+   */
+  async findOneWithAvatarFlag(id: number): Promise<AccountWithAvatarFlag> {
+    const account = await this.findOne(id);
+    return { ...account, hasAvatar: Boolean(account.avatarMime) };
   }
 
   findByUsername(username: string): Promise<Account | null> {

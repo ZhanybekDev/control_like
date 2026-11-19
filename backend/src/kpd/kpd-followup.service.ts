@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { KpdService } from './kpd.service';
 import { kpdTexts, type KpdTexts } from '../common/i18n/kpd-texts';
 import { workDateOf } from './work-date';
+import { isBailiff } from '../video-reports/bailiff';
 
 /**
  * КПД, присланный сообщением боту.
@@ -59,6 +60,11 @@ export class KpdFollowupService {
     if (account === null) return { handled: false };
 
     const texts = kpdTexts(account.language);
+    // Раньше проверки «уже записан»: судисполнителю с текстовым КПД за сегодня
+    // ответ «уже записан» подсказал бы, что текст здесь вообще принимается.
+    if (isBailiff(account)) {
+      return { handled: true, reply: texts.BOT_VIDEO_ONLY };
+    }
     const today = workDateOf(new Date());
 
     // Написанный КПД сообщением не переписывается: человек мог прислать вдогонку

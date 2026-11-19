@@ -18,6 +18,7 @@ const today = {
   report: null,
   reportFormat: 'text' as const,
   editedByAdmin: false,
+  mode: 'text' as const,
 }
 
 describe('WriteKpdDialog', () => {

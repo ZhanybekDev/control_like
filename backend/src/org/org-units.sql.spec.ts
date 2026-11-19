@@ -7,6 +7,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { DataSource, In } from 'typeorm';
 import { Account } from '../accounts/entities/account.entity';
 import type { AuthenticatedUser } from '../auth/auth.types';
+import { todayIsoInAppZone } from '../common/time.constants';
 import { dataSourceOptions } from '../config/typeorm.config';
 import { OrgUnit } from './entities/org-unit.entity';
 import { OrgUnitsService, type OrgUnitView } from './org-units.service';
@@ -42,15 +43,28 @@ describe('OrgUnitsService (PostgreSQL)', () => {
   const person = async (
     fullName: string,
     position: string,
-    { pssiName = CENTRAL_OFFICE, isActive = true } = {},
+    overrides: Partial<
+      Pick<
+        Account,
+        | 'pssiName'
+        | 'isActive'
+        | 'username'
+        | 'showsInstagram'
+        | 'birthDate'
+        | 'secondedTo'
+        | 'secondedFrom'
+        | 'secondedUntil'
+      >
+    > = {},
   ): Promise<number> => {
     const { identifiers } = await db.getRepository(Account).insert({
       username: `ou_${randomBytes(4).toString('hex')}`,
       fullName,
       position,
       phone: `+996${randomInt(100000000, 999999999)}`,
-      pssiName,
-      isActive,
+      pssiName: CENTRAL_OFFICE,
+      isActive: true,
+      ...overrides,
     });
     const id = Number(identifiers[0].id);
     accounts.push(id);
@@ -74,6 +88,15 @@ describe('OrgUnitsService (PostgreSQL)', () => {
   };
 
   const pssi = (base: string): string => `ou_pssi_${base}_${suffix}`;
+  const testSubdivisions = [pssi('osh'), pssi('card')];
+
+  // Даты командировок — от сегодняшнего дня приложения, а не литералами:
+  // иначе тест протух бы в тот день, когда литерал станет прошлым.
+  const daysFromToday = (days: number): string => {
+    const date = new Date(`${todayIsoInAppZone()}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
 
   beforeAll(async () => {
     if (!TEST_DATABASE.includes('test')) {
@@ -86,17 +109,19 @@ describe('OrgUnitsService (PostgreSQL)', () => {
     await db.initialize();
     await db.runMigrations();
     units = new OrgUnitsService(db.getRepository(OrgUnit));
-    for (const base of ['head', 'spec', 'deputy']) {
+    for (const base of ['head', 'spec', 'deputy', 'card']) {
       titles.push(title(base));
       await db.query(
         `INSERT INTO "config_option" ("category", "value") VALUES ('position', $1)`,
         [title(base)],
       );
     }
-    await db.query(
-      `INSERT INTO "config_option" ("category", "value") VALUES ('subdivision', $1)`,
-      [pssi('osh')],
-    );
+    for (const subdivision of testSubdivisions) {
+      await db.query(
+        `INSERT INTO "config_option" ("category", "value") VALUES ('subdivision', $1)`,
+        [subdivision],
+      );
+    }
   });
 
   afterAll(async () => {
@@ -105,8 +130,8 @@ describe('OrgUnitsService (PostgreSQL)', () => {
       await db.getRepository(OrgUnit).delete({ id });
     }
     await db.query(
-      `DELETE FROM "config_option" WHERE ("category" = 'position' AND "value" = ANY($1)) OR ("category" = 'subdivision' AND "value" = $2)`,
-      [titles, pssi('osh')],
+      `DELETE FROM "config_option" WHERE ("category" = 'position' AND "value" = ANY($1)) OR ("category" = 'subdivision' AND "value" = ANY($2))`,
+      [titles, testSubdivisions],
     );
     await db.destroy();
   });
@@ -311,5 +336,136 @@ describe('OrgUnitsService (PostgreSQL)', () => {
       [solo],
     );
     expect(count).toBe(0);
+  });
+
+  describe('personCard', () => {
+    // Ключи сравниваются списком целиком, а не «нет ли телефона»: новое поле
+    // не должно уйти коллегам молча.
+    it('should_hand_out_exactly_the_public_fields', async () => {
+      const id = await person('Карточкин Публичный', title('card'), {
+        birthDate: '1990-06-15',
+      });
+
+      const card = await units.personCard(id);
+
+      expect(Object.keys(card).sort()).toEqual([
+        'birthDate',
+        'fullName',
+        'hasAvatar',
+        'id',
+        'position',
+        'pssiName',
+        'secondedTo',
+        'units',
+        'updatedAt',
+        'username',
+      ]);
+      expect(card).toMatchObject({
+        id,
+        fullName: 'Карточкин Публичный',
+        position: title('card'),
+        pssiName: CENTRAL_OFFICE,
+        birthDate: '1990-06-15',
+        hasAvatar: false,
+      });
+      expect(card.updatedAt).toBeInstanceOf(Date);
+    });
+
+    // По должности, по подразделению и поимённо — каждый блок один раз, даже
+    // если человек стоит в нём по двум причинам сразу.
+    it('should_list_every_block_of_the_person_once', async () => {
+      const top = await create('card_top', null);
+      const byPosition = await create('card_pos', top, [title('card')]);
+      const bySubdivision = await create('card_sub', top, [], 'unit', [
+        pssi('card'),
+      ]);
+      const byName = await create('card_name', top);
+      await units.update(byPosition, { labelKy: 'Кызмат блогу' }, ACTOR);
+      const id = await person('Карточкин Блочный', title('card'), {
+        pssiName: pssi('card'),
+      });
+      await units.addMembers(byName, { accountIds: [id] }, ACTOR);
+      await units.addMembers(byPosition, { accountIds: [id] }, ACTOR);
+
+      const card = await units.personCard(id);
+
+      expect(card.units).toEqual([
+        {
+          id: byPosition,
+          name: name('card_pos'),
+          labelRu: null,
+          labelKy: 'Кызмат блогу',
+        },
+        {
+          id: bySubdivision,
+          name: name('card_sub'),
+          labelRu: null,
+          labelKy: null,
+        },
+        { id: byName, name: name('card_name'), labelRu: null, labelKy: null },
+      ]);
+    });
+
+    // Человек ПССИ стоит в «Территориальных подразделениях» по подразделению,
+    // а в `unit_members` его нет — блоков у него ноль.
+    it('should_give_an_empty_list_of_blocks_to_a_pssi_person', async () => {
+      const id = await person('Районный Карточкин', `ou_nobody_${suffix}`, {
+        pssiName: pssi('naryn'),
+      });
+
+      expect((await units.personCard(id)).units).toEqual([]);
+    });
+
+    it('should_hand_out_null_instead_of_a_hidden_instagram_login', async () => {
+      const shown = await person('Открытый', `ou_nobody_${suffix}`, {
+        username: `ou_shown_${suffix}`,
+        showsInstagram: true,
+      });
+      const hidden = await person('Скрытный', `ou_nobody_${suffix}`, {
+        username: `ou_hidden_${suffix}`,
+        showsInstagram: false,
+      });
+
+      expect((await units.personCard(shown)).username).toBe(
+        `ou_shown_${suffix}`,
+      );
+      expect((await units.personCard(hidden)).username).toBeNull();
+    });
+
+    // Коллеге — только место на сегодня; сроки не уходят никогда.
+    it('should_show_only_the_place_of_a_secondment_in_force_today', async () => {
+      const place = 'ПССИ Ош';
+      const seconded = (from: number, until: number | null) =>
+        person('Командированный', `ou_nobody_${suffix}`, {
+          secondedTo: place,
+          secondedFrom: daysFromToday(from),
+          secondedUntil: until === null ? null : daysFromToday(until),
+        });
+      const current = await seconded(-1, 1);
+      const openEnded = await seconded(-1, null);
+      const future = await seconded(2, 5);
+      const expired = await seconded(-5, -1);
+
+      expect((await units.personCard(current)).secondedTo).toBe(place);
+      expect((await units.personCard(openEnded)).secondedTo).toBe(place);
+      expect((await units.personCard(future)).secondedTo).toBeNull();
+      expect((await units.personCard(expired)).secondedTo).toBeNull();
+      expect(await units.personCard(current)).not.toHaveProperty(
+        'secondedUntil',
+      );
+    });
+
+    it('should_refuse_a_dismissed_or_unknown_person', async () => {
+      const dismissed = await person('Уволенный Карточкин', title('card'), {
+        isActive: false,
+      });
+
+      await expect(units.personCard(dismissed)).rejects.toThrow(
+        new NotFoundException('Сотрудник не найден или уволен'),
+      );
+      await expect(units.personCard(2_147_483_000)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
   });
 });

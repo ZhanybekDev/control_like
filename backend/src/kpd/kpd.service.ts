@@ -5,13 +5,19 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Not, Repository } from 'typeorm';
+import { EntityManager, IsNull, Not, Repository } from 'typeorm';
 import { AccountsService } from '../accounts/accounts.service';
 import { Account } from '../accounts/entities/account.entity';
 import { RolesService } from '../roles/roles.service';
+import { isBailiff } from '../video-reports/bailiff';
+import {
+  earlierReportOf,
+  withEarlierReport,
+} from '../video-reports/video-summary';
 import { MIN_REPORT_LENGTH } from './kpd.constants';
 import * as texts from './kpd.texts';
 import { DailyReport } from './entities/daily-report.entity';
+import { plainReport } from './kpd-activity.service';
 import {
   isEmptyReportDoc,
   reportDocText,
@@ -27,6 +33,19 @@ export interface SaveReportInput {
   report?: string;
   /** Документ редактора: так приходит из веба. Задан — побеждает `report`. */
   doc?: unknown;
+}
+
+export interface VideoSummaryInput {
+  accountId: number;
+  /** День старта записи, `ГГГГ-ММ-ДД`. */
+  day: string;
+  /** Сводка всех видео этого дня. */
+  summary: string;
+  /**
+   * Это первое видео дня. Строка КПД, которая уже есть к этому моменту, —
+   * текст, написанный человеком до видео: он сохраняется под сводкой.
+   */
+  firstVideoOfDay: boolean;
 }
 
 @Injectable()
@@ -83,6 +102,11 @@ export class KpdService {
    * сохранения.
    */
   async saveReport(input: SaveReportInput): Promise<DailyReport> {
+    // Судисполнитель сдаёт КПД видео с выездов — на всех входах сразу: сайт,
+    // Mini App и ответ боту приходят сюда.
+    if (isBailiff(input.account)) {
+      throw new UnprocessableEntityException(texts.VIDEO_ONLY);
+    }
     const prepared = this.prepareReport(input);
     const day = input.day ?? workDateOf(new Date());
     this.assertNotFuture(day);
@@ -123,6 +147,7 @@ export class KpdService {
     if (existing === null) {
       throw new NotFoundException(texts.NO_REPORT_THAT_DAY);
     }
+    await this.assertNoVideoThatDay(existing);
 
     const prepared = this.prepareReport(input);
     existing.report = prepared.report;
@@ -132,10 +157,63 @@ export class KpdService {
   }
 
   async deleteReport(reportId: number): Promise<void> {
+    const existing = await this.reports.findOneBy({ id: reportId });
+    if (existing === null) {
+      throw new NotFoundException(texts.NO_REPORT_THAT_DAY);
+    }
+    await this.assertNoVideoThatDay(existing);
     const result = await this.reports.delete({ id: reportId });
     if (result.affected === 0) {
       throw new NotFoundException(texts.NO_REPORT_THAT_DAY);
     }
+  }
+
+  /**
+   * Сводка видеоотчётов судисполнителя как его КПД за день.
+   *
+   * Пишется в транзакции загрузки видео (`manager`): видео и сводка либо
+   * легли вместе, либо не легли оба. Строка в `daily_report` — это и есть
+   * «КПД сдан» для ленты, списка «не сдали» и напоминаний, поэтому они
+   * работают с видео без правок.
+   *
+   * Текстовый КПД, написанный в этот день до первого видео, не затирается:
+   * на первом видео он уходит под сводку, на следующих — переносится из
+   * прежней сводки.
+   */
+  async upsertVideoSummary(
+    manager: EntityManager,
+    input: VideoSummaryInput,
+  ): Promise<void> {
+    const existing = await manager.findOneBy(DailyReport, {
+      accountId: input.accountId,
+      workDate: input.day,
+    });
+    let earlier: string | null = null;
+    if (existing !== null) {
+      earlier = input.firstVideoOfDay
+        ? plainReport(existing.report, existing.reportFormat)
+        : earlierReportOf(existing.report);
+    }
+    // Пометка «правил администратор» относится к перенесённому тексту: правка
+    // руководителя не должна выдаваться за авторский текст и под сводкой.
+    const editedByAdmin = earlier !== null && existing?.editedByAdmin === true;
+
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(DailyReport)
+      .values({
+        accountId: input.accountId,
+        workDate: input.day,
+        report: withEarlierReport(input.summary, earlier),
+        reportFormat: 'text',
+        editedByAdmin,
+      })
+      .orUpdate(
+        ['report', 'reportFormat', 'editedByAdmin'],
+        ['accountId', 'workDate'],
+      )
+      .execute();
   }
 
   /**
@@ -227,6 +305,26 @@ export class KpdService {
       );
     }
     return { report, format: 'text' };
+  }
+
+  /**
+   * Текст дня с видео — производная от видео: правку администратора затёр бы
+   * следующий ролик, а удаление показало бы день несданным при снятых
+   * выездах. Старые текстовые КПД (дни без видео) правятся как раньше.
+   *
+   * Сырой запрос, а не сущность видео: модулю КПД незачем знать её устройство.
+   */
+  private async assertNoVideoThatDay(report: DailyReport): Promise<void> {
+    const rows: { found: boolean }[] = await this.reports.query(
+      `SELECT EXISTS (
+        SELECT 1 FROM "video_report"
+        WHERE "accountId" = $1 AND "workDate" = $2
+      ) AS "found"`,
+      [report.accountId, report.workDate],
+    );
+    if (rows[0]?.found === true) {
+      throw new UnprocessableEntityException(texts.VIDEO_ONLY);
+    }
   }
 
   /**

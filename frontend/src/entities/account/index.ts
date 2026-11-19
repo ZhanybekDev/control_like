@@ -8,6 +8,7 @@ export type {
 } from './model/types'
 export {
   accountKeys,
+  useAccount,
   useAccounts,
   useDirectory,
   useMyAccount,

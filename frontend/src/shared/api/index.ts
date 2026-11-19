@@ -10,7 +10,7 @@ export {
   apiUrl,
   setUnauthorizedHandler,
 } from './client'
-export { conflictCode, hasConflictCode } from './conflict-code'
+export { conflictCode, hasConflictCode, rejectionCode } from './conflict-code'
 export { requestFailureText } from './failure-text'
 export {
   ServerEvent,

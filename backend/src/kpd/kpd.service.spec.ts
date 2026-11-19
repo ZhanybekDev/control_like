@@ -10,6 +10,7 @@ import { Account } from '../accounts/entities/account.entity';
 import { RolesService } from '../roles/roles.service';
 import { DailyReport } from './entities/daily-report.entity';
 import { KpdService } from './kpd.service';
+import { VIDEO_ONLY } from './kpd.texts';
 
 const LONG_ENOUGH = 'Разобрал заявки по контрактам и созвонился с районом';
 
@@ -53,6 +54,7 @@ describe('KpdService', () => {
       save: jest.fn((row: unknown) => Promise.resolve(row)),
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
       createQueryBuilder: jest.fn(() => insertQb),
+      query: jest.fn().mockResolvedValue([{ found: false }]),
     };
     accounts = {
       findOne: jest.fn().mockResolvedValue(null),
@@ -125,6 +127,158 @@ describe('KpdService', () => {
         service.saveReport({ account: account(), report: 'ок' }),
       ).rejects.toBeInstanceOf(UnprocessableEntityException);
       expect(insertQb.execute).not.toHaveBeenCalled();
+    });
+
+    // Сайт, Mini App и бот пишут КПД через этот метод — отказ один на всех.
+    it('судисполнителю текстовый КПД не принимает', async () => {
+      await expect(
+        service.saveReport({
+          account: account({ position: 'Сот аткаруучу' }),
+          report: LONG_ENOUGH,
+        }),
+      ).rejects.toThrow(VIDEO_ONLY);
+      expect(insertQb.execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('день с видеоотчётами у администратора', () => {
+    const existing = {
+      id: 4,
+      accountId: 7,
+      workDate: '2026-11-18',
+      report: 'Видеоотчёт о выездах: 1 из 5',
+      reportFormat: 'text',
+      editedByAdmin: false,
+    };
+
+    it('правку дня с видео отклоняет', async () => {
+      reports.findOneBy.mockResolvedValue({ ...existing });
+      reports.query.mockResolvedValue([{ found: true }]);
+
+      await expect(
+        service.updateReport(4, { report: LONG_ENOUGH }),
+      ).rejects.toThrow(VIDEO_ONLY);
+      expect(reports.save).not.toHaveBeenCalled();
+      expect(reports.query).toHaveBeenCalledWith(expect.any(String), [
+        7,
+        '2026-11-18',
+      ]);
+    });
+
+    it('удаление дня с видео отклоняет', async () => {
+      reports.findOneBy.mockResolvedValue({ ...existing });
+      reports.query.mockResolvedValue([{ found: true }]);
+
+      await expect(service.deleteReport(4)).rejects.toThrow(VIDEO_ONLY);
+      expect(reports.delete).not.toHaveBeenCalled();
+    });
+
+    // Старые текстовые КПД судисполнителей правятся как раньше.
+    it('день без видео правится и удаляется как раньше', async () => {
+      reports.findOneBy.mockResolvedValue({ ...existing });
+
+      await service.updateReport(4, { report: LONG_ENOUGH });
+      await service.deleteReport(4);
+
+      expect(reports.save).toHaveBeenCalled();
+      expect(reports.delete).toHaveBeenCalledWith({ id: 4 });
+    });
+  });
+
+  describe('upsertVideoSummary', () => {
+    const SUMMARY = 'Видеоотчёт о выездах: 1 из 5\n09:00 — дело №1, Чуй, А, Б';
+    const manager = (row: object | null) => ({
+      findOneBy: jest.fn().mockResolvedValue(row),
+      createQueryBuilder: jest.fn(() => insertQb),
+    });
+    const written = (): { report: string; editedByAdmin: boolean } => {
+      const [[values]] = insertQb.values.mock.calls as [
+        [{ report: string; editedByAdmin: boolean }],
+      ];
+      return values;
+    };
+
+    it('без прежней записи пишет одну сводку', async () => {
+      await service.upsertVideoSummary(manager(null) as never, {
+        accountId: 7,
+        day: '2026-11-18',
+        summary: SUMMARY,
+        firstVideoOfDay: true,
+      });
+
+      expect(written().report).toBe(SUMMARY);
+      expect(written().editedByAdmin).toBe(false);
+      expect(insertQb.orUpdate).toHaveBeenCalledWith(
+        ['report', 'reportFormat', 'editedByAdmin'],
+        ['accountId', 'workDate'],
+      );
+    });
+
+    // Переходный день: текст, написанный до первого видео, не затирается.
+    it('на первом видео уносит написанный текст под сводку', async () => {
+      await service.upsertVideoSummary(
+        manager({ report: LONG_ENOUGH, reportFormat: 'text' }) as never,
+        {
+          accountId: 7,
+          day: '2026-11-18',
+          summary: SUMMARY,
+          firstVideoOfDay: true,
+        },
+      );
+
+      expect(written().report).toBe(
+        `${SUMMARY}\n\nРанее написанный КПД:\n${LONG_ENOUGH}`,
+      );
+    });
+
+    it('на следующих видео переносит тот же текст из прежней сводки', async () => {
+      await service.upsertVideoSummary(
+        manager({
+          report: `старая сводка\n\nРанее написанный КПД:\n${LONG_ENOUGH}`,
+          reportFormat: 'text',
+        }) as never,
+        {
+          accountId: 7,
+          day: '2026-11-18',
+          summary: SUMMARY,
+          firstVideoOfDay: false,
+        },
+      );
+
+      expect(written().report).toBe(
+        `${SUMMARY}\n\nРанее написанный КПД:\n${LONG_ENOUGH}`,
+      );
+    });
+
+    // Правка руководителя не выдаётся за авторский текст и под сводкой.
+    it('сохраняет пометку правки администратора у перенесённого текста', async () => {
+      const edited = manager({
+        report: LONG_ENOUGH,
+        reportFormat: 'text',
+        editedByAdmin: true,
+      });
+      await service.upsertVideoSummary(edited as never, {
+        accountId: 7,
+        day: '2026-11-18',
+        summary: SUMMARY,
+        firstVideoOfDay: true,
+      });
+
+      expect(written().editedByAdmin).toBe(true);
+    });
+
+    it('на следующих видео без прежнего текста пишет только сводку', async () => {
+      await service.upsertVideoSummary(
+        manager({ report: 'старая сводка', reportFormat: 'text' }) as never,
+        {
+          accountId: 7,
+          day: '2026-11-18',
+          summary: SUMMARY,
+          firstVideoOfDay: false,
+        },
+      );
+
+      expect(written().report).toBe(SUMMARY);
     });
   });
 
