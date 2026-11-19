@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitByPhone, whatsappNumber } from './whatsapp'
+import { isWhatsappGroupInvite, splitByPhone, whatsappNumber } from './whatsapp'
 
 describe('whatsappNumber', () => {
   it('should_take_the_number_from_chat_links', () => {
@@ -13,6 +13,21 @@ describe('whatsappNumber', () => {
   it('should_return_null_for_other_links', () => {
     expect(whatsappNumber('https://chat.whatsapp.com/GsJHN6SEYus50ox7IIwxwE')).toBeNull()
     expect(whatsappNumber('https://example.com/996551356350')).toBeNull()
+  })
+})
+
+describe('isWhatsappGroupInvite', () => {
+  it('should_recognize_group_invite_links', () => {
+    expect(isWhatsappGroupInvite('https://chat.whatsapp.com/GsJHN6SEYus50ox7IIwxwE')).toBe(true)
+    expect(isWhatsappGroupInvite('https://chat.whatsapp.com/GsJHN6SEYus50ox7IIwxwE?mode=ac_t')).toBe(true)
+  })
+
+  it('should_not_treat_chats_channels_or_other_links_as_invites', () => {
+    expect(isWhatsappGroupInvite('https://wa.me/996551356350')).toBe(false)
+    expect(isWhatsappGroupInvite('https://whatsapp.com/channel/0029Va')).toBe(false)
+    expect(isWhatsappGroupInvite('https://chat.whatsapp.com/')).toBe(false)
+    expect(isWhatsappGroupInvite('http://chat.whatsapp.com/GsJHN6SEYus50ox7IIwxwE')).toBe(false)
+    expect(isWhatsappGroupInvite('https://example.com/chat.whatsapp.com/abc')).toBe(false)
   })
 })
 

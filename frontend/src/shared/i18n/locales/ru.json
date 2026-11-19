@@ -1751,6 +1751,7 @@
       "done": "Сделал",
       "startsAt": "Zoom-встреча начнётся в {{time}}. Войдите по кнопке, в Zoom вас подпишут названием подразделения.",
       "joinZoom": "Войти в Zoom",
+      "joinGroup": "Перейти в группу WhatsApp",
       "confirmTitle": "Подтвердите",
       "confirmDescription": "Список верный или вы уже отправили свой исправленный список в WhatsApp.",
       "confirmAction": "Подтверждаю",

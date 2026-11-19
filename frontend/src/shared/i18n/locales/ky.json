@@ -1692,6 +1692,7 @@
       "done": "Аткардым",
       "startsAt": "Zoom жолугушуусу {{time}} башталат. Баскыч аркылуу кириңиз, Zoomдо бөлүмүңүздүн аты менен көрүнөсүз.",
       "joinZoom": "Zoomго кирүү",
+      "joinGroup": "WhatsApp тобуна өтүү",
       "confirmTitle": "Ырастаңыз",
       "confirmDescription": "Тизме туура же оңдолгон тизмеңизди WhatsApp аркылуу жөнөтүп койдуңуз.",
       "confirmAction": "Ырастайм",
